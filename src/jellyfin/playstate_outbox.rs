@@ -140,7 +140,7 @@ impl PlaystateOutbox {
         }
         let now = now_unix_secs();
         let payload = entry.payload.to_string();
-        let result = self.library.with_transaction(|tx| {
+        let result = self.library.with_immediate_transaction(|tx| {
             if !entry.play_session_id.is_empty() {
                 let stopped_exists: bool = tx.query_row(
                     "SELECT EXISTS(
@@ -184,7 +184,7 @@ impl PlaystateOutbox {
         }
         let now = now_unix_secs();
         let payload = entry.payload.to_string();
-        let result = self.library.with_transaction(|tx| {
+        let result = self.library.with_immediate_transaction(|tx| {
             if !entry.play_session_id.is_empty() {
                 let stopped_exists: bool = tx.query_row(
                     "SELECT EXISTS(
@@ -226,7 +226,7 @@ impl PlaystateOutbox {
         }
         let now = now_unix_secs();
         let payload = entry.payload.to_string();
-        let result = self.library.with_transaction(|tx| {
+        let result = self.library.with_immediate_transaction(|tx| {
             tx.execute(
                 "DELETE FROM playstate_outbox
                  WHERE server_id = ?1 AND user_id = ?2 AND item_id = ?3

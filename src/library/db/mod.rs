@@ -175,9 +175,24 @@ impl Database {
         &self,
         work: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<T>,
     ) -> rusqlite::Result<T> {
+        self.with_transaction_behavior(rusqlite::TransactionBehavior::Deferred, work)
+    }
+
+    pub fn with_immediate_transaction<T>(
+        &self,
+        work: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
+        self.with_transaction_behavior(rusqlite::TransactionBehavior::Immediate, work)
+    }
+
+    fn with_transaction_behavior<T>(
+        &self,
+        behavior: rusqlite::TransactionBehavior,
+        work: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
         let mut connection = self.acquire()?;
         let result = (|| {
-            let transaction = connection.transaction()?;
+            let transaction = connection.transaction_with_behavior(behavior)?;
             let value = work(&transaction)?;
             transaction.commit()?;
             Ok(value)

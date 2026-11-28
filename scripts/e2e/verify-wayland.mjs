@@ -11,7 +11,16 @@ const root = path.resolve(import.meta.dirname, "../..")
 const buildDir = path.join(root, "build")
 const exe = path.resolve(process.env.MEDIAFLICK_DESKTOP_EXE ?? path.join(buildDir, "mediaflick-desktop"))
 const outDir = path.join(buildDir, "e2e", "wayland")
-const { values: options } = parseArgs({ options: { account: { type: "string" } } })
+const { values: options } = parseArgs({
+  options: {
+    account: { type: "string" },
+    "negative-control": { type: "string" },
+  },
+})
+const negativeControl = options["negative-control"] ?? null
+if (negativeControl !== null && negativeControl !== "forced-exit") {
+  throw new Error(`unknown negative control "${negativeControl}"; expected "forced-exit"`)
+}
 
 if (process.platform !== "linux") throw new Error("verify-wayland.mjs supports Linux only")
 if (!process.env.WAYLAND_DISPLAY) throw new Error("WAYLAND_DISPLAY is not set; run against a live Wayland compositor")
@@ -62,7 +71,7 @@ function buildIsolatedEnv(profileRoot, logFile, extraEnv = {}) {
   return { ...env, ...extraEnv }
 }
 
-async function stopChild(child, exited, app) {
+async function stopChild(child, exited, app, { forceSignal = null } = {}) {
   const signalGroup = (sig) => {
     try {
       process.kill(-child.pid, sig)
@@ -76,7 +85,15 @@ async function stopChild(child, exited, app) {
   if (child.exitCode !== null || child.signalCode !== null) {
     signalGroup("SIGKILL")
     child.stderr?.destroy()
-    return { code: child.exitCode, signal: child.signalCode }
+    return { code: child.exitCode, signal: child.signalCode, escalated: false }
+  }
+  if (forceSignal) {
+    app?.close()
+    signalGroup(forceSignal)
+    const forced = await Promise.race([exited, sleep(4000).then(() => null)])
+    signalGroup("SIGKILL")
+    child.stderr?.destroy()
+    return { ...(forced ?? (await exited)), escalated: false }
   }
   try {
     await Promise.race([app?.evaluate("window.close(), true"), sleep(3000)])
@@ -87,21 +104,21 @@ async function stopChild(child, exited, app) {
   if (winner) {
     signalGroup("SIGKILL")
     child.stderr?.destroy()
-    return winner
+    return { ...winner, escalated: false }
   }
   signalGroup("SIGTERM")
   const termed = await Promise.race([exited, sleep(4000).then(() => null)])
   if (termed) {
     signalGroup("SIGKILL")
     child.stderr?.destroy()
-    return termed
+    return { ...termed, escalated: true }
   }
   signalGroup("SIGKILL")
   child.stderr?.destroy()
-  return exited
+  return { ...(await exited), escalated: true }
 }
 
-async function runPhase({ name, bwrapDri, extraEnv = {}, waitLogsBeforeConnect = false, requiredLogs }) {
+async function runPhase({ name, bwrapDri, extraEnv = {}, waitLogsBeforeConnect = false, requiredLogs, forceSignal = null }) {
   const profileRoot = await mkdtemp(path.join(os.tmpdir(), `mf-wayland-${name}-`))
   const logFile = path.join(profileRoot, "app.log")
   const screenshotPath = path.join(outDir, `${name}.png`)
@@ -144,7 +161,15 @@ async function runPhase({ name, bwrapDri, extraEnv = {}, waitLogsBeforeConnect =
     }
     const protocolError = /Wayland protocol error|wl_display.*error/i.test(`${logText}\n${stderr}`)
     if (protocolError) throw new Error(`${name} logged a Wayland protocol error`)
-    const exit = await stopChild(child, exited, app)
+    const exit = await stopChild(child, exited, app, { forceSignal })
+    if (exit.code !== 0 || exit.signal !== null || exit.escalated) {
+      const details = exit.escalated
+        ? `code=${exit.code}, signal=${exit.signal}, escalated`
+        : `code=${exit.code}, signal=${exit.signal}`
+      const error = new Error(`${name} did not exit cleanly (${details})`)
+      error.exit = { code: exit.code, signal: exit.signal, ...(exit.escalated ? { escalated: true } : {}) }
+      throw error
+    }
     return {
       name,
       passed: true,
@@ -153,7 +178,7 @@ async function runPhase({ name, bwrapDri, extraEnv = {}, waitLogsBeforeConnect =
       metrics,
       screenshot: path.relative(root, screenshotPath),
       matchedLogs: requiredLogs.map((entry) => entry.label),
-      exit,
+      exit: { code: exit.code, signal: exit.signal },
     }
   } finally {
     await stopChild(child, exited, app).catch(() => {})
@@ -194,14 +219,21 @@ const phases = [
   },
 ]
 
+const selectedPhases = negativeControl === "forced-exit" ? [{ ...phases[0], forceSignal: "SIGKILL" }] : phases
+const reportPath = path.join(outDir, negativeControl ? "negative-control-report.json" : "report.json")
 const results = []
 let failed = false
-for (const phase of phases) {
+for (const phase of selectedPhases) {
   try {
     results.push(await runPhase(phase))
   } catch (error) {
     failed = true
-    results.push({ name: phase.name, passed: false, error: error instanceof Error ? error.message : String(error) })
+    results.push({
+      name: phase.name,
+      passed: false,
+      error: error instanceof Error ? error.message : String(error),
+      ...(error?.exit ? { exit: error.exit } : {}),
+    })
   }
 }
 
@@ -209,9 +241,10 @@ const report = {
   checkedAt: new Date().toISOString(),
   account: options.account ?? null,
   waylandDisplay: process.env.WAYLAND_DISPLAY,
+  ...(negativeControl ? { negativeControl } : {}),
   passed: !failed,
   phases: results,
 }
-await writeFile(path.join(outDir, "report.json"), `${JSON.stringify(report, null, 2)}\n`)
+await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`)
 console.log(JSON.stringify(report, null, 2))
 if (failed) process.exit(1)

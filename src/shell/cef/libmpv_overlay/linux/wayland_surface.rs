@@ -52,6 +52,7 @@ pub(super) struct WaylandSurface {
     shm_logged: Cell<bool>,
     dmabuf_rejected: Cell<bool>,
     software_fallback_started: Cell<bool>,
+    force_sw_fallback: bool,
     dmabuf_copier: RefCell<Option<DmaBufCopier>>,
     wake_queued: Arc<AtomicBool>,
 }
@@ -84,6 +85,8 @@ impl WaylandSurface {
             shm_logged: Cell::new(false),
             dmabuf_rejected: Cell::new(false),
             software_fallback_started: Cell::new(false),
+            force_sw_fallback: std::env::var_os("MEDIAFLICK_WAYLAND_FORCE_SW_FALLBACK")
+                .is_some_and(|value| value == "1"),
             dmabuf_copier: RefCell::new(None),
             wake_queued: Arc::new(AtomicBool::new(false)),
         })
@@ -494,9 +497,7 @@ impl WaylandSurface {
         modifier: u64,
         planes: &[SourcePlane],
     ) -> Option<WaylandFramePayload> {
-        let shm_result = if std::env::var_os("MEDIAFLICK_WAYLAND_FORCE_SW_FALLBACK")
-            .is_some_and(|value| value == "1")
-        {
+        let shm_result = if self.force_sw_fallback {
             Err(
                 "forced software-paint fallback via MEDIAFLICK_WAYLAND_FORCE_SW_FALLBACK"
                     .to_string(),

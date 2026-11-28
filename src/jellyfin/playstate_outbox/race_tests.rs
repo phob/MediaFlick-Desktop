@@ -1,9 +1,11 @@
 use std::io::Write;
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use rusqlite::params;
 use serde_json::Value;
 
 use super::tests::{SECRET_TOKEN, TempDbDir, entry, row_count};
@@ -170,4 +172,112 @@ fn in_flight_progress_ack_never_deletes_stopped_report() {
     assert!(entries[1].0.starts_with("POST /Sessions/Playing/Stopped"));
     assert_eq!(entries[1].1["PositionTicks"], 250_000);
     assert_eq!(row_count(&library), 0);
+}
+
+#[test]
+fn immediate_transaction_prevents_read_to_write_upgrade_busy_snapshot() {
+    let tmp = TempDbDir::new("immediate-tx");
+    let library = Arc::new(Library::open(&tmp.db_path()).expect("open"));
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let library_a = Arc::clone(&library);
+    let thread_a = thread::spawn(move || {
+        library_a
+            .with_immediate_transaction(|tx| {
+                let exists: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM playstate_outbox)",
+                    [],
+                    |row| row.get(0),
+                )?;
+                assert!(!exists);
+                started_tx.send(()).expect("signal");
+                thread::sleep(Duration::from_millis(80));
+                tx.execute(
+                    "INSERT INTO playstate_outbox (
+                        server_id, user_id, item_id, play_session_id, kind,
+                        position_ticks, is_paused, failed, play_method, device_id,
+                        payload_json, attempts, next_retry_at, revision, created_at, updated_at
+                     ) VALUES ('s1', 'u1', 'item-a', 'ps-a', 'start', 100, 0, 0, 'DirectPlay', 'd1', '{}', 0, 0, 0, 1, 1)",
+                    [],
+                )?;
+                Ok(())
+            })
+            .expect("immediate tx insert")
+    });
+    let library_b = Arc::clone(&library);
+    let thread_b = thread::spawn(move || {
+        started_rx
+            .recv_timeout(Duration::from_secs(3))
+            .expect("started");
+        library_b
+            .with_connection(|conn| {
+                conn.execute(
+                    "INSERT INTO playstate_outbox (
+                        server_id, user_id, item_id, play_session_id, kind,
+                        position_ticks, is_paused, failed, play_method, device_id,
+                        payload_json, attempts, next_retry_at, revision, created_at, updated_at
+                     ) VALUES ('s1', 'u1', 'item-b', 'ps-b', 'stopped', 200, 0, 0, 'DirectPlay', 'd1', '{}', 0, 0, 0, 1, 1)",
+                    [],
+                )
+            })
+            .expect("concurrent writer insert")
+    });
+    thread_a.join().expect("thread a");
+    thread_b.join().expect("thread b");
+    assert_eq!(row_count(&library), 2);
+}
+
+#[test]
+fn enqueue_start_and_progress_survive_concurrent_wal_writes() {
+    let tmp = TempDbDir::new("wal-enqueue");
+    let library = Arc::new(Library::open(&tmp.db_path()).expect("open"));
+    let session = Arc::new(Session::restore(
+        library.clone(),
+        Arc::new(ShellBridge::default()),
+    ));
+    let outbox = PlaystateOutbox::new_manual(library.clone(), session);
+    let acc = AccountKey::new("srv-wal", "usr-wal").expect("acc");
+    let stop = Arc::new(AtomicBool::new(false));
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    let stop_w = Arc::clone(&stop);
+    let library_w = Arc::clone(&library);
+    let writer = thread::spawn(move || {
+        let mut seq: i64 = 0;
+        let _ = ready_tx.send(());
+        while !stop_w.load(Ordering::Relaxed) {
+            seq += 1;
+            let _ = library_w.with_connection(|conn| {
+                conn.execute(
+                    "INSERT INTO playstate_outbox (
+                        server_id, user_id, item_id, play_session_id, kind,
+                        position_ticks, is_paused, failed, play_method, device_id,
+                        payload_json, attempts, next_retry_at, revision, created_at, updated_at
+                     ) VALUES ('srv-bg', 'usr-bg', 'item-bg', 'ps-bg', 'progress', ?1, 0, 0, 'DirectPlay', 'd1', '{}', 0, 0, 0, 1, ?1)
+                     ON CONFLICT (server_id, user_id, item_id, play_session_id, kind)
+                     DO UPDATE SET position_ticks = excluded.position_ticks, updated_at = excluded.updated_at",
+                    params![seq],
+                )
+            });
+        }
+    });
+    ready_rx
+        .recv_timeout(Duration::from_secs(3))
+        .expect("ready");
+    let mut start_failures = 0;
+    let mut progress_failures = 0;
+    for i in 0..200 {
+        let ps = format!("ps-{i}");
+        if !outbox.enqueue_start(&acc, &entry("item-c", &ps, "DirectPlay", 10_000, false)) {
+            start_failures += 1;
+        }
+        if !outbox.enqueue_progress(&acc, &entry("item-c", &ps, "DirectPlay", 20_000, false)) {
+            progress_failures += 1;
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    writer.join().expect("writer");
+    assert_eq!(start_failures, 0, "start drops under concurrent WAL writes");
+    assert_eq!(
+        progress_failures, 0,
+        "progress drops under concurrent WAL writes"
+    );
 }

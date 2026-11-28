@@ -513,6 +513,13 @@ impl Library {
     ) -> rusqlite::Result<T> {
         self.db.with_transaction(work)
     }
+
+    pub(crate) fn with_immediate_transaction<T>(
+        &self,
+        work: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
+        self.db.with_immediate_transaction(work)
+    }
 }
 
 pub(crate) fn now_unix() -> i64 {
