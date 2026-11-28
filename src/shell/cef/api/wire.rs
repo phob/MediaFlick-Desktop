@@ -5,7 +5,10 @@ use crate::jellyfin::api::ApiError;
 
 use crate::books::ReaderAppearance;
 use crate::collections::{CollectionProfile, ProviderResult};
-use crate::companion::{CompanionStatus, SeerrCompanyPage, SeerrNetworkList};
+use crate::companion::{
+    CompanionStatus, LivingArrivalsResponse, LivingLandedResponse, LivingMovieResponse,
+    LivingSeriesResponse, SeerrCompanyPage, SeerrNetworkList,
+};
 use crate::integrations::letterboxd::ReviewLookup;
 use crate::integrations::mdblist::{RatingsBatchResponse, RatingsIntegrationStatus};
 use crate::jellyfin::session::{QuickConnectPoll, QuickConnectStart, ServerInfo};
@@ -135,6 +138,10 @@ wire_types! {
     LibrariesResponse,
     LibraryLatest,
     LibraryRecreated,
+    LivingArrivalsResponse,
+    LivingLandedResponse,
+    LivingMovieResponse,
+    LivingSeriesResponse,
     LoginBody,
     LogoutBody,
     MediaInfoResponse,

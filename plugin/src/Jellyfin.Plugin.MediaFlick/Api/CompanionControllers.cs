@@ -67,6 +67,7 @@ public sealed class InfoController : ControllerBase
         if (IsConfigured(configuration.Sonarr) || IsConfigured(configuration.Radarr))
         {
             capabilities.Add("calendar");
+            capabilities.Add("living-library-v1");
         }
 
         if (IsConfigured(configuration.Seerr))
@@ -342,19 +343,8 @@ public sealed class CollectionExperienceController : ControllerBase
         }
     }
 
-    private async Task<IActionResult> RunAsync<T>(Func<Task<T>> action)
-    {
-        try
-        {
-            return new JsonResult(
-                await action().ConfigureAwait(false),
-                CompanionJson.CamelCase);
-        }
-        catch (GatewayException exception)
-        {
-            return StatusCode(exception.StatusCode, new { error = exception.Message });
-        }
-    }
+    private Task<IActionResult> RunAsync<T>(Func<Task<T>> action)
+        => CompanionResult.RunAsync(this, action);
 }
 
 [ApiController]

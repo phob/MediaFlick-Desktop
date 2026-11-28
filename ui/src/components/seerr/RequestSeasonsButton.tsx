@@ -3,21 +3,17 @@ import { useState } from "react"
 import { RequestDialog } from "@/components/seerr/RequestDialog"
 import { Button } from "@/components/ui/button"
 import type { ItemDetail } from "@/lib/api"
-import { useSeerrMedia, useSeerrStatus } from "@/lib/seerr-queries"
+import { useSeriesRequests } from "@/lib/seerr-queries"
 
 export function RequestSeasonsButton({ item }: { item: ItemDetail }) {
-  const status = useSeerrStatus()
   const [requesting, setRequesting] = useState(false)
   const tmdbId = Number(item.providerIds?.tmdb ?? "")
-  const enabled =
-    item.kind === "Series" && Boolean(status.data?.linked) && Number.isFinite(tmdbId) && tmdbId > 0
-  const media = useSeerrMedia("tv", tmdbId, enabled)
+  const { media, canRequest } = useSeriesRequests(
+    item.kind === "Series" && Number.isFinite(tmdbId) && tmdbId > 0 ? tmdbId : null,
+  )
 
-  const missing = media.data?.seasons.filter((season) => season.status === "unknown") ?? []
-  if (!enabled || !media.data || !missing.length) return null
-  if (!status.data?.capabilities?.tv.request && !status.data?.capabilities?.tv4k.request) {
-    return null
-  }
+  const missing = media?.seasons.filter((season) => season.status === "unknown") ?? []
+  if (!media || !missing.length || !canRequest) return null
 
   return (
     <>
@@ -26,7 +22,7 @@ export function RequestSeasonsButton({ item }: { item: ItemDetail }) {
         {missing.length === 1 ? `Request season ${missing[0].seasonNumber}` : "Request seasons"}
       </Button>
       {requesting && (
-        <RequestDialog result={media.data} onClose={() => setRequesting(false)} />
+        <RequestDialog result={media} onClose={() => setRequesting(false)} />
       )}
     </>
   )

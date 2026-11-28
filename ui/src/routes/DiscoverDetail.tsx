@@ -9,6 +9,7 @@ import {
 import { useState, type ReactNode } from "react"
 import { Link, useLocation, useParams } from "react-router-dom"
 import { RequestDialog } from "@/components/seerr/RequestDialog"
+import { LivingDiscoverStatus } from "@/components/living/LivingDetailStatus"
 import { SeerrStatusBadge } from "@/components/seerr/SeerrStatusBadge"
 import { DetailHeroLayout } from "@/components/detail/DetailHeroLayout"
 import { ExternalLinksMenu } from "@/components/detail/ExternalLinksMenu"
@@ -39,6 +40,7 @@ import { formatDate, formatLanguage } from "@/lib/format"
 import { detailNavigationState, readDetailNavigationState } from "@/lib/navigation"
 import { useCollectionTitle } from "@/lib/collection-queries"
 import { useSeerrMedia, useSeerrStatus } from "@/lib/seerr-queries"
+import { useLivingTitle } from "@/lib/living-queries"
 import { titleKindOfCollection } from "@/lib/kinds"
 
 function CompanyLinks({ companies, filter }: { companies: SeerrCompany[]; filter: "studio" | "network" }) {
@@ -237,6 +239,7 @@ export default function DiscoverDetail() {
     Boolean(detail.error && !detail.data),
   )
   const seerrStatus = useSeerrStatus()
+  const living = useLivingTitle(validMediaType, validId)
   const [requesting, setRequesting] = useState(false)
 
   if (!validMediaType || !validId) {
@@ -259,6 +262,7 @@ export default function DiscoverDetail() {
   if (!detail.data) return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title="Title unavailable" description="Seerr did not return details for this title." /></div>
 
   const item = detail.data
+  const libraryItemId = item.libraryItemId ?? living.libraryItemId
   const poster = seerrImageUrl(item.posterPath, "w500")
   const backdrop = seerrImageUrl(item.backdropPath, "w1280")
   const releases = regionalReleaseDates(item)
@@ -381,7 +385,7 @@ export default function DiscoverDetail() {
         genres={item.genres.map((genre) => ({ label: genre }))}
         status={
           <>
-            {item.libraryItemId ? <Badge>In your library</Badge> : <SeerrStatusBadge status={item.status} activity={item.activity} />}
+            {libraryItemId ? <Badge>In your library</Badge> : <SeerrStatusBadge status={item.status} activity={item.activity} />}
             {item.status4k !== "unknown" && (
               <span className="flex items-center gap-1">
                 <span className="data-label text-muted-foreground">4K</span>
@@ -399,6 +403,7 @@ export default function DiscoverDetail() {
         }
       >
         <div className="flex flex-wrap gap-2 pt-1">
+          <LivingDiscoverStatus living={living} />
           {item.trailer && (
             <Button size="lg" variant="secondary" asChild>
               <a
@@ -411,10 +416,10 @@ export default function DiscoverDetail() {
               </a>
             </Button>
           )}
-          {item.libraryItemId && (
-            <Button size="lg" asChild>
+          {libraryItemId && (
+            <Button size="lg" variant={living.landed ? "secondary" : "default"} asChild>
               <Link
-                to={`/item/${encodeURIComponent(item.libraryItemId)}`}
+                to={`/item/${encodeURIComponent(libraryItemId)}`}
                 state={detailNavigationState(location)}
               >
                 <Library />
@@ -425,7 +430,7 @@ export default function DiscoverDetail() {
           {requestable(item, seerrStatus.data?.capabilities) && (
             <Button
               size="lg"
-              variant={item.libraryItemId ? "outline" : "default"}
+              variant={libraryItemId ? "outline" : "default"}
               onClick={() => setRequesting(true)}
             >
               <Plus />

@@ -267,6 +267,37 @@ impl Library {
         })
     }
 
+    pub fn episode_ids_by_number(
+        &self,
+        series_ids: &[String],
+    ) -> rusqlite::Result<HashMap<(String, i64, i64), String>> {
+        if series_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        self.db.with_connection(|connection| {
+            let placeholders = vec!["?"; series_ids.len()].join(", ");
+            let mut statement = connection.prepare(&format!(
+                "SELECT series_id, parent_index_number, index_number, jellyfin_id FROM items
+                 WHERE kind = 'Episode' AND is_virtual = 0
+                   AND parent_index_number IS NOT NULL AND index_number IS NOT NULL
+                   AND series_id IN ({placeholders})"
+            ))?;
+            let rows = statement
+                .query_map(params_from_iter(series_ids), |row| {
+                    Ok((
+                        (
+                            row.get::<_, String>(0)?,
+                            row.get::<_, i64>(1)?,
+                            row.get::<_, i64>(2)?,
+                        ),
+                        row.get::<_, String>(3)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<HashMap<_, _>>>()?;
+            Ok(rows)
+        })
+    }
+
     fn ids_by_provider(
         &self,
         kind: CatalogKind,
@@ -629,6 +660,46 @@ mod tests {
                 .expect("movies")
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn episode_ids_resolve_by_series_season_and_number_for_real_files_only() {
+        let library = Library::open_in_memory().expect("library");
+        library
+            .upsert_page(
+                &crate::jellyfin::session::Live::for_test(),
+                &[
+                    dto(r#"{"Id":"e1","Name":"One","Type":"Episode","SeriesId":"s1",
+                        "IndexNumber":1,"ParentIndexNumber":1}"#),
+                    dto(r#"{"Id":"e2","Name":"Two","Type":"Episode","SeriesId":"s1",
+                        "IndexNumber":2,"ParentIndexNumber":2}"#),
+                    dto(
+                        r#"{"Id":"virtual","Name":"Missing","Type":"Episode","SeriesId":"s1",
+                        "IndexNumber":3,"ParentIndexNumber":1,"LocationType":"Virtual"}"#,
+                    ),
+                    dto(
+                        r#"{"Id":"other","Name":"Other","Type":"Episode","SeriesId":"s2",
+                        "IndexNumber":1,"ParentIndexNumber":1}"#,
+                    ),
+                    dto(r#"{"Id":"m1","Name":"Movie","Type":"Movie","SeriesId":"s1",
+                        "IndexNumber":4,"ParentIndexNumber":1}"#),
+                ],
+            )
+            .expect("seed");
+
+        let episodes = library
+            .episode_ids_by_number(&["s1".to_string()])
+            .expect("episodes");
+        assert_eq!(
+            episodes.get(&("s1".to_string(), 1, 1)).map(String::as_str),
+            Some("e1")
+        );
+        assert_eq!(
+            episodes.get(&("s1".to_string(), 2, 2)).map(String::as_str),
+            Some("e2")
+        );
+        assert_eq!(episodes.len(), 2, "{episodes:?}");
+        assert!(library.episode_ids_by_number(&[]).expect("none").is_empty());
     }
 
     #[test]

@@ -81,16 +81,18 @@ function SeasonPicker({
 export function RequestDialog({
   result,
   onClose,
+  initialSeasons,
 }: {
   result: SeerrResult
   onClose: () => void
+  initialSeasons?: readonly number[]
 }) {
   const status = useSeerrStatus()
   const isSeries = result.mediaType === "tv"
   const detail = useSeerrMedia(result.mediaType, result.tmdbId, isSeries)
   const request = useSeerrRequest()
   const [is4k, setIs4k] = useState(false)
-  const [chosen, setChosen] = useState<Set<number> | null>(null)
+  const [chosen, setChosen] = useState<Set<number> | null>(initialSeasons ? new Set(initialSeasons) : null)
   const [qualityChoice, setQualityChoice] = useState<string | null>(null)
 
   const capability: SeerrCapability | undefined = status.data?.capabilities?.[result.mediaType]

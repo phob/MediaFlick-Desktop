@@ -305,7 +305,7 @@ public sealed class CalendarService
         return TmdbHttpTransport.SafeArtwork("original", path) ? path : null;
     }
 
-    private static string? DateValue(JsonObject? value, params string[] names)
+    internal static string? DateValue(JsonObject? value, params string[] names)
     {
         foreach (var name in names)
         {

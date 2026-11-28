@@ -47,6 +47,7 @@ type QueryRoot =
   | "viewing"
   | "letterboxd"
   | "collections"
+  | "living"
 
 export const queryKeys = {
   root: (root: QueryRoot) => key(root),
@@ -56,6 +57,9 @@ export const queryKeys = {
   recovery: key("recovery"),
   companion: key("companion"),
   calendar: (start: string, end: string) => key("calendar", start, end),
+  livingArrivals: key("living", "arrivals"),
+  livingSeries: (tvdbId: number | null, tmdbId: number | null) => key("living", "series", tvdbId, tmdbId),
+  livingMovie: (tmdbId: number) => key("living", "movie", tmdbId),
   settings: key("settings"),
   whatsNew: key("whats-new"),
   viewing: (account: string) => key("viewing", account),
@@ -157,6 +161,7 @@ const ACCOUNT_QUERY_ROOTS = new Set([
   "libraries",
   LIBRARY_LATEST_ROOT,
   "library-options",
+  "living",
   "official-ratings",
   "person",
   "person-items",
@@ -182,6 +187,7 @@ export function invalidateSeerrSurfaces(client: QueryClient) {
   void client.invalidateQueries({ queryKey: queryKeys.seerrScope("discover"), ...active })
   void client.invalidateQueries({ queryKey: queryKeys.seerrScope("media"), ...active })
   void client.invalidateQueries({ queryKey: queryKeys.root("collections"), ...active })
+  void client.invalidateQueries({ queryKey: queryKeys.root("living"), ...active })
   void client.invalidateQueries({ queryKey: queryKeys.seerrStatus, ...active })
 }
 
@@ -279,6 +285,7 @@ export function invalidateLibraryChanged(
     refetchType: "active",
     predicate: (query) => {
       const [root, id, part] = query.queryKey
+      if (root === "living") return true
       if (root === "home") return home === "all" || (home === "summary" && query.queryKey.length === 1)
       if (roots.has(String(root))) return true
       if (root === LIBRARY_LATEST_ROOT) return shelves || namedLibraries.has(String(id))

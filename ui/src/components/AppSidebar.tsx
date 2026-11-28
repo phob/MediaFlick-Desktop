@@ -40,6 +40,7 @@ import {
   SidebarMenuSkeleton,
 } from "@/components/ui/sidebar"
 import { useSidebar } from "@/components/ui/sidebar-context"
+import { ArrivalsIndicator } from "@/components/living/ArrivalsIndicator"
 import { useLiveSearch } from "@/hooks/use-live-search"
 import { useCompanionCapabilities } from "@/lib/companion"
 import { api } from "@/lib/api"
@@ -459,6 +460,7 @@ export function AppSidebar({ onUserMenuOpenChange, ...props }: AppSidebarProps =
       </SidebarContent>
 
       <SidebarFooter>
+        <ArrivalsIndicator />
         <LibrarySyncProgress />
         <SidebarMenu>
           <SidebarMenuItem>
