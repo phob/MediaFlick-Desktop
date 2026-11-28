@@ -168,8 +168,8 @@ fn default_platform_options_enable_gpu_next_and_colorspace_on_windows_and_linux(
     let win = default_platform_options(true, false);
     for pair in [
         ("vo", "gpu-next"),
-        ("gpu-api", "d3d11,vulkan"),
-        ("gpu-context", "d3d11,winvk"),
+        ("gpu-api", "d3d11,opengl"),
+        ("gpu-context", "d3d11,win"),
         ("d3d11-flip", "yes"),
         ("target-colorspace-hint", "auto"),
         ("osd-level", "0"),
