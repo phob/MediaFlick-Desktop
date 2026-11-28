@@ -494,7 +494,14 @@ impl WaylandSurface {
         modifier: u64,
         planes: &[SourcePlane],
     ) -> Option<WaylandFramePayload> {
-        let shm_result = {
+        let shm_result = if std::env::var_os("MEDIAFLICK_WAYLAND_FORCE_SW_FALLBACK")
+            .is_some_and(|value| value == "1")
+        {
+            Err(
+                "forced software-paint fallback via MEDIAFLICK_WAYLAND_FORCE_SW_FALLBACK"
+                    .to_string(),
+            )
+        } else {
             let Ok(mut copier_guard) = self.dmabuf_copier.try_borrow_mut() else {
                 return None;
             };
@@ -544,9 +551,9 @@ impl WaylandSurface {
         if self.closing.get() || self.software_fallback_started.replace(true) {
             return;
         }
-        *self.dmabuf_copier.borrow_mut() = None;
         let mut task = WaylandSoftwareFallbackTask::new();
-        if crate::shell::cef::post_ui_task(&mut task) == crate::shell::cef::PostOutcome::Failed {
+        if crate::shell::cef::post_ui_task(&mut task) != crate::shell::cef::PostOutcome::Posted {
+            self.software_fallback_started.set(false);
             tracing::warn!(
                 target: "cef.osr",
                 "failed to queue Wayland software-paint browser recreation"
@@ -559,6 +566,7 @@ impl WaylandSurface {
             return;
         }
         let Some(mut client) = self.client.borrow_mut().take() else {
+            self.software_fallback_started.set(false);
             return;
         };
         let old_browser = self.browser.borrow().clone();
@@ -570,12 +578,16 @@ impl WaylandSurface {
             .unwrap_or_else(|| crate::shell::cef::app_scheme::APP_URL.to_string());
         let Some(new_browser) = super::create_windowless_browser_at(&mut client, 0, false, &url)
         else {
+            *self.client.borrow_mut() = Some(client);
+            self.software_fallback_started.set(false);
             tracing::warn!(
                 target: "cef.osr",
                 "failed to create Wayland software-paint fallback browser"
             );
             return;
         };
+        *self.dmabuf_copier.borrow_mut() = None;
+        *self.client.borrow_mut() = Some(client);
         if let Some(ui) = self.ui.borrow().as_ref() {
             ui.send(WaylandUiCommand::HidePopup);
         }

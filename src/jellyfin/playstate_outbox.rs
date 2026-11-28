@@ -140,9 +140,9 @@ impl PlaystateOutbox {
         }
         let now = now_unix_secs();
         let payload = entry.payload.to_string();
-        let result = self.library.with_connection(|connection| {
+        let result = self.library.with_transaction(|tx| {
             if !entry.play_session_id.is_empty() {
-                let stopped_exists: bool = connection.query_row(
+                let stopped_exists: bool = tx.query_row(
                     "SELECT EXISTS(
                          SELECT 1 FROM playstate_outbox
                          WHERE server_id = ?1 AND user_id = ?2 AND item_id = ?3
@@ -160,7 +160,7 @@ impl PlaystateOutbox {
                     return Ok(false);
                 }
             }
-            upsert_outbox_row(connection, account, entry, OutboxKind::Start, &payload, now)?;
+            upsert_outbox_row(tx, account, entry, OutboxKind::Start, &payload, now)?;
             Ok(true)
         });
         match result {
@@ -184,9 +184,9 @@ impl PlaystateOutbox {
         }
         let now = now_unix_secs();
         let payload = entry.payload.to_string();
-        let result = self.library.with_connection(|connection| {
+        let result = self.library.with_transaction(|tx| {
             if !entry.play_session_id.is_empty() {
-                let stopped_exists: bool = connection.query_row(
+                let stopped_exists: bool = tx.query_row(
                     "SELECT EXISTS(
                          SELECT 1 FROM playstate_outbox
                          WHERE server_id = ?1 AND user_id = ?2 AND item_id = ?3
@@ -204,38 +204,7 @@ impl PlaystateOutbox {
                     return Ok(false);
                 }
             }
-            connection.execute(
-                "INSERT INTO playstate_outbox (
-                     server_id, user_id, item_id, play_session_id, kind,
-                     position_ticks, is_paused, failed, play_method, device_id,
-                     payload_json, attempts, next_retry_at, revision, created_at, updated_at
-                 )
-                 VALUES (?1, ?2, ?3, ?4, 'progress', ?5, ?6, ?7, ?8, ?9, ?10, 0, 0, 0, ?11, ?11)
-                 ON CONFLICT (server_id, user_id, item_id, play_session_id, kind) DO UPDATE SET
-                     position_ticks = excluded.position_ticks,
-                     is_paused = excluded.is_paused,
-                     failed = excluded.failed,
-                     play_method = excluded.play_method,
-                     device_id = excluded.device_id,
-                     payload_json = excluded.payload_json,
-                     attempts = 0,
-                     next_retry_at = 0,
-                     revision = playstate_outbox.revision + 1,
-                     updated_at = excluded.updated_at",
-                params![
-                    account.server_id(),
-                    account.user_id(),
-                    entry.item_id,
-                    entry.play_session_id,
-                    entry.position_ticks.max(0),
-                    i64::from(entry.is_paused),
-                    i64::from(entry.failed),
-                    entry.play_method,
-                    entry.device_id,
-                    payload,
-                    now,
-                ],
-            )?;
+            upsert_outbox_row(tx, account, entry, OutboxKind::Progress, &payload, now)?;
             Ok(true)
         });
         match result {
@@ -658,6 +627,19 @@ fn upsert_outbox_row(
     payload: &str,
     now: i64,
 ) -> rusqlite::Result<()> {
+    if entry.play_session_id.is_empty() {
+        connection.execute(
+            "DELETE FROM playstate_outbox
+             WHERE server_id = ?1 AND user_id = ?2 AND item_id = ?3
+               AND play_session_id = '' AND kind = ?4",
+            params![
+                account.server_id(),
+                account.user_id(),
+                entry.item_id,
+                kind.as_str()
+            ],
+        )?;
+    }
     connection.execute(
         "INSERT INTO playstate_outbox (
              server_id, user_id, item_id, play_session_id, kind,
@@ -816,5 +798,7 @@ fn now_unix_secs() -> i64 {
     i64::try_from(crate::app::clock::since_epoch().as_secs()).unwrap_or(i64::MAX)
 }
 
+#[cfg(test)]
+mod race_tests;
 #[cfg(test)]
 mod tests;

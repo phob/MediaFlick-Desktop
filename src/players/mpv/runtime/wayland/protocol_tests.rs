@@ -104,6 +104,17 @@ impl ServerState {
             }
         }
     }
+
+    fn fail_deferred_and_allow_dmabuf(&mut self) {
+        let queued = std::mem::take(&mut self.deferred_dmabuf);
+        for (_, params) in queued {
+            params.failed();
+        }
+        self.dmabuf_mode = DmaBufMode::CreateImmediately;
+        if let Ok(mut rec) = self.recorded.lock() {
+            rec.deferred_dmabuf_count = 0;
+        }
+    }
 }
 
 struct TestClientData {
@@ -120,6 +131,7 @@ impl ClientData for TestClientData {
 
 enum ServerControl {
     ReleaseDeferred,
+    FailDeferredAndAllowDmaBuf,
     Stop,
 }
 
@@ -162,6 +174,11 @@ impl TestServerHarness {
 
     fn release_deferred(&mut self) {
         let _ = self.ctl_tx.send(ServerControl::ReleaseDeferred);
+        let _ = self.wake_tx.write_all(&[1]);
+    }
+
+    fn fail_deferred_and_allow_dmabuf(&mut self) {
+        let _ = self.ctl_tx.send(ServerControl::FailDeferredAndAllowDmaBuf);
         let _ = self.wake_tx.write_all(&[1]);
     }
 
@@ -218,6 +235,9 @@ fn run_test_server(
         while let Ok(cmd) = ctl_rx.try_recv() {
             match cmd {
                 ServerControl::ReleaseDeferred => state.release_deferred(),
+                ServerControl::FailDeferredAndAllowDmaBuf => {
+                    state.fail_deferred_and_allow_dmabuf();
+                }
                 ServerControl::Stop => running = false,
             }
         }
@@ -856,4 +876,95 @@ fn hide_popup_before_late_dmabuf_created_destroys_buffer_without_remapping() {
         "late Created buffer must never re-map a hidden popup"
     );
     assert!(!disconnected);
+}
+
+#[test]
+fn hide_popup_before_late_dmabuf_failed_does_not_disable_view_dmabuf() {
+    let (mut srv, host) = TestServerHarness::start(DmaBufMode::HoldDeferred, None);
+    srv.wait_for("base subsurfaces registered", |r| {
+        r.created_subsurfaces.len() >= 2
+    });
+    let ui_surface = srv.recorded.lock().unwrap().created_subsurfaces[1]
+        .0
+        .clone();
+    let ui = host.ui_handle();
+
+    ui.send(WaylandUiCommand::Present {
+        role: WaylandSurfaceRole::Popup,
+        logical_width: 20,
+        logical_height: 20,
+        x: 10,
+        y: 20,
+        payload: WaylandFramePayload::Shm {
+            width: 20,
+            height: 20,
+            pixels: vec![0x11; 20 * 20 * 4],
+        },
+    });
+    srv.wait_for("initial Shm popup mapped", |r| {
+        r.created_subsurfaces.len() >= 3
+    });
+
+    let popup_in_use = Arc::new(AtomicBool::new(false));
+    ui.send(WaylandUiCommand::Present {
+        role: WaylandSurfaceRole::Popup,
+        logical_width: 4,
+        logical_height: 4,
+        x: 10,
+        y: 20,
+        payload: WaylandFramePayload::DmaBuf {
+            width: 4,
+            height: 4,
+            fourcc: 0x3432_5241,
+            modifier: 0,
+            planes: vec![dummy_dmabuf_plane()],
+            lease: WaylandSlotLease::acquire(&popup_in_use),
+        },
+    });
+    srv.wait_for("popup dmabuf params queued", |r| {
+        r.deferred_dmabuf_count == 1
+    });
+
+    ui.send(WaylandUiCommand::HidePopup);
+    srv.fail_deferred_and_allow_dmabuf();
+    srv.wait_for("deferred popup dmabuf cleared after failure", |r| {
+        r.deferred_dmabuf_count == 0
+    });
+    thread::sleep(Duration::from_millis(50));
+
+    let rejected = ui
+        .drain_events()
+        .into_iter()
+        .any(|ev| matches!(ev, WaylandUiEvent::DmaBufRejected));
+    assert!(
+        !rejected,
+        "late Failed on dismissed popup must not trigger DmaBufRejected"
+    );
+
+    let view_in_use = Arc::new(AtomicBool::new(false));
+    ui.send(WaylandUiCommand::Present {
+        role: WaylandSurfaceRole::View,
+        logical_width: 4,
+        logical_height: 4,
+        x: 0,
+        y: 0,
+        payload: WaylandFramePayload::DmaBuf {
+            width: 4,
+            height: 4,
+            fourcc: 0x3432_5241,
+            modifier: 0,
+            planes: vec![dummy_dmabuf_plane()],
+            lease: WaylandSlotLease::acquire(&view_in_use),
+        },
+    });
+    srv.wait_for(
+        "view DMA-BUF commit succeeds after dismissed popup failure",
+        |r| {
+            !r.disconnected
+                && r.commits.iter().any(|c| {
+                    c.surface == ui_surface
+                        && matches!(c.attached, AttachState::Attached(_, BufferKind::DmaBuf))
+                })
+        },
+    );
 }

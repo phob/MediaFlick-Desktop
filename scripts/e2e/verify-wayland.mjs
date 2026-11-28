@@ -39,9 +39,10 @@ async function waitForLog(logFile, pattern, label, timeoutMs = 15000) {
   throw new Error(`timed out waiting for log pattern (${label}):\n${latest.slice(-2000)}`)
 }
 
-function buildIsolatedEnv(profileRoot, logFile) {
+function buildIsolatedEnv(profileRoot, logFile, extraEnv = {}) {
   const env = { ...process.env }
   delete env.MEDIAFLICK_FORCE_X11
+  delete env.MEDIAFLICK_WAYLAND_FORCE_SW_FALLBACK
   delete env.MEDIAFLICK_DESKTOP_REMOTE_DEBUGGING_PORT
   delete env.MEDIAFLICK_DESKTOP_LOG_LEVEL
   env.HOME = path.join(profileRoot, "home")
@@ -58,7 +59,7 @@ function buildIsolatedEnv(profileRoot, logFile) {
       env.LD_PRELOAD = [cef, process.env.LD_PRELOAD].filter(Boolean).join(" ")
     }
   }
-  return env
+  return { ...env, ...extraEnv }
 }
 
 async function stopChild(child, exited, app) {
@@ -78,11 +79,11 @@ async function stopChild(child, exited, app) {
     return { code: child.exitCode, signal: child.signalCode }
   }
   try {
-    await app?.send("Browser.close")
+    await Promise.race([app?.evaluate("window.close(), true"), sleep(3000)])
   } catch {
   }
   app?.close()
-  const winner = await Promise.race([exited, sleep(5000).then(() => null)])
+  const winner = await Promise.race([exited, sleep(8000).then(() => null)])
   if (winner) {
     signalGroup("SIGKILL")
     child.stderr?.destroy()
@@ -100,13 +101,13 @@ async function stopChild(child, exited, app) {
   return exited
 }
 
-async function runPhase({ name, bwrapDri, requiredLogs }) {
+async function runPhase({ name, bwrapDri, extraEnv = {}, waitLogsBeforeConnect = false, requiredLogs }) {
   const profileRoot = await mkdtemp(path.join(os.tmpdir(), `mf-wayland-${name}-`))
   const logFile = path.join(profileRoot, "app.log")
   const screenshotPath = path.join(outDir, `${name}.png`)
   const port = await allocatePort()
-  const env = buildIsolatedEnv(profileRoot, logFile)
-  const appArgs = ["--remote-debugging-port", String(port), "--log-level", "debug,cef.osr=debug,wayland=debug"]
+  const env = buildIsolatedEnv(profileRoot, logFile, extraEnv)
+  const appArgs = ["--remote-debugging-port", String(port), "--log-level", "debug,cef.osr=debug,wayland=debug,wayland.host=debug"]
   const [cmd, args] = bwrapDri
     ? ["bwrap", ["--die-with-parent", "--dev-bind", "/", "/", "--tmpfs", "/dev/dri", "--", exe, ...appArgs]]
     : [exe, appArgs]
@@ -119,6 +120,12 @@ async function runPhase({ name, bwrapDri, requiredLogs }) {
   })
   let app = null
   try {
+    let logText = ""
+    if (waitLogsBeforeConnect) {
+      for (const check of requiredLogs) {
+        logText = await waitForLog(logFile, check.pattern, check.label, 25000)
+      }
+    }
     app = await connect(port)
     await app.waitFor(
       `document.readyState === "complete" && (document.body?.innerText?.trim().length ?? 0) > 0 && document.documentElement.clientWidth > 0 && document.documentElement.clientHeight > 0`,
@@ -130,9 +137,10 @@ async function runPhase({ name, bwrapDri, requiredLogs }) {
     if (bytes.byteLength < 1024) throw new Error(`${name} screenshot unexpectedly small (${bytes.byteLength} bytes)`)
     await writeFile(screenshotPath, bytes)
 
-    let logText = ""
-    for (const check of requiredLogs) {
-      logText = await waitForLog(logFile, check.pattern, check.label, 15000)
+    if (!waitLogsBeforeConnect) {
+      for (const check of requiredLogs) {
+        logText = await waitForLog(logFile, check.pattern, check.label, 15000)
+      }
     }
     const protocolError = /Wayland protocol error|wl_display.*error/i.test(`${logText}\n${stderr}`)
     if (protocolError) throw new Error(`${name} logged a Wayland protocol error`)
@@ -158,7 +166,10 @@ const phases = [
   {
     name: "wayland-dmabuf",
     bwrapDri: false,
-    requiredLogs: [{ label: "DMA-BUF CEF frame", pattern: /received first Wayland DMA-BUF CEF frame/ }],
+    requiredLogs: [
+      { label: "DMA-BUF CEF frame", pattern: /received first Wayland DMA-BUF CEF frame/ },
+      { label: "Wayland DMA-BUF commit", pattern: /committed first Wayland UI surface buffer.*kind="?dmabuf"?/ },
+    ],
   },
   {
     name: "wayland-shm-fallback",
@@ -166,6 +177,19 @@ const phases = [
     requiredLogs: [
       { label: "GBM unavailable fallback warning", pattern: /Wayland GBM DMA-BUF copier unavailable; falling back to CEF wl_shm painting/ },
       { label: "SHM CEF frame", pattern: /received first Wayland SHM CEF frame/ },
+      { label: "Wayland SHM commit", pattern: /committed first Wayland UI surface buffer.*kind="?shm"?/ },
+    ],
+  },
+  {
+    name: "wayland-runtime-sw-fallback",
+    bwrapDri: false,
+    extraEnv: { MEDIAFLICK_WAYLAND_FORCE_SW_FALLBACK: "1" },
+    waitLogsBeforeConnect: true,
+    requiredLogs: [
+      { label: "initial DMA-BUF CEF frame", pattern: /received first Wayland DMA-BUF CEF frame/ },
+      { label: "runtime fallback trigger", pattern: /switching browser to software painting/ },
+      { label: "recreated browser SHM CEF frame", pattern: /received first Wayland SHM CEF frame/ },
+      { label: "Wayland SHM commit", pattern: /committed first Wayland UI surface buffer.*kind="?shm"?/ },
     ],
   },
 ]

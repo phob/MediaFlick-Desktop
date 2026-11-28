@@ -248,6 +248,16 @@ impl HostState {
             &buffer,
         ) {
             self.record_ui_commit(target.role, buf_id);
+            if target.role == WaylandSurfaceRole::View && !self.logged_shm_commit {
+                self.logged_shm_commit = true;
+                tracing::info!(
+                    target: "wayland.host",
+                    kind = "shm",
+                    logical_w = target.logical_w,
+                    logical_h = target.logical_h,
+                    "committed first Wayland UI surface buffer"
+                );
+            }
             self.ui_buffers.insert(
                 buf_id,
                 UiBufferCleanup {
@@ -299,6 +309,16 @@ impl HostState {
                         )
                     {
                         self.record_ui_commit(pending.role, req_id);
+                        if pending.role == WaylandSurfaceRole::View && !self.logged_dmabuf_commit {
+                            self.logged_dmabuf_commit = true;
+                            tracing::info!(
+                                target: "wayland.host",
+                                kind = "dmabuf",
+                                logical_w = pending.logical_w,
+                                logical_h = pending.logical_h,
+                                "committed first Wayland UI surface buffer"
+                            );
+                        }
                         self.ui_dmabuf_buffers.insert(
                             buffer.id(),
                             UiBufferCleanup {
@@ -316,16 +336,18 @@ impl HostState {
                 params.destroy();
             }
             zwp_linux_buffer_params_v1::Event::Failed => {
-                drop(pending);
-                if !self.dmabuf_rejected {
-                    self.dmabuf_rejected = true;
-                    tracing::warn!(
-                        target: "wayland.host",
-                        req_id,
-                        "zwp_linux_buffer_params_v1::create failed for UI DMA-BUF; falling back to wl_shm"
-                    );
+                if let Some(pending) = pending {
+                    drop(pending);
+                    if !self.dmabuf_rejected {
+                        self.dmabuf_rejected = true;
+                        tracing::warn!(
+                            target: "wayland.host",
+                            req_id,
+                            "zwp_linux_buffer_params_v1::create failed for UI DMA-BUF; falling back to wl_shm"
+                        );
+                    }
+                    self.ui.push_event(WaylandUiEvent::DmaBufRejected);
                 }
-                self.ui.push_event(WaylandUiEvent::DmaBufRejected);
                 params.destroy();
             }
             _ => {}

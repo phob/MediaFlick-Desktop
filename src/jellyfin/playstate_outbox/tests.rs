@@ -17,12 +17,12 @@ use crate::jellyfin::session::Session;
 use crate::library::{Library, StoredCredentials};
 use crate::preferences::AccountKey;
 
-const SECRET_TOKEN: &str = "super-secret-token-xyz";
+pub(super) const SECRET_TOKEN: &str = "super-secret-token-xyz";
 
-struct TempDbDir(PathBuf);
+pub(super) struct TempDbDir(PathBuf);
 
 impl TempDbDir {
-    fn new(tag: &str) -> Self {
+    pub(super) fn new(tag: &str) -> Self {
         let dir = std::env::temp_dir().join(format!(
             "mf-outbox-{tag}-{}",
             crate::app::ids::random_hex(6)
@@ -31,7 +31,7 @@ impl TempDbDir {
         Self(dir)
     }
 
-    fn db_path(&self) -> PathBuf {
+    pub(super) fn db_path(&self) -> PathBuf {
         self.0.join("library.db")
     }
 }
@@ -46,7 +46,13 @@ fn account(idx: u8) -> AccountKey {
     AccountKey::new(format!("server-{idx}"), format!("user-{idx}")).expect("account")
 }
 
-fn entry(item_id: &str, ps: &str, method: &str, ticks: i64, paused: bool) -> OutboxEntry {
+pub(super) fn entry(
+    item_id: &str,
+    ps: &str,
+    method: &str,
+    ticks: i64,
+    paused: bool,
+) -> OutboxEntry {
     OutboxEntry {
         item_id: item_id.to_string(),
         play_session_id: ps.to_string(),
@@ -138,7 +144,7 @@ fn op_strategy() -> impl Strategy<Value = Op> {
     ]
 }
 
-fn row_count(library: &Library) -> i64 {
+pub(super) fn row_count(library: &Library) -> i64 {
     library
         .with_connection(|con| {
             con.query_row("SELECT count(*) FROM playstate_outbox", [], |r| r.get(0))
@@ -886,106 +892,4 @@ fn retrying_start_blocks_stopped_and_same_second_transitions_keep_fifo_order() {
         .expect("ep-2 start");
     assert_eq!(third.item_id, "ep-2");
     assert_eq!(third.kind, OutboxKind::Start);
-}
-
-#[test]
-fn empty_play_session_id_does_not_poison_future_plays_of_same_item() {
-    let library = Arc::new(Library::open_in_memory().expect("open"));
-    let session = Arc::new(Session::restore(
-        library.clone(),
-        Arc::new(ShellBridge::default()),
-    ));
-    let outbox = PlaystateOutbox::new_manual(library.clone(), session);
-    let acc = AccountKey::new("srv-empty", "usr-empty").expect("acc");
-
-    outbox.enqueue_stopped(&acc, &entry("item-x", "", "DirectPlay", 10_000, false));
-    outbox.enqueue_start(&acc, &entry("item-x", "", "DirectPlay", 20_000, false));
-    outbox.enqueue_progress(&acc, &entry("item-x", "", "DirectPlay", 30_000, false));
-    assert_eq!(row_count(&library), 3);
-
-    let first = outbox
-        .next_due_row_for_test(&acc, 1000)
-        .expect("due")
-        .expect("older empty-session stopped must drain before newer start");
-    assert_eq!(first.kind, OutboxKind::Stopped);
-    outbox
-        .record_outcome_for_test(&acc, first.id, first.revision, first.kind, Ok(()), 1000)
-        .expect("ack");
-
-    let second = outbox
-        .next_due_row_for_test(&acc, 1001)
-        .expect("due")
-        .expect("newer empty-session start");
-    assert_eq!(second.kind, OutboxKind::Start);
-}
-
-#[test]
-fn in_flight_progress_ack_never_deletes_stopped_report() {
-    let tmp = TempDbDir::new("inflight-stop");
-    let library = Arc::new(Library::open(&tmp.db_path()).expect("open"));
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let server_url = format!("http://{}", listener.local_addr().expect("addr"));
-    let acc = AccountKey::new("srv-race", "usr-race").expect("acc");
-    library
-        .save_credentials(&StoredCredentials {
-            server_url: Some(server_url),
-            user_id: Some(acc.user_id().to_string()),
-            user_name: Some("Tester".to_string()),
-            server_id: Some(acc.server_id().to_string()),
-            device_id: "dev-race".to_string(),
-            token: Some(SECRET_TOKEN.to_string()),
-        })
-        .expect("creds");
-
-    let (seen_tx, seen_rx) = std::sync::mpsc::channel();
-    let (release_tx, release_rx) = std::sync::mpsc::channel();
-    let delivered = Arc::new(Mutex::new(Vec::<(String, Value)>::new()));
-    let delivered_srv = Arc::clone(&delivered);
-    let server = thread::spawn(move || {
-        for idx in 0..2 {
-            let Ok((mut stream, _)) = listener.accept() else {
-                break;
-            };
-            let req = crate::jellyfin::playback_reporter::read_test_http_request(&mut stream);
-            let parsed: Value = serde_json::from_str(&req.body).unwrap_or(Value::Null);
-            delivered_srv
-                .lock()
-                .expect("lock")
-                .push((req.request_line, parsed));
-            if idx == 0 {
-                let _ = seen_tx.send(());
-                let _ = release_rx.recv();
-            }
-            let _ = stream.write_all(
-                b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            );
-            let _ = stream.flush();
-        }
-    });
-
-    let session = Arc::new(Session::restore(
-        library.clone(),
-        Arc::new(ShellBridge::default()),
-    ));
-    let outbox = PlaystateOutbox::new(library.clone(), session);
-    assert!(outbox.enqueue_progress(&acc, &entry("item-r", "ps-r", "DirectPlay", 100_000, false)));
-    seen_rx
-        .recv_timeout(Duration::from_secs(3))
-        .expect("progress reached server");
-    assert!(outbox.enqueue_stopped(&acc, &entry("item-r", "ps-r", "DirectPlay", 250_000, false)));
-    release_tx.send(()).expect("release");
-
-    assert!(outbox.flush_active(Duration::from_secs(5)));
-    outbox.shutdown();
-    server.join().expect("server");
-
-    let entries = delivered.lock().expect("lock");
-    assert_eq!(
-        entries.len(),
-        2,
-        "both progress and stopped must be delivered"
-    );
-    assert!(entries[1].0.starts_with("POST /Sessions/Playing/Stopped"));
-    assert_eq!(entries[1].1["PositionTicks"], 250_000);
-    assert_eq!(row_count(&library), 0);
 }

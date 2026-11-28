@@ -49,7 +49,7 @@ fn build_device_profile(
 
 fn transcode_video_codecs(caps: &HostCapabilities) -> String {
     let mut codecs = Vec::new();
-    for preferred in ["av1", "hevc", "h264"] {
+    for preferred in ["hevc", "h264"] {
         if caps.hw_video_codecs.iter().any(|c| c == preferred) {
             codecs.push(preferred);
         }
@@ -185,7 +185,7 @@ mod tests {
         );
         assert_eq!(
             passthrough["TranscodingProfiles"][0]["VideoCodec"],
-            "av1,hevc,h264"
+            "hevc,h264"
         );
         assert_eq!(passthrough["CodecProfiles"], serde_json::json!([]));
     }

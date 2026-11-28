@@ -180,11 +180,14 @@ fn trickplay_tile(
     }
     let path = items::trickplay_tile_path(item_id, width_val, tile_val);
     match scope.fetch(|client, _| client.get_bytes(&path, &query)) {
-        Ok(fetched) => {
-            let (bytes, content_type) = confirmed(services, fetched)?;
-            store_image(&cache_path, &bytes);
-            Ok(BinaryAnswer::bytes(content_type, bytes, NO_STORE))
-        }
+        Ok(fetched) => services
+            .session
+            .commit_if_current(&scope, stale_account_response, |live| {
+                let (bytes, content_type) =
+                    live.open(fetched).map_err(|_| stale_account_response())?;
+                store_image(&cache_path, &bytes);
+                Ok(BinaryAnswer::bytes(content_type, bytes, NO_STORE))
+            }),
         Err(error) => Err(scoped_failure(services, &scope, &error)),
     }
 }
