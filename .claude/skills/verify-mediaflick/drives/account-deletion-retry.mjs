@@ -50,6 +50,7 @@ export default async function accountDeletionRetry(ctx) {
     answer: (url, method) => {
       if (method === "POST" && url.pathname.startsWith("/Sessions/Playing")) {
         playstateRequests.push({ method, path: url.pathname, at: new Date().toISOString() })
+        return { status: 503, body: { error: "playstate blocked by account-deletion-retry" } }
       }
       return null
     },
@@ -95,14 +96,16 @@ export default async function accountDeletionRetry(ctx) {
     serverId = pendingEntries[0].serverId
     dbPath = libraryDbPath(ctx)
     report.seededPendingOutboxRows = seedQueuedStoppedRow(dbPath, serverId, userId)
-    ctx.check(report.seededPendingOutboxRows === 1, "seeded a queued Stopped outbox row under the pending deletion")
+    if (report.seededPendingOutboxRows !== 1) {
+      throw new Error(`expected 1 seeded playstate_outbox row, got ${report.seededPendingOutboxRows}`)
+    }
 
     await ctx.relaunch()
-    await ctx.find({ role: "textbox", name: "Server" }, { timeout: 20000 })
     await ctx.sleep(2000)
     const relaunchedPendingStatus = (await ctx.api("/api/status")).body
     report.authenticatedWhileDeletionPending = relaunchedPendingStatus.authenticated
     ctx.check(relaunchedPendingStatus.authenticated === false, "relaunching while deletion is still pending keeps the session signed out")
+    await ctx.find({ role: "textbox", name: "Server" }, { timeout: 20000 })
     report.pendingAfterBlockedRelaunch = pendingFor(ctx, userId).length
     ctx.check(report.pendingAfterBlockedRelaunch === 1, "the pending deletion stays queued while accounts.json.bak blocks cleanup")
     report.replayedOnPendingDeletionRelaunch = playstateRequests.length - beforePendingRelaunch
@@ -118,10 +121,22 @@ export default async function accountDeletionRetry(ctx) {
   ctx.revokeAppSessionAfterRun()
   report.pendingAfterSignIn = pendingFor(ctx, userId).length
   ctx.check(report.pendingAfterSignIn === 0, "signing in again finished the pending deletion")
+  await ctx.sleep(500)
   report.outboxRowsAfterDeletionFinished = countOutboxRows(dbPath, serverId, userId)
-  ctx.check(report.outboxRowsAfterDeletionFinished === 0, "finishing pending deletion purged the queued outbox row")
   report.replayedAfterFinishingDeletion = playstateRequests.length - beforePendingRelaunch
-  ctx.check(report.replayedAfterFinishingDeletion === 0, "finishing pending deletion sent zero queued playstate reports to Jellyfin")
+  const postCleanupFailures = []
+  if (report.outboxRowsAfterDeletionFinished !== 0) {
+    postCleanupFailures.push(`expected 0 playstate_outbox rows after finishing pending deletion, got ${report.outboxRowsAfterDeletionFinished}`)
+  }
+  if (report.replayedAfterFinishingDeletion !== 0) {
+    postCleanupFailures.push(`expected 0 replayed playstate requests after finishing pending deletion, got ${report.replayedAfterFinishingDeletion}`)
+  }
+  ctx.check(
+    postCleanupFailures.length === 0,
+    postCleanupFailures.length === 0
+      ? "finishing pending deletion purged the queued outbox row and sent zero playstate reports to Jellyfin"
+      : postCleanupFailures.join("; "),
+  )
   await ctx.screenshot("02-signed-in-again")
 
   await ctx.relaunch()
