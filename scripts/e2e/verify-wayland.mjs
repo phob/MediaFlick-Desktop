@@ -22,9 +22,10 @@ if (
   negativeControl !== null
   && negativeControl !== "forced-exit"
   && negativeControl !== "escalated-exit"
+  && negativeControl !== "protocol-error"
 ) {
   throw new Error(
-    `unknown negative control "${negativeControl}"; expected "forced-exit" or "escalated-exit"`,
+    `unknown negative control "${negativeControl}"; expected "forced-exit", "escalated-exit", or "protocol-error"`,
   )
 }
 
@@ -149,6 +150,7 @@ async function runPhase({
   forceSignal = null,
   blockWindowClose = false,
   gracefulTimeoutMs = 8000,
+  injectShutdownProtocolError = false,
 }) {
   const profileRoot = await mkdtemp(path.join(os.tmpdir(), `mf-wayland-${name}-`))
   const logFile = path.join(profileRoot, "app.log")
@@ -158,7 +160,18 @@ async function runPhase({
   const appArgs = ["--remote-debugging-port", String(port), "--log-level", "debug,cef.osr=debug,wayland=debug,wayland.host=debug"]
   const [cmd, args] = bwrapDri
     ? ["bwrap", ["--die-with-parent", "--dev-bind", "/", "/", "--tmpfs", "/dev/dri", "--", exe, ...appArgs]]
-    : [exe, appArgs]
+    : injectShutdownProtocolError
+      ? [
+          "sh",
+          [
+            "-c",
+            '"$@"; status=$?; printf "Protocol error 0 on object wl_surface@11: simulated shutdown error\\n" >&2; exit "$status"',
+            "--",
+            exe,
+            ...appArgs,
+          ],
+        ]
+      : [exe, appArgs]
 
   const child = spawn(cmd, args, { env, detached: true, stdio: ["ignore", "ignore", "pipe"] })
   const exited = new Promise((resolve) => child.once("exit", (code, signal) => resolve({ code, signal })))
@@ -201,7 +214,9 @@ async function runPhase({
     }
     const exit = await stopChild(child, exited, app, { forceSignal, gracefulTimeoutMs, stderrClosed })
     const finalLog = await readFile(logFile, "utf8").catch(() => logText)
-    const protocolError = /Wayland protocol error|wl_display.*error/i.test(`${finalLog}\n${stderr}`)
+    const protocolError = /Wayland protocol error|wl_display.*error|Protocol error \d+ on object/i.test(
+      `${finalLog}\n${stderr}`,
+    )
     if (protocolError) throw new Error(`${name} logged a Wayland protocol error`)
     if (exit.code !== 0 || exit.signal !== null || exit.escalated) {
       const details = exit.escalated
@@ -265,7 +280,9 @@ const selectedPhases =
     ? [{ ...phases[0], forceSignal: "SIGKILL" }]
     : negativeControl === "escalated-exit"
       ? [{ ...phases[0], blockWindowClose: true, gracefulTimeoutMs: 1000 }]
-      : phases
+      : negativeControl === "protocol-error"
+        ? [{ ...phases[0], injectShutdownProtocolError: true }]
+        : phases
 const reportPath = path.join(
   outDir,
   negativeControl ? `negative-control-${negativeControl}-report.json` : "report.json",

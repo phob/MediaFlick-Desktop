@@ -658,11 +658,22 @@ pub(crate) fn read_test_http_request(stream: &mut std::net::TcpStream) -> TestHt
     let head = String::from_utf8_lossy(&raw[..end - 4]);
     let mut lines = head.lines();
     let request_line = lines.next().unwrap_or_default().trim().to_string();
-    let token = lines.find_map(|header| {
-        let (name, value) = header.split_once(':')?;
-        name.eq_ignore_ascii_case("x-emby-token")
-            .then(|| value.trim().to_string())
-    });
+    let mut token = None;
+    for header in lines {
+        let Some((name, value)) = header.split_once(':') else {
+            continue;
+        };
+        if name.eq_ignore_ascii_case("x-emby-token") {
+            token = Some(value.trim().to_string());
+            break;
+        }
+        if name.eq_ignore_ascii_case("authorization")
+            && let Some((_, tail)) = value.split_once("Token=\"")
+            && let Some((parsed, _)) = tail.split_once('"')
+        {
+            token = Some(parsed.to_string());
+        }
+    }
     let body_end = (end + content_length).min(raw.len());
     let body = String::from_utf8_lossy(&raw[end..body_end]).into_owned();
     TestHttpRequest {

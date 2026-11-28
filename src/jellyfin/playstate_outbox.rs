@@ -1,4 +1,4 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::thread::{self, JoinHandle};
@@ -78,12 +78,19 @@ pub(crate) struct OutboxRow {
     pub(crate) payload_json: String,
 }
 
+#[derive(Clone, Copy)]
+struct OutcomeRow {
+    id: i64,
+    revision: i64,
+    kind: OutboxKind,
+}
+
 #[derive(Default)]
 struct OutboxState {
     stopped: bool,
     wake_seq: u64,
     idle_seq: u64,
-    paused_accounts: HashSet<AccountKey>,
+    paused_generations: HashMap<AccountKey, u64>,
     stopped_sessions: VecDeque<(AccountKey, String, String)>,
 }
 
@@ -166,8 +173,14 @@ impl PlaystateOutbox {
     ) -> bool {
         let Ok(persisted) =
             self.session
-                .commit_if_current(scope, || (), |live| Ok(persist(live.account())))
+                .commit_playstate(scope, || (), |account| Ok(persist(account)))
         else {
+            tracing::debug!(
+                target: "jellyfin.playstate",
+                server_id = scope.account().server_id(),
+                user_id = scope.account().user_id(),
+                "dropped playstate outbox write for invalidated session"
+            );
             return false;
         };
         self.finish_persist(persisted)
@@ -316,7 +329,7 @@ impl PlaystateOutbox {
     pub fn wake_account(&self, account: &AccountKey) {
         {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-            state.paused_accounts.remove(account);
+            state.paused_generations.remove(account);
             state.wake_seq = state.wake_seq.saturating_add(1);
         }
         let _ = self.library.with_connection(|connection| {
@@ -372,7 +385,7 @@ impl PlaystateOutbox {
     pub fn delete_account(&self, account: &AccountKey) -> rusqlite::Result<()> {
         {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-            state.paused_accounts.remove(account);
+            state.paused_generations.remove(account);
             state
                 .stopped_sessions
                 .retain(|(stored, _, _)| stored != account);
@@ -454,10 +467,18 @@ impl PlaystateOutbox {
         })
     }
 
-    fn next_due_row(&self, account: &AccountKey, now: i64) -> rusqlite::Result<Option<OutboxRow>> {
+    fn next_due_row(
+        &self,
+        account: &AccountKey,
+        generation: u64,
+        now: i64,
+    ) -> rusqlite::Result<Option<OutboxRow>> {
         let paused = {
             let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-            state.paused_accounts.contains(account)
+            state
+                .paused_generations
+                .get(account)
+                .is_some_and(|&paused_generation| paused_generation >= generation)
         };
         if paused {
             return Ok(None);
@@ -519,17 +540,17 @@ impl PlaystateOutbox {
     fn record_outcome(
         &self,
         account: &AccountKey,
-        row_id: i64,
-        row_revision: i64,
-        row_kind: OutboxKind,
+        generation: u64,
+        target: OutcomeRow,
         outcome: Result<(), ApiError>,
         now: i64,
     ) -> rusqlite::Result<()> {
+        let row_kind = target.kind.as_str();
         match outcome {
             Ok(()) => self.library.with_connection(|connection| {
                 connection.execute(
                     "DELETE FROM playstate_outbox WHERE id = ?1 AND revision = ?2 AND kind = ?3",
-                    params![row_id, row_revision, row_kind.as_str()],
+                    params![target.id, target.revision, row_kind],
                 )?;
                 Ok(())
             }),
@@ -537,8 +558,10 @@ impl PlaystateOutbox {
                 self.state
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .paused_accounts
-                    .insert(account.clone());
+                    .paused_generations
+                    .entry(account.clone())
+                    .and_modify(|paused| *paused = (*paused).max(generation))
+                    .or_insert(generation);
                 Ok(())
             }
             Err(ApiError::Status { status } | ApiError::Remote { status, .. })
@@ -547,7 +570,7 @@ impl PlaystateOutbox {
                 self.library.with_connection(|connection| {
                     connection.execute(
                         "DELETE FROM playstate_outbox WHERE id = ?1 AND revision = ?2 AND kind = ?3",
-                        params![row_id, row_revision, row_kind.as_str()],
+                        params![target.id, target.revision, row_kind],
                     )?;
                     Ok(())
                 })
@@ -560,7 +583,7 @@ impl PlaystateOutbox {
                     let attempts: Option<i64> = connection
                         .query_row(
                             "SELECT attempts FROM playstate_outbox WHERE id = ?1 AND revision = ?2 AND kind = ?3",
-                            params![row_id, row_revision, row_kind.as_str()],
+                            params![target.id, target.revision, row_kind],
                             |row| row.get(0),
                         )
                         .optional()?;
@@ -574,9 +597,9 @@ impl PlaystateOutbox {
                          SET attempts = ?4, next_retry_at = ?5, updated_at = ?6
                          WHERE id = ?1 AND revision = ?2 AND kind = ?3",
                         params![
-                            row_id,
-                            row_revision,
-                            row_kind.as_str(),
+                            target.id,
+                            target.revision,
+                            row_kind,
                             attempts + 1,
                             now + delay,
                             now
@@ -603,7 +626,7 @@ impl PlaystateOutbox {
     #[cfg(test)]
     pub(crate) fn is_account_paused(&self, account: &AccountKey) -> bool {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        state.paused_accounts.contains(account)
+        state.paused_generations.contains_key(account)
     }
 
     #[cfg(test)]
@@ -612,7 +635,7 @@ impl PlaystateOutbox {
         account: &AccountKey,
         now: i64,
     ) -> rusqlite::Result<Option<OutboxRow>> {
-        self.next_due_row(account, now)
+        self.next_due_row(account, 0, now)
     }
 
     #[cfg(test)]
@@ -625,7 +648,17 @@ impl PlaystateOutbox {
         outcome: Result<(), ApiError>,
         now: i64,
     ) -> rusqlite::Result<()> {
-        self.record_outcome(account, row_id, row_revision, row_kind, outcome, now)
+        self.record_outcome(
+            account,
+            0,
+            OutcomeRow {
+                id: row_id,
+                revision: row_revision,
+                kind: row_kind,
+            },
+            outcome,
+            now,
+        )
     }
 }
 
@@ -754,7 +787,7 @@ fn drain_cycle(outbox: &PlaystateOutbox) -> u64 {
             break;
         }
         let now = now_unix_secs();
-        let Ok(Some(row)) = outbox.next_due_row(scope.account(), now) else {
+        let Ok(Some(row)) = outbox.next_due_row(scope.account(), scope.generation(), now) else {
             break;
         };
         let endpoint = row.kind.endpoint();
@@ -788,9 +821,12 @@ fn drain_cycle(outbox: &PlaystateOutbox) -> u64 {
         };
         if let Err(error) = outbox.record_outcome(
             scope.account(),
-            row.id,
-            row.revision,
-            row.kind,
+            scope.generation(),
+            OutcomeRow {
+                id: row.id,
+                revision: row.revision,
+                kind: row.kind,
+            },
             outcome,
             now_unix_secs(),
         ) {

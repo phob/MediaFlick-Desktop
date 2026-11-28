@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -11,6 +11,7 @@ use serde_json::Value;
 use super::tests::{SECRET_TOKEN, TempDbDir, entry, row_count};
 use super::{OutboxKind, OutboxRow, PlaystateOutbox};
 use crate::app::services::ShellBridge;
+use crate::jellyfin::api::ApiError;
 use crate::jellyfin::session::Session;
 use crate::library::{Library, StoredCredentials};
 use crate::preferences::AccountKey;
@@ -329,4 +330,222 @@ fn late_playback_stop_after_account_deletion_never_enqueues_outbox_row() {
 
     env.services.playstate_outbox.shutdown();
     assert_eq!(row_count(&env.services.library), 0);
+}
+
+type RecordedStops = Arc<Mutex<Vec<(Option<String>, String)>>>;
+type HoldGate = (std::sync::mpsc::Sender<()>, Arc<(Mutex<bool>, Condvar)>);
+
+struct MockAuthPlaystateServer {
+    url: String,
+    stop: Arc<AtomicBool>,
+    handle: Option<thread::JoinHandle<()>>,
+    stops: RecordedStops,
+}
+
+impl MockAuthPlaystateServer {
+    fn start(hold_old_token_401: Option<HoldGate>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        listener.set_nonblocking(true).expect("nonblocking");
+        let url = format!("http://{}", listener.local_addr().expect("addr"));
+        let stop = Arc::new(AtomicBool::new(false));
+        let stops = Arc::new(Mutex::new(Vec::new()));
+        let stop_srv = Arc::clone(&stop);
+        let stops_srv = Arc::clone(&stops);
+        let hold = hold_old_token_401.map(|(tx, gate)| (Arc::new(Mutex::new(Some(tx))), gate));
+        let handle = thread::spawn(move || {
+            let mut conns = Vec::new();
+            while !stop_srv.load(Ordering::Relaxed) {
+                let Some(mut stream) =
+                    accept_within(&listener, Instant::now() + Duration::from_millis(50))
+                else {
+                    continue;
+                };
+                let stops_conn = Arc::clone(&stops_srv);
+                let hold_conn = hold.clone();
+                conns.push(thread::spawn(move || {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                    let req = crate::jellyfin::playback_reporter::read_test_http_request(&mut stream);
+                    let (status, body) = if req.request_line.starts_with("GET /System/Info/Public") {
+                        (
+                            "200 OK",
+                            r#"{"Version":"10.11.0","ServerName":"Test","Id":"server"}"#,
+                        )
+                    } else if req.request_line.starts_with("POST /Users/AuthenticateByName") {
+                        (
+                            "200 OK",
+                            r#"{"AccessToken":"fresh-token","ServerId":"server","User":{"Id":"user","Name":"Tester"}}"#,
+                        )
+                    } else if req.request_line.starts_with("POST /Sessions/Playing/Stopped") {
+                        stops_conn.lock().expect("lock").push((req.token.clone(), req.body));
+                        if let Some((tx_slot, gate)) = hold_conn
+                            && req.token.as_deref() == Some("token")
+                        {
+                            if let Some(tx) = tx_slot.lock().expect("tx").take() {
+                                let _ = tx.send(());
+                            }
+                            let (lock, cvar) = &*gate;
+                            let mut guard = lock.lock().expect("gate");
+                            let deadline = Instant::now() + Duration::from_secs(5);
+                            while !*guard {
+                                let rem = deadline.saturating_duration_since(Instant::now());
+                                if rem.is_zero() {
+                                    break;
+                                }
+                                let (next, _) = cvar.wait_timeout(guard, rem).expect("wait");
+                                guard = next;
+                            }
+                            drop(guard);
+                            ("401 Unauthorized", "")
+                        } else {
+                            ("204 No Content", "")
+                        }
+                    } else {
+                        ("204 No Content", "")
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                    let _ = stream.flush();
+                }));
+            }
+            for conn in conns {
+                let _ = conn.join();
+            }
+        });
+        Self {
+            url,
+            stop,
+            handle: Some(handle),
+            stops,
+        }
+    }
+
+    fn shutdown(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for MockAuthPlaystateServer {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+#[test]
+fn token_expiry_preserves_stopped_report_and_drains_after_reauth() {
+    let mut server = MockAuthPlaystateServer::start(None);
+    let env = crate::app::services::test_support::TestServices::signed_in(&server.url);
+    let old_scope = env.services.session.scope().expect("scope");
+
+    let mut request = crate::playback::PlaybackRequest::new(format!(
+        "{}/Videos/item-exp/stream?api_key=token",
+        server.url
+    ));
+    request.item_id = Some("item-exp".to_string());
+    request.play_session_id = Some("ps-exp".to_string());
+    request.play_method = Some("DirectPlay".to_string());
+    request.device_id = Some("dev-exp".to_string());
+    request.headers = vec![crate::playback::HttpHeader {
+        name: "X-Emby-Token".to_string(),
+        value: "token".to_string(),
+    }];
+    request.session_scope = Some(old_scope.clone());
+    request.playstate_outbox = Some(Arc::clone(&env.services.playstate_outbox));
+
+    let reporter =
+        crate::jellyfin::playback_reporter::PlaybackReporter::from_launch(&request).expect("rep");
+    env.services
+        .session
+        .note_scoped_error(&old_scope, &ApiError::Unauthorized);
+
+    reporter.report_progress(&crate::playback::ReportingState {
+        position_ticks: 80_000,
+        ..Default::default()
+    });
+    reporter.report_stopped(
+        &crate::playback::ReportingState {
+            position_ticks: 95_000,
+            ..Default::default()
+        },
+        false,
+    );
+    assert_eq!(row_count(&env.services.library), 1);
+
+    env.services
+        .session
+        .login(&server.url, "Tester", "pass")
+        .expect("re-login");
+    env.services
+        .playstate_outbox
+        .wake_account(old_scope.account());
+    assert!(
+        env.services
+            .playstate_outbox
+            .flush_active(Duration::from_secs(5))
+    );
+
+    env.services.playstate_outbox.shutdown();
+    server.shutdown();
+
+    assert_eq!(row_count(&env.services.library), 0);
+    let stops = server.stops.lock().expect("stops");
+    assert_eq!(stops.len(), 1);
+    assert_eq!(stops[0].0.as_deref(), Some("fresh-token"));
+    let body: Value = serde_json::from_str(&stops[0].1).expect("body json");
+    drop(stops);
+    assert_eq!(body["PositionTicks"], 95_000);
+}
+
+#[test]
+fn stale_401_from_old_token_does_not_pause_outbox_after_reauth() {
+    let (in_flight_tx, in_flight_rx) = std::sync::mpsc::channel();
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let mut server = MockAuthPlaystateServer::start(Some((in_flight_tx, Arc::clone(&gate))));
+
+    let env = crate::app::services::test_support::TestServices::signed_in(&server.url);
+    let scope1 = env.services.session.scope().expect("scope");
+
+    assert!(env.services.playstate_outbox.enqueue_stopped_scoped(
+        &scope1,
+        &entry("item-s401", "ps-s401", "DirectPlay", 120_000, false),
+    ));
+
+    in_flight_rx
+        .recv_timeout(Duration::from_secs(3))
+        .expect("old request reached server");
+
+    env.services
+        .session
+        .login(&server.url, "Tester", "pass")
+        .expect("re-login");
+    env.services.playstate_outbox.wake_account(scope1.account());
+
+    {
+        let mut released = gate.0.lock().expect("lock");
+        *released = true;
+        drop(released);
+        gate.1.notify_all();
+    }
+
+    assert!(
+        env.services
+            .playstate_outbox
+            .flush_active(Duration::from_secs(5))
+    );
+
+    env.services.playstate_outbox.shutdown();
+    server.shutdown();
+
+    assert_eq!(row_count(&env.services.library), 0);
+    let stops = server.stops.lock().expect("stops");
+    assert_eq!(stops.len(), 2);
+    assert_eq!(stops[0].0.as_deref(), Some("token"));
+    assert_eq!(stops[1].0.as_deref(), Some("fresh-token"));
+    drop(stops);
 }
