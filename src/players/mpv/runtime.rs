@@ -348,8 +348,8 @@ fn default_platform_options(
     if target_windows {
         &[
             ("vo", "gpu-next"),
-            ("gpu-api", "d3d11,vulkan"),
-            ("gpu-context", "d3d11,winvk"),
+            ("gpu-api", "d3d11,opengl"),
+            ("gpu-context", "d3d11,win"),
             ("d3d11-flip", "yes"),
             ("target-colorspace-hint", "auto"),
             ("osd-level", "0"),
