@@ -18,8 +18,14 @@ const { values: options } = parseArgs({
   },
 })
 const negativeControl = options["negative-control"] ?? null
-if (negativeControl !== null && negativeControl !== "forced-exit") {
-  throw new Error(`unknown negative control "${negativeControl}"; expected "forced-exit"`)
+if (
+  negativeControl !== null
+  && negativeControl !== "forced-exit"
+  && negativeControl !== "escalated-exit"
+) {
+  throw new Error(
+    `unknown negative control "${negativeControl}"; expected "forced-exit" or "escalated-exit"`,
+  )
 }
 
 if (process.platform !== "linux") throw new Error("verify-wayland.mjs supports Linux only")
@@ -71,7 +77,12 @@ function buildIsolatedEnv(profileRoot, logFile, extraEnv = {}) {
   return { ...env, ...extraEnv }
 }
 
-async function stopChild(child, exited, app, { forceSignal = null } = {}) {
+async function stopChild(
+  child,
+  exited,
+  app,
+  { forceSignal = null, gracefulTimeoutMs = 8000, stderrClosed = Promise.resolve() } = {},
+) {
   const signalGroup = (sig) => {
     try {
       process.kill(-child.pid, sig)
@@ -82,9 +93,15 @@ async function stopChild(child, exited, app, { forceSignal = null } = {}) {
       }
     }
   }
+  const finishStderr = async () => {
+    if (child.stderr) {
+      await Promise.race([stderrClosed, sleep(500)])
+      child.stderr.destroy()
+    }
+  }
   if (child.exitCode !== null || child.signalCode !== null) {
     signalGroup("SIGKILL")
-    child.stderr?.destroy()
+    await finishStderr()
     return { code: child.exitCode, signal: child.signalCode, escalated: false }
   }
   if (forceSignal) {
@@ -92,33 +109,47 @@ async function stopChild(child, exited, app, { forceSignal = null } = {}) {
     signalGroup(forceSignal)
     const forced = await Promise.race([exited, sleep(4000).then(() => null)])
     signalGroup("SIGKILL")
-    child.stderr?.destroy()
-    return { ...(forced ?? (await exited)), escalated: false }
+    const result = forced ?? (await exited)
+    await finishStderr()
+    return { ...result, escalated: false }
   }
   try {
     await Promise.race([app?.evaluate("window.close(), true"), sleep(3000)])
   } catch {
   }
   app?.close()
-  const winner = await Promise.race([exited, sleep(8000).then(() => null)])
+  const winner = await Promise.race([exited, sleep(gracefulTimeoutMs).then(() => null)])
   if (winner) {
     signalGroup("SIGKILL")
-    child.stderr?.destroy()
+    await finishStderr()
     return { ...winner, escalated: false }
   }
-  signalGroup("SIGTERM")
+  try {
+    child.kill("SIGTERM")
+  } catch {
+  }
   const termed = await Promise.race([exited, sleep(4000).then(() => null)])
   if (termed) {
     signalGroup("SIGKILL")
-    child.stderr?.destroy()
+    await finishStderr()
     return { ...termed, escalated: true }
   }
   signalGroup("SIGKILL")
-  child.stderr?.destroy()
-  return { ...(await exited), escalated: true }
+  const killed = await exited
+  await finishStderr()
+  return { ...killed, escalated: true }
 }
 
-async function runPhase({ name, bwrapDri, extraEnv = {}, waitLogsBeforeConnect = false, requiredLogs, forceSignal = null }) {
+async function runPhase({
+  name,
+  bwrapDri,
+  extraEnv = {},
+  waitLogsBeforeConnect = false,
+  requiredLogs,
+  forceSignal = null,
+  blockWindowClose = false,
+  gracefulTimeoutMs = 8000,
+}) {
   const profileRoot = await mkdtemp(path.join(os.tmpdir(), `mf-wayland-${name}-`))
   const logFile = path.join(profileRoot, "app.log")
   const screenshotPath = path.join(outDir, `${name}.png`)
@@ -131,6 +162,12 @@ async function runPhase({ name, bwrapDri, extraEnv = {}, waitLogsBeforeConnect =
 
   const child = spawn(cmd, args, { env, detached: true, stdio: ["ignore", "ignore", "pipe"] })
   const exited = new Promise((resolve) => child.once("exit", (code, signal) => resolve({ code, signal })))
+  const stderrClosed = child.stderr
+    ? new Promise((resolve) => {
+        child.stderr.once("close", resolve)
+        child.stderr.once("error", resolve)
+      })
+    : Promise.resolve()
   let stderr = ""
   child.stderr?.on("data", (chunk) => {
     stderr += chunk.toString("utf8")
@@ -159,9 +196,13 @@ async function runPhase({ name, bwrapDri, extraEnv = {}, waitLogsBeforeConnect =
         logText = await waitForLog(logFile, check.pattern, check.label, 15000)
       }
     }
-    const protocolError = /Wayland protocol error|wl_display.*error/i.test(`${logText}\n${stderr}`)
+    if (blockWindowClose) {
+      await app.evaluate("window.close = () => false; true")
+    }
+    const exit = await stopChild(child, exited, app, { forceSignal, gracefulTimeoutMs, stderrClosed })
+    const finalLog = await readFile(logFile, "utf8").catch(() => logText)
+    const protocolError = /Wayland protocol error|wl_display.*error/i.test(`${finalLog}\n${stderr}`)
     if (protocolError) throw new Error(`${name} logged a Wayland protocol error`)
-    const exit = await stopChild(child, exited, app, { forceSignal })
     if (exit.code !== 0 || exit.signal !== null || exit.escalated) {
       const details = exit.escalated
         ? `code=${exit.code}, signal=${exit.signal}, escalated`
@@ -181,7 +222,7 @@ async function runPhase({ name, bwrapDri, extraEnv = {}, waitLogsBeforeConnect =
       exit: { code: exit.code, signal: exit.signal },
     }
   } finally {
-    await stopChild(child, exited, app).catch(() => {})
+    await stopChild(child, exited, app, { stderrClosed }).catch(() => {})
     await rm(profileRoot, { recursive: true, force: true }).catch(() => {})
   }
 }
@@ -219,8 +260,16 @@ const phases = [
   },
 ]
 
-const selectedPhases = negativeControl === "forced-exit" ? [{ ...phases[0], forceSignal: "SIGKILL" }] : phases
-const reportPath = path.join(outDir, negativeControl ? "negative-control-report.json" : "report.json")
+const selectedPhases =
+  negativeControl === "forced-exit"
+    ? [{ ...phases[0], forceSignal: "SIGKILL" }]
+    : negativeControl === "escalated-exit"
+      ? [{ ...phases[0], blockWindowClose: true, gracefulTimeoutMs: 1000 }]
+      : phases
+const reportPath = path.join(
+  outDir,
+  negativeControl ? `negative-control-${negativeControl}-report.json` : "report.json",
+)
 const results = []
 let failed = false
 for (const phase of selectedPhases) {

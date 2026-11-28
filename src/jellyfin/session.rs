@@ -106,6 +106,16 @@ pub struct SessionScope {
     user_id: String,
 }
 
+impl std::fmt::Debug for SessionScope {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SessionScope")
+            .field("generation", &self.generation)
+            .field("account", &self.account)
+            .finish()
+    }
+}
+
 pub struct LogoutTarget {
     generation: u64,
     scope: Option<SessionScope>,

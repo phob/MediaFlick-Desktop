@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 
 use super::api::ApiError;
-use super::session::Session;
+use super::session::{Session, SessionScope};
 use crate::library::Library;
 use crate::preferences::AccountKey;
 
@@ -132,7 +132,55 @@ impl PlaystateOutbox {
         outbox
     }
 
-    pub fn enqueue_start(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
+    pub fn enqueue_start_scoped(&self, scope: &SessionScope, entry: &OutboxEntry) -> bool {
+        self.enqueue_scoped(scope, |account| self.persist_start(account, entry))
+    }
+
+    pub fn enqueue_progress_scoped(&self, scope: &SessionScope, entry: &OutboxEntry) -> bool {
+        self.enqueue_scoped(scope, |account| self.persist_progress(account, entry))
+    }
+
+    pub fn enqueue_stopped_scoped(&self, scope: &SessionScope, entry: &OutboxEntry) -> bool {
+        self.enqueue_scoped(scope, |account| self.persist_stopped(account, entry))
+    }
+
+    #[cfg(test)]
+    pub(super) fn enqueue_start(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
+        self.finish_persist(self.persist_start(account, entry))
+    }
+
+    #[cfg(test)]
+    pub(super) fn enqueue_progress(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
+        self.finish_persist(self.persist_progress(account, entry))
+    }
+
+    #[cfg(test)]
+    pub(super) fn enqueue_stopped(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
+        self.finish_persist(self.persist_stopped(account, entry))
+    }
+
+    fn enqueue_scoped(
+        &self,
+        scope: &SessionScope,
+        persist: impl FnOnce(&AccountKey) -> bool,
+    ) -> bool {
+        let Ok(persisted) =
+            self.session
+                .commit_if_current(scope, || (), |live| Ok(persist(live.account())))
+        else {
+            return false;
+        };
+        self.finish_persist(persisted)
+    }
+
+    fn finish_persist(&self, persisted: bool) -> bool {
+        if persisted {
+            self.bump_and_notify();
+        }
+        persisted
+    }
+
+    fn persist_start(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
         if !entry.play_session_id.is_empty()
             && self.is_session_stopped(account, &entry.item_id, &entry.play_session_id)
         {
@@ -164,11 +212,7 @@ impl PlaystateOutbox {
             Ok(true)
         });
         match result {
-            Ok(true) => {
-                self.bump_and_notify();
-                true
-            }
-            Ok(false) => false,
+            Ok(persisted) => persisted,
             Err(error) => {
                 tracing::warn!(target: "jellyfin.playstate", "failed to persist start in outbox: {error}");
                 false
@@ -176,7 +220,7 @@ impl PlaystateOutbox {
         }
     }
 
-    pub fn enqueue_progress(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
+    fn persist_progress(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
         if !entry.play_session_id.is_empty()
             && self.is_session_stopped(account, &entry.item_id, &entry.play_session_id)
         {
@@ -208,11 +252,7 @@ impl PlaystateOutbox {
             Ok(true)
         });
         match result {
-            Ok(true) => {
-                self.bump_and_notify();
-                true
-            }
-            Ok(false) => false,
+            Ok(persisted) => persisted,
             Err(error) => {
                 tracing::warn!(target: "jellyfin.playstate", "failed to persist progress in outbox: {error}");
                 false
@@ -220,7 +260,7 @@ impl PlaystateOutbox {
         }
     }
 
-    pub fn enqueue_stopped(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
+    fn persist_stopped(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
         if !entry.play_session_id.is_empty() {
             self.mark_session_stopped(account, &entry.item_id, &entry.play_session_id);
         }
@@ -265,10 +305,7 @@ impl PlaystateOutbox {
             Ok(())
         });
         match result {
-            Ok(()) => {
-                self.bump_and_notify();
-                true
-            }
+            Ok(()) => true,
             Err(error) => {
                 tracing::warn!(target: "jellyfin.playstate", "failed to persist stop in outbox: {error}");
                 false

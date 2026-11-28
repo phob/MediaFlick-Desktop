@@ -6,11 +6,11 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use super::playstate_outbox::{OutboxEntry, PlaystateOutbox};
+use super::session::SessionScope;
 use crate::app::{logger, urls};
 use crate::playback::{
     HttpHeader, PlaybackRequest, QueueReport, ReportingState, non_empty, query_auth_token,
 };
-use crate::preferences::AccountKey;
 
 const HTTP_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -31,7 +31,7 @@ pub struct PlaybackSession {
     playback_start_time_ticks: i64,
     auth_headers: Vec<HttpHeader>,
     queue: Option<Value>,
-    account: Option<AccountKey>,
+    session_scope: Option<SessionScope>,
     device_id: Option<String>,
     outbox: Option<Arc<PlaystateOutbox>>,
 }
@@ -66,9 +66,9 @@ impl PlaybackReporter {
 
     pub fn report_start(&self, state: &ReportingState) {
         let body = playback_progress_body(&self.session, state);
-        if let (Some(outbox), Some(account)) = (&self.session.outbox, &self.session.account) {
+        if let (Some(outbox), Some(scope)) = (&self.session.outbox, &self.session.session_scope) {
             let entry = outbox_entry(&self.session, state, false, body);
-            if outbox.enqueue_start(account, &entry) {
+            if outbox.enqueue_start_scoped(scope, &entry) {
                 self.log_queued_playstate("Sessions/Playing", state, &entry.payload);
             }
             return;
@@ -78,9 +78,9 @@ impl PlaybackReporter {
 
     pub fn report_progress(&self, state: &ReportingState) {
         let body = playback_progress_body(&self.session, state);
-        if let (Some(outbox), Some(account)) = (&self.session.outbox, &self.session.account) {
+        if let (Some(outbox), Some(scope)) = (&self.session.outbox, &self.session.session_scope) {
             let entry = outbox_entry(&self.session, state, false, body);
-            if outbox.enqueue_progress(account, &entry) {
+            if outbox.enqueue_progress_scoped(scope, &entry) {
                 self.log_queued_playstate("Sessions/Playing/Progress", state, &entry.payload);
             }
             return;
@@ -90,9 +90,9 @@ impl PlaybackReporter {
 
     pub fn report_stopped(&self, state: &ReportingState, failed: bool) {
         let body = playback_stop_body(&self.session, state, failed);
-        if let (Some(outbox), Some(account)) = (&self.session.outbox, &self.session.account) {
+        if let (Some(outbox), Some(scope)) = (&self.session.outbox, &self.session.session_scope) {
             let entry = outbox_entry(&self.session, state, failed, body);
-            if outbox.enqueue_stopped(account, &entry) {
+            if outbox.enqueue_stopped_scoped(scope, &entry) {
                 self.log_queued_playstate("Sessions/Playing/Stopped", state, &entry.payload);
             }
             return;
@@ -309,7 +309,7 @@ impl PlaybackSession {
             playback_start_time_ticks: unix_now_ticks(),
             auth_headers,
             queue: launch.queue.as_ref().map(now_playing_queue),
-            account: launch.account.clone(),
+            session_scope: launch.session_scope.clone(),
             device_id: non_empty(launch.device_id.as_deref()).map(str::to_string),
             outbox: launch.playstate_outbox.clone(),
         })

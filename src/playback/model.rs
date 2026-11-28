@@ -127,7 +127,7 @@ pub struct PlaybackRequest {
     pub subtitle_url: Option<String>,
     pub play_method: Option<String>,
     pub queue: Option<QueueReport>,
-    pub account: Option<crate::preferences::AccountKey>,
+    pub session_scope: Option<crate::jellyfin::session::SessionScope>,
     pub playstate_outbox:
         Option<std::sync::Arc<crate::jellyfin::playstate_outbox::PlaystateOutbox>>,
 }

@@ -281,3 +281,52 @@ fn enqueue_start_and_progress_survive_concurrent_wal_writes() {
         "progress drops under concurrent WAL writes"
     );
 }
+
+#[test]
+fn late_playback_stop_after_account_deletion_never_enqueues_outbox_row() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let server_url = format!("http://{}", listener.local_addr().expect("addr"));
+    drop(listener);
+
+    let env = crate::app::services::test_support::TestServices::signed_in(&server_url);
+    let scope = env.services.session.scope().expect("scope");
+    let mut request = crate::playback::PlaybackRequest::new(format!(
+        "{server_url}/Videos/item-del/stream?api_key=token"
+    ));
+    request.item_id = Some("item-del".to_string());
+    request.play_session_id = Some("ps-del".to_string());
+    request.play_method = Some("DirectPlay".to_string());
+    request.device_id = Some("dev-del".to_string());
+    request.headers = vec![crate::playback::HttpHeader {
+        name: "X-Emby-Token".to_string(),
+        value: "token".to_string(),
+    }];
+    request.session_scope = Some(scope.clone());
+    request.playstate_outbox = Some(Arc::clone(&env.services.playstate_outbox));
+
+    let reporter =
+        crate::jellyfin::playback_reporter::PlaybackReporter::from_launch(&request).expect("rep");
+    reporter.report_start(&crate::playback::ReportingState::default());
+
+    crate::app::services::delete_local_account_data(&env.services)
+        .expect("delete local account data");
+
+    reporter.report_progress(&crate::playback::ReportingState {
+        position_ticks: 50_000,
+        ..Default::default()
+    });
+    reporter.report_stopped(
+        &crate::playback::ReportingState {
+            position_ticks: 60_000,
+            ..Default::default()
+        },
+        false,
+    );
+    assert!(!env.services.playstate_outbox.enqueue_stopped_scoped(
+        &scope,
+        &entry("item-del", "ps-del-2", "DirectPlay", 70_000, false),
+    ));
+
+    env.services.playstate_outbox.shutdown();
+    assert_eq!(row_count(&env.services.library), 0);
+}

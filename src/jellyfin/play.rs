@@ -97,7 +97,7 @@ pub fn start(
                 "starting playback"
             );
             let mut launch = prepared.request.clone();
-            launch.account = Some(scope.account().clone());
+            launch.session_scope = Some(scope.clone());
             launch.playstate_outbox = Some(Arc::clone(&services.playstate_outbox));
             playback.open(
                 player_path,
