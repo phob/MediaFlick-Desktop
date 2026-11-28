@@ -37,6 +37,7 @@ struct SessionState {
     next_policy_retry_at: Option<Instant>,
     expired: bool,
     generation: u64,
+    account_epoch: u64,
     deleting: bool,
 }
 
@@ -100,10 +101,22 @@ pub struct Session {
 #[derive(Clone)]
 pub struct SessionScope {
     generation: u64,
+    account_epoch: u64,
     account: AccountKey,
     server_url: String,
     client: JellyfinClient,
     user_id: String,
+}
+
+impl std::fmt::Debug for SessionScope {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SessionScope")
+            .field("generation", &self.generation)
+            .field("account_epoch", &self.account_epoch)
+            .field("account", &self.account)
+            .finish()
+    }
 }
 
 pub struct LogoutTarget {
@@ -182,6 +195,21 @@ impl Live {
     }
 }
 
+pub struct PlaystatePermit {
+    account: AccountKey,
+}
+
+impl PlaystatePermit {
+    pub fn account(&self) -> &AccountKey {
+        &self.account
+    }
+
+    #[cfg(test)]
+    pub fn for_test(account: AccountKey) -> Self {
+        Self { account }
+    }
+}
+
 impl SessionCore {
     fn read(&self) -> SessionState {
         self.state
@@ -205,6 +233,24 @@ impl SessionCore {
         }
         commit(&Live {
             generation: scope.generation,
+            account: scope.account.clone(),
+        })
+    }
+
+    fn commit_playstate<T, E>(
+        &self,
+        scope: &SessionScope,
+        stale: impl FnOnce() -> E,
+        commit: impl FnOnce(&PlaystatePermit) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let _gate = self
+            .operation_gate
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !self.read().can_persist_playstate(scope) {
+            return Err(stale());
+        }
+        commit(&PlaystatePermit {
             account: scope.account.clone(),
         })
     }
@@ -265,6 +311,7 @@ impl SessionCore {
         state.expired = false;
         state.deleting = false;
         state.generation = next_generation(state.generation);
+        state.account_epoch = next_generation(state.account_epoch);
         drop(state);
         Ok(())
     }
@@ -285,9 +332,11 @@ impl Session {
             next_policy_retry_at: None,
             expired: false,
             generation: 0,
+            account_epoch: 0,
             deleting: false,
         };
         state.generation = u64::from(state.is_authenticated());
+        state.account_epoch = state.generation;
         Self {
             core: Arc::new(SessionCore {
                 library,
@@ -376,6 +425,15 @@ impl Session {
         commit: impl FnOnce(&Live) -> Result<T, E>,
     ) -> Result<T, E> {
         self.core.commit_if_current(scope, stale, commit)
+    }
+
+    pub fn commit_playstate<T, E>(
+        &self,
+        scope: &SessionScope,
+        stale: impl FnOnce() -> E,
+        commit: impl FnOnce(&PlaystatePermit) -> Result<T, E>,
+    ) -> Result<T, E> {
+        self.core.commit_playstate(scope, stale, commit)
     }
 
     pub fn confirm<T>(&self, scoped: Scoped<T>) -> Result<T, ApiError> {
@@ -598,6 +656,11 @@ impl Session {
             .map_err(|error| storage_error(&error))?;
 
         if let Ok(mut state) = self.core.state.write() {
+            let same_active_account = !state.deleting
+                && state.account_key().as_ref().is_some_and(|account| {
+                    account.server_id() == credentials.server_id
+                        && account.user_id() == credentials.user_id
+                });
             state.server_url = Some(server_url.to_string());
             state.server_id = Some(credentials.server_id);
             state.user_id = Some(credentials.user_id);
@@ -609,6 +672,9 @@ impl Session {
             state.expired = false;
             state.deleting = false;
             state.generation = next_generation(state.generation);
+            if !same_active_account {
+                state.account_epoch = next_generation(state.account_epoch);
+            }
         }
         Ok(switched_account)
     }
@@ -684,6 +750,7 @@ impl Session {
             return false;
         }
         state.generation = next_generation(state.generation);
+        state.account_epoch = next_generation(state.account_epoch);
         state.deleting = true;
         true
     }
@@ -771,6 +838,7 @@ impl SessionState {
         let parts = self.authenticated_parts()?;
         Ok(SessionScope {
             generation: self.generation,
+            account_epoch: self.account_epoch,
             account: parts.account,
             server_url: parts.server_url.to_string(),
             client: JellyfinClient::new(parts.server_url, &self.device_id, Some(parts.token)),
@@ -784,6 +852,12 @@ impl SessionState {
 
     fn matches(&self, scope: &SessionScope) -> bool {
         self.is_current(scope.generation, scope.account())
+    }
+
+    fn can_persist_playstate(&self, scope: &SessionScope) -> bool {
+        !self.deleting
+            && self.account_epoch == scope.account_epoch
+            && self.account_key().as_ref() == Some(scope.account())
     }
 
     fn is_current(&self, generation: u64, account: &AccountKey) -> bool {

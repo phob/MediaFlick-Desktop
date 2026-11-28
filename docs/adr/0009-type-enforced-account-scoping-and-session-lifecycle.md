@@ -1,6 +1,6 @@
 # 0009. Account scoping, startup lifecycle, and single-writer persistence are enforced structurally
 
-Status: Accepted (2026-11-22). Consolidated from codebase audit of `src/jellyfin/session.rs`, `src/app/`, `src/shell/locator.rs`, `src/preferences/`, and `ui/src/lib/`.
+Status: Accepted (2026-11-22). Consolidated from codebase audit of `src/jellyfin/session.rs`, `src/app/`, `src/shell/locator.rs`, `src/preferences/`, and `ui/src/lib/`. Playstate outbox write scoping partly superseded by [0019](0019-durable-playstate-outbox-and-account-epoch-scoping.md).
 
 ## Context
 
@@ -22,6 +22,6 @@ Users switch between Jellyfin accounts (often on the same server, where items sh
 
 ## Consequences
 
-- `Live` guards typed `Library` writers; `pub(crate)` raw SQL helpers (`with_connection`, `with_transaction`) remain outside `&Live` and are restricted to collection snapshot and identity-map writers.
+- `Live` guards typed `Library` writers; `pub(crate)` raw SQL helpers (`with_connection`, `with_transaction`, `with_immediate_transaction`) remain outside `&Live` and are restricted to collection snapshot, identity-map, and playstate outbox writers (where production enqueues require `&PlaystatePermit`, account wake/purge take `&AccountKey`, and worker delivery outcomes match `(id, revision, kind)`; see [0019](0019-durable-playstate-outbox-and-account-epoch-scoping.md)).
 - `PreferencesService` allows saving an unconfigured player path (validating executables at playback start) and checks `mark_watched_next` shortcut collisions only when `effective_backend() == Libmpv`.
 - Collection failure recording reads existing `RefreshState` first and aborts logging on read error rather than overwriting `last_success`; `"movie-franchises"` avoids colliding with hex profile IDs in `collection_refresh_state`.

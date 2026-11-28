@@ -27,6 +27,7 @@ use crate::shell::InitPermit;
 pub struct Services {
     pub library: Arc<Library>,
     pub session: Arc<Session>,
+    pub playstate_outbox: Arc<crate::jellyfin::playstate_outbox::PlaystateOutbox>,
     pub companion: Arc<CompanionSession>,
     pub ratings: Arc<RatingsService>,
     pub letterboxd: Arc<ReviewService>,
@@ -232,13 +233,20 @@ pub fn open(
     }
     let deletion_path = pending_deletions_file_path();
     let pending_deletions = open_configuration(&deletion_path, PendingDeletionService::open)?;
+    mark_pending_deletions_on_session(&session, &pending_deletions);
     let companion = Arc::new(CompanionSession::new(
         session.clone(),
         library.clone(),
         shell.clone(),
     ));
-    if restored {
+    if restored && session.is_authenticated() {
         warm_restored_session(session.clone(), companion.clone());
+    }
+    crate::players::capabilities::HostCapabilities::warm_up();
+    let playstate_outbox =
+        crate::jellyfin::playstate_outbox::PlaystateOutbox::new(library.clone(), session.clone());
+    if restored && let Ok(scope) = session.scope() {
+        playstate_outbox.wake_account(scope.account());
     }
     let ratings = Arc::new(RatingsService::new(&library, &session, &companion));
     let letterboxd = Arc::new(ReviewService::default());
@@ -247,6 +255,7 @@ pub fn open(
         library.clone(),
         session.clone(),
         sync.clone(),
+        playstate_outbox.clone(),
         shell.clone(),
     );
     tracing::info!(
@@ -257,6 +266,7 @@ pub fn open(
     let services = Arc::new(Services {
         library,
         session,
+        playstate_outbox,
         companion,
         ratings,
         letterboxd,
@@ -348,6 +358,15 @@ fn connect_app_hooks(services: &Arc<Services>) {
             crate::jellyfin::remote::handle(&services, command);
         }
     }));
+}
+
+pub(crate) fn mark_pending_deletions_on_session(
+    session: &Session,
+    pending_deletions: &PendingDeletionService,
+) {
+    for deletion in pending_deletions.pending() {
+        let _ = session.begin_account_deletion(&deletion.account);
+    }
 }
 
 pub fn finish_pending_deletions(services: &Arc<Services>) -> Result<(), String> {
@@ -470,6 +489,10 @@ fn complete_pending_deletion(
     crate::collections::snapshots::SnapshotRepository::new(&services.library)
         .remove_account(&deletion.account)
         .map_err(|error| format!("could not remove collection cache rows: {error}"))?;
+    services
+        .playstate_outbox
+        .delete_account(&deletion.account)
+        .map_err(|error| format!("could not clear queued playstate reports: {error}"))?;
     for artwork_id in &deletion.artwork_ids {
         services
             .artwork
@@ -555,7 +578,12 @@ pub(crate) mod test_support {
                 library.clone(),
                 shell.clone(),
             ));
+            let playstate_outbox = crate::jellyfin::playstate_outbox::PlaystateOutbox::new(
+                library.clone(),
+                session.clone(),
+            );
             let services = Services {
+                playstate_outbox,
                 ratings: Arc::new(RatingsService::new(&library, &session, &companion)),
                 letterboxd: Arc::new(ReviewService::default()),
                 sync: SyncHandle::detached(),
