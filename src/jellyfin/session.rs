@@ -195,6 +195,21 @@ impl Live {
     }
 }
 
+pub struct PlaystatePermit {
+    account: AccountKey,
+}
+
+impl PlaystatePermit {
+    pub fn account(&self) -> &AccountKey {
+        &self.account
+    }
+
+    #[cfg(test)]
+    pub fn for_test(account: AccountKey) -> Self {
+        Self { account }
+    }
+}
+
 impl SessionCore {
     fn read(&self) -> SessionState {
         self.state
@@ -226,7 +241,7 @@ impl SessionCore {
         &self,
         scope: &SessionScope,
         stale: impl FnOnce() -> E,
-        commit: impl FnOnce(&AccountKey) -> Result<T, E>,
+        commit: impl FnOnce(&PlaystatePermit) -> Result<T, E>,
     ) -> Result<T, E> {
         let _gate = self
             .operation_gate
@@ -235,7 +250,9 @@ impl SessionCore {
         if !self.read().can_persist_playstate(scope) {
             return Err(stale());
         }
-        commit(scope.account())
+        commit(&PlaystatePermit {
+            account: scope.account.clone(),
+        })
     }
 
     fn run_policy_refresh(&self, scope: &SessionScope, apply_cooldown_on_failure: bool) {
@@ -414,7 +431,7 @@ impl Session {
         &self,
         scope: &SessionScope,
         stale: impl FnOnce() -> E,
-        commit: impl FnOnce(&AccountKey) -> Result<T, E>,
+        commit: impl FnOnce(&PlaystatePermit) -> Result<T, E>,
     ) -> Result<T, E> {
         self.core.commit_playstate(scope, stale, commit)
     }

@@ -16,7 +16,7 @@ them.
 | [0006](0006-linux-libmpv-runtime-baseline.md) | Linux AppImage libmpv keeps GPU paths and builds on Ubuntu 24.04 | Accepted |
 | [0007](0007-cef-custom-scheme-and-bridge-boundary.md) | Embedded UI runs on a custom CEF scheme with strict origin, CSP, and thread boundaries | Accepted |
 | [0008](0008-thin-sqlite-catalog-and-three-pass-sync.md) | Local SQLite is a thin catalog index refreshed by three-pass sync while rich metadata stays live | Accepted |
-| [0009](0009-type-enforced-account-scoping-and-session-lifecycle.md) | Account scoping, startup lifecycle, and single-writer persistence are enforced structurally | Accepted |
+| [0009](0009-type-enforced-account-scoping-and-session-lifecycle.md) | Account scoping, startup lifecycle, and single-writer persistence are enforced structurally | Accepted; playstate outbox scoping superseded by [0019](0019-durable-playstate-outbox-and-account-epoch-scoping.md) |
 | [0010](0010-generated-wire-contracts-and-embedded-ui-build.md) | Wire contracts are generated from Rust and the UI bundle is owned by Cargo builds | Accepted |
 | [0011](0011-jellyfin-protocol-compatibility-and-quirks.md) | Jellyfin client accommodates server version floors, header-only auth, and API quirks | Accepted |
 | [0012](0012-companion-providers-seerr-and-letterboxd.md) | Companion provider integrations, Seerr joins, and direct public Letterboxd RSS | Accepted |
@@ -26,6 +26,7 @@ them.
 | [0016](0016-release-packaging-and-verification-harness.md) | Release state machine, v0.1.6 migration, packaging, and isolated E2E verification | Accepted |
 | [0017](0017-out-of-process-linux-libmpv-helper.md) | Out-of-process Linux built-in libmpv helper and bounded native player shutdown | Accepted |
 | [0018](0018-native-wayland-zero-copy-composition.md) | Native Wayland subsurface video composition and DMA-BUF CEF UI on Linux | Accepted |
+| [0019](0019-durable-playstate-outbox-and-account-epoch-scoping.md) | Durable SQLite playstate outbox uses PlaystatePermit and account_epoch scoping | Accepted |
 
 ## When to add a record
 

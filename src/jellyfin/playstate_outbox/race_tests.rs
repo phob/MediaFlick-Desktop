@@ -377,8 +377,13 @@ impl MockAuthPlaystateServer {
                             r#"{"AccessToken":"fresh-token","ServerId":"server","User":{"Id":"user","Name":"Tester"}}"#,
                         )
                     } else if req.request_line.starts_with("POST /Sessions/Playing/Stopped") {
-                        stops_conn.lock().expect("lock").push((req.token.clone(), req.body));
-                        if let Some((tx_slot, gate)) = hold_conn
+                        stops_conn
+                            .lock()
+                            .expect("lock")
+                            .push((req.token.clone(), req.body.clone()));
+                        if req.body.contains("\"item-403\"") {
+                            ("403 Forbidden", "")
+                        } else if let Some((tx_slot, gate)) = hold_conn
                             && req.token.as_deref() == Some("token")
                         {
                             if let Some(tx) = tx_slot.lock().expect("tx").take() {
@@ -396,6 +401,8 @@ impl MockAuthPlaystateServer {
                                 guard = next;
                             }
                             drop(guard);
+                            ("401 Unauthorized", "")
+                        } else if req.body.contains("\"item-401\"") {
                             ("401 Unauthorized", "")
                         } else {
                             ("204 No Content", "")
@@ -548,4 +555,100 @@ fn stale_401_from_old_token_does_not_pause_outbox_after_reauth() {
     assert_eq!(stops[0].0.as_deref(), Some("token"));
     assert_eq!(stops[1].0.as_deref(), Some("fresh-token"));
     drop(stops);
+}
+
+#[test]
+fn current_token_401_expires_session_while_403_does_not() {
+    let mut server = MockAuthPlaystateServer::start(None);
+    let env = crate::app::services::test_support::TestServices::signed_in(&server.url);
+    let scope = env.services.session.scope().expect("scope");
+
+    assert!(env.services.playstate_outbox.enqueue_stopped_scoped(
+        &scope,
+        &entry("item-403", "ps-403", "DirectPlay", 10_000, false),
+    ));
+    assert!(
+        env.services
+            .playstate_outbox
+            .flush_active(Duration::from_secs(5))
+    );
+    assert_eq!(row_count(&env.services.library), 0);
+    assert!(!env.services.session.status().expired);
+
+    assert!(env.services.playstate_outbox.enqueue_stopped_scoped(
+        &scope,
+        &entry("item-401", "ps-401", "DirectPlay", 20_000, false),
+    ));
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !env.services.session.status().expired && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(25));
+    }
+
+    let expired = env.services.session.status().expired;
+    env.services.playstate_outbox.shutdown();
+    server.shutdown();
+
+    assert!(expired);
+    assert_eq!(row_count(&env.services.library), 1);
+}
+
+#[test]
+fn startup_with_pending_deletion_never_replays_queued_playstate() {
+    let mut server = MockAuthPlaystateServer::start(None);
+    let tmp = TempDbDir::new("startup-pending-del");
+    let library = Arc::new(Library::open(&tmp.db_path()).expect("open"));
+    let acc = AccountKey::new("server", "user").expect("acc");
+    library
+        .save_credentials(&StoredCredentials {
+            server_url: Some(server.url.clone()),
+            user_id: Some(acc.user_id().to_string()),
+            user_name: Some("Tester".to_string()),
+            server_id: Some(acc.server_id().to_string()),
+            device_id: "dev-del".to_string(),
+            token: Some("token".to_string()),
+        })
+        .expect("creds");
+
+    let seed_session = Arc::new(Session::restore(
+        library.clone(),
+        Arc::new(ShellBridge::default()),
+    ));
+    let seed_scope = seed_session.scope().expect("seed scope");
+    let seed_outbox = PlaystateOutbox::new_manual(library.clone(), seed_session);
+    assert!(seed_outbox.enqueue_stopped_scoped(
+        &seed_scope,
+        &entry("item-pend", "ps-pend", "DirectPlay", 50_000, false),
+    ));
+    assert_eq!(row_count(&library), 1);
+
+    let deletions_path = tmp.db_path().with_file_name("pending-deletions.json");
+    let pending_deletions =
+        crate::preferences::PendingDeletionService::open(deletions_path).expect("deletions");
+    pending_deletions
+        .begin(crate::preferences::PendingDeletion {
+            account: acc,
+            artwork_ids: Vec::new(),
+        })
+        .expect("begin deletion");
+
+    let session = Arc::new(Session::restore(
+        library.clone(),
+        Arc::new(ShellBridge::default()),
+    ));
+    crate::app::services::mark_pending_deletions_on_session(&session, &pending_deletions);
+    let outbox = PlaystateOutbox::new(library.clone(), session.clone());
+    if let Ok(scope) = session.scope() {
+        outbox.wake_account(scope.account());
+    }
+    thread::sleep(Duration::from_millis(250));
+    let _ = outbox.flush_active(Duration::from_secs(2));
+
+    outbox.shutdown();
+    server.shutdown();
+
+    let stops = server.stops.lock().expect("stops");
+    let count = stops.len();
+    drop(stops);
+    assert_eq!(count, 0);
+    assert_eq!(row_count(&library), 1);
 }

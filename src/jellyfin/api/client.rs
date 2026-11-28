@@ -332,7 +332,7 @@ impl JellyfinClient {
             .json(self.playstate_agent.post(url.as_str()))
             .send_json(body)
             .map_err(|error| transport_error(&error))?;
-        core_response(response).map(|ok| ok.status().as_u16())
+        playstate_response(response).map(|ok| ok.status().as_u16())
     }
 
     pub fn delete_playstate_once(
@@ -348,7 +348,7 @@ impl JellyfinClient {
             .json(self.playstate_agent.delete(url.as_str()))
             .call()
             .map_err(|error| transport_error(&error))?;
-        core_response(response).map(|ok| ok.status().as_u16())
+        playstate_response(response).map(|ok| ok.status().as_u16())
     }
 
     pub fn companion_get_json<T: DeserializeOwned>(
@@ -558,11 +558,15 @@ fn transport_error(error: &ureq::Error) -> ApiError {
     ApiError::Transport(error.to_string())
 }
 
-fn core_response(response: Response) -> Result<Response, ApiError> {
+fn status_response(
+    response: Response,
+    forbidden_is_unauthorized: bool,
+) -> Result<Response, ApiError> {
     let status = response.status().as_u16();
     match status {
         200..=399 => Ok(response),
-        401 | 403 => Err(ApiError::Unauthorized),
+        401 => Err(ApiError::Unauthorized),
+        403 if forbidden_is_unauthorized => Err(ApiError::Unauthorized),
         429 => {
             let retry_after_secs = response
                 .headers()
@@ -573,6 +577,14 @@ fn core_response(response: Response) -> Result<Response, ApiError> {
         }
         _ => Err(ApiError::Status { status }),
     }
+}
+
+fn core_response(response: Response) -> Result<Response, ApiError> {
+    status_response(response, true)
+}
+
+fn playstate_response(response: Response) -> Result<Response, ApiError> {
+    status_response(response, false)
 }
 
 fn companion_response(

@@ -233,19 +233,20 @@ pub fn open(
     }
     let deletion_path = pending_deletions_file_path();
     let pending_deletions = open_configuration(&deletion_path, PendingDeletionService::open)?;
+    mark_pending_deletions_on_session(&session, &pending_deletions);
     let companion = Arc::new(CompanionSession::new(
         session.clone(),
         library.clone(),
         shell.clone(),
     ));
-    if restored {
+    if restored && session.is_authenticated() {
         warm_restored_session(session.clone(), companion.clone());
     }
     crate::players::capabilities::HostCapabilities::warm_up();
     let playstate_outbox =
         crate::jellyfin::playstate_outbox::PlaystateOutbox::new(library.clone(), session.clone());
-    if restored && let Some(account) = session.account_key() {
-        playstate_outbox.wake_account(&account);
+    if restored && let Ok(scope) = session.scope() {
+        playstate_outbox.wake_account(scope.account());
     }
     let ratings = Arc::new(RatingsService::new(&library, &session, &companion));
     let letterboxd = Arc::new(ReviewService::default());
@@ -357,6 +358,15 @@ fn connect_app_hooks(services: &Arc<Services>) {
             crate::jellyfin::remote::handle(&services, command);
         }
     }));
+}
+
+pub(crate) fn mark_pending_deletions_on_session(
+    session: &Session,
+    pending_deletions: &PendingDeletionService,
+) {
+    for deletion in pending_deletions.pending() {
+        let _ = session.begin_account_deletion(&deletion.account);
+    }
 }
 
 pub fn finish_pending_deletions(services: &Arc<Services>) -> Result<(), String> {

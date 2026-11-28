@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 
 use super::api::ApiError;
-use super::session::{Session, SessionScope};
+use super::session::{PlaystatePermit, Session, SessionScope};
 use crate::library::Library;
 use crate::preferences::AccountKey;
 
@@ -140,40 +140,43 @@ impl PlaystateOutbox {
     }
 
     pub fn enqueue_start_scoped(&self, scope: &SessionScope, entry: &OutboxEntry) -> bool {
-        self.enqueue_scoped(scope, |account| self.persist_start(account, entry))
+        self.enqueue_scoped(scope, |permit| self.persist_start(permit, entry))
     }
 
     pub fn enqueue_progress_scoped(&self, scope: &SessionScope, entry: &OutboxEntry) -> bool {
-        self.enqueue_scoped(scope, |account| self.persist_progress(account, entry))
+        self.enqueue_scoped(scope, |permit| self.persist_progress(permit, entry))
     }
 
     pub fn enqueue_stopped_scoped(&self, scope: &SessionScope, entry: &OutboxEntry) -> bool {
-        self.enqueue_scoped(scope, |account| self.persist_stopped(account, entry))
+        self.enqueue_scoped(scope, |permit| self.persist_stopped(permit, entry))
     }
 
     #[cfg(test)]
     pub(super) fn enqueue_start(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
-        self.finish_persist(self.persist_start(account, entry))
+        let permit = PlaystatePermit::for_test(account.clone());
+        self.finish_persist(self.persist_start(&permit, entry))
     }
 
     #[cfg(test)]
     pub(super) fn enqueue_progress(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
-        self.finish_persist(self.persist_progress(account, entry))
+        let permit = PlaystatePermit::for_test(account.clone());
+        self.finish_persist(self.persist_progress(&permit, entry))
     }
 
     #[cfg(test)]
     pub(super) fn enqueue_stopped(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
-        self.finish_persist(self.persist_stopped(account, entry))
+        let permit = PlaystatePermit::for_test(account.clone());
+        self.finish_persist(self.persist_stopped(&permit, entry))
     }
 
     fn enqueue_scoped(
         &self,
         scope: &SessionScope,
-        persist: impl FnOnce(&AccountKey) -> bool,
+        persist: impl FnOnce(&PlaystatePermit) -> bool,
     ) -> bool {
         let Ok(persisted) =
             self.session
-                .commit_playstate(scope, || (), |account| Ok(persist(account)))
+                .commit_playstate(scope, || (), |permit| Ok(persist(permit)))
         else {
             tracing::debug!(
                 target: "jellyfin.playstate",
@@ -193,7 +196,8 @@ impl PlaystateOutbox {
         persisted
     }
 
-    fn persist_start(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
+    fn persist_start(&self, permit: &PlaystatePermit, entry: &OutboxEntry) -> bool {
+        let account = permit.account();
         if !entry.play_session_id.is_empty()
             && self.is_session_stopped(account, &entry.item_id, &entry.play_session_id)
         {
@@ -233,7 +237,8 @@ impl PlaystateOutbox {
         }
     }
 
-    fn persist_progress(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
+    fn persist_progress(&self, permit: &PlaystatePermit, entry: &OutboxEntry) -> bool {
+        let account = permit.account();
         if !entry.play_session_id.is_empty()
             && self.is_session_stopped(account, &entry.item_id, &entry.play_session_id)
         {
@@ -273,7 +278,8 @@ impl PlaystateOutbox {
         }
     }
 
-    fn persist_stopped(&self, account: &AccountKey, entry: &OutboxEntry) -> bool {
+    fn persist_stopped(&self, permit: &PlaystatePermit, entry: &OutboxEntry) -> bool {
+        let account = permit.account();
         if !entry.play_session_id.is_empty() {
             self.mark_session_stopped(account, &entry.item_id, &entry.play_session_id);
         }
@@ -819,6 +825,11 @@ fn drain_cycle(outbox: &PlaystateOutbox) -> u64 {
                 Err(error)
             }
         };
+        if matches!(outcome, Err(ApiError::Unauthorized)) {
+            outbox
+                .session
+                .note_scoped_error(&scope, &ApiError::Unauthorized);
+        }
         if let Err(error) = outbox.record_outcome(
             scope.account(),
             scope.generation(),
