@@ -13,6 +13,78 @@
 ### Removed
 
 
+## [0.2.2] - 2026-11-29
+
+MediaFlick 0.2.2 adds the Living Library, which shows what Sonarr and Radarr are downloading for your library. Playback shows in your system's media controls and keeps the display awake, the built-in player gets timeline thumbnails, audio passthrough and native Wayland video on Linux, and playback progress now survives a server outage. This release also fixes many races in Settings, Collections, sign-in and library sync.
+
+This is a prerelease. The in-app updater and flick.media keep offering 0.2.1 until 0.2.2 becomes the Latest release, so install it by hand from the 0.2.2 release assets on GitHub.
+
+On a real Windows PC, these work: the built-in player's GPU video (`gpu-next` on Direct3D 11 with `d3d11va-copy` hardware decoding) under the interface, resuming at the saved position and reporting progress to Jellyfin, a new `library.db` at schema 25, the Living Library, saving the **Audio passthrough** setting, and a clean exit. These are still to be checked during this prerelease: whether MediaFlick shows in the Windows media overlay, whether Windows keeps the display awake during playback, updating an installed 0.2.0 or 0.2.1 on Windows, audio passthrough to a real receiver, updating MediaFlick Companion to 0.2.3.0 from its plugin repository and the Living Library with real, active download queues, and anything on a real Mac, where MediaFlick remains an untested alpha.
+
+### Added
+
+- **Living Library.** For Jellyfin administrators and unrestricted accounts on a server whose MediaFlick Companion has Sonarr or Radarr, a **Downloading · N** pill in the sidebar lists what Radarr and Sonarr are downloading, with progress, time left, quality, and a hint when a download is stalled or needs review. Series pages place the episodes and seasons Sonarr knows about but Jellyfin does not have yet (downloading, stalled, missing or upcoming) between the ones you own, mark episodes and movies being upgraded, and warn when two or fewer episodes remain before a gap, with **Request Season N** when Seerr has not requested the next season. A Discover title that is downloading shows its progress and turns into **Play** once it arrives, and a "ready to play" notice offers Play and Open: one notice per series when several episodes arrive together, and none for upgrades. Spoiler protection hides episode titles throughout. Release names, indexers, download clients and paths never reach Desktop, restricted accounts see none of it, and servers without the Companion's Living Library support, including Jellyfin 10.11, are unchanged. It needs MediaFlick Companion 0.2.3.0, which the Companion plugin repository publishes separately from this release. flick.media and the Companion install guide now show it.
+- MediaFlick appears in your system's media controls and answers hardware media keys while it plays: MPRIS on Linux, the media overlay on Windows, and Now Playing on macOS. On Linux, play, pause, stop and seeking are confirmed on GNOME.
+- While a video plays, the display and the computer no longer go to sleep; while music or an audiobook plays, the computer stays awake but the display may sleep. Pausing or stopping lets them sleep again. On Linux this is confirmed through `systemd-inhibit` and the desktop's screen saver service.
+- Scrubbing the built-in player's timeline shows thumbnail previews from Jellyfin's trickplay images, cached on this device for each account and cleaned up after a while.
+- **Audio passthrough** in Player settings sends Dolby and DTS audio from the built-in player to your receiver untouched. It is off by default. External mpv keeps using the `audio-spdif` setting in your own `mpv.conf`. The setting is saved in `settings.json`: an older 0.2.x release opens the file as usual and drops the setting the next time it saves. MediaFlick also tells Jellyfin which formats this computer can decode, and **Original** quality still plays every file directly.
+- Watch progress and stop reports that cannot reach Jellyfin, because the server is down or MediaFlick was closed, are kept on this device for each account and sent in order once the server answers again, so you keep your place. Access tokens are never stored with them.
+- The player's diagnostics panel shows the active video output, GPU context, hardware decoder, pixel format, color space and HDR peak, audio format, dropped and mistimed frames, A/V sync and vsync jitter.
+- On Linux under Wayland, the built-in player draws the video and the interface natively on Wayland instead of through XWayland, without copying every interface frame through the CPU. When the GPU path is unavailable it falls back on its own, and `MEDIAFLICK_FORCE_X11=1` brings back the X11 path. The bundled libmpv now plays sound through PulseAudio, including PipeWire's PulseAudio server, or ALSA, and needs no PipeWire library.
+- On Linux, the built-in player runs in its own process, so a crash in playback, for example in a GPU driver, no longer takes the app down with it. Quitting no longer hangs on a stuck media or GPU driver.
+
+### Changed
+
+- On Windows, the built-in player now renders with `gpu-next` on Direct3D 11 with hardware decoding, presents frames without blocking the interface, and gives up waiting for libmpv after a bounded time when playback closes.
+- Playback starts sooner: MediaFlick no longer fetches an item's details again when it already knows its streams, and sends the resume seek as soon as the player is ready, still landing at the saved position.
+- `library.db` moves from schema 23 to schema 25 by only adding to it. The update keeps a queue of unsent playback reports, a full-text search index and per-series totals that keep search, browsing and filter lists fast on libraries of 100,000 items and more, and counts a double-episode file for every episode it holds. Going back to 0.2.0 keeps working. 0.2.1 shows its **MediaFlick could not start** screen for the newer database and leaves the file as it was, so reinstall 0.2.2 to keep using it. Do not choose **Recreate library** on that screen: it sets your library database aside and starts over with an empty one, so you sign in again, wait for a full sync, and wait for cached ratings and the titles in your collections to refill; a collection set to refresh manually stays empty until you refresh it.
+- The README and What's new now say which fields local search covers: titles, original titles and genres. The README's Linux setup link leads to the Linux requirements in `BUILDING.md`, and the Linux libmpv notes say that Built-in player is the Linux default and that a saved External mpv choice or `mpv_path` is kept.
+
+### Fixed
+
+- The built-in player no longer closes the app when playback control stops answering for a moment: it reconnects and keeps the window open. On Linux, the app no longer closes when the interface waits too long on a busy player, for example while it loads a remote subtitle; it skips that frame and catches up.
+- Pressing the seek keys quickly no longer loses presses, for video and audio.
+- Starting or resuming playback inside an intro or another skippable segment in **Ask me** mode no longer skips the rest of the segment by itself.
+- Seeking backward in the first seconds of a resumed title keeps the position you chose instead of jumping back to the resume point.
+- Signing out while a video or audio plays stops playback and sends the final position and watched status to Jellyfin before the session ends. A server that does not answer cannot hold up sign-out.
+- External mpv now ends playback cleanly at the end of a file even with `keep-open=yes` in your mpv configuration.
+- Replacing the video that is playing no longer hides the player bar or overlay, and stopping playback no longer lets a late status update reopen the player bar for a moment.
+- Remote playback commands that arrive during sign-out are ignored, and MediaFlick reconnects to Jellyfin's live updates right away after you switch accounts or sign in again.
+- Reinstalling external mpv on Windows stops a running external mpv before replacing its files, and Player settings show the new install even if you left the page while it ran. This is not yet checked on a Windows PC.
+- When the interface process crashes, MediaFlick shows the window if it was still hidden and reloads the app, and after repeated crashes it shows an error screen with Retry instead of a blank or hidden window. An unexpected error in the interface shows a recovery screen with a reload button, and the window now appears after a timeout even if the interface never finishes starting.
+- Restarting MediaFlick while your server or library is slow to answer shows the loading screen at once instead of leaving the window hidden.
+- Starting MediaFlick a second time on Linux brings the running window forward instead of starting background services again or opening a stray browser window. On Windows, the single-instance check now belongs to the data folder, so two copies started at the same moment with the same data folder no longer both run. The Windows part is not yet checked on a Windows PC.
+- The last log lines are written to disk before MediaFlick exits.
+- Quick Connect stops waiting when a code expires or fails, says that it expired, and lets you request a new code without editing the server address. Cancelling Quick Connect, or leaving or changing the server address, can no longer sign you in afterwards.
+- A slow server check on the sign-in screen can no longer point an active session back at the old address after you sign in to a different server, and leaving the sign-in screen stops that check.
+- When checking your permissions fails at startup, MediaFlick tries again once the server answers, so collections and missing titles no longer stay hidden for the rest of the session.
+- A slow sign-out can no longer sign out a newer session that started while it was still running.
+- Saving Home, Appearance or Collections settings stays bound to the account that was signed in when you pressed Save, so switching accounts during a save can no longer write your edits to another account.
+- Signing out from the sidebar menu or deleting local account data while a Settings page has unsaved changes asks first: **Keep editing** keeps your edits, and confirming discards them and continues. Unsaved edits on the Player, Playback and Application pages now survive account changes such as an expired session.
+- Choosing **Settings** from the window's right-click menu with unsaved changes on another Settings page asks to discard them and opens Settings, instead of closing or minimizing the app, and choosing it on the Player page keeps your edits. Leaving a Settings page with unsaved changes no longer offers to close the app; that question appears only when you close the window.
+- Home settings take in library or genre changes that arrive while you have unsaved edits, and try once more on a stale-list conflict instead of failing every Save until you discard.
+- Switching the Player backend to External mpv no longer blocks Save on conflicts in the hidden built-in player shortcuts.
+- Settings changes are applied in the order they were made, so an older change can no longer overwrite a newer one, and rapid library filter changes keep the latest selection for each account and page.
+- Viewing settings check language codes, subtitle requirements and number limits as you type, before Save.
+- **Restart required** and settings recovery notices stay visible after you save other settings, until they are resolved or you restart.
+- Double-clicking a back link goes back only one page, and typing in search while the page is updating no longer drops keystrokes.
+- Tab on the Appearance page no longer reaches the hidden Play, Favorite and Watched buttons inside the live preview.
+- Saving the Collections page, for example after turning on **Include unreleased titles**, reordering or deleting a collection, no longer fixes your collection mode when you did not change **Mode**, and deleting your last collection while TMDB is unavailable now saves.
+- Reordering collections on the Collections page keeps up with collections added or removed meanwhile, so new collections stay visible and Save stores the full order instead of failing with a `400` error. Save reorders before it deletes or changes collections, and after a partly failed save, the deletes and reorders that did go through no longer stay listed as unsaved.
+- Previewing an MDBList collection in the collection editor no longer overwrites title, description, refresh or Home shelf edits made while the preview loads, and Preview is disabled while a custom poster uploads.
+- The collection editor stays open while it saves, asks before discarding unsaved edits when you dismiss it, and an older save can no longer close an editor you opened since. Editing a collection no longer brings it back after it was deleted during a refresh.
+- Collections set to refresh manually fill again on their own after the cache was wiped or recreated, while still backing off after repeated failures. A collection page whose results are still loading offers Retry or says the provider is unavailable instead of staying on "Updating results".
+- Scheduled collection refreshes no longer update the same collection twice at once, and no longer save stale results or failures when a collection is deleted or the account changes during a refresh.
+- Opening Movie Franchises while franchise refresh fails no longer retries in a tight loop or reruns failing scheduled collections. Failed automatic refreshes back off and start again at once when the Companion reconnects, gains franchise support, or is checked again from Settings.
+- The daily background library refresh no longer hides the owned and missing split in collections, empties collection rows on Home, pauses scheduled collection updates, or switches the sidebar back to its first-load progress.
+- Refreshing a Letterboxd profile no longer brings back a profile you removed or turns on a profile you turned off while the refresh ran.
+- Library sync can no longer delete titles that still exist on the server when items shift or share a date while it pages through the library.
+- Quitting during a library sync no longer marks the library as failed on the next start, so collections are available at once.
+- A large incremental sync that reaches its page limit for one cycle keeps its place and runs a full refresh next, so no items past the limit are skipped.
+- Home's **Because you watched** row no longer stays missing for the session when Home loads before the first sync page arrives, and sync progress no longer shows the previous cycle's phase for a moment.
+- Card ratings no longer disappear for a while or wait for a delayed retry when you scroll away and back while they load; they show as soon as the running fetch finishes.
+- The book reader's file requests keep to their exact size limit instead of allowing one byte more.
+- On Linux, External mpv now starts without MediaFlick's packaged Chromium library in `LD_PRELOAD` even when `LD_PRELOAD` holds paths that are not UTF-8, and keeps every other entry.
 ## [0.2.1] - 2026-11-21
 
 MediaFlick 0.2.1 keeps your library database across updates, explains a startup failure instead of showing the sign-in screen, and is the first version that starts on macOS, as an untested alpha.
