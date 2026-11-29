@@ -39,6 +39,7 @@ pub(super) struct WaylandSurface {
     browser: RefCell<Option<Browser>>,
     logical_width: Cell<u16>,
     logical_height: Cell<u16>,
+    content_height: Cell<u16>,
     scale_120: Cell<u32>,
     fullscreen: Cell<bool>,
     maximized: Cell<bool>,
@@ -64,6 +65,7 @@ impl WaylandSurface {
         state: BrowserState,
     ) -> Rc<Self> {
         let (width, height) = settings.webui_window.size();
+        let height = height.clamp(240, 16384) as u16;
         Rc::new(Self {
             state,
             playback,
@@ -71,7 +73,8 @@ impl WaylandSurface {
             client: RefCell::new(None),
             browser: RefCell::new(None),
             logical_width: Cell::new(width.clamp(320, 16384) as u16),
-            logical_height: Cell::new(height.clamp(240, 16384) as u16),
+            logical_height: Cell::new(height),
+            content_height: Cell::new(height),
             scale_120: Cell::new(120),
             fullscreen: Cell::new(false),
             maximized: Cell::new(settings.webui_window.maximized),
@@ -304,6 +307,7 @@ impl WaylandSurface {
         let WaylandUiEvent::Configure {
             width,
             height,
+            content_height,
             scale_120,
             fullscreen,
             maximized,
@@ -313,7 +317,8 @@ impl WaylandSurface {
             return;
         };
         let old_w = self.logical_width.replace(width.max(1));
-        let old_h = self.logical_height.replace(height.max(1));
+        self.logical_height.set(height.max(1));
+        let old_h = self.content_height.replace(content_height.max(1));
         let old_scale = self.scale_120.replace(scale_120.max(60));
         self.fullscreen.set(fullscreen);
         self.maximized.set(maximized);
@@ -327,7 +332,7 @@ impl WaylandSurface {
         if old_scale != scale_120 {
             host.notify_screen_info_changed();
         }
-        if old_scale != scale_120 || old_w != width || old_h != height {
+        if old_scale != scale_120 || old_w != width || old_h != content_height {
             host.was_resized();
         }
         if old_vis != visible {
@@ -618,7 +623,7 @@ impl WaylandSurface {
             let expected_w =
                 physical_extent(i32::from(self.logical_width.get()), self.scale_120.get());
             let expected_h =
-                physical_extent(i32::from(self.logical_height.get()), self.scale_120.get());
+                physical_extent(i32::from(self.content_height.get()), self.scale_120.get());
             if w != expected_w || h != expected_h {
                 return;
             }
@@ -666,7 +671,7 @@ impl WaylandSurface {
         (
             WaylandSurfaceRole::View,
             self.logical_width.get().max(1),
-            self.logical_height.get().max(1),
+            self.content_height.get().max(1),
             0,
             0,
         )
@@ -714,7 +719,7 @@ wrap_render_handler! {
                     x: 0,
                     y: 0,
                     width: i32::from(self.surface.logical_width.get()),
-                    height: i32::from(self.surface.logical_height.get()),
+                    height: i32::from(self.surface.content_height.get()),
                 };
             }
         }
@@ -730,7 +735,7 @@ wrap_render_handler! {
                 x: 0,
                 y: 0,
                 width: i32::from(self.surface.logical_width.get()),
-                height: i32::from(self.surface.logical_height.get()),
+                height: i32::from(self.surface.content_height.get()),
             };
             info.available_rect = info.rect.clone();
             1

@@ -191,15 +191,12 @@ impl BridgeState {
         self.client_param_creators.clear();
     }
 
-    pub fn notify_configure(&mut self, width: u16, height: u16, fullscreen: bool, scale_120: u32) {
-        let mut states = Vec::new();
-        states.extend_from_slice(&(xdg_toplevel::State::Activated as u32).to_ne_bytes());
-        if fullscreen {
-            states.extend_from_slice(&(xdg_toplevel::State::Fullscreen as u32).to_ne_bytes());
-        }
+    pub fn notify_configure(&mut self, host: &HostState) {
+        let (width, height, states) = helper_toplevel_configure(host);
+        let scale_120 = host.scale_120;
         self.client_toplevels.retain(|w| {
             if let Ok(tl) = w.upgrade() {
-                tl.configure(i32::from(width), i32::from(height), states.clone());
+                tl.configure(width, height, states.clone());
                 true
             } else {
                 false
@@ -223,6 +220,17 @@ impl BridgeState {
             }
         });
     }
+}
+
+fn helper_toplevel_configure(host: &HostState) -> (i32, i32, Vec<u8>) {
+    let (width, height) = host.content_size();
+    let mut states = (xdg_toplevel::State::Activated as u32)
+        .to_ne_bytes()
+        .to_vec();
+    if host.fullscreen {
+        states.extend_from_slice(&(xdg_toplevel::State::Fullscreen as u32).to_ne_bytes());
+    }
+    (i32::from(width), i32::from(height), states)
 }
 
 pub(super) struct HostChannels {
@@ -278,16 +286,12 @@ pub(super) fn run_host_loop(
         }
         while let Ok(cmd) = ui_cmd_rx.try_recv() {
             if app.host.apply_ui_command(cmd) {
-                app.bridge.notify_configure(
-                    app.host.logical_w,
-                    app.host.logical_h,
-                    app.host.fullscreen,
-                    app.host.scale_120,
-                );
+                app.bridge.notify_configure(&app.host);
             }
         }
         let _ = queue.dispatch_pending(&mut app);
         let _ = display.dispatch_clients(&mut app);
+        app.host.flush_titlebar();
         let _ = app.host.conn.flush();
         let _ = display.flush_clients();
 
@@ -504,12 +508,7 @@ impl Dispatch<wl_surface::WlSurface, ()> for AppState {
                 if !state.bridge.xdg_initial_configured && !state.bridge.client_toplevels.is_empty()
                 {
                     state.bridge.xdg_initial_configured = true;
-                    state.bridge.notify_configure(
-                        state.host.logical_w,
-                        state.host.logical_h,
-                        state.host.fullscreen,
-                        state.host.scale_120,
-                    );
+                    state.bridge.notify_configure(&state.host);
                 }
                 let Some(s) = state.host.surfaces.as_ref() else {
                     return;
@@ -805,16 +804,8 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for AppState {
             let tl = data_init.init(id, ());
             state.bridge.client_toplevels.push(tl.downgrade());
             state.bridge.xdg_initial_configured = true;
-            let mut states = Vec::new();
-            states.extend_from_slice(&(xdg_toplevel::State::Activated as u32).to_ne_bytes());
-            if state.host.fullscreen {
-                states.extend_from_slice(&(xdg_toplevel::State::Fullscreen as u32).to_ne_bytes());
-            }
-            tl.configure(
-                i32::from(state.host.logical_w),
-                i32::from(state.host.logical_h),
-                states,
-            );
+            let (width, height, states) = helper_toplevel_configure(&state.host);
+            tl.configure(width, height, states);
             let serial = state.bridge.next_serial();
             xdg_surf.configure(serial);
         }

@@ -16,8 +16,15 @@ mod bridge_dmabuf;
 mod bridge_ext;
 mod client;
 mod client_boot;
+mod client_dmabuf;
 mod client_ext;
+mod csd;
+mod csd_host;
+#[cfg(test)]
+mod csd_tests;
+mod csd_text;
 mod keyboard;
+mod pointer;
 mod shm;
 
 const POLLIN_EVENT: i16 = 0x0001;
@@ -230,6 +237,7 @@ pub enum WaylandUiEvent {
     Configure {
         width: u16,
         height: u16,
+        content_height: u16,
         scale_120: u32,
         fullscreen: bool,
         maximized: bool,
@@ -565,4 +573,10 @@ mod tests {
 }
 
 #[cfg(test)]
+mod csd_protocol_tests;
+#[cfg(test)]
 mod protocol_tests;
+#[cfg(test)]
+mod test_server;
+#[cfg(test)]
+mod test_server_shell;
