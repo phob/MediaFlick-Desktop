@@ -12,10 +12,16 @@ use super::migrate::{
     user_version,
 };
 
-const RELEASED_SCHEMAS: &[(i32, &str)] = &[(
-    23,
-    "c163dffd97f343bc1e6ec01611f8d1b15f04f15bf569da9988e997ab7cf82853",
-)];
+const RELEASED_SCHEMAS: &[(i32, &str)] = &[
+    (
+        23,
+        "c163dffd97f343bc1e6ec01611f8d1b15f04f15bf569da9988e997ab7cf82853",
+    ),
+    (
+        25,
+        "1b018b019cc8bc2b16dc24ff53cb104e7a8162d73c37a47f7fca246eeb8925a9",
+    ),
+];
 
 const FIXTURE_TOKEN: &str = "fixture-token-0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
