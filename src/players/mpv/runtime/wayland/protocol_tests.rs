@@ -195,6 +195,21 @@ impl TestServerHarness {
         }
         panic!("timed out waiting for server condition: {label}");
     }
+
+    fn wait_for_popup_hidden(&self, popup_surface: &ObjectId, ui_surface: &ObjectId) {
+        self.wait_for("popup unmapped on HidePopup", |r| {
+            let Some(detach_idx) = r
+                .commits
+                .iter()
+                .rposition(|c| c.surface == *popup_surface && c.attached == AttachState::Detached)
+            else {
+                return false;
+            };
+            r.commits[detach_idx + 1..]
+                .iter()
+                .any(|c| c.surface == *ui_surface)
+        });
+    }
 }
 
 impl Drop for TestServerHarness {
@@ -842,18 +857,7 @@ fn hide_popup_before_late_dmabuf_created_destroys_buffer_without_remapping() {
     });
 
     ui.send(WaylandUiCommand::HidePopup);
-    srv.wait_for("popup unmapped on HidePopup", |r| {
-        let Some(detach_idx) = r
-            .commits
-            .iter()
-            .rposition(|c| c.surface == popup_surface && c.attached == AttachState::Detached)
-        else {
-            return false;
-        };
-        r.commits[detach_idx + 1..]
-            .iter()
-            .any(|c| c.surface == ui_surface)
-    });
+    srv.wait_for_popup_hidden(&popup_surface, &ui_surface);
 
     let commits_before_created = srv.recorded.lock().unwrap().commits.len();
     srv.release_deferred();
@@ -904,6 +908,9 @@ fn hide_popup_before_late_dmabuf_failed_does_not_disable_view_dmabuf() {
     srv.wait_for("initial Shm popup mapped", |r| {
         r.created_subsurfaces.len() >= 3
     });
+    let popup_surface = srv.recorded.lock().unwrap().created_subsurfaces[2]
+        .0
+        .clone();
 
     let popup_in_use = Arc::new(AtomicBool::new(false));
     ui.send(WaylandUiCommand::Present {
@@ -926,6 +933,7 @@ fn hide_popup_before_late_dmabuf_failed_does_not_disable_view_dmabuf() {
     });
 
     ui.send(WaylandUiCommand::HidePopup);
+    srv.wait_for_popup_hidden(&popup_surface, &ui_surface);
     srv.fail_deferred_and_allow_dmabuf();
     srv.wait_for("deferred popup dmabuf cleared after failure", |r| {
         r.deferred_dmabuf_count == 0
