@@ -172,7 +172,7 @@ export function evaluateBingeGuard({
   const remaining = episodes.filter((episode) => !episode.played && (episode.indexNumber ?? LAST) >= from).length
   if (remaining > 2) return null
 
-  const lastOwned = Math.max(...episodes.map((episode) => episode.indexNumber ?? 0))
+  const lastOwned = Math.max(0, ...episodes.flatMap(ownedEpisodeNumbers))
   const seasons = new Map(living.seasons.map((season) => [season.seasonNumber, season]))
   const seerrByNumber = new Map((seerrSeasons ?? []).map((season) => [season.seasonNumber, season]))
   const inSeason = firstEpisode(seasons.get(seasonNumber), lastOwned)

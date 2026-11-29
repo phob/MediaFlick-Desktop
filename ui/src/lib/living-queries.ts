@@ -34,7 +34,7 @@ export function useLivingArrivalsWhere(match: (arrival: LivingArrival) => boolea
 
 export function useLivingSeries(tvdbId: number | null, tmdbId: number | null) {
   const enabled = useLivingLibraryEnabled()
-  return useQuery({
+  const query = useQuery({
     queryKey: queryKeys.livingSeries(tvdbId, tmdbId),
     queryFn: ({ signal }) => api.living.series(tvdbId, tmdbId, signal),
     enabled: enabled && Boolean(tvdbId || tmdbId),
@@ -42,15 +42,17 @@ export function useLivingSeries(tvdbId: number | null, tmdbId: number | null) {
     refetchInterval: 45_000,
     retry: false,
   })
+  return { data: enabled ? query.data : undefined }
 }
 
 function useLivingMovie(tmdbId: number | null) {
   const enabled = useLivingLibraryEnabled()
-  return useQuery({
+  const query = useQuery({
     ...optionalIdQuery(tmdbId, queryKeys.livingMovie(tmdbId ?? 0), (id, { signal }) => api.living.movie(id, signal), enabled),
     staleTime: 30_000,
     retry: false,
   })
+  return { data: enabled ? query.data : undefined }
 }
 
 export function useLivingTitle(mediaType: "movie" | "tv" | undefined, tmdbId: number | null) {

@@ -392,3 +392,16 @@ test("an episode arrival without series or numbers falls back to a generic title
   assert.equal(arrivalTitle(arrival({ title: "Spoiler title", seriesTitle: "Severance" })), "Severance")
   assert.equal(arrivalTitle(arrival({ kind: "movie", title: "The Matrix" })), "The Matrix")
 })
+
+test("the binge guard counts a double episode file for both numbers", () => {
+  const owned = [...Array.from({ length: 8 }, (_, index) => episode(1, index + 1, index < 7)), doubleEpisode(1, 9, 10)]
+  const alert = evaluateBingeGuard({
+    seasonNumber: 1,
+    episodes: owned,
+    nextUp: episode(1, 8),
+    ownedSeasonNumbers: [1],
+    living: series([livingSeason(1, [livingEpisode(1, 9, "available"), livingEpisode(1, 10, "available")])]),
+    seerrSeasons: [seerrSeason(1, "available"), seerrSeason(2, "unknown")],
+  })
+  assert.deepEqual(alert, { kind: "request-next-season", remaining: 2, seasonNumber: 2 })
+})
