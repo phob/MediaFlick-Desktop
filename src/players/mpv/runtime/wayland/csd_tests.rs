@@ -444,6 +444,20 @@ fn system_pango_title_is_ellipsized_inside_the_title_box() {
 }
 
 #[test]
+fn title_text_dropped_on_exiting_threads_keeps_the_process_alive() {
+    for round in 0..2 {
+        let drawn = std::thread::spawn(|| {
+            let text = TitleText::load();
+            let frame = render_titlebar(&visual("MediaFlick"), 1280, 120, &text);
+            frame.pixels.len()
+        })
+        .join()
+        .unwrap();
+        assert_eq!(drawn, 1280 * 38 * 4, "round {round}");
+    }
+}
+
+#[test]
 #[ignore = "writes titlebar frames for inspection into MEDIAFLICK_CSD_EVIDENCE_DIR"]
 fn write_titlebar_evidence_frames() {
     use std::io::Write as _;

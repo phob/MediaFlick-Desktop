@@ -217,15 +217,17 @@ impl HostState {
         let dx = if self.wheel_x_120 != 0 {
             self.wheel_x_120
         } else {
-            (self.wheel_x_acc * 8.0).round() as i32
+            let v = (self.wheel_x_acc * 8.0).round() as i32;
+            self.wheel_x_acc = 0.0;
+            v
         };
         let dy = if self.wheel_y_120 != 0 {
             self.wheel_y_120
         } else {
-            (self.wheel_y_acc * 8.0).round() as i32
+            let v = (self.wheel_y_acc * 8.0).round() as i32;
+            self.wheel_y_acc = 0.0;
+            v
         };
-        self.wheel_x_acc = 0.0;
-        self.wheel_y_acc = 0.0;
         self.wheel_x_120 = 0;
         self.wheel_y_120 = 0;
         if (dx != 0 || dy != 0) && self.pointer_target.forwards_to_ui() {

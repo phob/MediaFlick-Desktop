@@ -1,9 +1,11 @@
 use std::ffi::{CString, c_char, c_int, c_void};
+use std::sync::OnceLock;
 
-use libloading::Library;
+use libloading::os::unix::{Library, RTLD_LAZY, RTLD_LOCAL};
 
 use super::csd::{Canvas, Rgb, place_title};
 
+const RTLD_NODELETE: c_int = 0x1000;
 const PANGO_SCALE: f64 = 1024.0;
 const PANGO_ELLIPSIZE_END: c_int = 3;
 const CAIRO_FORMAT_ARGB32: c_int = 0;
@@ -48,14 +50,15 @@ pub(super) struct TextArea {
 }
 
 pub(super) enum TitleText {
-    Pango(Box<PangoCairo>),
+    Pango(&'static PangoCairo),
     Bitmap,
 }
 
 impl TitleText {
     pub fn load() -> Self {
-        match PangoCairo::load() {
-            Ok(api) => Self::Pango(Box::new(api)),
+        static PANGO_CAIRO: OnceLock<Result<PangoCairo, String>> = OnceLock::new();
+        match PANGO_CAIRO.get_or_init(PangoCairo::load) {
+            Ok(api) => Self::Pango(api),
             Err(error) => {
                 tracing::info!(
                     target: "wayland.host",
@@ -176,8 +179,9 @@ pub(super) struct PangoCairo {
 }
 
 fn open(name: &str) -> Result<Library, String> {
-    // SAFETY: These are the system Cairo, GObject, Pango and PangoCairo libraries, whose initializers have no preconditions.
-    unsafe { Library::new(name) }.map_err(|error| format!("{name}: {error}"))
+    // SAFETY: These are the system Cairo, GObject, Pango and PangoCairo libraries, whose initializers have no preconditions; RTLD_NODELETE keeps them mapped after any handle drops, because GLib and Pango run thread-exit cleanup inside them.
+    unsafe { Library::open(Some(name), RTLD_LAZY | RTLD_LOCAL | RTLD_NODELETE) }
+        .map_err(|error| format!("{name}: {error}"))
 }
 
 fn symbol<T: Copy>(library: &Library, name: &str) -> Result<T, String> {

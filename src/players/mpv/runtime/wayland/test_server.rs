@@ -78,6 +78,8 @@ pub(super) struct RecordedServer {
     pub shm_buffer_sizes: HashMap<u64, (i32, i32)>,
     pub commits: Vec<SurfaceCommit>,
     pub destroyed_buffers: Vec<u64>,
+    pub shm_buffer_pools: HashMap<u64, ObjectId>,
+    pub destroyed_pools: Vec<ObjectId>,
     pub deferred_dmabuf_count: usize,
     pub created_deferred_buffers: Vec<u64>,
     pub toplevel_requests: Vec<ToplevelRequest>,
@@ -167,7 +169,8 @@ pub(super) struct ServerState {
     next_buffer_serial: u64,
     dmabuf_mode: DmaBufMode,
     main_device_rdev: Option<u64>,
-    pending_attach: HashMap<ObjectId, AttachState>,
+    pending_attach: HashMap<ObjectId, (AttachState, Option<wl_buffer::WlBuffer>)>,
+    attached_buffers: HashMap<ObjectId, wl_buffer::WlBuffer>,
     deferred_dmabuf: Vec<(Client, zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1)>,
     dh: Option<DisplayHandle>,
     pub recorded: Arc<Mutex<RecordedServer>>,
@@ -219,6 +222,19 @@ impl ServerState {
         self.dmabuf_mode = DmaBufMode::CreateImmediately;
         if let Ok(mut rec) = self.recorded.lock() {
             rec.deferred_dmabuf_count = 0;
+        }
+    }
+
+    fn release_replaced(&mut self, surface: ObjectId, buffer: Option<wl_buffer::WlBuffer>) {
+        let previous = match buffer {
+            Some(buffer) => self
+                .attached_buffers
+                .insert(surface, buffer.clone())
+                .filter(|old| *old != buffer),
+            None => self.attached_buffers.remove(&surface),
+        };
+        if let Some(old) = previous.filter(Resource::is_alive) {
+            old.release();
         }
     }
 
@@ -381,6 +397,7 @@ fn run_test_server(
         dmabuf_mode: config.dmabuf_mode,
         main_device_rdev: config.main_device_rdev,
         pending_attach: HashMap::new(),
+        attached_buffers: HashMap::new(),
         deferred_dmabuf: Vec::new(),
         dh: Some(dh.clone()),
         recorded: Arc::clone(&recorded),
@@ -556,21 +573,25 @@ impl Dispatch<wl_surface::WlSurface, ()> for ServerState {
         match request {
             wl_surface::Request::Attach { buffer, .. } => {
                 let attach = buffer
+                    .as_ref()
                     .and_then(|b| b.data::<(u64, BufferKind)>().copied())
                     .map_or(AttachState::Detached, |(serial, kind)| {
                         AttachState::Attached(serial, kind)
                     });
-                state.pending_attach.insert(surface.id(), attach);
+                state.pending_attach.insert(surface.id(), (attach, buffer));
             }
             wl_surface::Request::Frame { callback } => {
                 let cb = data_init.init(callback, ());
                 cb.done(0);
             }
             wl_surface::Request::Commit => {
-                let attached = state
+                let (attached, buffer) = state
                     .pending_attach
                     .remove(&surface.id())
-                    .unwrap_or(AttachState::Unchanged);
+                    .unwrap_or((AttachState::Unchanged, None));
+                if attached != AttachState::Unchanged {
+                    state.release_replaced(surface.id(), buffer);
+                }
                 state.record(|rec| {
                     rec.commits.push(SurfaceCommit {
                         surface: surface.id(),
@@ -662,7 +683,7 @@ impl Dispatch<wl_shm_pool::WlShmPool, ()> for ServerState {
     fn request(
         state: &mut Self,
         _: &Client,
-        _: &wl_shm_pool::WlShmPool,
+        pool: &wl_shm_pool::WlShmPool,
         request: wl_shm_pool::Request,
         _: &(),
         _: &DisplayHandle,
@@ -676,7 +697,10 @@ impl Dispatch<wl_shm_pool::WlShmPool, ()> for ServerState {
             data_init.init(id, (serial, BufferKind::Shm));
             state.record(|rec| {
                 rec.shm_buffer_sizes.insert(serial, (width, height));
+                rec.shm_buffer_pools.insert(serial, pool.id());
             });
+        } else if matches!(request, wl_shm_pool::Request::Destroy) {
+            state.record(|rec| rec.destroyed_pools.push(pool.id()));
         }
     }
 }

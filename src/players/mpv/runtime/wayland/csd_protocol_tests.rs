@@ -485,3 +485,80 @@ fn player_helper_is_configured_to_the_content_rect_below_the_titlebar() {
     queue.roundtrip(&mut client).unwrap();
     assert_eq!(client.configured, Some((1280, 720 - TITLEBAR)));
 }
+
+#[test]
+fn replaced_titlebar_buffers_and_their_pools_are_destroyed_on_release() {
+    let (mut srv, _host, stack) = start(None);
+    srv.wait_for("titlebar shown", |r| titlebar_shown(r, &stack));
+    let first = srv
+        .recorded
+        .lock()
+        .unwrap()
+        .commits_attached(&stack.titlebar, BufferKind::Shm)[0];
+    pointer(
+        &mut srv,
+        &stack.titlebar,
+        PointerInput::Enter {
+            x: MINIMIZE.0,
+            y: MINIMIZE.1,
+        },
+    );
+    srv.wait_for("replaced titlebar buffer and its pool destroyed", |r| {
+        titlebar_frames(r, &stack) >= 2
+            && r.destroyed_buffers.contains(&first)
+            && r.shm_buffer_pools
+                .get(&first)
+                .is_some_and(|pool| r.destroyed_pools.contains(pool))
+    });
+    let current_destroyed = {
+        let rec = srv.recorded.lock().unwrap();
+        let current = *rec
+            .commits_attached(&stack.titlebar, BufferKind::Shm)
+            .last()
+            .unwrap();
+        rec.destroyed_buffers.contains(&current)
+    };
+    assert!(
+        !current_destroyed,
+        "the shown titlebar buffer must stay alive"
+    );
+}
+
+#[test]
+fn buttons_held_into_a_compositor_grab_are_released_on_the_next_enter() {
+    let (mut srv, host, stack) = start(None);
+    srv.wait_for("titlebar shown", |r| titlebar_shown(r, &stack));
+    let ui = &stack.ui;
+    pointer(&mut srv, ui, PointerInput::Enter { x: 2.0, y: 300.0 });
+    pointer(
+        &mut srv,
+        ui,
+        PointerInput::Button {
+            button: BTN_LEFT,
+            pressed: true,
+        },
+    );
+    srv.wait_for("left edge press starts a resize grab", |r| {
+        r.toplevel_requests
+            .iter()
+            .any(|q| matches!(q, ToplevelRequest::Resize { edge: 4, .. }))
+    });
+    pointer(&mut srv, ui, PointerInput::Leave);
+    let _ = host.ui_handle().drain_events();
+    pointer(&mut srv, ui, PointerInput::Enter { x: 300.0, y: 300.0 });
+    let moved = wait_ui_event(&host, "move after re-entering the content", |ev| {
+        matches!(
+            ev,
+            WaylandUiEvent::PointerMove {
+                x: 300,
+                y: 300,
+                leave: false,
+                ..
+            }
+        )
+    });
+    assert!(
+        matches!(moved, WaylandUiEvent::PointerMove { modifiers, .. } if !modifiers.left_button),
+        "the press the grab consumed must not stay held for CEF: {moved:?}"
+    );
+}
