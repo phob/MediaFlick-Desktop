@@ -36,6 +36,7 @@ export type AudioDetail = {
   primaryAspect: number | null,
   overview?: string,
   playlistIndex?: number,
+  indexNumberEnd?: number,
 };
 
 export type BookDetail = {
@@ -69,6 +70,7 @@ export type BookDetail = {
   primaryAspect: number | null,
   overview?: string,
   playlistIndex?: number,
+  indexNumberEnd?: number,
 };
 
 export type DetailView =
@@ -112,6 +114,7 @@ export type GenericItemDetail = {
   primaryAspect: number | null,
   overview?: string,
   playlistIndex?: number,
+  indexNumberEnd?: number,
 };
 
 export type ItemSummary = {
@@ -141,6 +144,7 @@ export type ItemSummary = {
   primaryAspect: number | null,
   overview?: string,
   playlistIndex?: number,
+  indexNumberEnd?: number,
 };
 
 export type LibraryStats = {
@@ -198,4 +202,5 @@ export type TitleDetail = {
   primaryAspect: number | null,
   overview?: string,
   playlistIndex?: number,
+  indexNumberEnd?: number,
 };

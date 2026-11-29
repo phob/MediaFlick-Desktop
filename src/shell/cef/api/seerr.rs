@@ -29,7 +29,7 @@ routes! {
         seerr_image(services, &percent_decode(size), &percent_decode(file)),
 }
 
-fn companion_call<T>(
+pub(super) fn companion_call<T>(
     services: &Arc<Services>,
     call: impl FnOnce(&SessionScope) -> Result<T, ApiError>,
 ) -> Result<T, ApiResponse> {

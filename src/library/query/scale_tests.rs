@@ -268,7 +268,7 @@ fn measure_op<T>(warmup: usize, iters: usize, mut op: impl FnMut() -> T) -> (Val
     )
 }
 
-const TARGET_SCHEMA_VERSION: i32 = 24;
+const TARGET_SCHEMA_VERSION: i32 = 25;
 
 fn open_migrated_100k(source: &Path, db_path: &Path) -> (Arc<Library>, f64) {
     std::fs::copy(source, db_path).expect("copy 100k fixture");

@@ -14,6 +14,9 @@ import { BookItemPage } from "@/components/detail/BookItemPage"
 import { GenericItemPage } from "@/components/detail/GenericItemPage"
 import { SeasonBrowser } from "@/components/detail/SeasonBrowser"
 import { SimilarTitles } from "@/components/detail/SimilarTitles"
+import { BingeGuardBanner, GhostSeasonNotice } from "@/components/living/BingeGuardBanner"
+import { LivingItemActivity } from "@/components/living/LivingDetailStatus"
+import { RequestDialog } from "@/components/seerr/RequestDialog"
 import { PageErrorState } from "@/components/PageHeader"
 import { Button } from "@/components/ui/button"
 import { backdropUrl, type ItemAbout, type ItemDetail as Item, type ItemSummary } from "@/lib/api"
@@ -26,6 +29,9 @@ import { useCollectionSettings, useMovieCollection } from "@/lib/collection-quer
 import { useChildren, useItem, useItemAbout, useMediaInfo, useNextUp } from "@/lib/item-queries"
 import { useLibraries } from "@/lib/library-queries"
 import { seasonRailOrder } from "@/lib/seasons"
+import { evaluateBingeGuard, mergeEpisodesWithLiving, mergeSeasonsWithLiving } from "@/lib/living-library"
+import { useLivingSeries } from "@/lib/living-queries"
+import { useSeriesRequests } from "@/lib/seerr-queries"
 
 function episodeCode(episode: ItemSummary) {
   return episode.parentIndexNumber != null && episode.indexNumber != null
@@ -133,7 +139,16 @@ function TitleItemPage({
 
   const seasons = seasonRailOrder(childItems.filter((child) => child.kind === "Season"))
   const nextUpItem = isSeries ? (nextUp.data?.item ?? null) : null
-  const selectedSeason = !isSeries
+  const tmdbId = Number(item.providerIds.tmdb ?? "") || null
+  const living = useLivingSeries(isSeries ? Number(item.providerIds.tvdb ?? "") || null : null, isSeries ? tmdbId : null)
+  const livingSeries = living.data?.tracked ? living.data : null
+  const requests = useSeriesRequests(isSeries ? tmdbId : null)
+  const [requestSeasons, setRequestSeasons] = useState<number[] | null>(null)
+  const rail = livingSeries
+    ? mergeSeasonsWithLiving(seasons, livingSeries.seasons, requests.media?.seasons)
+    : mergeSeasonsWithLiving(seasons, null, null)
+  const ghostSeason = rail.find((entry) => entry.kind === "ghost" && entry.key === searchParams.get("season"))
+  const selectedSeason = !isSeries || ghostSeason
     ? null
     : (seasons.find((season) => season.id === searchParams.get("season")) ??
       (nextUp.isPending
@@ -143,6 +158,18 @@ function TitleItemPage({
   const seasonEpisodes = (seasonChildren.data?.items ?? []).filter(
     (child) => child.kind === "Episode",
   )
+  const selectedEntry = ghostSeason ?? rail.find((entry) => entry.kind === "owned" && entry.season.id === selectedSeason?.id)
+  const episodeEntries = mergeEpisodesWithLiving(ghostSeason ? [] : seasonEpisodes, selectedEntry?.living)
+  const bingeGuard = ghostSeason || nextUp.isPending ? null : evaluateBingeGuard({
+    seasonNumber: selectedSeason?.indexNumber ?? null,
+    episodes: seasonEpisodes,
+    nextUp: nextUpItem,
+    ownedSeasonNumbers: seasons.flatMap((season) => (season.indexNumber === null ? [] : [season.indexNumber])),
+    living: livingSeries,
+    seerrSeasons: requests.media?.seasons,
+  })
+  const onRequest = requests.media && requests.canRequest ? (seasonNumber: number) => setRequestSeasons([seasonNumber]) : null
+  const ghostRequestable = ghostSeason?.kind === "ghost" && ghostSeason.seerr?.status === "unknown"
 
   if (item.kind === "Season" && item.seriesId) {
     return (
@@ -173,6 +200,7 @@ function TitleItemPage({
         navigationState={navigationState}
       >
         {isSeries && nextUp.data?.item && <NextUpNote episode={nextUp.data.item} />}
+        <LivingItemActivity item={item} />
         {!isSeries && item.providerIds.tmdb && (
           <CollectionChip tmdbId={Number(item.providerIds.tmdb)} />
         )}
@@ -185,25 +213,33 @@ function TitleItemPage({
 
       <LetterboxdReviews item={item} />
 
-      {isSeries && seasons.length > 0 && (
+      {isSeries && rail.length > 0 && (
         <SeasonBrowser
-          seasons={seasons}
-          selectedSeason={selectedSeason}
-          onSelect={(season) =>
+          entries={rail}
+          selectedKey={selectedEntry?.key ?? null}
+          onSelect={(key) =>
             setSearchParams(
               (params) => {
-                params.set("season", season.id)
+                params.set("season", key)
                 return params
               },
               { replace: true },
             )
           }
-          episodes={seasonEpisodes}
-          episodesPending={!selectedSeason || seasonChildren.isPending}
-          episodesError={seasonChildren.error}
+          episodes={episodeEntries}
+          episodesPending={!ghostSeason && (!selectedSeason || seasonChildren.isPending)}
+          episodesError={ghostSeason ? null : seasonChildren.error}
           onRetry={() => void seasonChildren.refetch()}
           nextUpEpisodeId={nextUpItem?.id ?? null}
+          notice={ghostSeason?.kind === "ghost" ? (
+            <GhostSeasonNotice seasonNumber={ghostSeason.seasonNumber} requestable={ghostRequestable} onRequest={onRequest} />
+          ) : bingeGuard ? (
+            <BingeGuardBanner alert={bingeGuard} onRequest={onRequest} />
+          ) : null}
         />
+      )}
+      {requestSeasons && requests.media && (
+        <RequestDialog result={requests.media} initialSeasons={requestSeasons} onClose={() => setRequestSeasons(null)} />
       )}
 
       <CastRow people={hidden ? [] : about?.people ?? []} />

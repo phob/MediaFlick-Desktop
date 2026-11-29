@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Jellyfin.Plugin.MediaFlick.Tests;
 
-public sealed class RatingsTests
+public sealed partial class RatingsTests
 {
     [Fact]
     public void AdministratorSecretsAreProtectedReplaceableAndRemovable()
@@ -55,10 +55,13 @@ public sealed class RatingsTests
         fixture.Secrets.Set("mdblist", "never-serialize-this-key");
         fixture.Cache.SetHealth("mdblist", ValidState());
 
-        var infoResult = await new InfoController(
-            new ServiceHealthStore(),
-            fixture.Service,
-            fixture.Collections).GetInfo(TestContext.Current.CancellationToken);
+        var infoResult = await LivingAccessTests.WithCaller(
+            new InfoController(
+                new ServiceHealthStore(),
+                fixture.Service,
+                fixture.Collections,
+                new LivingLibraryAccess(static _ => null)),
+            null).GetInfo(TestContext.Current.CancellationToken);
         var infoJson = Assert.IsType<JsonResult>(infoResult.Result);
         var info = Assert.IsType<PluginInfoResponse>(infoJson.Value);
         Assert.Contains("ratings-v1", info.Capabilities);

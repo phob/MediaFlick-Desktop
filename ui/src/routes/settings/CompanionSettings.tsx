@@ -60,6 +60,12 @@ const COMPANION_FEATURES: ReadonlyArray<{
     description: "Discover cannot filter films by studio or series by network with this server plugin.",
   },
   {
+    capability: "living-library-v1",
+    requires: "calendar",
+    name: "Living library",
+    description: "Live downloads, upcoming episodes and arrival alerts need a newer server plugin.",
+  },
+  {
     capability: "seerr-request-profiles",
     requires: "seerr",
     name: "Request profile selection",
@@ -122,7 +128,9 @@ export function CompanionIntegration() {
   const capabilities = companion.info?.capabilities ?? []
   const missingFeatures = pluginAvailable
     ? COMPANION_FEATURES.filter((feature) =>
-      capabilities.includes(feature.requires) && !capabilities.includes(feature.capability))
+      capabilities.includes(feature.requires)
+        && !capabilities.includes(feature.capability)
+        && !(feature.capability === "living-library-v1" && companion.info?.livingLibraryRestricted))
     : []
   const seerrMapping = () => {
     if (seerrQuery.data?.mapped) {

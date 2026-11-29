@@ -97,6 +97,17 @@ export function useSeerrGenres(mediaType: SeerrMediaType, enabled = true) {
   })
 }
 
+export function useSeriesRequests(tmdbId: number | null) {
+  const status = useSeerrStatus()
+  const enabled = Boolean(status.data?.linked) && tmdbId !== null && tmdbId > 0
+  const media = useSeerrMedia("tv", tmdbId, enabled)
+  const capabilities = status.data?.capabilities
+  return {
+    media: enabled ? media.data : undefined,
+    canRequest: Boolean(capabilities?.tv.request || capabilities?.tv4k.request),
+  }
+}
+
 export function useSeerrMedia(
   mediaType: SeerrMediaType | undefined,
   tmdbId: number | null | undefined,

@@ -14,6 +14,7 @@ export type * from "./wire/api.collections.profiles.gen.ts"
 export type * from "./wire/api.images.gen.ts"
 export type * from "./wire/api.letterboxd.gen.ts"
 export type * from "./wire/api.libraries.gen.ts"
+export type * from "./wire/api.living.gen.ts"
 export type * from "./wire/api.media.gen.ts"
 export type * from "./wire/api.playback.gen.ts"
 export type * from "./wire/api.ratings.gen.ts"
@@ -28,6 +29,7 @@ export type * from "./wire/collections.model.gen.ts"
 export type * from "./wire/collections.snapshots.gen.ts"
 export type * from "./wire/collections.templates.gen.ts"
 export type * from "./wire/companion.gen.ts"
+export type * from "./wire/companion.living.gen.ts"
 export type * from "./wire/companion.seerr.gen.ts"
 export type * from "./wire/integrations.letterboxd.gen.ts"
 export type * from "./wire/integrations.mdblist.gen.ts"
@@ -59,6 +61,7 @@ import type { ApiRatingsRoutes } from "./wire/api.ratings.gen.ts"
 import type { ApiCollectionsRoutes } from "./wire/api.collections.gen.ts"
 import type { ApiShellRoutes } from "./wire/api.shell.gen.ts"
 import type { ApiLetterboxdRoutes } from "./wire/api.letterboxd.gen.ts"
+import type { ApiLivingRoutes } from "./wire/api.living.gen.ts"
 import type { ApiAuthRoutes } from "./wire/api.auth.gen.ts"
 import type { ApiSeerrRoutes } from "./wire/api.seerr.gen.ts"
 import type { ApiCatalogRoutes } from "./wire/api.catalog.gen.ts"
@@ -77,6 +80,7 @@ export type Routes =
   & ApiCollectionsRoutes
   & ApiShellRoutes
   & ApiLetterboxdRoutes
+  & ApiLivingRoutes
   & ApiAuthRoutes
   & ApiSeerrRoutes
   & ApiCatalogRoutes

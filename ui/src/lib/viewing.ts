@@ -23,7 +23,11 @@ export function concealEpisode<T extends ItemSummary>(item: T): T {
 
 export const ViewingContext = createContext<ViewingSettings | null>(DEFAULT_VIEWING)
 
+export function useUnwatchedSpoilerProtection() {
+  return useContext(ViewingContext)?.spoilerProtection !== false
+}
+
 export function useSpoilerProtection(item: ItemSummary | undefined) {
-  const viewing = useContext(ViewingContext)
-  return Boolean(item?.kind === "Episode" && !item.played && viewing?.spoilerProtection !== false)
+  const protecting = useUnwatchedSpoilerProtection()
+  return Boolean(item?.kind === "Episode" && !item.played && protecting)
 }

@@ -92,6 +92,7 @@ export function companionWithSeerr(): CompanionStatus {
       apiVersion: 1,
       capabilities: ["seerr", "seerr-person-discovery"],
       services: { sonarr: false, radarr: false, seerr: true, mdblist: false, tmdb: false },
+      livingLibraryRestricted: false,
     },
     error: null,
     supportedApi: { min: 1, max: 1 },

@@ -4,6 +4,7 @@ import { describe, expect, test, vi } from "vitest"
 import { PreviewProvider } from "../src/components/PreviewCard"
 import { EpisodeGrid, SeasonBrowser } from "../src/components/detail/SeasonBrowser"
 import { seasonRailOrder } from "../src/lib/seasons"
+import { mergeEpisodesWithLiving, mergeSeasonsWithLiving } from "../src/lib/living-library"
 import { requireElement, itemSummary } from "./support/fixtures"
 import { testQueryClient } from "./test-query-client"
 import { TestProviders } from "./test-utils"
@@ -45,10 +46,10 @@ describe("season browser", () => {
     const onSelect = vi.fn()
     withProviders(
       <SeasonBrowser
-        seasons={[seasonOne, seasonTwo, specials]}
-        selectedSeason={seasonOne}
+        entries={mergeSeasonsWithLiving([seasonOne, seasonTwo, specials], null, null)}
+        selectedKey={seasonOne.id}
         onSelect={onSelect}
-        episodes={[episode("episode-1", 1)]}
+        episodes={mergeEpisodesWithLiving([episode("episode-1", 1)], null)}
         episodesPending={false}
         episodesError={null}
         onRetry={vi.fn()}
@@ -61,13 +62,13 @@ describe("season browser", () => {
     const other = screen.getByRole("button", { name: /Season 2/ })
     expect(other.getAttribute("aria-pressed")).toBe("false")
     fireEvent.click(other)
-    expect(onSelect).toHaveBeenCalledWith(seasonTwo)
+    expect(onSelect).toHaveBeenCalledWith(seasonTwo.id)
   })
 
   test("episode cards expose the complete inline action set when previews are off", () => {
     withProviders(
       <PreviewProvider enabled={false}>
-        <EpisodeGrid episodes={[episode("episode-1", 1)]} parentId="season-1" />
+        <EpisodeGrid entries={mergeEpisodesWithLiving([episode("episode-1", 1)], null)} parentId="season-1" />
       </PreviewProvider>,
     )
 
@@ -79,7 +80,7 @@ describe("season browser", () => {
   test("the next-up episode carries the accent marker", () => {
     const { container } = withProviders(
       <EpisodeGrid
-        episodes={[episode("episode-1", 1), episode("episode-2", 2)]}
+        entries={mergeEpisodesWithLiving([episode("episode-1", 1), episode("episode-2", 2)], null)}
         parentId="season-1"
         nextUpEpisodeId="episode-2"
       />,
@@ -97,8 +98,8 @@ describe("season browser", () => {
     const onRetry = vi.fn()
     withProviders(
       <SeasonBrowser
-        seasons={[seasonOne, seasonTwo]}
-        selectedSeason={seasonTwo}
+        entries={mergeSeasonsWithLiving([seasonOne, seasonTwo], null, null)}
+        selectedKey={seasonTwo.id}
         onSelect={vi.fn()}
         episodes={[]}
         episodesPending={false}

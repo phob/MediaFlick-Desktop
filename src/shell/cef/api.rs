@@ -209,6 +209,7 @@ mod collections;
 pub(super) mod images;
 mod letterboxd;
 mod libraries;
+mod living;
 mod media;
 mod playback;
 mod ratings;
@@ -231,6 +232,7 @@ const MODULES: &[&routes::Routes] = &[
     &collections::ROUTES,
     &shell::ROUTES,
     &letterboxd::ROUTES,
+    &living::ROUTES,
     &auth::ROUTES,
     &seerr::ROUTES,
     &catalog::ROUTES,

@@ -1,6 +1,6 @@
 import { concealEpisode, useSpoilerProtection } from "@/lib/viewing"
 import { Check, Play, Star } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { CardInlineActions } from "@/components/CardInlineActions"
 import { CardTechnicalReadout } from "@/components/CardTechnicalReadout"
@@ -20,8 +20,11 @@ import { useSetPlayed } from "@/lib/item-queries"
 import { usePlay } from "@/lib/playback-queries"
 import { cn } from "@/lib/utils"
 import { Pressable } from "@/components/ui/pressable"
+import { GhostEpisodeCard, GhostSeasonPoster, SeasonLiveBadge, UpgradeBadge } from "@/components/living/GhostEpisodeCard"
+import type { EpisodeEntry, SeasonRailEntry } from "@/lib/living-library"
+import type { LivingArrival, LivingSeason } from "@/lib/api"
 
-function SeasonPoster({ season, selected }: { season: ItemSummary; selected: boolean }) {
+function SeasonPoster({ season, selected, living }: { season: ItemSummary; selected: boolean; living: LivingSeason | null }) {
   const [failed, setFailed] = useState(false)
   return (
     <span
@@ -44,44 +47,51 @@ function SeasonPoster({ season, selected }: { season: ItemSummary; selected: boo
           {season.name}
         </span>
       )}
+      <SeasonLiveBadge living={living} />
     </span>
   )
 }
 
 function SeasonRail({
-  seasons,
-  selectedId,
+  entries,
+  selectedKey,
   onSelect,
 }: {
-  seasons: ItemSummary[]
-  selectedId: string | null
-  onSelect: (season: ItemSummary) => void
+  entries: SeasonRailEntry[]
+  selectedKey: string | null
+  onSelect: (key: string) => void
 }) {
   return (
     <ul
       aria-label="Seasons"
       className="media-strip -mx-1 -mt-1 flex gap-4 overflow-x-auto px-1 pt-1 pb-2"
     >
-      {seasons.map((season) => {
-        const selected = season.id === selectedId
+      {entries.map((entry) => {
+        const selected = entry.key === selectedKey
+        const name = entry.kind === "owned" ? entry.season.name : entry.name
         return (
-          <li key={season.id} className="shrink-0">
+          <li key={entry.key} className="shrink-0" data-ghost-season={entry.kind === "ghost" || undefined}>
             <Pressable
               aria-pressed={selected}
-              onClick={() => onSelect(season)}
+              aria-label={entry.kind === "ghost" ? `${name} (not in your library)` : undefined}
+              onClick={() => onSelect(entry.key)}
               className={cn(
                 "flex w-36 flex-col gap-1.5 rounded-media outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring",
                 selected ? "opacity-100" : "opacity-60 hover:opacity-100 focus-visible:opacity-100",
               )}
             >
-              <SeasonPoster season={season} selected={selected} />
+              {entry.kind === "owned" ? (
+                <SeasonPoster season={entry.season} selected={selected} living={entry.living} />
+              ) : (
+                <GhostSeasonPoster name={name} living={entry.living} selected={selected} />
+              )}
               <span
                 className={cn(
                   "data-value w-full truncate text-center",
                   selected ? "text-primary" : "text-muted-foreground",
                 )}
               >
-                {season.name}
+                {name}
               </span>
             </Pressable>
           </li>
@@ -95,10 +105,12 @@ function EpisodeCard({
   episode: originalEpisode,
   parentId,
   nextUp,
+  upgrade,
 }: {
   episode: ItemSummary
   parentId: string
   nextUp: boolean
+  upgrade: LivingArrival | null
 }) {
   const protectedEpisode = useSpoilerProtection(originalEpisode)
   const episode = protectedEpisode ? concealEpisode(originalEpisode) : originalEpisode
@@ -143,6 +155,7 @@ function EpisodeCard({
           )}
         </Link>
         <CardTechnicalReadout item={episode} />
+        {upgrade && <UpgradeBadge arrival={upgrade} />}
         {previewsEnabled ? (
           <EpisodeActions episode={episode} parentId={parentId} />
         ) : (
@@ -225,27 +238,32 @@ function EpisodeActions({ episode, parentId }: { episode: ItemSummary; parentId:
 const GRID_CLASS = "grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-[var(--card-gap)]"
 
 export function EpisodeGrid({
-  episodes,
+  entries,
   parentId,
   nextUpEpisodeId = null,
 }: {
-  episodes: ItemSummary[]
+  entries: EpisodeEntry[]
   parentId: string
   nextUpEpisodeId?: string | null
 }) {
-  if (!episodes.length) {
+  if (!entries.length) {
     return <p className="text-sm text-muted-foreground">This season has no episodes.</p>
   }
   return (
     <ul className={GRID_CLASS}>
-      {episodes.map((episode) => (
-        <EpisodeCard
-          key={episode.id}
-          episode={episode}
-          parentId={parentId}
-          nextUp={episode.id === nextUpEpisodeId}
-        />
-      ))}
+      {entries.map((entry) =>
+        entry.kind === "owned" ? (
+          <EpisodeCard
+            key={entry.key}
+            episode={entry.episode}
+            parentId={parentId}
+            nextUp={entry.episode.id === nextUpEpisodeId}
+            upgrade={entry.upgrade}
+          />
+        ) : (
+          <GhostEpisodeCard key={entry.key} episode={entry.episode} />
+        ),
+      )}
     </ul>
   )
 }
@@ -264,33 +282,33 @@ function EpisodeGridSkeleton() {
 }
 
 export function SeasonBrowser({
-  seasons,
-  selectedSeason,
+  entries,
+  selectedKey,
   onSelect,
   episodes,
   episodesPending,
   episodesError,
   onRetry,
   nextUpEpisodeId,
+  notice,
 }: {
-  seasons: ItemSummary[]
-  selectedSeason: ItemSummary | null
-  onSelect: (season: ItemSummary) => void
-  episodes: ItemSummary[]
+  entries: SeasonRailEntry[]
+  selectedKey: string | null
+  onSelect: (key: string) => void
+  episodes: EpisodeEntry[]
   episodesPending: boolean
   episodesError: Error | null
   onRetry: () => void
   nextUpEpisodeId: string | null
+  notice?: ReactNode
 }) {
-  if (!seasons.length) return null
+  if (!entries.length) return null
+  const selected = entries.find((entry) => entry.key === selectedKey)
   return (
     <section className="flex flex-col gap-5 px-6 sm:px-10 lg:px-14">
       <h2 className="section-title">Episodes</h2>
-      <SeasonRail
-        seasons={seasons}
-        selectedId={selectedSeason?.id ?? null}
-        onSelect={onSelect}
-      />
+      <SeasonRail entries={entries} selectedKey={selectedKey} onSelect={onSelect} />
+      {notice}
       {episodesPending ? (
         <EpisodeGridSkeleton />
       ) : episodesError ? (
@@ -300,10 +318,12 @@ export function SeasonBrowser({
             Try again
           </Button>
         </div>
+      ) : selected?.kind === "ghost" && !episodes.length ? (
+        <p className="text-sm text-muted-foreground">Sonarr is not tracking any episodes of this season yet.</p>
       ) : (
         <EpisodeGrid
-          episodes={episodes}
-          parentId={selectedSeason?.id ?? ""}
+          entries={episodes}
+          parentId={selected?.kind === "owned" ? selected.season.id : ""}
           nextUpEpisodeId={nextUpEpisodeId}
         />
       )}

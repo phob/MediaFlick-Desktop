@@ -240,6 +240,15 @@ export const api = {
   playerState: (signal?: AbortSignal) => request("GET /api/player/state", { signal }),
   playerCommand: (command: PlayerCommand) => request("POST /api/player/command", { body: command }),
 
+  living: {
+    arrivals: (signal?: AbortSignal) => request("GET /api/living/arrivals", { signal }),
+    landed: (ids: readonly string[], signal?: AbortSignal) =>
+      request("GET /api/living/landed", { query: { ids: ids.join(",") }, signal }),
+    series: (tvdbId: number | null, tmdbId: number | null, signal?: AbortSignal) =>
+      request("GET /api/living/series", { query: { tvdbId, tmdbId }, signal }),
+    movie: (tmdbId: number, signal?: AbortSignal) => request("GET /api/living/movie", { query: { tmdbId }, signal }),
+  },
+
   sync: () => request("POST /api/sync"),
   calendar: (start: string, end: string, signal?: AbortSignal) =>
     request("GET /api/calendar", { query: { start, end }, signal }),

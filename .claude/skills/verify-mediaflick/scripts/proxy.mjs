@@ -1,12 +1,24 @@
 import http from "node:http"
 import https from "node:https"
 
+function textFrame(text) {
+  const payload = Buffer.from(text)
+  if (payload.length < 126) return Buffer.concat([Buffer.from([0x81, payload.length]), payload])
+  if (payload.length < 65536) return Buffer.concat([Buffer.from([0x81, 126, payload.length >> 8, payload.length & 255]), payload])
+  const header = Buffer.alloc(10)
+  header[0] = 0x81
+  header[1] = 127
+  header.writeBigUInt64BE(BigInt(payload.length), 2)
+  return Buffer.concat([header, payload])
+}
+
 export function startProxy({ upstream, fail = () => false, answer = () => null, delay = () => 0, log }) {
   const base = new URL(upstream)
   const prefix = base.pathname.replace(/\/+$/, "")
   const transport = base.protocol === "https:" ? https : http
-  const stats = { forwarded: 0, failed: 0, delayed: 0, answered: [], held: [], streams: [], upgrades: 0, refusedUpgrades: 0 }
+  const stats = { forwarded: 0, failed: 0, delayed: 0, answered: [], held: [], streams: [], upgrades: 0, refusedUpgrades: 0, pushed: [] }
   const upgraded = new Set()
+  const relays = new Map()
   let failing = true
   let socketsCut = false
 
@@ -150,6 +162,8 @@ export function startProxy({ upstream, fail = () => false, answer = () => null, 
       if (upstreamHead.length) socket.write(upstreamHead)
       if (head.length) upstreamSocket.write(head)
       upstreamSocket.on("error", () => socket.destroy())
+      relays.set(socket, upstreamSocket)
+      socket.on("close", () => relays.delete(socket))
       socket.on("close", () => upstreamSocket.destroy())
       upstreamSocket.on("close", () => socket.destroy())
       upstreamSocket.pipe(socket).pipe(upstreamSocket)
@@ -188,6 +202,17 @@ export function startProxy({ upstream, fail = () => false, answer = () => null, 
           const open = upgraded.size
           for (const socket of upgraded) socket.destroy()
           log(`proxy: cut ${open} open WebSockets; refusing upgrades`)
+        },
+        push(message) {
+          const frame = textFrame(JSON.stringify(message))
+          for (const [client, upstreamSocket] of relays) {
+            upstreamSocket.unpipe(client)
+            client.write(frame)
+            upstreamSocket.pipe(client)
+          }
+          stats.pushed.push({ at: new Date().toISOString(), type: message.MessageType, sockets: relays.size })
+          log(`proxy: pushed ${message.MessageType} to ${relays.size} open WebSockets`)
+          return relays.size
         },
         restoreSockets() {
           socketsCut = false

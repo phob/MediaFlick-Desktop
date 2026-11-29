@@ -2,6 +2,7 @@ import { useViewing } from "@/lib/viewing"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { matchPath, useLocation } from "react-router-dom"
 import { AppSidebar } from "@/components/AppSidebar"
+import { ArrivalsWatcher } from "@/components/living/ArrivalsWatcher"
 import { PlayerBar } from "@/components/PlayerBar"
 import { PreviewProvider } from "@/components/PreviewCard"
 import SettingsDraftGuard from "@/components/SettingsDraftGuard"
@@ -169,6 +170,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <SettingsDraftGuard>
+      <ArrivalsWatcher />
       <SidebarProvider
         open={sidebarOpen}
         data-sidebar-overlay={sidebarShouldOverlayContent(location.pathname) || undefined}

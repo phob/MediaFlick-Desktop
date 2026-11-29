@@ -24,6 +24,10 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton(serviceProvider => new ArrFactsLookup(
             new CompanionArrTransport(serviceProvider.GetRequiredService<CompanionHttpClient>()),
             serviceProvider.GetRequiredService<ILogger<ArrFactsLookup>>()));
+        serviceCollection.AddSingleton<LivingLibraryAccess>();
+        serviceCollection.AddSingleton(serviceProvider => new LivingLibraryService(
+            new CompanionArrTransport(serviceProvider.GetRequiredService<CompanionHttpClient>()),
+            serviceProvider.GetRequiredService<ILogger<LivingLibraryService>>()));
         serviceCollection.AddSingleton(serviceProvider => new SeerrGateway(
             serviceProvider.GetRequiredService<ISeerrTransport>(),
             serviceProvider.GetRequiredService<ILogger<SeerrGateway>>(),

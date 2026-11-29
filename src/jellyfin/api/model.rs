@@ -171,6 +171,7 @@ pub struct BaseItemDto {
     pub series_name: Option<String>,
     pub season_id: Option<String>,
     pub index_number: Option<i64>,
+    pub index_number_end: Option<i64>,
     pub parent_index_number: Option<i64>,
     pub child_count: Option<i64>,
     pub provider_ids: BTreeMap<String, String>,

@@ -235,6 +235,7 @@ pub struct ItemRecord {
     pub series_name: Option<String>,
     pub season_id: Option<String>,
     pub index_number: Option<i64>,
+    pub index_number_end: Option<i64>,
     pub parent_index_number: Option<i64>,
     pub child_count: Option<i64>,
     pub tmdb_id: Option<String>,
@@ -382,6 +383,7 @@ impl ItemRecord {
             series_name: non_empty(dto.series_name.as_deref()).map(str::to_string),
             season_id: non_empty(dto.season_id.as_deref()).map(str::to_string),
             index_number: dto.index_number,
+            index_number_end: dto.index_number_end,
             parent_index_number: dto.parent_index_number,
             child_count: dto.child_count,
             tmdb_id: dto.provider_id("Tmdb").map(str::to_string),
@@ -486,6 +488,9 @@ pub struct ItemSummary {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub playlist_index: Option<i64>,
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index_number_end: Option<i64>,
 }
 
 impl ItemSummary {
@@ -518,6 +523,7 @@ impl ItemSummary {
                 .then(|| user_data.and_then(|data| data.unplayed_item_count))
                 .flatten(),
             primary_aspect: dto.primary_image_aspect_ratio,
+            index_number_end: dto.index_number_end,
             overview: None,
             playlist_index: None,
         }

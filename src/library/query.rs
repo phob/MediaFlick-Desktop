@@ -604,7 +604,7 @@ i.community_rating, i.official_rating, i.series_id, i.series_name, i.index_numbe
 i.parent_index_number, i.primary_image_tag, i.child_count, i.premiere_date, i.season_id, \
 COALESCE(u.played, 0), COALESCE(u.play_count, 0), COALESCE(u.playback_position_ticks, 0), \
 COALESCE(u.is_favorite, 0), i.image_tags, i.backdrop_image_tag, \
-CASE WHEN i.kind = 'Series' THEN COALESCE(sa.unplayed_present_count, 0) END"
+CASE WHEN i.kind = 'Series' THEN COALESCE(sa.unplayed_present_count, 0) END, i.index_number_end"
     };
 }
 
@@ -656,6 +656,7 @@ pub(super) fn summary_row_at(row: &Row<'_>, offset: usize) -> rusqlite::Result<I
         primary_aspect: None,
         overview: None,
         playlist_index: None,
+        index_number_end: row.get(offset + 22)?,
     })
 }
 
@@ -672,15 +673,15 @@ fn genres_column(row: &Row<'_>, index: usize) -> rusqlite::Result<Vec<String>> {
 fn detail_row(row: &Row<'_>) -> rusqlite::Result<ItemDetail> {
     Ok(ItemDetail {
         summary: summary_row(row)?,
-        genres: genres_column(row, 22)?,
-        original_title: row.get(23)?,
+        genres: genres_column(row, 23)?,
+        original_title: row.get(24)?,
         provider_ids: ProviderIds {
-            tmdb: row.get(24)?,
-            imdb: row.get(25)?,
-            tvdb: row.get(26)?,
+            tmdb: row.get(25)?,
+            imdb: row.get(26)?,
+            tvdb: row.get(27)?,
         },
-        parent_id: row.get(27)?,
-        date_created: row.get(28)?,
+        parent_id: row.get(28)?,
+        date_created: row.get(29)?,
     })
 }
 

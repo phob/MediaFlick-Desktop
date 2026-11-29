@@ -12,14 +12,16 @@ public sealed record PluginInfoResponse(
     int ApiVersion,
     IReadOnlyList<string> Capabilities,
     IReadOnlyDictionary<string, bool> Services,
-    RatingsCapabilityResponse? Ratings = null);
+    RatingsCapabilityResponse? Ratings = null,
+    bool LivingLibraryRestricted = false);
 
 public sealed record SourceStatus(
     bool Enabled,
     bool Available,
     bool Stale,
     DateTimeOffset? RefreshedAt,
-    string? Error);
+    string? Error,
+    bool Truncated = false);
 
 public sealed record CalendarEntry(
     string Kind,

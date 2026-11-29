@@ -205,6 +205,65 @@ from Seerr's queue, and every other in-progress title has a null activity,
 which Desktop shows as "Processing" with a description saying the request is
 approved and on its way.
 
+## Living library v1
+
+`living-library-v1` is advertised when Sonarr or Radarr is configured and the
+caller is an unrestricted Jellyfin account. The decision and its rejected
+alternatives are [ADR 0020](../docs/adr/0020-living-library-redacted-queue-projection.md).
+
+- **Access.** Administrators, and enabled accounts with every folder, no
+  parental rating limit (`MaxParentalRatingScore`, `MaxParentalRatingSubScore`,
+  `Policy.MaxParentalRating`) and no `BlockedTags`, `AllowedTags` or
+  `BlockUnratedItems`. Other accounts do not get the capability;
+  `/MediaFlick/info` then sets `livingLibraryRestricted: true` (when Sonarr or
+  Radarr is configured) and `/MediaFlick/living/*` answers `403`. A request
+  without a Jellyfin user answers `401`; an unknown user is refused.
+- `GET /MediaFlick/living/arrivals` returns `items`, `refreshedAt` and a
+  `sources` status per service (`radarr`, `sonarr`). Each queue is read up to
+  three pages of 100 records (known media only), behind one ten-second cache
+  and a single refresh gate, each request bounded to five seconds. A failing
+  queue is skipped for a minute and serves its last arrivals, for up to ten
+  minutes, with `available: false` and `stale: true`; it never hides the
+  other service's arrivals. `truncated` is true when the queue holds more
+  records than were read.
+- Each arrival has a stable `id`: `radarr:movie:{tmdbId}` or
+  `sonarr:ep:{seriesTvdbId}:s{season}:e{episode}` (`radarr:q:{queueId}` or
+  `sonarr:q:{queueId}` when the media ids are unknown); duplicate queue
+  records collapse to one. `kind` is `movie` or `episode`, `tmdbId` and
+  `tvdbId` are the movie's or the series' ids. `progress` is
+  `(size - sizeleft) / size` clamped to 0..1 and `etaSeconds` comes from the
+  queue's `timeleft`. Finished (`imported`) and ignored records are dropped.
+- **Closed values.** `status` is one of `downloading`, `importing`,
+  `stalled`, `queued`, `warning`; `statusHint` one of `Waiting for import`,
+  `Import needs review` (an import that is blocked, or pending with a
+  `warning` or `error` tracked status), `Download stalled`, `Download failed`;
+  an episode `state` one of `available`, `downloading`, `importing`,
+  `stalled`, `queued`, `upcoming`, `missing`, `unmonitored`. Adding a value
+  needs a new capability.
+- Arrivals carry only the tracked movie, series and episode titles, the
+  quality name and a TMDB poster path. The release title, indexer, download
+  client, output path, download id and status messages never leave the
+  plugin.
+- `GET /MediaFlick/living/series?tvdbId=&tmdbId=` needs one positive id
+  (else `400`). It finds the series in Sonarr by TVDB id, or by TMDB id in
+  Sonarr's series list (cached for a minute, with its own 15-second bound),
+  reads its episodes (cached for a minute) and joins the active queue.
+  Regular seasons come back with counts and episodes whose `state` is
+  `available` when Sonarr has the file (an upgrade keeps its `arrival`),
+  otherwise the arrival's status (`warning` reads `stalled`), `unmonitored`,
+  `upcoming` before its air date or without one, or `missing`. An unknown
+  series answers `tracked: false`.
+- `GET /MediaFlick/living/movie?tmdbId=` needs a positive TMDB id (else
+  `400`) and returns Radarr's `monitored`, `hasFile`, `releaseStatus`, the
+  cinema, digital and physical release dates (cached for a minute) and the
+  active arrival.
+- Detail lookups never put a queue into its one-minute backoff. The caches
+  hold parsed records, never raw upstream JSON.
+
+Desktop joins arrivals to its own catalog (`libraryItemId`,
+`seriesLibraryItemId`); the plugin never sets them. Without the capability
+Desktop makes none of these calls.
+
 ## Seerr studio and network discovery
 
 `seerr-discovery-v5` adds Discover filters by studio (movie catalog) and by

@@ -17,15 +17,30 @@ public sealed class InfoController : ControllerBase
     private readonly ServiceHealthStore _health;
     private readonly RatingsService _ratings;
     private readonly CollectionProviderService _collections;
+    private readonly LivingLibraryAccess _living;
+    private readonly Func<PluginConfiguration> _getConfiguration;
 
     public InfoController(
         ServiceHealthStore health,
         RatingsService ratings,
-        CollectionProviderService collections)
+        CollectionProviderService collections,
+        LivingLibraryAccess living)
+        : this(health, ratings, collections, living, static () => Plugin.Instance?.Configuration ?? new PluginConfiguration())
+    {
+    }
+
+    internal InfoController(
+        ServiceHealthStore health,
+        RatingsService ratings,
+        CollectionProviderService collections,
+        LivingLibraryAccess living,
+        Func<PluginConfiguration> getConfiguration)
     {
         _health = health;
         _ratings = ratings;
         _collections = collections;
+        _living = living;
+        _getConfiguration = getConfiguration;
     }
 
     [HttpGet("info")]
@@ -34,9 +49,11 @@ public sealed class InfoController : ControllerBase
         CancellationToken cancellationToken)
     {
         await _collections.RefreshReadinessAsync(cancellationToken).ConfigureAwait(false);
-        var configuration = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+        var configuration = _getConfiguration();
         var ratings = _ratings.Capability();
-        var capabilities = Capabilities(configuration, ratings.Available);
+        var arrConfigured = IsConfigured(configuration.Sonarr) || IsConfigured(configuration.Radarr);
+        var livingAllowed = _living.Allows(User);
+        var capabilities = Capabilities(configuration, ratings.Available, livingAllowed);
 
         var version = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "0.2.2";
         var info = new PluginInfoResponse(
@@ -51,13 +68,15 @@ public sealed class InfoController : ControllerBase
                 ["mdblist"] = _collections.MdbListReady,
                 ["tmdb"] = _collections.TmdbReady
             },
-            ratings);
+            ratings,
+            arrConfigured && !livingAllowed);
         return new JsonResult(info, CompanionJson.CamelCase);
     }
 
     internal static IReadOnlyList<string> Capabilities(
         PluginConfiguration configuration,
-        bool ratingsAvailable)
+        bool ratingsAvailable,
+        bool livingAllowed)
     {
         var capabilities = new List<string>
         {
@@ -67,6 +86,10 @@ public sealed class InfoController : ControllerBase
         if (IsConfigured(configuration.Sonarr) || IsConfigured(configuration.Radarr))
         {
             capabilities.Add("calendar");
+            if (livingAllowed)
+            {
+                capabilities.Add("living-library-v1");
+            }
         }
 
         if (IsConfigured(configuration.Seerr))
@@ -268,12 +291,7 @@ public sealed class SeerrController : ControllerBase
         }
     }
 
-    private static Guid CurrentUserId(ClaimsPrincipal principal)
-    {
-        var value = principal.Claims.FirstOrDefault(claim =>
-            claim.Type.Equals("Jellyfin-UserId", StringComparison.OrdinalIgnoreCase))?.Value;
-        return Guid.TryParse(value, out var parsed) ? parsed : Guid.Empty;
-    }
+    private static Guid CurrentUserId(ClaimsPrincipal principal) => CompanionClaims.UserId(principal);
 }
 
 [ApiController]
@@ -342,19 +360,8 @@ public sealed class CollectionExperienceController : ControllerBase
         }
     }
 
-    private async Task<IActionResult> RunAsync<T>(Func<Task<T>> action)
-    {
-        try
-        {
-            return new JsonResult(
-                await action().ConfigureAwait(false),
-                CompanionJson.CamelCase);
-        }
-        catch (GatewayException exception)
-        {
-            return StatusCode(exception.StatusCode, new { error = exception.Message });
-        }
-    }
+    private Task<IActionResult> RunAsync<T>(Func<Task<T>> action)
+        => CompanionResult.RunAsync(this, action);
 }
 
 [ApiController]
