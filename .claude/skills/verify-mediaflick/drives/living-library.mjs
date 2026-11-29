@@ -368,6 +368,10 @@ export default async function livingLibrary(ctx) {
     expect(true, `${owned.name}'s page shows its active upgrade`)
     await ctx.screenshot("06-owned-movie-upgrade")
 
+    await ctx.until(async () => (await ctx.api("/api/living/arrivals")).body?.items?.length === 7, "the arrivals to be polled again")
+    await ctx.app.evaluate("new Promise((resolve) => setTimeout(resolve, 13000))")
+    const earlyToasts = await ctx.app.evaluate("window.__livingToasts")
+    expect(!earlyToasts.some((text) => text.includes(" is ready to play")), "no arrival that was already in the library raised a ready-to-play toast after two polls", earlyToasts)
     ctx.step("spoiler protection on")
     await openSettingsPage(ctx, "Viewing")
     await ctx.press({ role: "switch", name: "Spoiler protection" })
