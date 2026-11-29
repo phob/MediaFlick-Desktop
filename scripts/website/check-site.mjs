@@ -299,9 +299,15 @@ try {
       await wait(200)
       results.playerSwitch = !document.querySelector('[data-switch-panel="external"]').hidden && document.querySelector('[data-switch-panel="builtin"]').hidden
       document.querySelector('[data-switch-tab="builtin"]').click()
-      document.querySelector('[data-show="discover"]').click()
-      await wait(200)
-      results.showcaseTabs = !document.querySelector('[data-show-panel="discover"]').hidden
+      results.showcaseTabs = true
+      for (const key of ["discover", "living"]) {
+        document.querySelector('[data-show="' + key + '"]').click()
+        await wait(200)
+        const panel = document.querySelector('[data-show-panel="' + key + '"]')
+        const image = panel.querySelector("img")
+        const decoded = await image.decode().then(() => image.naturalWidth > 0, () => false)
+        results.showcaseTabs &&= !panel.hidden && decoded && panel.getBoundingClientRect().height > 0
+      }
       const before = getComputedStyle(document.documentElement).getPropertyValue("--primary").trim()
       document.querySelector('[data-accent-choice="amber"]').click()
       const after = getComputedStyle(document.documentElement).getPropertyValue("--primary").trim()
@@ -326,6 +332,18 @@ try {
     for (const key of ["playerSwitch", "showcaseTabs", "accent", "lightbox", "lightboxClosed"]) {
       if (!interactions[key]) fail(name, `${key} did not work`)
     }
+    await page.evaluate(`document.querySelector("[data-showcase]").scrollIntoView({ block: "start" })`)
+    await sleep(900)
+    const showcase = await page.evaluate(`({
+      selected: document.querySelector('[data-showcase] [aria-selected="true"]').dataset.show,
+      tabRows: new Set([...document.querySelectorAll("[data-show]")].map((tab) => Math.round(tab.getBoundingClientRect().top))).size,
+      tabsClipped: [...document.querySelectorAll("[data-show]")].some((tab) => tab.scrollWidth > tab.clientWidth || tab.getBoundingClientRect().right > innerWidth),
+    })`)
+    if (showcase.selected !== "living" || showcase.tabsClipped) fail(name, `showcase did not stay on Living Library unclipped: ${JSON.stringify(showcase)}`)
+    const showcaseShot = path.join(outDir, `showcase-${name}-living.png`)
+    await mkdir(outDir, { recursive: true })
+    await writeFile(showcaseShot, Buffer.from((await page.send("Page.captureScreenshot", { format: "png" })).data, "base64"))
+    interactions.showcase = { ...showcase, screenshot: path.relative(root, showcaseShot) }
     for (const video of interactions.videos) if (!video.ok) fail(name, `video did not load: ${video.src}`)
 
     await page.evaluate("scrollTo(0, 0)")

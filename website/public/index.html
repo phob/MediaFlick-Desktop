@@ -269,7 +269,7 @@
               <div class="compare-row" role="row">
                 <div class="compare-area data" role="rowheader">*arr Stack</div>
                 <div class="compare-base" role="cell">Separate browser tabs for Seerr, Sonarr, Radarr, and IMDb/Rotten Tomatoes — or risking API keys in browser extensions.</div>
-                <div class="compare-mf" role="cell"><b>Optional Companion plugin</b> brings Discover, live Sonarr/Radarr download status, Release Timeline, TMDB franchises, and 12 MDBList rating sources with all keys encrypted on the server.</div>
+                <div class="compare-mf" role="cell"><b>Optional Companion plugin</b> brings Discover, a Living Library with live Sonarr/Radarr download and upgrade progress, Release Timeline, TMDB franchises, and 12 MDBList rating sources with all keys encrypted on the server.</div>
               </div>
               <div class="compare-row" role="row">
                 <div class="compare-area data" role="rowheader">Media types</div>
@@ -343,6 +343,7 @@
                 <button type="button" role="tab" aria-selected="false" aria-controls="show-calendar" id="st-calendar" data-show="calendar" tabindex="-1">Calendar</button>
                 <button type="button" role="tab" aria-selected="false" aria-controls="show-ratings" id="st-ratings" data-show="ratings" tabindex="-1">Ratings</button>
                 <button type="button" role="tab" aria-selected="false" aria-controls="show-discover" id="st-discover" data-show="discover" tabindex="-1">Discover</button>
+                <button type="button" role="tab" aria-selected="false" aria-controls="show-living" id="st-living" data-show="living" tabindex="-1">Living Library</button>
               </div>
               <div class="showcase-progress" aria-hidden="true"><i data-showcase-progress></i></div>
               <div class="showcase-stage">
@@ -369,6 +370,10 @@
                 <figure class="screen showcase-panel" role="tabpanel" id="show-discover" aria-labelledby="st-discover" data-show-panel="discover" hidden>
                   <img src="/media/discover-960.webp" srcset="/media/discover-960.webp 960w, /media/discover.webp 1600w" sizes="(min-width: 1200px) 760px, 94vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Discover page with trending films and series and their ratings" />
                   <figcaption><b>Discover inside your library client.</b> Browse Trending, Popular, and Upcoming movies and series filtered by genre, decade, score, studio, or network — with live ratings, library ownership links, and quick-request buttons.</figcaption>
+                </figure>
+                <figure class="screen showcase-panel" role="tabpanel" id="show-living" aria-labelledby="st-living" data-show-panel="living" hidden>
+                  <img src="/media/living-library-960.webp" srcset="/media/living-library-960.webp 960w, /media/living-library.webp 1280w" sizes="(min-width: 1200px) 760px, 94vw" width="1280" height="800" loading="lazy" decoding="async" alt="Series page with Arriving and Upgrade progress pills, ghost seasons still to come, and a Downloading count in the sidebar" />
+                  <figcaption><b>A library that shows what's on the way.</b> Live Arriving and Upgrade pills track Sonarr and Radarr progress, missing and upcoming episodes and seasons sit in place as ghosts, a binge guard points to the next season, and the sidebar counts downloads, flags ones that need attention, and alerts you when a title is ready to play. For admins and unrestricted Jellyfin accounts; release names, indexers, and paths stay on the server.</figcaption>
                 </figure>
               </div>
             </div>
@@ -762,6 +767,7 @@ script-opts-append=svp-enabled=yes</code></pre>
           <li><button type="button" class="shot" data-full="/media/rated-detail.webp"><img src="/media/rated-detail-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Film details page with IMDb, Rotten Tomatoes, Letterboxd ratings and 4K Dolby Vision specs" /><span class="data">Ratings &amp; Specs</span></button></li>
           <li><button type="button" class="shot" data-full="/media/calendar.webp"><img src="/media/calendar-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Release calendar" /><span class="data">Calendar</span></button></li>
           <li><button type="button" class="shot" data-full="/media/discover.webp"><img src="/media/discover-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Discover" /><span class="data">Discover</span></button></li>
+          <li><button type="button" class="shot" data-full="/media/living-library.webp"><img src="/media/living-library-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Series page with arriving downloads, an upgrade in progress, and ghost seasons" /><span class="data">Living Library</span></button></li>
           <li><button type="button" class="shot" data-full="/media/home.webp"><img src="/media/home-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Home with the billboard and shelves" /><span class="data">Home · Demo</span></button></li>
           <li><button type="button" class="shot" data-full="/media/movies.webp"><img src="/media/movies-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Movies library grid with sort and filters" /><span class="data">Library</span></button></li>
           <li><button type="button" class="shot" data-full="/media/movie-detail.webp"><img src="/media/movie-detail-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Film details page" /><span class="data">Film details</span></button></li>
@@ -841,7 +847,7 @@ script-opts-append=svp-enabled=yes</code></pre>
         <p class="footer-credits">
           Screens show Jellyfin's public demo server, with public-domain films and
           <i>Caminandes</i> © Blender Foundation (CC BY), and a private server running the
-          Companion for calendar, requests, ratings, and franchises. Poster art belongs to
+          Companion for calendar, requests, ratings, franchises, and the Living Library. Poster art belongs to
           its owners.
         </p>
       </div>
