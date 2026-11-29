@@ -37,6 +37,7 @@ export function ArrivalsWatcher() {
     if (completed.length) invalidateSeerrSurfaces(queryClient)
     for (const { message, playId, openId } of arrivalAnnouncements(completed)) {
       toast.success(message, {
+        duration: 15_000,
         action: playId ? { label: "Play", onClick: () => play.mutate({ id: playId, resume: false }) } : undefined,
         cancel: { label: "Open", onClick: () => void navigate(`/item/${encodeURIComponent(openId)}`) },
       })

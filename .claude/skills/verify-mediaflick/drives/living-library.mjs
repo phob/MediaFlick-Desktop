@@ -8,15 +8,17 @@ const pageText = (ctx) => ctx.app.evaluate("document.body.innerText")
 const numeric = (value) => (value && /^\d+$/.test(value) ? Number(value) : null)
 const unplayed = (item) => item.UserData?.Played !== true && !(item.UserData?.PlaybackPositionTicks > 0)
 
-async function pickMovie(ctx) {
+async function pickMovies(ctx) {
   const { Items = [] } = await ctx.jellyfin(`/Items?userId=${ctx.account.userId}&Recursive=true&IncludeItemTypes=Movie&Fields=ProviderIds&SortBy=SortName&SortOrder=Ascending`)
   const counts = new Map()
   for (const item of Items) {
     const tmdb = numeric(item.ProviderIds?.Tmdb)
     if (tmdb) counts.set(tmdb, (counts.get(tmdb) ?? 0) + 1)
   }
-  const movie = Items.find((item) => counts.get(numeric(item.ProviderIds?.Tmdb)) === 1)
-  return movie ? { id: movie.Id, name: movie.Name, tmdb: numeric(movie.ProviderIds.Tmdb) } : null
+  return Items
+    .filter((item) => counts.get(numeric(item.ProviderIds?.Tmdb)) === 1)
+    .slice(0, 2)
+    .map((item) => ({ id: item.Id, name: item.Name, tmdb: numeric(item.ProviderIds.Tmdb) }))
 }
 
 async function pickSeries(ctx) {
@@ -31,7 +33,7 @@ async function pickSeries(ctx) {
     if (!first) continue
     const { Items: episodes = [] } = await ctx.jellyfin(`/Shows/${series.Id}/Episodes?userId=${userId}&seasonId=${first.Id}`)
     const numbers = episodes.map((episode) => episode.IndexNumber)
-    if (episodes.length < 3 || episodes.length > 12 || !episodes.every(unplayed) || numbers.some((number, index) => number !== index + 1)) continue
+    if (episodes.length < 4 || episodes.length > 12 || !episodes.every(unplayed) || numbers.some((number, index) => number !== index + 1)) continue
     const owned = seasons.map((season) => season.IndexNumber).filter((number) => Number.isInteger(number) && number > 0)
     return { id: series.Id, name: series.Name, tvdb, tmdb, seasonId: first.Id, episodes: episodes.map((episode) => ({ id: episode.Id, number: episode.IndexNumber, name: episode.Name })), ghostSeason: Math.max(...owned) + 1 }
   }
@@ -89,6 +91,11 @@ function livingSeason(seasonNumber, episodes) {
   }
 }
 
+const ghostCards = (cards) => cards.map((card) => card.ghost ?? "owned")
+const toasts = (ctx) => ctx.app.evaluate(`[...document.querySelectorAll("[data-sonner-toast]")].map((toast) => toast.innerText.replace(/\\s+/g, " ").trim())`)
+const attributeStartsWith = (ctx, selector, attribute, prefix) => ctx.app.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map((node) => node.getAttribute(${JSON.stringify(attribute)}) ?? "").filter((value) => value.startsWith(${JSON.stringify(prefix)}))`)
+const popoverText = (ctx) => ctx.app.evaluate(`document.querySelector('[data-slot="popover-content"]')?.innerText ?? ""`)
+
 const episodeCards = (ctx) => ctx.app.evaluate(`(() => {
   const section = [...document.querySelectorAll("main section")].find((candidate) => candidate.querySelector("h2")?.textContent === "Episodes")
   if (!section) return []
@@ -120,24 +127,31 @@ export default async function livingLibrary(ctx) {
     if (!condition) throw new Error(`check failed: ${message}`)
   }
 
-  const movie = await pickMovie(ctx)
+  const [movie, owned] = await pickMovies(ctx)
   const series = await pickSeries(ctx)
-  if (!movie || !series) throw new Error(`the account needs a movie with a unique TMDB id and an unwatched series with 3 to 12 season 1 episodes (movie ${movie?.name}, series ${series?.name})`)
-  report.picks = { movie, series }
-  ctx.step(`movie ${movie.name} (TMDB ${movie.tmdb}) stays out of the catalog until the stub imports it; series ${series.name} (TVDB ${series.tvdb}, ${series.episodes.length} episodes in season 1, ghost season ${series.ghostSeason})`)
-
+  if (!movie || !owned || !series) throw new Error(`the account needs two movies with unique TMDB ids and an unwatched series with 4 to 12 season 1 episodes (movies ${movie?.name}, ${owned?.name}, series ${series?.name})`)
   const last = series.episodes.length
+  const middle = series.episodes[Math.ceil(last / 2) - 1]
+  report.picks = { movie, owned, series, middle }
+  ctx.step(`movie ${movie.name} (TMDB ${movie.tmdb}) and episode S1E${middle.number} stay out of the catalog until the stub imports them; ${owned.name} gets an upgrade; series ${series.name} (TVDB ${series.tvdb}, ${last} episodes in season 1, ghost season ${series.ghostSeason})`)
+
   for (const episode of series.episodes.slice(0, last - 2)) {
     ctx.restoreItemAfterRun(episode.id)
     await ctx.setPlayedOnServer(episode.id, true)
   }
 
-  const state = { advertise: false, imported: false, livingRequests: [] }
+  const state = { advertise: false, movieImported: false, episodeImported: false, livingRequests: [] }
+  const hidden = () => new Set([...(state.movieImported ? [] : [movie.id]), ...(state.episodeImported ? [] : [middle.id])])
+  const episodeArrival = (number, fields) => arrival({ id: `sonarr:ep:${series.tvdb}:s1:e${number}`, kind: "episode", title: `Living probe 1x${number}`, seriesTitle: series.name, seasonNumber: 1, episodeNumber: number, tmdbId: series.tmdb, tvdbId: series.tvdb, ...fields })
   const movieArrival = arrival({ id: `radarr:movie:${movie.tmdb}`, kind: "movie", title: movie.name, tmdbId: movie.tmdb, status: "downloading", progress: 0.74, etaSeconds: 185, quality: "Bluray-1080p" })
-  const nextArrival = arrival({ id: `sonarr:ep:${series.tvdb}:s1:e${last + 1}`, kind: "episode", title: "Living probe next", seriesTitle: series.name, seasonNumber: 1, episodeNumber: last + 1, tmdbId: series.tmdb, tvdbId: series.tvdb, status: "downloading", progress: 0.4, etaSeconds: 300, quality: "WEBDL-1080p" })
-  const upgradeArrival = arrival({ id: `sonarr:ep:${series.tvdb}:s1:e1`, kind: "episode", title: series.episodes[0].name, seriesTitle: series.name, seasonNumber: 1, episodeNumber: 1, tmdbId: series.tmdb, tvdbId: series.tvdb, status: "downloading", progress: 0.2, etaSeconds: 900, quality: "Bluray-2160p" })
+  const ownedUpgrade = arrival({ id: `radarr:movie:${owned.tmdb}`, kind: "movie", title: owned.name, tmdbId: owned.tmdb, status: "downloading", progress: 0.5, etaSeconds: 600, quality: "Remux-2160p" })
+  const warningMovie = arrival({ id: "radarr:movie:999999901", kind: "movie", title: "Warning probe movie", tmdbId: 999999901, status: "warning", progress: 1, statusHint: "Import needs review", quality: "WEBDL-720p" })
+  const middleArrival = episodeArrival(middle.number, { status: "downloading", progress: 0.6, etaSeconds: 120, quality: "WEBDL-1080p" })
+  const nextArrival = episodeArrival(last + 1, { status: "downloading", progress: 0.4, etaSeconds: 300, quality: "WEBDL-1080p" })
+  const stalledArrival = episodeArrival(last + 2, { status: "stalled", progress: 0.1, statusHint: "Download stalled", quality: "WEBDL-1080p" })
+  const upgradeArrival = episodeArrival(1, { title: series.episodes[0].name, status: "downloading", progress: 0.2, etaSeconds: 900, quality: "Bluray-2160p" })
   const upcomingAt = new Date(Date.now() + 10 * DAY).toISOString()
-  const seriesBody = {
+  const seriesBody = () => ({
     tracked: true,
     tmdbId: series.tmdb,
     tvdbId: series.tvdb,
@@ -146,41 +160,54 @@ export default async function livingLibrary(ctx) {
     refreshedAt: new Date().toISOString(),
     seasons: [
       livingSeason(1, [
-        ...series.episodes.map((episode) => livingEpisode(1, episode.number, "available", { title: episode.name, airDateUtc: new Date(Date.now() - 400 * DAY).toISOString(), arrival: episode.number === 1 ? upgradeArrival : null })),
+        ...series.episodes.map((episode) => episode.id === middle.id && !state.episodeImported
+          ? livingEpisode(1, episode.number, "downloading", { arrival: middleArrival, airDateUtc: new Date(Date.now() - 400 * DAY).toISOString() })
+          : livingEpisode(1, episode.number, "available", { title: episode.name, airDateUtc: new Date(Date.now() - 400 * DAY).toISOString(), arrival: episode.number === 1 && !state.episodeImported ? upgradeArrival : null })),
         livingEpisode(1, last + 1, "downloading", { arrival: nextArrival, airDateUtc: new Date(Date.now() - 2 * DAY).toISOString() }),
-        livingEpisode(1, last + 2, "missing", { airDateUtc: new Date(Date.now() - DAY).toISOString() }),
-        livingEpisode(1, last + 3, "upcoming", { airDateUtc: upcomingAt }),
+        livingEpisode(1, last + 2, "stalled", { arrival: stalledArrival, airDateUtc: new Date(Date.now() - 2 * DAY).toISOString() }),
+        livingEpisode(1, last + 3, "missing", { airDateUtc: new Date(Date.now() - DAY).toISOString() }),
+        livingEpisode(1, last + 4, "upcoming", { airDateUtc: upcomingAt }),
       ]),
       livingSeason(series.ghostSeason, [
         livingEpisode(series.ghostSeason, 1, "upcoming", { airDateUtc: new Date(Date.now() + 40 * DAY).toISOString() }),
         livingEpisode(series.ghostSeason, 2, "upcoming"),
       ]),
     ],
-  }
+  })
   const arrivalsBody = () => ({
-    items: state.imported ? [nextArrival, upgradeArrival] : [movieArrival, nextArrival, upgradeArrival],
+    items: [
+      ...(state.movieImported ? [] : [movieArrival]),
+      ownedUpgrade,
+      warningMovie,
+      ...(state.episodeImported ? [] : [middleArrival]),
+      nextArrival,
+      stalledArrival,
+      ...(state.episodeImported ? [] : [upgradeArrival]),
+    ],
     refreshedAt: new Date().toISOString(),
     sources: {
-      radarr: { enabled: true, available: true, stale: false, refreshedAt: new Date().toISOString(), error: null },
-      sonarr: { enabled: true, available: true, stale: false, refreshedAt: new Date().toISOString(), error: null },
+      radarr: { enabled: true, available: true, stale: false, refreshedAt: new Date().toISOString(), error: null, truncated: false },
+      sonarr: { enabled: true, available: true, stale: false, refreshedAt: new Date().toISOString(), error: null, truncated: false },
     },
   })
   const movieBody = () => ({
     tracked: true,
     tmdbId: movie.tmdb,
     monitored: true,
-    hasFile: state.imported,
+    hasFile: state.movieImported,
     releaseStatus: "released",
     inCinemas: "2026-03-01",
     digitalRelease: "2026-06-01",
     physicalRelease: null,
-    arrival: state.imported ? null : movieArrival,
+    arrival: state.movieImported ? null : movieArrival,
     refreshedAt: new Date().toISOString(),
   })
-  const hideMovie = (body) => {
-    if (Array.isArray(body)) return body.filter((item) => item.Id !== movie.id)
-    if (!Array.isArray(body?.Items) || !body.Items.some((item) => item.Id === movie.id)) return body
-    return { ...body, Items: body.Items.filter((item) => item.Id !== movie.id), TotalRecordCount: Math.max(0, (body.TotalRecordCount ?? body.Items.length) - 1) }
+  const hide = (body) => {
+    const ids = hidden()
+    if (Array.isArray(body)) return body.filter((item) => !ids.has(item.Id))
+    if (!Array.isArray(body?.Items) || !body.Items.some((item) => ids.has(item.Id))) return body
+    const kept = body.Items.filter((item) => !ids.has(item.Id))
+    return { ...body, Items: kept, TotalRecordCount: Math.max(0, (body.TotalRecordCount ?? body.Items.length) - (body.Items.length - kept.length)) }
   }
   const upstream = (url) => ctx.jellyfin(`${url.pathname}${url.search}`)
   const answer = (url, method) => {
@@ -202,25 +229,33 @@ export default async function livingLibrary(ctx) {
       }
       if (path === "/MediaFlick/living/series") {
         const matches = numeric(url.searchParams.get("tvdbId")) === series.tvdb || numeric(url.searchParams.get("tmdbId")) === series.tmdb
-        return { status: 200, body: matches ? seriesBody : { tracked: false, tmdbId: null, tvdbId: null, seriesStatus: null, nextAiringUtc: null, seasons: [], refreshedAt: null } }
+        return { status: 200, body: matches ? seriesBody() : { tracked: false, tmdbId: null, tvdbId: null, seriesStatus: null, nextAiringUtc: null, seasons: [], refreshedAt: null } }
       }
       return { status: 404, body: { error: "unknown living route" } }
     }
-    if (path === `/MediaFlick/seerr/media/movie/${movie.tmdb}` && !state.imported) {
+    if (path === `/MediaFlick/seerr/media/movie/${movie.tmdb}` && !state.movieImported) {
       return upstream(url).then((detail) => ({ status: 200, body: { ...detail, status: "processing", activity: "downloading" } }))
     }
     if (path === `/MediaFlick/seerr/media/tv/${series.tmdb}`) {
       return upstream(url).then((detail) => {
-        const seasons = (detail.seasons ?? []).filter((season) => season.seasonNumber !== series.ghostSeason)
-        const ghost = { seasonNumber: series.ghostSeason, name: `Season ${series.ghostSeason}`, episodeCount: 2, airDate: null, status: "unknown", status4k: "unknown", activity: null, activity4k: null }
-        return { status: 200, body: { ...detail, seasons: [...seasons, ghost] } }
+        const ghosts = [series.ghostSeason, series.ghostSeason + 1]
+        const seasons = (detail.seasons ?? []).filter((season) => !ghosts.includes(season.seasonNumber))
+        const unrequested = ghosts.map((seasonNumber) => ({ seasonNumber, name: `Season ${seasonNumber}`, episodeCount: 2, airDate: null, status: "unknown", status4k: "unknown", activity: null, activity4k: null }))
+        return { status: 200, body: { ...detail, seasons: [...seasons, ...unrequested] } }
       })
     }
-    if (!state.imported && (path === "/Items" || path === "/Items/Latest")) {
-      return upstream(url).then((body) => ({ status: 200, body: hideMovie(body) }))
+    if (hidden().size && (path === "/Items" || path === "/Items/Latest")) {
+      return upstream(url).then((body) => ({ status: 200, body: hide(body) }))
     }
     return null
   }
+  const pill = { role: "button", name: "Downloading · 7, 2 need attention" }
+  const openPopover = async () => {
+    await ctx.hover(SIDEBAR)
+    await ctx.press(pill)
+    await ctx.find({ role: "list", name: "Live arrivals" })
+  }
+  const pushAdded = (id) => proxy.push({ MessageType: "LibraryChanged", MessageId: `${Date.now().toString(16)}0f5c1d7e9c8b4a2f8e6d5c4b`.slice(0, 32), Data: { ItemsAdded: [id], ItemsUpdated: [], ItemsRemoved: [], FoldersAddedTo: [], FoldersRemovedFrom: [], CollectionFolders: [] } })
   const proxy = await ctx.proxy({ upstream: ctx.account.server, answer })
   try {
     await ctx.fill({ role: "textbox", name: "Server" }, proxy.url)
@@ -230,19 +265,21 @@ export default async function livingLibrary(ctx) {
       const status = (await ctx.api("/api/status")).body
       return status?.bootstrap?.state === "ready" && status.syncProgress?.active === false
     }, "the first sync through the proxy to finish", 300000)
-    const hidden = (await ctx.api(`/api/living/landed?ids=${encodeURIComponent(movieArrival.id)}`)).body
-    expect(hidden?.items?.length === 0, `${movie.name} is not in library.db before the stub imports it`, hidden)
+    const notYet = (await ctx.api(`/api/living/landed?ids=${encodeURIComponent(`${movieArrival.id},${middleArrival.id}`)}`)).body
+    expect(notYet?.items?.length === 0, `${movie.name} and S1E${middle.number} are not in library.db before the stub imports them`, notYet)
 
     ctx.step("phase 1: the Companion does not advertise living-library-v1")
     const absent = (await ctx.api("/api/living/arrivals")).body
     expect(absent?.available === false && absent.items.length === 0, "/api/living/arrivals answers available: false without the capability", absent)
     await openFromSearch(ctx, series.name)
     await ctx.find({ role: "list", name: "Seasons" }, { timeout: 30000 })
-    await ctx.until(async () => (await episodeCards(ctx)).length >= last, "the owned episode cards")
+    await ctx.until(async () => (await episodeCards(ctx)).length >= last - 1, "the owned episode cards")
     const plainCards = await episodeCards(ctx)
-    const plainText = await pageText(ctx)
-    expect(plainCards.every((card) => card.ghost === null) && plainCards.length === last, `the series page shows only the ${last} owned episodes`, plainCards.map((card) => card.ghost ?? "owned"))
-    expect(!/Binge guard|Downloading ·|not in your library/.test(plainText) && !(await ctx.exists({ role: "button", name: `Season ${series.ghostSeason} (not in your library)` })), "no ghost season, ghost episode, binge guard or arrivals pill without the capability")
+    expect(plainCards.every((card) => card.ghost === null) && plainCards.length === last - 1, `the series page shows only the ${last - 1} owned episodes the catalog holds`, ghostCards(plainCards))
+    await ctx.hover(SIDEBAR)
+    const pills = await attributeStartsWith(ctx, "button", "aria-label", "Downloading ·")
+    const binge = await attributeStartsWith(ctx, '[role="group"]', "aria-label", "Binge guard")
+    expect(pills.length === 0 && binge.length === 0 && !(await ctx.exists({ role: "button", name: `Season ${series.ghostSeason} (not in your library)` })), "with the sidebar open: no arrivals pill, no binge guard group and no ghost season without the capability", { pills, binge })
     expect(!(await ctx.exists({ role: "heading", name: "Unexpected Application Error!" })), "no application error without the capability")
     await ctx.park()
     await ctx.screenshot("00-series-without-living")
@@ -251,44 +288,60 @@ export default async function livingLibrary(ctx) {
     await ctx.screenshot("01-companion-living-missing")
     expect(state.livingRequests.length === 0, "Desktop sent no living-library request to the Companion without the capability", state.livingRequests)
 
+    await ctx.app.evaluate(`(() => {
+      window.__livingToasts = []
+      new MutationObserver(() => {
+        for (const toast of document.querySelectorAll("[data-sonner-toast]")) {
+          const text = toast.innerText.replace(/\\s+/g, " ").trim()
+          if (text && !window.__livingToasts.includes(text)) window.__livingToasts.push(text)
+        }
+      }).observe(document.body, { childList: true, subtree: true, characterData: true })
+    })()`)
     ctx.step("phase 2: the Companion advertises living-library-v1")
     state.advertise = true
     await ctx.press({ role: "link", name: "Collections", within: SETTINGS_NAV })
     await ctx.until(async () => (await ctx.api("/api/companion/info")).body?.info?.capabilities?.includes(CAPABILITY), "the re-probe to see living-library-v1", 30000)
-    const pill = { role: "button", name: "Downloading · 3" }
     await ctx.hover(SIDEBAR)
     await ctx.find(pill, { timeout: 60000 })
+    const attention = await ctx.app.evaluate(`document.querySelector('button[aria-label^="Downloading ·"]')?.hasAttribute("data-attention") ?? false`)
+    expect(attention, "the pill names the stalled and warning arrivals and carries data-attention", attention)
     const living = (await ctx.api("/api/living/arrivals")).body
     report.arrivals = living
     const byId = Object.fromEntries((living?.items ?? []).map((item) => [item.id, item]))
-    expect(living?.available === true && living.items.length === 3, "/api/living/arrivals carries the three arrivals", living?.items?.length)
+    expect(living?.available === true && living.items.length === 7, "/api/living/arrivals carries the seven arrivals", living?.items?.length)
     expect(byId[nextArrival.id]?.seriesLibraryItemId === series.id && byId[nextArrival.id]?.libraryItemId === null, "the next episode's arrival joins its series from library.db", byId[nextArrival.id])
     expect(byId[upgradeArrival.id]?.libraryItemId === series.episodes[0].id, "the upgrade arrival joins the owned episode from library.db", byId[upgradeArrival.id]?.libraryItemId)
-    expect(byId[movieArrival.id]?.libraryItemId === null, "the movie arrival has no library item before it lands", byId[movieArrival.id]?.libraryItemId)
+    expect(byId[ownedUpgrade.id]?.libraryItemId === owned.id, `the upgrade of ${owned.name} joins the owned movie`, byId[ownedUpgrade.id]?.libraryItemId)
+    expect(byId[movieArrival.id]?.libraryItemId === null && byId[middleArrival.id]?.libraryItemId === null, "the hidden movie and episode have no library item before they land")
     const wire = JSON.stringify(living)
     expect(LEAKS.every((leak) => !wire.includes(leak)), "Desktop's answer drops the release, indexer, download client, path and status text the stub added")
 
-    await ctx.press(pill)
-    await ctx.find({ role: "list", name: "Live arrivals" })
-    const popover = await ctx.app.evaluate(`document.querySelector('[data-slot="popover-content"]')?.innerText ?? ""`)
+    await openPopover()
+    const popover = await popoverText(ctx)
     report.popover = popover
     expect(popover.includes(movie.name) && popover.includes("Downloading 74% · 3m left") && popover.toLowerCase().includes("bluray-1080p"), "the popover lists the movie with its percentage, ETA and quality", popover)
-    expect(popover.includes(`${series.name} S1E${last + 1}`) && popover.includes("Downloading 40% · 5m left") && popover.toLowerCase().includes("webdl-1080p"), "the popover lists the downloading episode", popover)
+    expect(popover.includes(`${series.name} S1E${last + 1}`) && popover.includes("Downloading 40% · 5m left") && popover.includes(`Living probe 1x${last + 1}`), "the popover lists the downloading episode with its title while spoiler protection is off", popover)
+    expect(popover.includes("Import needs review") && popover.includes("Download stalled"), "the popover shows the warning and stalled hints", popover)
     expect(LEAKS.every((leak) => !popover.includes(leak)), "no release, tracker, client, path or status text reaches the popover")
     await ctx.screenshot("02-arrivals-popover")
 
     await ctx.press({ role: "link", name: `${series.name} S1E${last + 1}, Downloading 40% · 5m left` })
     await ctx.until(async () => (await ctx.pathname()).startsWith(`/item/${encodeURIComponent(series.id)}`), "the series page from the popover")
     await ctx.park()
-    await ctx.until(async () => (await episodeCards(ctx)).length === last + 3, "the owned and ghost episodes of season 1", 30000)
+    await ctx.until(async () => (await episodeCards(ctx)).length === last + 4, "the owned and ghost episodes of season 1", 30000)
     const cards = await episodeCards(ctx)
     report.seasonOne = cards
-    expect(JSON.stringify(cards.map((card) => card.ghost ?? "owned")) === JSON.stringify([...series.episodes.map(() => "owned"), "downloading", "missing", "upcoming"]), "season 1 interleaves owned, downloading, missing and upcoming episodes in episode order", cards.map((card) => card.ghost ?? "owned"))
+    const expected = [...series.episodes.map((episode) => (episode.id === middle.id ? "downloading" : "owned")), "downloading", "stalled", "missing", "upcoming"]
+    expect(JSON.stringify(ghostCards(cards)) === JSON.stringify(expected), `season 1 puts the missing S1E${middle.number} between its neighbours and the downloading, stalled, missing and upcoming ghosts after the owned episodes`, ghostCards(cards))
+    expect(cards[middle.number - 1].label === `Episode ${middle.number}, Downloading 60% · 2m left`, "the middle ghost episode shows its live progress", cards[middle.number - 1].label)
     expect(cards[last].label === `Episode ${last + 1}, Downloading 40% · 5m left`, "the downloading ghost episode shows its live progress", cards[last].label)
-    expect(cards[last + 2].label?.startsWith(`Episode ${last + 3}, Airs `), "the upcoming ghost episode shows its air date", cards[last + 2].label)
+    expect(cards[last + 3].label?.startsWith(`Episode ${last + 4}, Airs `), "the upcoming ghost episode shows its air date", cards[last + 3].label)
+    expect(cards[last + 2].text.includes(`Living probe 1x${last + 3}`), "a ghost card shows its title while spoiler protection is off", cards[last + 2].text)
     expect(cards[0].upgrade === "Upgrade: Downloading 20% · 15m left", "the owned first episode carries the active upgrade badge", cards[0].upgrade)
-    const bingeText = (await pageText(ctx))
+    const bingeText = await pageText(ctx)
     expect(bingeText.includes(`2 episodes left. S1E${last + 1} is downloading (40%, 5m left).`), "the binge guard warns that two episodes remain before the downloading one", bingeText.match(/[^\n]*episodes? left[^\n]*/)?.[0])
+    const activity = await attributeStartsWith(ctx, '[role="group"]', "aria-label", "")
+    expect(activity.some((label) => label.startsWith("Arriving: 3 episodes · ")) && activity.includes("Upgrade: Downloading 20% · 15m left"), "the series hero splits arriving episodes from the active upgrade", activity)
     await ctx.app.evaluate(`[...document.querySelectorAll("main section h2")].find((heading) => heading.textContent === "Episodes")?.scrollIntoView({ block: "start" })`)
     await ctx.screenshot("03-series-ghost-episodes")
 
@@ -299,38 +352,82 @@ export default async function livingLibrary(ctx) {
     await ctx.screenshot("04-ghost-season")
     await ctx.press({ role: "button", name: `Request Season ${series.ghostSeason}` })
     await ctx.find({ role: "dialog" })
-    const ghostCheckbox = await ctx.app.evaluate(`(() => {
-      const rows = [...document.querySelectorAll('[role="dialog"] label')].filter((row) => row.querySelector('[role="checkbox"]'))
-      return rows.map((row) => ({ text: row.innerText.replace(/\\s+/g, " ").trim(), checked: row.querySelector('[role="checkbox"]')?.getAttribute("data-state") === "checked" }))
-    })()`)
-    report.requestDialog = ghostCheckbox
-    const ghostRow = ghostCheckbox.find((row) => row.text.startsWith(`Season ${series.ghostSeason}`))
-    expect(ghostRow?.checked === true && ghostCheckbox.filter((row) => row.checked).length === 1, `the request dialog preselects only Season ${series.ghostSeason}`, ghostCheckbox)
+    const dialogRows = await ctx.app.evaluate(`[...document.querySelectorAll('[role="dialog"] label')].filter((row) => row.querySelector('[role="checkbox"]')).map((row) => ({ text: row.innerText.replace(/\\s+/g, " ").trim(), checked: row.querySelector('[role="checkbox"]').getAttribute("data-state") === "checked" }))`)
+    report.requestDialog = dialogRows
+    const ghostRow = dialogRows.find((row) => row.text.startsWith(`Season ${series.ghostSeason}`))
+    expect(ghostRow?.checked === true && dialogRows.filter((row) => row.checked).length === 1 && dialogRows.some((row) => row.text.startsWith(`Season ${series.ghostSeason + 1}`) && !row.checked), `the request dialog preselects only Season ${series.ghostSeason}, not the other unrequested season`, dialogRows)
     await ctx.screenshot("05-request-season-dialog")
     await ctx.press({ role: "button", name: "Cancel" })
     await ctx.until(async () => !(await ctx.exists({ role: "dialog" })), "the request dialog to close")
 
-    await ctx.hover(SIDEBAR)
-    await ctx.press(pill)
+    await openPopover()
+    await ctx.press({ role: "link", name: `${owned.name}, Downloading 50% · 10m left` })
+    await ctx.until(async () => (await ctx.pathname()).startsWith(`/item/${encodeURIComponent(owned.id)}`), `the ${owned.name} page from the popover`)
+    await ctx.park()
+    await ctx.find({ role: "group", name: "Upgrade: Downloading 50% · 10m left" }, { timeout: 30000 })
+    expect(true, `${owned.name}'s page shows its active upgrade`)
+    await ctx.screenshot("06-owned-movie-upgrade")
+
+    ctx.step("spoiler protection on")
+    await openSettingsPage(ctx, "Viewing")
+    await ctx.press({ role: "switch", name: "Spoiler protection" })
+    await ctx.press({ role: "button", name: "Save" })
+    await ctx.until(async () => (await ctx.api("/api/settings/viewing")).body?.spoilerProtection === true, "spoiler protection to be saved", 30000)
+    await openPopover()
+    const guarded = await popoverText(ctx)
+    expect(!guarded.includes("Living probe") && guarded.includes(`${series.name} S1E${last + 1}`), "with spoiler protection the popover names episodes only by code", guarded)
+    await ctx.press({ role: "link", name: `${series.name} S1E${last + 1}, Downloading 40% · 5m left` })
+    await ctx.until(async () => (await ctx.pathname()).startsWith(`/item/${encodeURIComponent(series.id)}`), "the series page again")
+    await ctx.park()
+    await ctx.until(async () => (await episodeCards(ctx)).length === last + 4, "the season 1 cards again", 30000)
+    const guardedCards = await episodeCards(ctx)
+    expect(guardedCards.filter((card) => card.ghost).every((card) => !card.text.includes("Living probe")), "with spoiler protection no ghost card shows an episode title", guardedCards.filter((card) => card.ghost).map((card) => card.text))
+    await ctx.screenshot("07-spoiler-protected")
+
+    await openPopover()
     await ctx.press({ role: "link", name: `${movie.name}, Downloading 74% · 3m left` })
     await ctx.until(async () => (await ctx.pathname()) === `/discover/movie/${movie.tmdb}`, "the movie's Discover page from the popover")
     await ctx.park()
-    const cta = { role: "status", name: "Downloading 74% · 3m left" }
+    const cta = { role: "group", name: "Downloading 74% · 3m left" }
     await ctx.find(cta, { timeout: 30000 })
     expect(!(await detailPlay(ctx)), "the Discover page shows the download, not Play, before the movie lands")
-    await ctx.screenshot("06-discover-downloading")
+    await ctx.screenshot("08-discover-downloading")
 
     ctx.step("the stub imports the movie: Radarr's queue drops it and Jellyfin announces it")
-    state.imported = true
-    const pushedTo = proxy.push({ MessageType: "LibraryChanged", MessageId: "0f5c1d7e9c8b4a2f8e6d5c4b3a291807", Data: { ItemsAdded: [movie.id], ItemsUpdated: [], ItemsRemoved: [], FoldersAddedTo: [], FoldersRemovedFrom: [], CollectionFolders: [] } })
-    expect(pushedTo > 0, "the proxy pushed LibraryChanged on the app's open WebSocket", pushedTo)
+    state.movieImported = true
+    expect(pushAdded(movie.id) > 0, "the proxy pushed LibraryChanged for the movie on the app's open WebSocket")
     await ctx.until(() => detailPlay(ctx), "the Discover page to flip to Play", 60000)
     expect(!(await ctx.exists(cta)), "the download pill is gone once the movie landed")
-    await ctx.until(async () => (await pageText(ctx)).includes(`${movie.name} is ready to play`), "the ready-to-play toast", 30000)
+    await ctx.until(async () => (await toasts(ctx)).some((text) => text.includes(`${movie.name} is ready to play`)), "the movie's ready-to-play toast", 30000)
     expect(await ctx.exists({ role: "link", name: "Open in library" }), "Open in library sits beside Play")
     const landed = await ctx.api(`/api/living/movie?tmdbId=${movie.tmdb}`)
     expect(landed.body?.libraryItemId === movie.id, "/api/living/movie resolves the landed movie from library.db", landed.body?.libraryItemId)
-    await ctx.screenshot("07-discover-ready-to-play")
+    await ctx.screenshot("09-discover-ready-to-play")
+    await ctx.press({ css: "[data-sonner-toast] [data-cancel]" })
+    await ctx.until(async () => (await ctx.pathname()).startsWith(`/item/${encodeURIComponent(movie.id)}`), "the toast's Open to reach the movie's library page")
+    expect(true, "the movie toast's Open action opens the landed movie")
+
+    ctx.step("the stub imports the middle episode and finishes the upgrade")
+    await openFromSearch(ctx, series.name)
+    await ctx.until(async () => (await episodeCards(ctx)).length === last + 4, "the season 1 cards before the episode lands", 30000)
+    await ctx.until(async () => (await toasts(ctx)).length === 0, "earlier toasts to close", 30000)
+    state.episodeImported = true
+    ctx.restoreItemAfterRun(middle.id)
+    expect(pushAdded(middle.id) > 0, `the proxy pushed LibraryChanged for S1E${middle.number}`)
+    await ctx.until(async () => (await toasts(ctx)).some((text) => text.includes(`${series.name} S1E${middle.number} is ready to play`)), "the episode's ready-to-play toast", 60000)
+    const landedToasts = await ctx.app.evaluate("window.__livingToasts")
+    report.toasts = landedToasts
+    expect(!landedToasts.some((text) => text.includes(`${series.name} S1E1 is ready`) || text.includes(`${owned.name} is ready`)), "no upgrade (S1E1 or the owned movie) raised a toast during the whole run", landedToasts)
+    await ctx.screenshot("10-episode-landed")
+    await ctx.press({ css: "[data-sonner-toast] [data-button]:not([data-cancel])" })
+    await ctx.until(async () => (await ctx.player())?.active === true, "the toast's Play to start the episode", 60000)
+    const playing = await ctx.player()
+    report.played = playing?.itemId
+    expect(playing?.itemId === middle.id, `the toast's Play plays S1E${middle.number}`, playing?.itemId)
+    await ctx.key("q")
+    await ctx.until(async () => !(await ctx.player())?.active, "playback to stop", 30000)
+    await ctx.until(async () => ghostCards(await episodeCards(ctx))[middle.number - 1] === "owned", `S1E${middle.number} to turn into an owned card`, 60000)
+    expect(true, `S1E${middle.number}'s ghost card turned into the owned episode`)
 
     report.livingRequests = state.livingRequests
     report.pushed = proxy.stats.pushed

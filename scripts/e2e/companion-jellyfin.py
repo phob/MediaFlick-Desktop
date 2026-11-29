@@ -16,6 +16,11 @@ loopback the way an administrator installs the Companion:
   - restart the server: its log must report the Companion as loaded, and
     /Plugins must list it with the packaged version
   - /MediaFlick/info must reject anonymous calls and answer signed-in calls
+  - with loopback Radarr and Sonarr stubs configured (scripts/e2e/companion_living.py),
+    /MediaFlick/living/* must answer the redacted contract to unrestricted
+    users, never echo release, tracker, client or path text, and refuse a
+    folder-restricted user with 403 while /MediaFlick/info drops
+    living-library-v1 for it
 
 Run it with no arguments to test the plugin's minimum Jellyfin version (the
 Jellyfin.Controller package version) and the newest minor release of the same
@@ -53,6 +58,8 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+
+from companion_living import check_living, start_arr
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugin"
@@ -315,7 +322,8 @@ def wait_for_install(plugins: Path, version: str) -> Path | None:
     return None
 
 
-def run_server(version: str, binary: Path, repositories: Repositories, meta: dict[str, str], output: Path, scratch_base: Path) -> dict[str, object]:
+def run_server(version: str, binary: Path, repositories: Repositories, meta: dict[str, str], output: Path, scratch_base: Path,
+               arr_base: str) -> dict[str, object]:
     result: dict[str, object] = {"requested": version, "passed": False}
     output.mkdir(parents=True, exist_ok=True)
     committed = json.loads(SITE_MANIFEST.read_text(encoding="utf-8"))
@@ -372,6 +380,9 @@ def run_server(version: str, binary: Path, repositories: Repositories, meta: dic
             checks["pluginVersionMatchesPackage"] = isinstance(entry, dict) and str(entry.get("Version", "")).startswith(meta["version"])
             checks["anonymousInfoRejected"] = anonymous.status == 401
             checks["infoAnswers"] = isinstance(info, dict) and info.get("apiVersion") == 1 and isinstance(info.get("capabilities"), list)
+            living, living_checks = check_living(request, server.base, token, arr_base)
+            result["living"] = living
+            checks.update({f"living.{name}": passed for name, passed in living_checks.items()})
             result["passed"] = all(checks.values())
         except (RuntimeError, ValueError) as error:
             result["error"] = str(error)
@@ -405,14 +416,17 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="companion-package-") as work:
         archive, meta = build_package(Path(work))
         repositories, http_server = serve_repositories(Path(work) / "served", archive, meta)
+        arr_base, arr_server = start_arr()
         results = []
         try:
             for version in versions:
                 server = fetch_server(version, args.cache_dir, arch)
                 print(f"testing Jellyfin {version}", flush=True)
-                results.append(run_server(version, server, repositories, meta, args.output_dir / version, args.cache_dir))
+                results.append(run_server(version, server, repositories, meta, args.output_dir / version, args.cache_dir,
+                                          arr_base))
         finally:
             http_server.shutdown()
+            arr_server.shutdown()
 
     report = {
         "package": {"version": meta["version"], "targetAbi": meta["targetAbi"]},
