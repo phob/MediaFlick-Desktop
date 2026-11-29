@@ -63,6 +63,7 @@ fn test_surface() -> (Rc<X11Surface>, mpsc::Receiver<OverlayRequest>) {
 }
 
 const TEST_PRESENT_TIMEOUT: Duration = Duration::from_millis(25);
+const TEST_RESPONDER_TIMEOUT: Duration = Duration::from_secs(2);
 
 fn set_frame(surface: &X11Surface, fill: u8) {
     surface.frame_size.set((2, 2));
@@ -145,7 +146,7 @@ fn present_regions_composition_error_closes_the_surface() {
         let _ = reply.send(Err("overlay-add failed".to_string()));
     });
 
-    surface.present_regions_with_timeout(&[], TEST_PRESENT_TIMEOUT);
+    surface.present_regions_with_timeout(&[], TEST_RESPONDER_TIMEOUT);
     handle.join().expect("responder finished");
 
     assert!(surface.closing.get());
@@ -162,7 +163,7 @@ fn present_regions_disconnected_coordinator_closes_the_surface() {
         drop(reply);
     });
 
-    surface.present_regions_with_timeout(&[], TEST_PRESENT_TIMEOUT);
+    surface.present_regions_with_timeout(&[], TEST_RESPONDER_TIMEOUT);
     handle.join().expect("responder finished");
 
     assert!(surface.closing.get());

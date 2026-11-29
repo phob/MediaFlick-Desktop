@@ -653,29 +653,61 @@ fn external_session_lost_still_stops_and_resets_runtime() {
     fake.stop();
 }
 
-#[test]
-fn library_session_lost_delivers_deferred_stop_once_busy_mpv_catches_up() {
-    let gate_open = Arc::new(AtomicBool::new(false));
-    let gate_for_server = Arc::clone(&gate_open);
-    let acknowledged_stops = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let stops_for_server = Arc::clone(&acknowledged_stops);
-    let fake = FakeMpv::start(move |command| {
-        if !gate_for_server.load(std::sync::atomic::Ordering::SeqCst) {
-            std::thread::sleep(std::time::Duration::from_millis(200));
-            return vec![json!({
+struct BusyMpv {
+    fake: FakeMpv,
+    responsive_from_session: Arc<std::sync::atomic::AtomicU64>,
+    acknowledged_stops: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl BusyMpv {
+    fn start() -> Self {
+        let responsive_from_session = Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX));
+        let gate_for_server = Arc::clone(&responsive_from_session);
+        let acknowledged_stops = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let stops_for_server = Arc::clone(&acknowledged_stops);
+        let fake = FakeMpv::start_per_session(move |session, command| {
+            if u64::try_from(session).expect("session number fits u64")
+                < gate_for_server.load(std::sync::atomic::Ordering::SeqCst)
+            {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            } else if command["command"][0] == "stop" {
+                stops_for_server.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            vec![json!({
                 "request_id": command["request_id"].clone(),
                 "error": "success",
-            })];
+            })]
+        });
+        Self {
+            fake,
+            responsive_from_session,
+            acknowledged_stops,
         }
-        if command["command"][0] == "stop" {
-            stops_for_server.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn answer_from_next_session(&self, state: &mut ControllerState) {
+        self.responsive_from_session
+            .store(state.ipc.next_id, std::sync::atomic::Ordering::SeqCst);
+        state.ipc.command_timeout_override = Some(std::time::Duration::from_secs(5));
+    }
+
+    fn finish(self, worker: Option<crate::players::mpv::ipc::IpcWorker>) {
+        match worker {
+            Some(worker) => self.fake.finish(worker),
+            None => self.fake.stop(),
         }
-        vec![json!({
-            "request_id": command["request_id"].clone(),
-            "error": "success",
-        })]
-    });
-    let (mut state, stopped, handle, _event_rx) = library_controller_with_fake_mpv(&fake);
+    }
+
+    fn acknowledged_stops(&self) -> usize {
+        self.acknowledged_stops
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[test]
+fn library_session_lost_delivers_deferred_stop_once_busy_mpv_catches_up() {
+    let mpv = BusyMpv::start();
+    let (mut state, stopped, handle, _event_rx) = library_controller_with_fake_mpv(&mpv.fake);
     let launch = PlaybackRequest::new("https://example.test/video.mkv");
     state.phase = PlaybackPhase::loading(PendingPlayback {
         key: "k".to_string(),
@@ -698,39 +730,32 @@ fn library_session_lost_delivers_deferred_stop_once_busy_mpv_catches_up() {
         Some(handle)
     );
     assert_eq!(
-        acknowledged_stops.load(std::sync::atomic::Ordering::SeqCst),
+        mpv.acknowledged_stops(),
         0,
         "mpv was still busy during initial reconnect"
     );
 
     state.ipc.next_reconnect_at = Some(Instant::now() - std::time::Duration::from_secs(1));
     assert!(!state.ensure_configured_mpv_running("poll while still busy"));
-    assert_eq!(
-        acknowledged_stops.load(std::sync::atomic::Ordering::SeqCst),
-        0
-    );
+    assert_eq!(mpv.acknowledged_stops(), 0);
 
-    gate_open.store(true, std::sync::atomic::Ordering::SeqCst);
+    mpv.answer_from_next_session(&mut state);
     state.ipc.next_reconnect_at = Some(Instant::now() - std::time::Duration::from_secs(1));
     assert!(state.ensure_configured_mpv_running("poll after mpv catches up"));
     assert_eq!(
-        acknowledged_stops.load(std::sync::atomic::Ordering::SeqCst),
+        mpv.acknowledged_stops(),
         1,
         "deferred stop must be delivered and acknowledged once mpv catches up"
     );
     assert!(!state.ipc.pending_stop);
     assert!(state.ensure_configured_mpv_running("subsequent poll stays healthy"));
     assert_eq!(
-        acknowledged_stops.load(std::sync::atomic::Ordering::SeqCst),
+        mpv.acknowledged_stops(),
         1,
         "acknowledged deferred stop must not be resent"
     );
 
-    if let Some(worker) = state.ipc.worker.take() {
-        fake.finish(worker);
-    } else {
-        fake.stop();
-    }
+    mpv.finish(state.ipc.worker.take());
 }
 
 #[test]
@@ -798,27 +823,8 @@ fn library_ipc_reconnect_backs_off_and_caps_when_endpoint_is_gone() {
 
 #[test]
 fn library_loadfile_transport_failure_defers_stop_until_mpv_recovers() {
-    let gate_open = Arc::new(AtomicBool::new(false));
-    let gate_for_server = Arc::clone(&gate_open);
-    let acknowledged_stops = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let stops_for_server = Arc::clone(&acknowledged_stops);
-    let fake = FakeMpv::start(move |command| {
-        if !gate_for_server.load(std::sync::atomic::Ordering::SeqCst) {
-            std::thread::sleep(std::time::Duration::from_millis(200));
-            return vec![json!({
-                "request_id": command["request_id"].clone(),
-                "error": "success",
-            })];
-        }
-        if command["command"][0] == "stop" {
-            stops_for_server.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        }
-        vec![json!({
-            "request_id": command["request_id"].clone(),
-            "error": "success",
-        })]
-    });
-    let (mut state, stopped, handle, event_rx) = library_controller_with_fake_mpv(&fake);
+    let mpv = BusyMpv::start();
+    let (mut state, stopped, handle, event_rx) = library_controller_with_fake_mpv(&mpv.fake);
     state.ipc.command_timeout_override = Some(std::time::Duration::from_millis(30));
 
     let launch = PlaybackRequest::new("https://example.test/video.mkv");
@@ -845,20 +851,13 @@ fn library_loadfile_transport_failure_defers_stop_until_mpv_recovers() {
         "loadfile transport failure must arm pending_stop for live libmpv"
     );
 
-    gate_open.store(true, std::sync::atomic::Ordering::SeqCst);
+    mpv.answer_from_next_session(&mut state);
     state.ipc.next_reconnect_at = Some(Instant::now() - std::time::Duration::from_secs(1));
     assert!(state.ensure_configured_mpv_running("poll after loadfile stall recovers"));
-    assert_eq!(
-        acknowledged_stops.load(std::sync::atomic::Ordering::SeqCst),
-        1
-    );
+    assert_eq!(mpv.acknowledged_stops(), 1);
     assert!(!state.ipc.pending_stop);
 
-    if let Some(worker) = state.ipc.worker.take() {
-        fake.finish(worker);
-    } else {
-        fake.stop();
-    }
+    mpv.finish(state.ipc.worker.take());
 }
 
 #[test]

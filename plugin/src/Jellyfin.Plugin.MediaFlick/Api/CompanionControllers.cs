@@ -55,7 +55,7 @@ public sealed class InfoController : ControllerBase
         var livingAllowed = _living.Allows(User);
         var capabilities = Capabilities(configuration, ratings.Available, livingAllowed);
 
-        var version = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "0.2.2";
+        var version = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "0.2.3";
         var info = new PluginInfoResponse(
             version,
             1,

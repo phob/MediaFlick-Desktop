@@ -96,6 +96,7 @@ def companion_package() -> Path:
         raise SystemExit("cannot load scripts/e2e/companion-jellyfin.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
+    sys.path.insert(0, str(ROOT / "scripts/e2e"))
     spec.loader.exec_module(module)
     work = OUTPUT / "companion-package"
     shutil.rmtree(work, ignore_errors=True)

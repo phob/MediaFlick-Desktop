@@ -30,6 +30,12 @@ impl FakeMpv {
     pub(in crate::players::mpv) fn start(
         reply: impl Fn(&Value) -> Vec<Value> + Send + Sync + 'static,
     ) -> Self {
+        Self::start_per_session(move |_, command| reply(command))
+    }
+
+    pub(in crate::players::mpv) fn start_per_session(
+        reply: impl Fn(usize, &Value) -> Vec<Value> + Send + Sync + 'static,
+    ) -> Self {
         let path = super::make_ipc_path();
         let (received_tx, received) = mpsc::channel();
         let events = Arc::new(Mutex::new(None));
@@ -71,7 +77,7 @@ impl FakeMpv {
                 let Some(command_stream) = listener.accept(&server_stopping) else {
                     break;
                 };
-                server_sessions.fetch_add(1, Ordering::SeqCst);
+                let session = server_sessions.fetch_add(1, Ordering::SeqCst) + 1;
                 let tx = received_tx.clone();
                 let reply = Arc::clone(&reply);
                 command_threads.push(thread::spawn(move || {
@@ -86,7 +92,7 @@ impl FakeMpv {
                         let Ok(command) = serde_json::from_str::<Value>(&line) else {
                             continue;
                         };
-                        for answer in reply(&command) {
+                        for answer in reply(session, &command) {
                             let mut text = answer.to_string();
                             text.push('\n');
                             if replies.write_all(text.as_bytes()).is_err() {
