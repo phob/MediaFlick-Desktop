@@ -15,7 +15,7 @@ function useLivingLibraryEnabled() {
 
 export function useLivingArrivals() {
   const enabled = useLivingLibraryEnabled()
-  return useQuery({
+  const query = useQuery({
     queryKey: queryKeys.livingArrivals,
     queryFn: ({ signal }) => api.living.arrivals(signal),
     enabled,
@@ -24,6 +24,7 @@ export function useLivingArrivals() {
     refetchIntervalInBackground: true,
     retry: false,
   })
+  return { data: enabled ? query.data : undefined }
 }
 
 export function useLivingArrivalsWhere(match: (arrival: LivingArrival) => boolean) {

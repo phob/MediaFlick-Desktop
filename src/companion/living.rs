@@ -31,6 +31,18 @@ pub enum LivingArrivalStatus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ts_rs::TS)]
+pub enum LivingStatusHint {
+    #[serde(rename = "Waiting for import")]
+    WaitingForImport,
+    #[serde(rename = "Import needs review")]
+    ImportNeedsReview,
+    #[serde(rename = "Download stalled")]
+    DownloadStalled,
+    #[serde(rename = "Download failed")]
+    DownloadFailed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum LivingEpisodeState {
     Available,
@@ -66,7 +78,7 @@ pub struct LivingArrival {
     #[serde(default)]
     pub quality: Option<String>,
     #[serde(default)]
-    pub status_hint: Option<String>,
+    pub status_hint: Option<LivingStatusHint>,
     #[serde(default)]
     pub poster_path: Option<String>,
     #[serde(default)]

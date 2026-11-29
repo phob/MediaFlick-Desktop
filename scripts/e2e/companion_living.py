@@ -6,7 +6,8 @@ release titles, indexers, download clients, output paths, download ids and
 status messages. The Companion is pointed at it through
 POST /MediaFlick/admin/config, then /MediaFlick/info and
 /MediaFlick/living/* are read as the administrator, as an unrestricted user
-and as a folder-restricted user.
+and as users restricted by folders, by a parental rating limit and by a
+blocked tag.
 """
 
 from __future__ import annotations
@@ -31,7 +32,11 @@ LEAKS = [
     "leak: unregistered torrent",
 ]
 UNRESTRICTED_USER = "e2e-living-open"
-RESTRICTED_USER = "e2e-living-limited"
+RESTRICTIONS: dict[str, dict[str, object]] = {
+    "folders": {"EnableAllFolders": False, "EnabledFolders": []},
+    "parental-rating": {"MaxParentalRating": 13},
+    "blocked-tags": {"BlockedTags": ["e2e-blocked"]},
+}
 USER_PASSWORD = "e2e-living-password"
 
 
@@ -133,15 +138,14 @@ def start_arr() -> tuple[str, http.server.ThreadingHTTPServer]:
 Request = Callable[..., object]
 
 
-def _user(request: Request, base: str, admin: str, name: str, restrict: bool) -> str:
+def _user(request: Request, base: str, admin: str, name: str, restriction: dict[str, object]) -> str:
     created = request(base, "POST", "/Users/New", token=admin, body={"Name": name, "Password": USER_PASSWORD})
     if created.status not in (200, 204):
         raise RuntimeError(f"creating {name} returned HTTP {created.status}: {created.body[:300]}")
     user_id = created.json()["Id"]
-    if restrict:
+    if restriction:
         policy = request(base, "GET", f"/Users/{user_id}", token=admin).json()["Policy"]
-        policy["EnableAllFolders"] = False
-        policy["EnabledFolders"] = []
+        policy.update(restriction)
         updated = request(base, "POST", f"/Users/{user_id}/Policy", token=admin, body=policy)
         if updated.status not in (200, 204):
             raise RuntimeError(f"restricting {name} returned HTTP {updated.status}: {updated.body[:300]}")
@@ -198,19 +202,29 @@ def check_living(request: Request, base: str, admin: str, arr_base: str) -> tupl
     leaked = [leak for leak in LEAKS if leak in texts]
     checks["noReleaseTextLeaks"] = not leaked
 
-    open_token = _user(request, base, admin, UNRESTRICTED_USER, restrict=False)
+    open_token = _user(request, base, admin, UNRESTRICTED_USER, {})
     open_info = request(base, "GET", "/MediaFlick/info", token=open_token).json()
     checks["unrestrictedUserSeesCapability"] = "living-library-v1" in open_info.get("capabilities", []) \
         and open_info.get("livingLibraryRestricted") is False
     checks["unrestrictedUserReadsArrivals"] = request(base, "GET", "/MediaFlick/living/arrivals", token=open_token).status == 200
 
-    limited_token = _user(request, base, admin, RESTRICTED_USER, restrict=True)
-    limited_info = request(base, "GET", "/MediaFlick/info", token=limited_token).json()
-    limited = {path: request(base, "GET", path, token=limited_token) for path in (
-        "/MediaFlick/living/arrivals", f"/MediaFlick/living/series?tvdbId={SERIES_TVDB}", f"/MediaFlick/living/movie?tmdbId={MOVIE_TMDB}")}
-    checks["restrictedUserLacksCapability"] = "living-library-v1" not in limited_info.get("capabilities", []) \
-        and "calendar" in limited_info.get("capabilities", []) and limited_info.get("livingLibraryRestricted") is True
-    checks["restrictedUserRefused403"] = all(response.status == 403 for response in limited.values())
+    restricted: dict[str, dict[str, object]] = {}
+    for name, restriction in RESTRICTIONS.items():
+        limited_token = _user(request, base, admin, f"e2e-living-{name}", restriction)
+        policy = request(base, "GET", "/Users/Me", token=limited_token).json().get("Policy", {})
+        limited_info = request(base, "GET", "/MediaFlick/info", token=limited_token).json()
+        limited = {path: request(base, "GET", path, token=limited_token) for path in (
+            "/MediaFlick/living/arrivals", f"/MediaFlick/living/series?tvdbId={SERIES_TVDB}", f"/MediaFlick/living/movie?tmdbId={MOVIE_TMDB}")}
+        checks[f"{name}UserPolicyApplied"] = all(policy.get(key) == value for key, value in restriction.items())
+        checks[f"{name}UserLacksCapability"] = "living-library-v1" not in limited_info.get("capabilities", []) \
+            and "calendar" in limited_info.get("capabilities", []) and limited_info.get("livingLibraryRestricted") is True
+        checks[f"{name}UserRefused403"] = all(response.status == 403 for response in limited.values())
+        restricted[name] = {
+            "policy": {key: policy.get(key) for key in restriction},
+            "info": {key: limited_info.get(key) for key in ("capabilities", "livingLibraryRestricted")},
+            "statuses": {path: response.status for path, response in limited.items()},
+            "body": limited["/MediaFlick/living/arrivals"].body[:200],
+        }
     checks["anonymousLivingRefused401"] = request(base, "GET", "/MediaFlick/living/arrivals").status == 401
 
     evidence = {
@@ -225,9 +239,7 @@ def check_living(request: Request, base: str, admin: str, arr_base: str) -> tupl
         "invalidStatuses": invalid,
         "leaked": leaked,
         "unrestrictedInfo": {key: open_info.get(key) for key in ("capabilities", "livingLibraryRestricted")},
-        "restrictedInfo": {key: limited_info.get(key) for key in ("capabilities", "livingLibraryRestricted")},
-        "restrictedStatuses": {path: response.status for path, response in limited.items()},
-        "restrictedBody": limited["/MediaFlick/living/arrivals"].body[:200],
+        "restricted": restricted,
         "arrRequests": len(_ArrHandler.requests),
     }
     return evidence, checks

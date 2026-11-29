@@ -114,7 +114,7 @@ export function mergeEpisodesWithLiving(
     kind: "owned",
     key: episode.id,
     episode,
-    upgrade: episode.indexNumber === null ? null : livingByNumber.get(episode.indexNumber)?.arrival ?? null,
+    upgrade: ownedEpisodeNumbers(episode).map((number) => livingByNumber.get(number)?.arrival).find(Boolean) ?? null,
   }))
   for (const episode of livingByNumber.values()) {
     if (ownedNumbers.has(episode.episodeNumber)) continue
@@ -263,7 +263,7 @@ export function arrivalTitle(arrival: LivingArrival) {
   const code = arrival.seasonNumber != null && arrival.episodeNumber != null
     ? `S${arrival.seasonNumber}E${arrival.episodeNumber}`
     : null
-  return [arrival.seriesTitle, code].filter(Boolean).join(" ") || arrival.title
+  return [arrival.seriesTitle, code].filter(Boolean).join(" ") || "Episode"
 }
 
 export const arrivalNeedsAttention = (arrival: LivingArrival) =>

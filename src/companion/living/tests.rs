@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use super::{
     LivingArrivalKind, LivingArrivalStatus, LivingArrivalsResponse, LivingEpisodeState,
-    LivingSeriesResponse, join_arrivals, landed_items,
+    LivingSeriesResponse, LivingStatusHint, join_arrivals, landed_items,
 };
 use crate::companion::{CompanionInfo, CompanionSession, ProbeState};
 use crate::jellyfin::api::ApiError;
@@ -62,6 +62,15 @@ fn companion_arrivals_decode_with_their_closed_status_sets() {
     assert_eq!(response.items[1].kind, LivingArrivalKind::Episode);
     assert_eq!(response.items[1].status, LivingArrivalStatus::Importing);
     assert_eq!(response.items[2].status, LivingArrivalStatus::Warning);
+    assert_eq!(response.items[0].status_hint, None);
+    assert_eq!(
+        response.items[1].status_hint,
+        Some(LivingStatusHint::WaitingForImport)
+    );
+    assert_eq!(
+        response.items[2].status_hint,
+        Some(LivingStatusHint::DownloadFailed)
+    );
     assert_eq!(response.items[2].library_item_id, None);
     assert_eq!(
         response.sources["sonarr"].error.as_deref(),
@@ -73,6 +82,34 @@ fn companion_arrivals_decode_with_their_closed_status_sets() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn every_companion_status_hint_decodes_and_any_other_is_refused() {
+    let hint = |text: &str| {
+        serde_json::from_str::<LivingArrivalsResponse>(&format!(
+            r#"{{"items":[{{"id":"x","kind":"movie","title":"t","status":"warning","progress":0,"statusHint":"{text}"}}]}}"#
+        ))
+        .map(|response| response.items[0].status_hint)
+    };
+    assert_eq!(
+        hint("Waiting for import").ok().flatten(),
+        Some(LivingStatusHint::WaitingForImport)
+    );
+    assert_eq!(
+        hint("Import needs review").ok().flatten(),
+        Some(LivingStatusHint::ImportNeedsReview)
+    );
+    assert_eq!(
+        hint("Download stalled").ok().flatten(),
+        Some(LivingStatusHint::DownloadStalled)
+    );
+    assert_eq!(
+        hint("Download failed").ok().flatten(),
+        Some(LivingStatusHint::DownloadFailed)
+    );
+    assert!(hint("Tracker said: unregistered torrent").is_err());
+    assert!(hint("download failed").is_err());
 }
 
 #[test]
@@ -125,6 +162,36 @@ fn arrivals_join_movie_episode_and_series_ids_from_the_local_catalog_and_clamp_p
     assert_eq!(response.items[2].library_item_id, None);
     assert!((response.items[1].progress - 1.0).abs() < f64::EPSILON);
     assert!(response.items[2].progress.abs() < f64::EPSILON);
+}
+
+#[test]
+fn the_second_episode_of_a_double_episode_file_joins_and_lands() {
+    let library = Library::open_in_memory().expect("library");
+    library
+        .upsert_page(
+            &Live::for_test(),
+            &[
+                dto(r#"{"Id":"series-1","Name":"Severance","Type":"Series","ProviderIds":{"Tvdb":"371980"}}"#),
+                dto(r#"{"Id":"episode-1-2","Name":"Good News","Type":"Episode","SeriesId":"series-1",
+                    "ParentIndexNumber":1,"IndexNumber":1,"IndexNumberEnd":2}"#),
+            ],
+        )
+        .expect("seed");
+    let mut response: LivingArrivalsResponse = serde_json::from_str(
+        r#"{"items":[{"id":"sonarr:ep:371980:s1:e2","kind":"episode","title":"Half Loop",
+            "seasonNumber":1,"episodeNumber":2,"tvdbId":371980,"status":"downloading","progress":0.5}]}"#,
+    )
+    .expect("arrivals");
+
+    join_arrivals(&library, &mut response.items).expect("join");
+    let landed = landed_items(&library, &["sonarr:ep:371980:s1:e2".to_string()]).expect("landed");
+
+    assert_eq!(
+        response.items[0].library_item_id.as_deref(),
+        Some("episode-1-2")
+    );
+    assert_eq!(landed.items.len(), 1);
+    assert_eq!(landed.items[0].library_item_id, "episode-1-2");
 }
 
 #[test]

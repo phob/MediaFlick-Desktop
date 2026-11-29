@@ -50,6 +50,7 @@ function harness(initial: LivingArrival[]) {
     landedCalls: [] as string[][],
     release: [] as (() => void)[],
     holdLanded: false,
+    landNothing: false,
   }
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://app.test")
@@ -59,7 +60,7 @@ function harness(initial: LivingArrival[]) {
     if (url.pathname === "/api/living/landed") {
       const ids = (url.searchParams.get("ids") ?? "").split(",").filter(Boolean)
       state.landedCalls.push(ids)
-      const answer = json({ items: ids.map((id) => ({ id, libraryItemId: `item-${id}`, seriesLibraryItemId: null })) })
+      const answer = json({ items: state.landNothing ? [] : ids.map((id) => ({ id, libraryItemId: `item-${id}`, seriesLibraryItemId: null })) })
       if (!state.holdLanded) return answer
       return new Promise<Response>((resolve) => state.release.push(() => resolve(answer)))
     }
@@ -125,6 +126,7 @@ describe("arrivals watcher", () => {
   test("more than one hundred vanished arrivals are checked in batches", async () => {
     const many = Array.from({ length: 150 }, (_, index) => arrival(`radarr:movie:${index + 1}`))
     const { state, refetchArrivals } = harness(many)
+    state.landNothing = true
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
 
     state.arrivals = []

@@ -13,7 +13,7 @@ export type LivingArrival = {
   progress: number,
   etaSeconds: number | null,
   quality: string | null,
-  statusHint: string | null,
+  statusHint: LivingStatusHint | null,
   posterPath: string | null,
   libraryItemId: string | null,
   seriesLibraryItemId: string | null,
@@ -114,3 +114,9 @@ export type LivingSourceStatus = {
   error: string | null,
   truncated: boolean,
 };
+
+export type LivingStatusHint =
+  | "Waiting for import"
+  | "Import needs review"
+  | "Download stalled"
+  | "Download failed";

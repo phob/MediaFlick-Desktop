@@ -4,6 +4,7 @@ import {
   arrivalAnnouncements,
   arrivalPath,
   arrivalSummary,
+  arrivalTitle,
   chunked,
   detectCompletedArrivals,
   evaluateBingeGuard,
@@ -321,6 +322,16 @@ test("a double episode file owns every number in its range", () => {
   assert.deepEqual(entries.map((entry) => entry.kind === "owned" ? entry.episode.id : `ghost ${entry.episode.episodeNumber}`), ["e1-1", "e1-3", "ghost 4"])
 })
 
+test("an upgrade of either half of a double episode marks the owned file", () => {
+  const upgrade = arrival({ seasonNumber: 1, episodeNumber: 2, status: "downloading" })
+  const entries = mergeEpisodesWithLiving(
+    [doubleEpisode(1, 1, 2)],
+    livingSeason(1, [livingEpisode(1, 1, "available"), livingEpisode(1, 2, "available", { arrival: upgrade })]),
+  )
+  assert.equal(entries.length, 1)
+  assert.equal(entries[0].upgrade, upgrade)
+})
+
 test("a stalled download does not keep the fast poll", () => {
   assert.equal(livingPollInterval([arrival({ status: "stalled" })]), 45_000)
   assert.equal(livingPollInterval([arrival({ status: "queued" })]), 12_000)
@@ -374,4 +385,10 @@ test("a next episode Sonarr already has is reported as arriving, not downloading
     seerrSeasons: null,
   })
   assert.deepEqual(alert, { kind: "arriving-next", remaining: 1, seasonNumber: 1, episodeNumber: 3 })
+})
+
+test("an episode arrival without series or numbers falls back to a generic title", () => {
+  assert.equal(arrivalTitle(arrival({ title: "Spoiler title", seriesTitle: null })), "Episode")
+  assert.equal(arrivalTitle(arrival({ title: "Spoiler title", seriesTitle: "Severance" })), "Severance")
+  assert.equal(arrivalTitle(arrival({ kind: "movie", title: "The Matrix" })), "The Matrix")
 })

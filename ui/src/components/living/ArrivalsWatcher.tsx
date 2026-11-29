@@ -66,7 +66,7 @@ export function ArrivalsWatcher() {
         const result = detectCompletedArrivals(watching.current, current, landed, Date.now())
         watching.current = result.watching
         announce(result.completed)
-      })
+      }).catch(() => undefined)
     }
     const receive = (event: Event) => {
       const type = readShellEvent(event)?.type

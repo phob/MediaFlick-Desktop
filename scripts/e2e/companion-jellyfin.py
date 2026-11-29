@@ -19,7 +19,8 @@ loopback the way an administrator installs the Companion:
   - with loopback Radarr and Sonarr stubs configured (scripts/e2e/companion_living.py),
     /MediaFlick/living/* must answer the redacted contract to unrestricted
     users, never echo release, tracker, client or path text, and refuse a
-    folder-restricted user with 403 while /MediaFlick/info drops
+    user restricted by folders, a parental rating or a blocked tag with 403
+    while /MediaFlick/info drops
     living-library-v1 for it
 
 Run it with no arguments to test the plugin's minimum Jellyfin version (the
