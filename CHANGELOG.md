@@ -19,7 +19,7 @@ MediaFlick 0.2.2 adds the Living Library, which shows what Sonarr and Radarr are
 
 This is a prerelease. The in-app updater and flick.media keep offering 0.2.1 until 0.2.2 becomes the Latest release, so install it by hand from the 0.2.2 release assets on GitHub.
 
-On a real Windows PC, these work: the built-in player's GPU video (`gpu-next` on Direct3D 11 with `d3d11va-copy` hardware decoding) under the interface, resuming at the saved position and reporting progress to Jellyfin, a new `library.db` at schema 25, the Living Library, saving the **Audio passthrough** setting, and a clean exit. These are still to be checked during this prerelease: whether MediaFlick shows in the Windows media overlay, whether Windows keeps the display awake during playback, updating an installed 0.2.0 or 0.2.1 on Windows, audio passthrough to a real receiver, updating MediaFlick Companion to 0.2.3.0 from its plugin repository and the Living Library with real, active download queues, and anything on a real Mac, where MediaFlick remains an untested alpha.
+On a real Windows PC, these work: the built-in player's GPU video (`gpu-next` on Direct3D 11 with `d3d11va-copy` hardware decoding) under the interface, resuming at the saved position and reporting progress to Jellyfin, a new `library.db` at schema 25, the Living Library, saving the **Audio passthrough** setting, and a clean exit. On GNOME under native Wayland, the new title bar works: its Minimize, Maximize/Restore and Close buttons, dragging the window, double-click to maximize or restore, the right-click window menu, and resizing from its edges. These are still to be checked during this prerelease: whether MediaFlick shows in the Windows media overlay, whether Windows keeps the display awake during playback, updating an installed 0.2.0 or 0.2.1 on Windows, audio passthrough to a real receiver, updating MediaFlick Companion to 0.2.3.0 from its plugin repository, the Living Library with real, active download queues, Wayland desktops with server-side decorations, such as KDE Plasma or Sway, the title bar on a real HiDPI display, and anything on a real Mac, where MediaFlick remains an untested alpha.
 
 ### Added
 
@@ -85,6 +85,10 @@ On a real Windows PC, these work: the built-in player's GPU video (`gpu-next` on
 - Card ratings no longer disappear for a while or wait for a delayed retry when you scroll away and back while they load; they show as soon as the running fetch finishes.
 - The book reader's file requests keep to their exact size limit instead of allowing one byte more.
 - On Linux, External mpv now starts without MediaFlick's packaged Chromium library in `LD_PRELOAD` even when `LD_PRELOAD` holds paths that are not UTF-8, and keeps every other entry.
+- On GNOME under native Wayland, the MediaFlick window now has a 38 px title bar in the app's dark theme with Minimize, Maximize/Restore and Close (Close follows the app's close setting). It can be dragged to move the window, double-clicked to maximize or restore, right-clicked for the window menu, and the window resizes from its top, sides and bottom. The title bar hides in fullscreen and comes back afterwards, and the saved window size stays the full window size.
+- On Wayland desktops that provide their own window title bars, MediaFlick keeps that title bar and does not draw a second one.
+- GNOME now matches the native Wayland window to MediaFlick's installed launcher and icon.
+
 ## [0.2.1] - 2026-11-21
 
 MediaFlick 0.2.1 keeps your library database across updates, explains a startup failure instead of showing the sign-in screen, and is the first version that starts on macOS, as an untested alpha.
