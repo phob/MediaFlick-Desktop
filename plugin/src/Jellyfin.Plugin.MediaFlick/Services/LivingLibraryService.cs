@@ -11,7 +11,9 @@ public sealed class LivingLibraryService
     internal static readonly TimeSpan ArrivalsLifetime = TimeSpan.FromSeconds(10);
     internal static readonly TimeSpan DetailLifetime = TimeSpan.FromSeconds(60);
     internal static readonly TimeSpan RequestBudget = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan SeriesIndexBudget = TimeSpan.FromSeconds(15);
     internal static readonly TimeSpan OutageBackoff = TimeSpan.FromMinutes(1);
+    internal static readonly TimeSpan StaleLimit = TimeSpan.FromMinutes(10);
     internal const int DetailCapacity = 500;
 
     private static readonly string[] Services = ["radarr", "sonarr"];
@@ -21,10 +23,11 @@ public sealed class LivingLibraryService
     private readonly TimeProvider _time;
     private readonly SemaphoreSlim _arrivalsGate = new(1, 1);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _skipUntil = new(StringComparer.Ordinal);
-    private readonly BoundedCache<int, JsonArray> _episodes;
-    private readonly BoundedCache<int, JsonObject?> _movies;
-    private readonly BoundedCache<string, JsonArray> _allSeries;
-    private (LivingArrivalsResponse Response, DateTimeOffset At)? _arrivals;
+    private readonly ConcurrentDictionary<string, SourceSnapshot> _lastGood = new(StringComparer.Ordinal);
+    private readonly BoundedCache<int, IReadOnlyList<LivingEpisodeRecord>> _episodes;
+    private readonly BoundedCache<int, LivingMovieRecord?> _movies;
+    private readonly BoundedCache<string, IReadOnlyList<LivingSeriesRecord>> _allSeries;
+    private volatile ArrivalsSnapshot? _arrivals;
 
     internal LivingLibraryService(
         IArrTransport transport,
@@ -34,9 +37,9 @@ public sealed class LivingLibraryService
         _transport = transport;
         _logger = logger;
         _time = timeProvider ?? TimeProvider.System;
-        _episodes = new BoundedCache<int, JsonArray>(DetailCapacity, DetailLifetime, _time);
-        _movies = new BoundedCache<int, JsonObject?>(DetailCapacity, DetailLifetime, _time);
-        _allSeries = new BoundedCache<string, JsonArray>(1, DetailLifetime, _time, StringComparer.Ordinal);
+        _episodes = new BoundedCache<int, IReadOnlyList<LivingEpisodeRecord>>(DetailCapacity, DetailLifetime, _time);
+        _movies = new BoundedCache<int, LivingMovieRecord?>(DetailCapacity, DetailLifetime, _time);
+        _allSeries = new BoundedCache<string, IReadOnlyList<LivingSeriesRecord>>(1, DetailLifetime, _time, StringComparer.Ordinal);
     }
 
     public async Task<LivingArrivalsResponse> ArrivalsAsync(CancellationToken cancellationToken)
@@ -61,7 +64,7 @@ public sealed class LivingLibraryService
                 sources.SelectMany(static source => source.Items).ToArray(),
                 now,
                 sources.ToDictionary(static source => source.Service, static source => source.Status, StringComparer.Ordinal));
-            _arrivals = (response, now);
+            _arrivals = new ArrivalsSnapshot(response, now);
             return response;
         }
         finally
@@ -84,14 +87,15 @@ public sealed class LivingLibraryService
         }
 
         var series = tvdbId is > 0
-            ? (await SendAsync("sonarr", string.Create(CultureInfo.InvariantCulture, $"api/v3/series?tvdbId={tvdbId}"), cancellationToken)
-                .ConfigureAwait(false) as JsonArray)?
-                .OfType<JsonObject>()
-                .FirstOrDefault(candidate => JsonRead.Int32(candidate, "tvdbId") == tvdbId)
+            ? LivingRecords.Series(await SendAsync(
+                    "sonarr",
+                    string.Create(CultureInfo.InvariantCulture, $"api/v3/series?tvdbId={tvdbId}"),
+                    RequestBudget,
+                    cancellationToken).ConfigureAwait(false))
+                .FirstOrDefault(candidate => candidate.TvdbId == tvdbId)
             : (await AllSeriesAsync(cancellationToken).ConfigureAwait(false))
-                .OfType<JsonObject>()
-                .FirstOrDefault(candidate => JsonRead.Int32(candidate, "tmdbId") == tmdbId);
-        if (series is null || JsonRead.Int32(series, "id") is not { } seriesId)
+                .FirstOrDefault(candidate => candidate.TmdbId == tmdbId);
+        if (series is null)
         {
             return untracked;
         }
@@ -99,22 +103,22 @@ public sealed class LivingLibraryService
         var episodes = await CachedAsync(
             "sonarr",
             _episodes,
-            seriesId,
-            string.Create(CultureInfo.InvariantCulture, $"api/v3/episode?seriesId={seriesId}"),
-            static answer => answer as JsonArray ?? [],
+            series.Id,
+            string.Create(CultureInfo.InvariantCulture, $"api/v3/episode?seriesId={series.Id}"),
+            RequestBudget,
+            LivingRecords.Episodes,
             cancellationToken).ConfigureAwait(false);
-        var seriesTvdbId = JsonRead.Int32(series, "tvdbId");
         var arrivals = (await ArrivalsAsync(cancellationToken).ConfigureAwait(false)).Items
-            .Where(arrival => arrival.Kind == "episode" && arrival.TvdbId == seriesTvdbId)
+            .Where(arrival => arrival.Kind == "episode" && arrival.TvdbId == series.TvdbId)
             .GroupBy(static arrival => (arrival.SeasonNumber, arrival.EpisodeNumber))
             .ToDictionary(static group => group.Key, static group => group.First());
         var now = _time.GetUtcNow();
         return new LivingSeriesResponse(
             true,
-            JsonRead.Int32(series, "tmdbId") ?? tmdbId,
-            seriesTvdbId ?? tvdbId,
-            JsonRead.String(series, "status"),
-            Utc(series, "nextAiring"),
+            series.TmdbId ?? tmdbId,
+            series.TvdbId ?? tvdbId,
+            series.Status,
+            series.NextAiring,
             Seasons(series, episodes, arrivals, now),
             now);
     }
@@ -137,8 +141,8 @@ public sealed class LivingLibraryService
             _movies,
             id,
             string.Create(CultureInfo.InvariantCulture, $"api/v3/movie?tmdbId={id}&excludeLocalCovers=true"),
-            answer => (answer as JsonArray)?.OfType<JsonObject>()
-                .FirstOrDefault(candidate => JsonRead.Int32(candidate, "tmdbId") == id),
+            RequestBudget,
+            answer => LivingRecords.Movie(answer, id),
             cancellationToken).ConfigureAwait(false);
         if (movie is null)
         {
@@ -150,12 +154,12 @@ public sealed class LivingLibraryService
         return new LivingMovieResponse(
             true,
             id,
-            JsonRead.Bool(movie, "monitored") ?? false,
-            JsonRead.Bool(movie, "hasFile") ?? false,
-            JsonRead.String(movie, "status"),
-            CalendarService.DateValue(movie, "inCinemas"),
-            CalendarService.DateValue(movie, "digitalRelease"),
-            CalendarService.DateValue(movie, "physicalRelease"),
+            movie.Monitored,
+            movie.HasFile,
+            movie.Status,
+            movie.InCinemas,
+            movie.DigitalRelease,
+            movie.PhysicalRelease,
             arrival,
             _time.GetUtcNow());
     }
@@ -186,20 +190,13 @@ public sealed class LivingLibraryService
     }
 
     private static IReadOnlyList<LivingSeason> Seasons(
-        JsonObject series,
-        JsonArray episodes,
+        LivingSeriesRecord series,
+        IReadOnlyList<LivingEpisodeRecord> episodes,
         IReadOnlyDictionary<(int?, int?), LivingArrival> arrivals,
         DateTimeOffset now)
-    {
-        var monitoredSeasons = ((series["seasons"] as JsonArray)?.OfType<JsonObject>() ?? [])
-            .Where(static season => JsonRead.Int32(season, "seasonNumber") is not null)
-            .GroupBy(static season => JsonRead.Int32(season, "seasonNumber") ?? 0)
-            .ToDictionary(static group => group.Key, static group => JsonRead.Bool(group.First(), "monitored") ?? false);
-        return episodes
-            .OfType<JsonObject>()
-            .Select(episode => Episode(episode, arrivals, now))
-            .OfType<LivingEpisode>()
+        => episodes
             .Where(static episode => episode.SeasonNumber > 0)
+            .Select(episode => Episode(episode, arrivals.GetValueOrDefault((episode.SeasonNumber, episode.EpisodeNumber)), now))
             .GroupBy(static episode => episode.SeasonNumber)
             .OrderBy(static group => group.Key)
             .Select(group =>
@@ -207,7 +204,7 @@ public sealed class LivingLibraryService
                 var list = group.OrderBy(static episode => episode.EpisodeNumber).ToArray();
                 return new LivingSeason(
                     group.Key,
-                    monitoredSeasons.GetValueOrDefault(group.Key, list.Any(static episode => episode.Monitored)),
+                    series.SeasonMonitored.GetValueOrDefault(group.Key, list.Any(static episode => episode.Monitored)),
                     list.Length,
                     list.Count(static episode => episode.State == "available"),
                     list.Count(static episode => episode.State is LivingQueue.Downloading or LivingQueue.Importing
@@ -218,44 +215,19 @@ public sealed class LivingLibraryService
                     list);
             })
             .ToArray();
-    }
 
-    private static LivingEpisode? Episode(
-        JsonObject episode,
-        IReadOnlyDictionary<(int?, int?), LivingArrival> arrivals,
-        DateTimeOffset now)
-    {
-        if (JsonRead.Int32(episode, "seasonNumber") is not { } season
-            || JsonRead.Int32(episode, "episodeNumber") is not { } number)
-        {
-            return null;
-        }
-
-        var hasFile = JsonRead.Bool(episode, "hasFile") ?? false;
-        var monitored = JsonRead.Bool(episode, "monitored") ?? false;
-        var aired = Utc(episode, "airDateUtc");
-        var arrival = arrivals.GetValueOrDefault((season, number));
-        return new LivingEpisode(
-            season,
-            number,
-            JsonRead.String(episode, "title"),
-            JsonRead.String(episode, "overview"),
-            JsonRead.String(episode, "airDate"),
-            aired,
-            monitored,
-            hasFile,
-            EpisodeState(hasFile, monitored, aired, arrival, now),
+    private static LivingEpisode Episode(LivingEpisodeRecord episode, LivingArrival? arrival, DateTimeOffset now)
+        => new(
+            episode.SeasonNumber,
+            episode.EpisodeNumber,
+            episode.Title,
+            episode.Overview,
+            episode.AirDate,
+            episode.AirDateUtc,
+            episode.Monitored,
+            episode.HasFile,
+            EpisodeState(episode.HasFile, episode.Monitored, episode.AirDateUtc, arrival, now),
             arrival);
-    }
-
-    private static DateTimeOffset? Utc(JsonObject value, string name)
-        => DateTimeOffset.TryParse(
-            JsonRead.String(value, name),
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal,
-            out var parsed)
-                ? parsed.ToUniversalTime()
-                : null;
 
     private LivingArrivalsResponse? FreshArrivals()
         => _arrivals is { } cached && _time.GetUtcNow() - cached.At < ArrivalsLifetime ? cached.Response : null;
@@ -271,34 +243,57 @@ public sealed class LivingLibraryService
 
         if (BackingOff(service))
         {
-            return (service, [], new SourceStatus(true, false, false, null, "unavailable"));
+            return Stale(service, "unavailable");
         }
 
         try
         {
-            var page = await SendAsync(service, LivingQueue.Path(service), cancellationToken).ConfigureAwait(false);
-            return (service, LivingQueue.ParsePage(service, page), new SourceStatus(true, true, false, _time.GetUtcNow(), null));
+            var records = new List<JsonObject>();
+            var total = 0;
+            for (var page = 1; page <= LivingQueue.MaxPages; page++)
+            {
+                var answer = await SendAsync(service, LivingQueue.Path(service, page), RequestBudget, cancellationToken)
+                    .ConfigureAwait(false);
+                var pageRecords = LivingQueue.Records(answer);
+                records.AddRange(pageRecords);
+                total = LivingQueue.TotalRecords(answer) ?? records.Count;
+                if (pageRecords.Count < LivingQueue.PageSize || records.Count >= total)
+                {
+                    break;
+                }
+            }
+
+            var now = _time.GetUtcNow();
+            var items = LivingQueue.Parse(service, records);
+            var truncated = total > records.Count;
+            _lastGood[service] = new SourceSnapshot(items, now, truncated);
+            return (service, items, new SourceStatus(true, true, false, now, null, truncated));
+        }
+        catch (GatewayException exception) when (exception.Failure != ServiceFailure.RequestFailed)
+        {
+            Backoff(service, exception.Failure ?? ServiceFailure.Unavailable);
+            return Stale(service, CalendarService.FailureReason(exception.Failure ?? ServiceFailure.Unavailable));
         }
         catch (GatewayException exception)
         {
-            return (service, [], new SourceStatus(
-                true,
-                false,
-                false,
-                null,
-                CalendarService.FailureReason(exception.Failure ?? ServiceFailure.Unavailable)));
+            return Stale(service, CalendarService.FailureReason(exception.Failure ?? ServiceFailure.Unavailable));
         }
     }
 
-    private async Task<JsonArray> AllSeriesAsync(CancellationToken cancellationToken)
-        => await CachedAsync("sonarr", _allSeries, "all", "api/v3/series", static answer => answer as JsonArray ?? [], cancellationToken)
-            .ConfigureAwait(false);
+    private (string Service, IReadOnlyList<LivingArrival> Items, SourceStatus Status) Stale(string service, string reason)
+        => _lastGood.TryGetValue(service, out var last) && _time.GetUtcNow() - last.At < StaleLimit
+            ? (service, last.Items, new SourceStatus(true, false, true, last.At, reason, last.Truncated))
+            : (service, [], new SourceStatus(true, false, false, null, reason));
+
+    private Task<IReadOnlyList<LivingSeriesRecord>> AllSeriesAsync(CancellationToken cancellationToken)
+        => CachedAsync("sonarr", _allSeries, "all", "api/v3/series", SeriesIndexBudget, LivingRecords.Series, cancellationToken);
 
     private async Task<TValue> CachedAsync<TKey, TValue>(
         string service,
         BoundedCache<TKey, TValue> cache,
         TKey key,
         string path,
+        TimeSpan budget,
         Func<JsonNode?, TValue> parse,
         CancellationToken cancellationToken)
         where TKey : notnull
@@ -308,32 +303,25 @@ public sealed class LivingLibraryService
             return cached;
         }
 
-        var value = parse(await SendAsync(service, path, cancellationToken).ConfigureAwait(false));
+        var value = parse(await SendAsync(service, path, budget, cancellationToken).ConfigureAwait(false));
         cache.Set(key, value);
         return value;
     }
 
-    private async Task<JsonNode?> SendAsync(string service, string path, CancellationToken cancellationToken)
+    private async Task<JsonNode?> SendAsync(
+        string service,
+        string path,
+        TimeSpan budget,
+        CancellationToken cancellationToken)
     {
-        if (BackingOff(service))
-        {
-            throw new GatewayException(StatusCodes.Status503ServiceUnavailable, $"{service} is unavailable", ServiceFailure.Unavailable);
-        }
-
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        budget.CancelAfter(RequestBudget);
+        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        bounded.CancelAfter(budget);
         try
         {
-            return await _transport.SendAsync(service, path, budget.Token).ConfigureAwait(false);
-        }
-        catch (GatewayException exception) when (exception.Failure != ServiceFailure.RequestFailed)
-        {
-            Backoff(service, exception.Failure ?? ServiceFailure.Unavailable);
-            throw;
+            return await _transport.SendAsync(service, path, bounded.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            Backoff(service, ServiceFailure.Timeout);
             throw new GatewayException(StatusCodes.Status504GatewayTimeout, $"{service} timed out", ServiceFailure.Timeout);
         }
     }
@@ -344,6 +332,10 @@ public sealed class LivingLibraryService
     private void Backoff(string service, ServiceFailure failure)
     {
         _skipUntil[service] = _time.GetUtcNow() + OutageBackoff;
-        _logger.LogDebug("{Service} living library lookup failed ({Failure}); skipping it for a minute", service, failure);
+        _logger.LogDebug("{Service} queue failed ({Failure}); skipping it for a minute", service, failure);
     }
+
+    private sealed record ArrivalsSnapshot(LivingArrivalsResponse Response, DateTimeOffset At);
+
+    private sealed record SourceSnapshot(IReadOnlyList<LivingArrival> Items, DateTimeOffset At, bool Truncated);
 }

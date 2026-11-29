@@ -77,7 +77,7 @@ export function UpgradeBadge({ arrival }: { arrival: LivingArrival }) {
   const summary = arrivalSummary(arrival)
   return (
     <span
-      role="status"
+      role="group"
       aria-label={`Upgrade: ${summary}`}
       className={cn(
         "pointer-events-none absolute top-2 left-2 z-[3] inline-flex items-center gap-1 rounded-md border bg-scrim/75 px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground",
@@ -90,14 +90,17 @@ export function UpgradeBadge({ arrival }: { arrival: LivingArrival }) {
   )
 }
 
+function ghostSeasonPill(living: LivingSeason | null) {
+  if (!living) return "Not in Sonarr"
+  if (living.downloadingCount) return `${living.downloadingCount} downloading`
+  if (living.missingCount) return `${living.missingCount} missing`
+  if (living.upcomingCount) return living.upcomingCount === living.episodeCount ? "Upcoming" : `${living.upcomingCount} upcoming`
+  if (living.availableCount) return "Arriving"
+  return "Not monitored"
+}
+
 export function GhostSeasonPoster({ name, living, selected }: { name: string; living: LivingSeason | null; selected: boolean }) {
-  const pill = !living
-    ? "Not in Sonarr"
-    : living.downloadingCount
-      ? `${living.downloadingCount} downloading`
-      : living.upcomingCount === living.episodeCount
-        ? "Upcoming"
-        : `${living.missingCount} missing`
+  const pill = ghostSeasonPill(living)
   return (
     <span
       className={cn(

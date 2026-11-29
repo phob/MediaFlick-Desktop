@@ -1,6 +1,7 @@
 import type { CalendarEntry } from "./api/types/calendar.ts"
 import type { CatalogKind } from "./api/types/catalog.ts"
 import type { NormalizedCollectionTitle } from "./api/types/collections.ts"
+import type { LivingArrival } from "./api/types/living.ts"
 import type { SeerrMediaType } from "./api/types/seerr.ts"
 
 export type TitleKind = Extract<CatalogKind, "Movie" | "Series">
@@ -22,5 +23,9 @@ export function titleKindOfCollection(mediaType: NormalizedCollectionTitle["medi
 }
 
 export function titleKindOfCalendar(kind: CalendarEntry["kind"]): TitleKind {
+  return kind === "movie" ? "Movie" : "Series"
+}
+
+export function titleKindOfArrival(kind: LivingArrival["kind"]): TitleKind {
   return kind === "movie" ? "Movie" : "Series"
 }

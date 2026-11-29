@@ -128,7 +128,9 @@ export function CompanionIntegration() {
   const capabilities = companion.info?.capabilities ?? []
   const missingFeatures = pluginAvailable
     ? COMPANION_FEATURES.filter((feature) =>
-      capabilities.includes(feature.requires) && !capabilities.includes(feature.capability))
+      capabilities.includes(feature.requires)
+        && !capabilities.includes(feature.capability)
+        && !(feature.capability === "living-library-v1" && companion.info?.livingLibraryRestricted))
     : []
   const seerrMapping = () => {
     if (seerrQuery.data?.mapped) {

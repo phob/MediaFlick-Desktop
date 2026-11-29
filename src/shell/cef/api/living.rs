@@ -2,7 +2,7 @@ use super::seerr::companion_call;
 use super::*;
 use crate::companion::{
     LivingArrivalsResponse, LivingLandedResponse, LivingMovieResponse, LivingSeriesResponse,
-    MAX_LANDED_IDS, landed_items,
+    MAX_LANDED_ID_CHARS, MAX_LANDED_IDS, landed_items,
 };
 
 routes! {
@@ -41,6 +41,15 @@ fn living_landed(
         return Err(ApiResponse::error(
             400,
             format!("at most {MAX_LANDED_IDS} ids can be checked at once"),
+        ));
+    }
+    if ids
+        .iter()
+        .any(|id| id.chars().count() > MAX_LANDED_ID_CHARS)
+    {
+        return Err(ApiResponse::error(
+            400,
+            format!("an arrival id is at most {MAX_LANDED_ID_CHARS} characters"),
         ));
     }
     landed_items(&services.library, &ids).map_err(|error| ApiResponse::from_api_error(&error))

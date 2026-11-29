@@ -17,15 +17,23 @@ internal static class LivingQueue
     public const string DownloadStalled = "Download stalled";
     public const string DownloadFailed = "Download failed";
 
-    public static string Path(string service)
-        => service == "radarr"
-            ? "api/v3/queue?page=1&pageSize=100&includeUnknownMovieItems=false&includeMovie=true"
-            : "api/v3/queue?page=1&pageSize=100&includeUnknownSeriesItems=false&includeSeries=true&includeEpisode=true";
+    public const int PageSize = 100;
+    public const int MaxPages = 3;
 
-    public static IReadOnlyList<LivingArrival> ParsePage(string service, JsonNode? page)
+    public static string Path(string service, int page)
+        => service == "radarr"
+            ? string.Create(CultureInfo.InvariantCulture, $"api/v3/queue?page={page}&pageSize={PageSize}&includeUnknownMovieItems=false&includeMovie=true")
+            : string.Create(CultureInfo.InvariantCulture, $"api/v3/queue?page={page}&pageSize={PageSize}&includeUnknownSeriesItems=false&includeSeries=true&includeEpisode=true");
+
+    public static IReadOnlyList<JsonObject> Records(JsonNode? page)
+        => (page?["records"] as JsonArray)?.OfType<JsonObject>().ToArray() ?? [];
+
+    public static int? TotalRecords(JsonNode? page) => JsonRead.Int32(page as JsonObject, "totalRecords");
+
+    public static IReadOnlyList<LivingArrival> Parse(string service, IEnumerable<JsonObject> records)
     {
         var arrivals = new Dictionary<string, LivingArrival>(StringComparer.Ordinal);
-        foreach (var record in (page?["records"] as JsonArray)?.OfType<JsonObject>() ?? [])
+        foreach (var record in records)
         {
             if (Parse(service, record) is not { } arrival)
             {
@@ -114,9 +122,11 @@ internal static class LivingQueue
     {
         var status = JsonRead.String(record, "status");
         var tracked = JsonRead.String(record, "trackedDownloadState");
+        var trackedStatus = JsonRead.String(record, "trackedDownloadStatus");
         return tracked switch
         {
             "imported" or "ignored" => null,
+            "importPending" when trackedStatus is "warning" or "error" => (Warning, ImportNeedsReview),
             "importPending" or "importing" => (Importing, WaitingForImport),
             "importBlocked" => (Warning, ImportNeedsReview),
             "failedPending" or "failed" => (Warning, DownloadFailed),

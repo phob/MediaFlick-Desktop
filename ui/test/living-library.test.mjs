@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
+  arrivalAnnouncements,
+  arrivalPath,
   arrivalSummary,
+  chunked,
   detectCompletedArrivals,
   evaluateBingeGuard,
   formatEta,
@@ -40,6 +43,7 @@ const summary = (fields) => ({
 const season = (number, id = `season-${number}`) => summary({ id, kind: "Season", indexNumber: number })
 const episode = (seasonNumber, number, played = false) =>
   summary({ id: `e${seasonNumber}-${number}`, indexNumber: number, parentIndexNumber: seasonNumber, played })
+const doubleEpisode = (seasonNumber, first, last) => ({ ...episode(seasonNumber, first), indexNumberEnd: last })
 
 const arrival = (fields = {}) => ({
   id: fields.id ?? "sonarr:ep:1:s1:e1",
@@ -307,4 +311,67 @@ test("arrivals poll quickly only while something is moving", () => {
   assert.equal(livingPollInterval([arrival({ status: "importing" })]), 12_000)
   assert.equal(livingPollInterval([arrival({ status: "warning" })]), 45_000)
   assert.equal(livingPollInterval([]), 45_000)
+})
+
+test("a double episode file owns every number in its range", () => {
+  const entries = mergeEpisodesWithLiving(
+    [doubleEpisode(1, 1, 2), episode(1, 3)],
+    livingSeason(1, [livingEpisode(1, 1, "available"), livingEpisode(1, 2, "available"), livingEpisode(1, 3, "available"), livingEpisode(1, 4, "missing")]),
+  )
+  assert.deepEqual(entries.map((entry) => entry.kind === "owned" ? entry.episode.id : `ghost ${entry.episode.episodeNumber}`), ["e1-1", "e1-3", "ghost 4"])
+})
+
+test("a stalled download does not keep the fast poll", () => {
+  assert.equal(livingPollInterval([arrival({ status: "stalled" })]), 45_000)
+  assert.equal(livingPollInterval([arrival({ status: "queued" })]), 12_000)
+})
+
+test("landed ids are checked in batches of at most one hundred", () => {
+  const ids = Array.from({ length: 250 }, (_, index) => `radarr:movie:${index + 1}`)
+  const batches = chunked(ids, 100)
+  assert.deepEqual(batches.map((batch) => batch.length), [100, 100, 50])
+  assert.deepEqual(batches.flat(), ids)
+  assert.deepEqual(chunked([], 100), [])
+})
+
+test("unowned arrivals link to Discover only when Seerr is available", () => {
+  const movie = arrival({ kind: "movie", tmdbId: 603 })
+  const show = arrival({ kind: "episode", tmdbId: 1396 })
+  assert.equal(arrivalPath(movie, true), "/discover/movie/603")
+  assert.equal(arrivalPath(movie, false), null)
+  assert.equal(arrivalPath(show, false), null)
+  assert.equal(arrivalPath({ ...show, seriesLibraryItemId: "series" }, false), "/item/series")
+  assert.equal(arrivalPath({ ...movie, libraryItemId: "owned" }, false), "/item/owned")
+})
+
+test("episodes of one series landing together are announced once", () => {
+  const landed = (id, seriesLibraryItemId, fields) => ({
+    arrival: arrival({ id, seriesTitle: "Severance", ...fields }),
+    libraryItemId: `item-${id}`,
+    seriesLibraryItemId,
+  })
+  const announcements = arrivalAnnouncements([
+    landed("a", "series-1", { seasonNumber: 1, episodeNumber: 1 }),
+    landed("b", "series-1", { seasonNumber: 1, episodeNumber: 2 }),
+    landed("c", "series-1", { seasonNumber: 1, episodeNumber: 3 }),
+    landed("d", "series-2", { seriesTitle: "Andor", seasonNumber: 2, episodeNumber: 1 }),
+    { arrival: arrival({ id: "m", kind: "movie", title: "The Matrix" }), libraryItemId: "movie", seriesLibraryItemId: null },
+  ])
+  assert.deepEqual(announcements, [
+    { message: "3 episodes of Severance are ready to play", playId: null, openId: "series-1" },
+    { message: "Andor S2E1 is ready to play", playId: "item-d", openId: "item-d" },
+    { message: "The Matrix is ready to play", playId: "movie", openId: "movie" },
+  ])
+})
+
+test("a next episode Sonarr already has is reported as arriving, not downloading", () => {
+  const alert = evaluateBingeGuard({
+    seasonNumber: 1,
+    episodes: [episode(1, 1, true), episode(1, 2)],
+    nextUp: episode(1, 2),
+    ownedSeasonNumbers: [1],
+    living: series([livingSeason(1, [livingEpisode(1, 3, "available")])]),
+    seerrSeasons: null,
+  })
+  assert.deepEqual(alert, { kind: "arriving-next", remaining: 1, seasonNumber: 1, episodeNumber: 3 })
 })

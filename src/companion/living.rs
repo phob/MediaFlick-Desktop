@@ -10,6 +10,7 @@ use super::CompanionSession;
 
 pub const LIVING_LIBRARY: &str = "living-library-v1";
 pub const MAX_LANDED_IDS: usize = 100;
+pub const MAX_LANDED_ID_CHARS: usize = 64;
 const UNSUPPORTED: &str = "the MediaFlick Companion plugin does not provide the living library";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ts_rs::TS)]
@@ -84,6 +85,8 @@ pub struct LivingSourceStatus {
     pub refreshed_at: Option<String>,
     #[serde(default)]
     pub error: Option<String>,
+    #[serde(default)]
+    pub truncated: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, ts_rs::TS)]
@@ -323,7 +326,6 @@ pub(crate) fn join_arrivals(
 pub fn landed_items(library: &Library, ids: &[String]) -> Result<LivingLandedResponse, ApiError> {
     let parsed = ids
         .iter()
-        .take(MAX_LANDED_IDS)
         .filter_map(|id| Identity::parse(id).map(|identity| (id.clone(), identity)))
         .collect::<Vec<_>>();
     let identities = parsed

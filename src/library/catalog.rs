@@ -582,7 +582,13 @@ fn upsert_item_if_changed(connection: &Connection, record: &ItemRecord) -> rusql
             record.is_virtual,
             now_unix(),
         ])?;
-    Ok(written > 0)
+    let ranged = connection
+        .prepare_cached(
+            "UPDATE items SET index_number_end = ?2
+             WHERE jellyfin_id = ?1 AND index_number_end IS NOT ?2",
+        )?
+        .execute(params![record.jellyfin_id, record.index_number_end])?;
+    Ok(written > 0 || ranged > 0)
 }
 
 fn upsert_user_data(connection: &Connection, record: &UserDataRecord) -> rusqlite::Result<bool> {
@@ -700,6 +706,39 @@ mod tests {
         );
         assert_eq!(episodes.len(), 2, "{episodes:?}");
         assert!(library.episode_ids_by_number(&[]).expect("none").is_empty());
+    }
+
+    #[test]
+    fn a_double_episode_keeps_its_last_number_and_an_older_row_gains_it() {
+        let library = Library::open_in_memory().expect("library");
+        let live = crate::jellyfin::session::Live::for_test();
+        library
+            .upsert_page(
+                &live,
+                &[dto(
+                    r#"{"Id":"e1","Name":"Pilot","Type":"Episode","SeriesId":"s1",
+                    "SeasonId":"season1","ParentId":"season1",
+                    "IndexNumber":1,"ParentIndexNumber":1}"#,
+                )],
+            )
+            .expect("seed");
+        let single = library.children("season1").expect("children");
+        assert_eq!(single[0].index_number_end, None);
+
+        library
+            .upsert_page(
+                &live,
+                &[dto(
+                    r#"{"Id":"e1","Name":"Pilot","Type":"Episode","SeriesId":"s1",
+                    "SeasonId":"season1","ParentId":"season1",
+                    "IndexNumber":1,"IndexNumberEnd":2,"ParentIndexNumber":1}"#,
+                )],
+            )
+            .expect("range");
+
+        let ranged = library.children("season1").expect("children");
+        assert_eq!(ranged[0].index_number, Some(1));
+        assert_eq!(ranged[0].index_number_end, Some(2));
     }
 
     #[test]

@@ -7,15 +7,25 @@ import { useLivingArrivalsWhere, type LivingTitle } from "@/lib/living-queries"
 import { usePlay } from "@/lib/playback-queries"
 import { cn } from "@/lib/utils"
 
-function ArrivalPill({ arrivals, label, size = "lg" }: { arrivals: readonly LivingArrival[]; label: (summary: string) => string; size?: "lg" | "sm" }) {
+function ArrivalPill({
+  arrivals,
+  label,
+  noun = "episodes",
+  size = "lg",
+}: {
+  arrivals: readonly LivingArrival[]
+  label: (summary: string) => string
+  noun?: string
+  size?: "lg" | "sm"
+}) {
   const lead = arrivals[0]
   if (!lead) return null
-  const summary = arrivals.length > 1 ? `${arrivals.length} episodes · ${arrivalSummary(lead)}` : arrivalSummary(lead)
+  const summary = arrivals.length > 1 ? `${arrivals.length} ${noun} · ${arrivalSummary(lead)}` : arrivalSummary(lead)
   const attention = arrivals.some(arrivalNeedsAttention)
   const text = label(summary)
   return (
     <div
-      role="status"
+      role="group"
       aria-label={text}
       className={cn(
         "inline-flex min-w-0 flex-col justify-center gap-1.5 rounded-md border bg-card/80 shadow-lg shadow-scrim/40",
@@ -54,11 +64,13 @@ export function LivingItemActivity({ item }: { item: ItemDetail }) {
       ? arrival.kind === "movie" && tmdbId !== null && arrival.tmdbId === tmdbId
       : item.kind === "Series" && arrival.kind === "episode"
         && ((tvdbId !== null && arrival.tvdbId === tvdbId) || (tmdbId !== null && arrival.tmdbId === tmdbId)))
+  const arriving = arrivals.filter((arrival) => !arrival.libraryItemId)
+  const upgrading = arrivals.filter((arrival) => arrival.libraryItemId)
+  if (!arriving.length && !upgrading.length) return null
   return (
-    <ArrivalPill
-      arrivals={arrivals}
-      size="sm"
-      label={(summary) => (isMovie ? `Upgrade: ${summary}` : `Arriving: ${summary}`)}
-    />
+    <div className="flex flex-wrap gap-2">
+      <ArrivalPill arrivals={arriving} size="sm" label={(summary) => `Arriving: ${summary}`} />
+      <ArrivalPill arrivals={upgrading} size="sm" noun="upgrades" label={(summary) => `Upgrade: ${summary}`} />
+    </div>
   )
 }

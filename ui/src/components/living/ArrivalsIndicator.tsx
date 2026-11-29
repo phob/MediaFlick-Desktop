@@ -7,11 +7,14 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Pressable } from "@/components/ui/pressable"
 import type { LivingArrival } from "@/lib/api"
 import { arrivalNeedsAttention, arrivalPath, arrivalSummary, arrivalTitle } from "@/lib/living-library"
+import { useCompanionCapabilities } from "@/lib/companion"
 import { useLivingArrivals } from "@/lib/living-queries"
+import { useUnwatchedSpoilerProtection } from "@/lib/viewing"
 import { cn } from "@/lib/utils"
 
-function ArrivalRow({ arrival, onOpen }: { arrival: LivingArrival; onOpen: () => void }) {
-  const path = arrivalPath(arrival)
+function ArrivalRow({ arrival, discover, onOpen }: { arrival: LivingArrival; discover: boolean; onOpen: () => void }) {
+  const protecting = useUnwatchedSpoilerProtection()
+  const path = arrivalPath(arrival, discover)
   const title = arrivalTitle(arrival)
   const summary = arrivalSummary(arrival)
   const attention = arrivalNeedsAttention(arrival)
@@ -21,7 +24,7 @@ function ArrivalRow({ arrival, onOpen }: { arrival: LivingArrival; onOpen: () =>
         <span className="truncate text-sm font-medium">{title}</span>
         {arrival.quality && <Badge variant="outline" className="data-label shrink-0">{arrival.quality}</Badge>}
       </span>
-      {arrival.kind === "episode" && arrival.title !== title && (
+      {arrival.kind === "episode" && !protecting && arrival.title !== title && (
         <span className="truncate text-xs text-muted-foreground">{arrival.title}</span>
       )}
       <span className={cn("data-value", attention ? "text-warning" : "text-muted-foreground")}>{summary}</span>
@@ -49,9 +52,12 @@ function ArrivalRow({ arrival, onOpen }: { arrival: LivingArrival; onOpen: () =>
 export function ArrivalsIndicator() {
   const arrivals = useLivingArrivals()
   const [open, setOpen] = useState(false)
+  const discover = useCompanionCapabilities().has("seerr")
   const items = arrivals.data?.available ? arrivals.data.items : null
   if (!items?.length) return null
   const attention = items.filter(arrivalNeedsAttention).length
+  const sources = arrivals.data?.sources
+  const truncated = sources ? Object.values(sources).some((source) => source.truncated) : false
   const label = `Downloading · ${items.length}`
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -69,8 +75,11 @@ export function ArrivalsIndicator() {
       <PopoverContent side="right" align="end" className="w-80 p-1">
         <p className="data-label px-3 pt-2 pb-1 text-muted-foreground">Live arrivals</p>
         <ul aria-label="Live arrivals" className="flex max-h-96 flex-col overflow-y-auto">
-          {items.map((arrival) => <ArrivalRow key={arrival.id} arrival={arrival} onOpen={() => setOpen(false)} />)}
+          {items.map((arrival) => <ArrivalRow key={arrival.id} arrival={arrival} discover={discover} onOpen={() => setOpen(false)} />)}
         </ul>
+        {truncated && (
+          <p className="px-3 pt-1 pb-2 text-xs text-muted-foreground">More downloads are queued than this list shows.</p>
+        )}
       </PopoverContent>
     </Popover>
   )

@@ -7,6 +7,8 @@ import { optionalIdQuery, queryKeys } from "./query-client"
 
 const LIVING_LIBRARY_CAPABILITY = "living-library-v1"
 
+export const MAX_LANDED_IDS = 100
+
 function useLivingLibraryEnabled() {
   return useCompanionCapabilities().has(LIVING_LIBRARY_CAPABILITY)
 }

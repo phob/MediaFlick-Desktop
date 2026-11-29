@@ -8,6 +8,7 @@ import type {
   LivingSeriesResponse,
   SeerrSeason,
 } from "./api"
+import { seerrMediaType, titleKindOfArrival } from "./kinds.ts"
 
 export type SeasonRailEntry =
   | { kind: "owned"; key: string; seasonNumber: number | null; season: ItemSummary; living: LivingSeason | null }
@@ -19,6 +20,7 @@ export type EpisodeEntry =
 
 export type BingeGuardAlert =
   | { kind: "downloading-next"; remaining: number; seasonNumber: number; episodeNumber: number; progress: number | null; etaSeconds: number | null }
+  | { kind: "arriving-next"; remaining: number; seasonNumber: number; episodeNumber: number }
   | { kind: "upcoming-next"; remaining: number; seasonNumber: number; episodeNumber: number; airDateUtc: string | null }
   | { kind: "missing-next"; remaining: number; seasonNumber: number; episodeNumber: number }
   | { kind: "request-next-season"; remaining: number; seasonNumber: number }
@@ -44,7 +46,7 @@ export interface CompletedArrival {
 }
 
 const ACTIVE_STATES: ReadonlySet<LivingEpisodeState> = new Set(["downloading", "importing", "stalled", "queued"])
-const MOVING_ARRIVALS: ReadonlySet<LivingArrival["status"]> = new Set(["downloading", "importing", "queued", "stalled"])
+const MOVING_ARRIVALS: ReadonlySet<LivingArrival["status"]> = new Set(["downloading", "importing", "queued"])
 const WATCH_LIFETIME_MS = 30 * 60_000
 const LAST = Number.MAX_SAFE_INTEGER
 
@@ -95,12 +97,19 @@ export function mergeSeasonsWithLiving(
   return byNumber(entries, (entry) => entry.seasonNumber)
 }
 
+function ownedEpisodeNumbers(episode: ItemSummary) {
+  const first = episode.indexNumber
+  if (first === null) return []
+  const last = Math.max(first, episode.indexNumberEnd ?? first)
+  return Array.from({ length: Math.min(last - first, 50) + 1 }, (_, offset) => first + offset)
+}
+
 export function mergeEpisodesWithLiving(
   owned: readonly ItemSummary[],
   living: LivingSeason | null | undefined,
 ): EpisodeEntry[] {
   const livingByNumber = new Map((living?.episodes ?? []).map((episode) => [episode.episodeNumber, episode]))
-  const ownedNumbers = new Set(owned.map((episode) => episode.indexNumber).filter((number) => number !== null))
+  const ownedNumbers = new Set(owned.flatMap(ownedEpisodeNumbers))
   const entries: EpisodeEntry[] = owned.map((episode) => ({
     kind: "owned",
     key: episode.id,
@@ -120,7 +129,8 @@ function nextAlert(
   seerrSeason: SeerrSeason | undefined,
 ): BingeGuardAlert {
   const { seasonNumber, episodeNumber } = episode
-  if (episode.state === "available" || isActiveEpisodeState(episode.state)) {
+  if (episode.state === "available") return { kind: "arriving-next", remaining, seasonNumber, episodeNumber }
+  if (isActiveEpisodeState(episode.state)) {
     return {
       kind: "downloading-next",
       remaining,
@@ -241,11 +251,11 @@ export function livingPollInterval(arrivals: readonly LivingArrival[]) {
   return arrivals.some((arrival) => MOVING_ARRIVALS.has(arrival.status)) ? 12_000 : 45_000
 }
 
-export function arrivalPath(arrival: LivingArrival) {
+export function arrivalPath(arrival: LivingArrival, discover: boolean) {
   if (arrival.libraryItemId) return `/item/${encodeURIComponent(arrival.libraryItemId)}`
-  if (arrival.kind === "movie") return arrival.tmdbId ? `/discover/movie/${arrival.tmdbId}` : null
-  if (arrival.seriesLibraryItemId) return `/item/${encodeURIComponent(arrival.seriesLibraryItemId)}`
-  return arrival.tmdbId ? `/discover/tv/${arrival.tmdbId}` : null
+  if (arrival.kind === "episode" && arrival.seriesLibraryItemId) return `/item/${encodeURIComponent(arrival.seriesLibraryItemId)}`
+  if (!discover || !arrival.tmdbId) return null
+  return `/discover/${seerrMediaType(titleKindOfArrival(arrival.kind))}/${arrival.tmdbId}`
 }
 
 export function arrivalTitle(arrival: LivingArrival) {
@@ -258,3 +268,37 @@ export function arrivalTitle(arrival: LivingArrival) {
 
 export const arrivalNeedsAttention = (arrival: LivingArrival) =>
   arrival.status === "stalled" || arrival.status === "warning"
+
+
+export function chunked<T>(values: readonly T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(values.length / size) }, (_, index) => values.slice(index * size, (index + 1) * size))
+}
+
+export interface ArrivalAnnouncement {
+  message: string
+  playId: string | null
+  openId: string
+}
+
+export function arrivalAnnouncements(completed: readonly CompletedArrival[]): ArrivalAnnouncement[] {
+  const bySeries = new Map<string, CompletedArrival[]>()
+  for (const entry of completed) {
+    if (entry.arrival.kind !== "episode" || !entry.seriesLibraryItemId) continue
+    bySeries.set(entry.seriesLibraryItemId, [...(bySeries.get(entry.seriesLibraryItemId) ?? []), entry])
+  }
+  const announced = new Set<string>()
+  const announcements: ArrivalAnnouncement[] = []
+  for (const entry of completed) {
+    const seriesId = entry.arrival.kind === "episode" ? entry.seriesLibraryItemId : null
+    const group = seriesId ? bySeries.get(seriesId) : undefined
+    if (seriesId && group && group.length > 1) {
+      if (announced.has(seriesId)) continue
+      announced.add(seriesId)
+      const title = entry.arrival.seriesTitle ?? "this series"
+      announcements.push({ message: `${group.length} episodes of ${title} are ready to play`, playId: null, openId: seriesId })
+      continue
+    }
+    announcements.push({ message: `${arrivalTitle(entry.arrival)} is ready to play`, playId: entry.libraryItemId, openId: entry.libraryItemId })
+  }
+  return announcements
+}

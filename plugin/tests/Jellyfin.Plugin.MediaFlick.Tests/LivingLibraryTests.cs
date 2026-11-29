@@ -133,6 +133,8 @@ public sealed class LivingLibraryTests
     [InlineData("delay", "downloading", "ok", "queued", null)]
     [InlineData("warning", "downloading", "warning", "stalled", "Download stalled")]
     [InlineData("completed", "importPending", "ok", "importing", "Waiting for import")]
+    [InlineData("completed", "importPending", "warning", "warning", "Import needs review")]
+    [InlineData("completed", "importPending", "error", "warning", "Import needs review")]
     [InlineData("completed", "importing", "ok", "importing", "Waiting for import")]
     [InlineData("completed", "importBlocked", "warning", "warning", "Import needs review")]
     [InlineData("failed", "failedPending", "error", "warning", "Download failed")]
@@ -513,6 +515,67 @@ public sealed class LivingLibraryTests
     }
 
     [Fact]
+    public async Task ASlowSeriesIndexDoesNotTakeTheQueueOffline()
+    {
+        _arr.Configure("sonarr");
+        _arr.FailRoute("sonarr", "api/v3/series", ServiceFailure.Timeout);
+        _arr.Handle("sonarr", "api/v3/queue", _ => Page(SonarrRecord(3, 1, 2)));
+
+        var error = await Assert.ThrowsAsync<GatewayException>(
+            () => _service.SeriesAsync(null, 1396, TestContext.Current.CancellationToken));
+        var arrivals = await _service.ArrivalsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(ServiceFailure.Timeout, error.Failure);
+        Assert.True(arrivals.Sources["sonarr"].Available);
+        Assert.Equal(["sonarr:ep:81189:s1:e2"], arrivals.Items.Select(static item => item.Id).ToArray());
+    }
+
+    [Theory]
+    [InlineData(150, 2, false)]
+    [InlineData(350, 3, true)]
+    public async Task QueuesArePagedUpToThreePagesAndReportTruncation(int total, int pages, bool truncated)
+    {
+        _arr.Configure("radarr");
+        _arr.Handle("radarr", "api/v3/queue", path =>
+        {
+            var page = int.Parse(path.Split("page=")[1].Split('&')[0], System.Globalization.CultureInfo.InvariantCulture);
+            var count = Math.Clamp(total - ((page - 1) * 100), 0, 100);
+            var answer = Page(Enumerable.Range(0, count).Select(index => RadarrRecord((page * 1000) + index, (page * 1000) + index)).ToArray());
+            answer["totalRecords"] = total;
+            return answer;
+        });
+
+        var response = await _service.ArrivalsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(pages, _arr.CallsTo("radarr"));
+        Assert.Equal(Math.Min(total, 300), response.Items.Count);
+        Assert.Equal(truncated, response.Sources["radarr"].Truncated);
+    }
+
+    [Fact]
+    public async Task AFailingQueueServesItsLastArrivalsMarkedStale()
+    {
+        _arr.Configure("radarr");
+        _arr.Handle("radarr", "api/v3/queue", _ => Page(RadarrRecord(1, 603)));
+        var good = await _service.ArrivalsAsync(TestContext.Current.CancellationToken);
+        Assert.False(good.Sources["radarr"].Stale);
+
+        _arr.Fail("radarr", ServiceFailure.Unreachable);
+        _time.Advance(LivingLibraryService.ArrivalsLifetime);
+        var stale = await _service.ArrivalsAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(stale.Sources["radarr"].Stale);
+        Assert.False(stale.Sources["radarr"].Available);
+        Assert.Equal(good.Sources["radarr"].RefreshedAt, stale.Sources["radarr"].RefreshedAt);
+        Assert.Equal(["radarr:movie:603"], stale.Items.Select(static item => item.Id).ToArray());
+
+        _time.Advance(LivingLibraryService.StaleLimit);
+        var expired = await _service.ArrivalsAsync(TestContext.Current.CancellationToken);
+        Assert.Empty(expired.Items);
+        Assert.False(expired.Sources["radarr"].Stale);
+    }
+
+    [Fact]
     public void LivingLibraryIsAdvertisedOnlyWithSonarrOrRadarr()
     {
         static ServiceConfiguration Service(bool enabled)
@@ -520,19 +583,20 @@ public sealed class LivingLibraryTests
 
         Assert.DoesNotContain(
             "living-library-v1",
-            InfoController.Capabilities(new PluginConfiguration { Seerr = Service(true) }, false));
+            InfoController.Capabilities(new PluginConfiguration { Seerr = Service(true) }, false, true));
         Assert.Contains(
             "living-library-v1",
-            InfoController.Capabilities(new PluginConfiguration { Sonarr = Service(true) }, false));
+            InfoController.Capabilities(new PluginConfiguration { Sonarr = Service(true) }, false, true));
         Assert.Contains(
             "living-library-v1",
-            InfoController.Capabilities(new PluginConfiguration { Radarr = Service(true) }, false));
+            InfoController.Capabilities(new PluginConfiguration { Radarr = Service(true) }, false, true));
     }
 
     private sealed class FakeArr : IArrTransport
     {
         private readonly ConcurrentDictionary<(string Service, string Route), Func<string, JsonNode?>> _handlers = new();
         private readonly ConcurrentDictionary<string, ServiceFailure> _failures = new(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<(string Service, string Route), ServiceFailure> _routeFailures = new();
         private readonly ConcurrentQueue<(string Service, string Path)> _calls = new();
         private readonly HashSet<string> _configured = new(StringComparer.Ordinal);
 
@@ -552,6 +616,8 @@ public sealed class LivingLibraryTests
 
         public void Fail(string service, ServiceFailure failure) => _failures[service] = failure;
 
+        public void FailRoute(string service, string route, ServiceFailure failure) => _routeFailures[(service, route)] = failure;
+
         public bool IsConfigured(string service) => _configured.Contains(service);
 
         public async Task<JsonNode?> SendAsync(string service, string path, CancellationToken cancellationToken)
@@ -562,7 +628,8 @@ public sealed class LivingLibraryTests
                 await Task.Delay(Delay, cancellationToken);
             }
 
-            if (_failures.TryGetValue(service, out var failure))
+            if (_failures.TryGetValue(service, out var failure)
+                || _routeFailures.TryGetValue((service, path.Split('?')[0]), out failure))
             {
                 throw new GatewayException(StatusCodes.Status502BadGateway, "upstream failed", failure);
             }

@@ -27,6 +27,7 @@ them.
 | [0017](0017-out-of-process-linux-libmpv-helper.md) | Out-of-process Linux built-in libmpv helper and bounded native player shutdown | Accepted |
 | [0018](0018-native-wayland-zero-copy-composition.md) | Native Wayland subsurface video composition and DMA-BUF CEF UI on Linux | Accepted |
 | [0019](0019-durable-playstate-outbox-and-account-epoch-scoping.md) | Durable SQLite playstate outbox uses PlaystatePermit and account_epoch scoping | Accepted |
+| [0020](0020-living-library-redacted-queue-projection.md) | The living library is a redacted, cached projection of the Radarr and Sonarr queues | Accepted |
 
 ## When to add a record
 

@@ -659,6 +659,9 @@ CREATE INDEX items_jellyfin_cover
     ON items (jellyfin_id, kind, id, sort_name COLLATE NOCASE, name COLLATE NOCASE, date_created, official_rating);
 "#;
 
+pub(super) const SCHEMA_V25_ADDITIONS: &str =
+    "ALTER TABLE items ADD COLUMN index_number_end INTEGER;";
+
 pub(super) const V24_BACKFILL_SQL: &str = "
 INSERT INTO series_aggregates (
     series_id,

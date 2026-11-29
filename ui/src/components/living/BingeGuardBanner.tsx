@@ -15,6 +15,8 @@ function alertText(alert: BingeGuardAlert) {
       const progress = alert.progress === null ? "" : ` (${Math.round(alert.progress * 100)}%${eta ? `, ${eta} left` : ""})`
       return `S${alert.seasonNumber}E${alert.episodeNumber} is downloading${progress}.`
     }
+    case "arriving-next":
+      return `S${alert.seasonNumber}E${alert.episodeNumber} is importing into your library.`
     case "upcoming-next": {
       const date = formatDate(alert.airDateUtc)
       return `S${alert.seasonNumber}E${alert.episodeNumber} ${date ? `airs ${date}` : "has not aired yet"}.`
@@ -38,7 +40,7 @@ export function BingeGuardBanner({
   const text = `${remainingText(alert.remaining)} ${alertText(alert)}`
   return (
     <div
-      role="status"
+      role="group"
       aria-label={`Binge guard: ${text}`}
       className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm"
     >

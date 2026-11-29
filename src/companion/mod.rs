@@ -18,7 +18,7 @@ mod living;
 mod seerr;
 pub use living::{
     LivingArrivalsResponse, LivingLandedResponse, LivingMovieResponse, LivingSeriesResponse,
-    MAX_LANDED_IDS, landed_items,
+    MAX_LANDED_ID_CHARS, MAX_LANDED_IDS, landed_items,
 };
 pub use seerr::{MAX_COMPANY_QUERY_CHARS, SeerrCompanyPage, SeerrNetworkList};
 
@@ -36,6 +36,7 @@ pub struct CompanionInfo {
     pub api_version: i64,
     pub capabilities: Vec<String>,
     pub services: std::collections::BTreeMap<String, bool>,
+    pub living_library_restricted: bool,
 }
 
 impl CompanionInfo {

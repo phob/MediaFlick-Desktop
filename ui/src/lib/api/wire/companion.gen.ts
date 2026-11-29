@@ -7,6 +7,7 @@ export type CompanionInfo = {
   apiVersion: number,
   capabilities: Array<string>,
   services: { [key in string]: boolean },
+  livingLibraryRestricted: boolean,
 };
 
 export type CompanionStatus = {

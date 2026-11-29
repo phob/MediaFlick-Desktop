@@ -112,4 +112,5 @@ export type LivingSourceStatus = {
   stale: boolean,
   refreshedAt: string | null,
   error: string | null,
+  truncated: boolean,
 };
