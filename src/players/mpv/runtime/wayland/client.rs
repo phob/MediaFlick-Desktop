@@ -14,16 +14,17 @@ use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1;
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_v1;
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
-    zwp_linux_buffer_params_v1, zwp_linux_dmabuf_feedback_v1, zwp_linux_dmabuf_v1,
+    zwp_linux_dmabuf_feedback_v1, zwp_linux_dmabuf_v1,
 };
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::decoration::zv1::client::zxdg_toplevel_decoration_v1;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
-use wayland_server::Resource as _;
 
 use super::bridge::{BridgeState, HelperDisconnect};
 use super::client_boot::{ExtensionManagers, HostGlobals, apply_output_event, bind_global};
+use super::csd_host::CsdState;
 use super::keyboard::WaylandKeymap;
+use super::pointer::PointerTarget;
 use super::shm::create_black_background_buffer;
 use super::{
     WaylandModifiers, WaylandSlotLease, WaylandSurfaceRole, WaylandUiEvent, WaylandUiHandle,
@@ -43,6 +44,7 @@ pub(super) struct AppState {
 #[derive(Clone, Copy)]
 pub(super) enum HostBufferTag {
     Ui(u64),
+    Titlebar(u64),
     Video,
     Static,
 }
@@ -51,6 +53,7 @@ pub(super) enum HostBufferTag {
 pub(super) enum HostSurfaceTag {
     Root,
     Video,
+    Titlebar,
     Ui,
     Popup,
 }
@@ -154,19 +157,27 @@ pub(super) struct HostSurfaces {
     pub black_buffer: Option<wl_buffer::WlBuffer>,
     pub _black_pool: Option<wl_shm_pool::WlShmPool>,
     pub video_surface: wl_surface::WlSurface,
-    pub _video_subsurface: wl_subsurface::WlSubsurface,
+    pub video_subsurface: wl_subsurface::WlSubsurface,
     pub video_viewport: wp_viewport::WpViewport,
+    pub titlebar_surface: wl_surface::WlSurface,
+    pub _titlebar_subsurface: wl_subsurface::WlSubsurface,
+    pub titlebar_viewport: wp_viewport::WpViewport,
     pub ui_surface: wl_surface::WlSurface,
-    pub _ui_subsurface: wl_subsurface::WlSubsurface,
+    pub ui_subsurface: wl_subsurface::WlSubsurface,
     pub ui_viewport: wp_viewport::WpViewport,
 }
 
 impl HostSurfaces {
-    pub fn sync_root_geometry(&self, width: u16, height: u16) {
-        let (w, h) = (i32::from(width), i32::from(height));
+    pub fn sync_root_geometry(&self, width: u16, height: u16, titlebar_h: u16) {
+        let (w, h, top) = (i32::from(width), i32::from(height), i32::from(titlebar_h));
         self.xdg_surface.set_window_geometry(0, 0, w, h);
         self.root_viewport.set_destination(w, h);
-        self.ui_viewport.set_destination(w, h);
+        self.video_subsurface.set_position(0, top);
+        if top > 0 {
+            self.titlebar_viewport.set_destination(w, top);
+        }
+        self.ui_subsurface.set_position(0, top);
+        self.ui_viewport.set_destination(w, (h - top).max(1));
         if let Some(black) = self.black_buffer.as_ref() {
             self.root_surface.attach(Some(black), 0, 0);
             self.root_surface.damage(0, 0, w, h);
@@ -220,12 +231,16 @@ pub(super) struct HostState {
     pub configured_once: bool,
     pub user_configured: bool,
     pub has_server_decoration: bool,
+    pub activated: bool,
+    pub pending_configure_activated: bool,
+    pub csd: CsdState,
     pub on_output_ids: Vec<u32>,
     pub pointer: Option<wayland_client::protocol::wl_pointer::WlPointer>,
     pub cursor_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
     pub pointer_enter_serial: u32,
     pub last_cursor_shape: u32,
-    pub pointer_on_popup: bool,
+    pub shown_cursor_shape: u32,
+    pub pointer_target: PointerTarget,
     pub pointer_x: i32,
     pub pointer_y: i32,
     pub modifiers: WaylandModifiers,
@@ -282,7 +297,7 @@ impl HostState {
         let root_viewport = viewporter.get_viewport(&root_surface, qh, ());
         let xdg_surface = xdg_wm_base.get_xdg_surface(&root_surface, qh, ());
         let xdg_toplevel = xdg_surface.get_toplevel(qh, ());
-        xdg_toplevel.set_app_id("org.mediaflick.Desktop".to_string());
+        xdg_toplevel.set_app_id(crate::app::build_info::APP_DESKTOP_ID.to_string());
         xdg_toplevel.set_title("MediaFlick".to_string());
         xdg_toplevel.set_min_size(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT);
         let decoration = self.globals.decoration_mgr.as_ref().map(|mgr| {
@@ -306,10 +321,18 @@ impl HostState {
         video_subsurface.set_position(0, 0);
         let video_viewport = viewporter.get_viewport(&video_surface, qh, ());
 
+        let titlebar_surface = compositor.create_surface(qh, HostSurfaceTag::Titlebar);
+        let titlebar_subsurface =
+            subcompositor.get_subsurface(&titlebar_surface, &root_surface, qh, ());
+        titlebar_subsurface.set_desync();
+        titlebar_subsurface.place_above(&video_surface);
+        titlebar_subsurface.set_position(0, 0);
+        let titlebar_viewport = viewporter.get_viewport(&titlebar_surface, qh, ());
+
         let ui_surface = compositor.create_surface(qh, HostSurfaceTag::Ui);
         let ui_subsurface = subcompositor.get_subsurface(&ui_surface, &root_surface, qh, ());
         ui_subsurface.set_desync();
-        ui_subsurface.place_above(&video_surface);
+        ui_subsurface.place_above(&titlebar_surface);
         ui_subsurface.set_position(0, 0);
         let ui_viewport = viewporter.get_viewport(&ui_surface, qh, ());
         root_surface.commit();
@@ -338,10 +361,13 @@ impl HostState {
             black_buffer,
             _black_pool: black_pool,
             video_surface,
-            _video_subsurface: video_subsurface,
+            video_subsurface,
             video_viewport,
+            titlebar_surface,
+            _titlebar_subsurface: titlebar_subsurface,
+            titlebar_viewport,
             ui_surface,
-            _ui_subsurface: ui_subsurface,
+            ui_subsurface,
             ui_viewport,
         });
         Ok(())
@@ -405,12 +431,16 @@ pub(super) fn connect_host(
         configured_once: false,
         user_configured: false,
         has_server_decoration: false,
+        activated: false,
+        pending_configure_activated: false,
+        csd: CsdState::default(),
         on_output_ids: Vec::new(),
         pointer: None,
         cursor_device: None,
         pointer_enter_serial: 0,
         last_cursor_shape: 1,
-        pointer_on_popup: false,
+        shown_cursor_shape: 0,
+        pointer_target: PointerTarget::None,
         pointer_x: 0,
         pointer_y: 0,
         modifiers: WaylandModifiers::default(),
@@ -609,6 +639,10 @@ impl Dispatch<wl_buffer::WlBuffer, HostBufferTag> for AppState {
                     pool.destroy();
                 }
             }
+            HostBufferTag::Titlebar(id) => {
+                buf.destroy();
+                state.host.release_titlebar_buffer(*id);
+            }
             HostBufferTag::Video => {
                 if let Some(cleanup) = state.host.ui_dmabuf_buffers.remove(&buf.id()) {
                     buf.destroy();
@@ -662,21 +696,14 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for AppState {
         }
         state.host.fullscreen = state.host.pending_configure_fs;
         state.host.maximized = state.host.pending_configure_max;
+        state.host.activated = state.host.pending_configure_activated;
         state
             .host
             .fullscreen_flag
             .store(state.host.fullscreen, Ordering::Release);
         state.host.configured_once = true;
-        if let Some(s) = state.host.surfaces.as_ref() {
-            s.sync_root_geometry(state.host.logical_w, state.host.logical_h);
-        }
-        state.host.emit_configure_event();
-        state.bridge.notify_configure(
-            state.host.logical_w,
-            state.host.logical_h,
-            state.host.fullscreen,
-            state.host.scale_120,
-        );
+        state.host.sync_window();
+        state.bridge.notify_configure(&state.host);
     }
 }
 
@@ -697,18 +724,16 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for AppState {
             } => {
                 state.host.pending_configure_w = width;
                 state.host.pending_configure_h = height;
-                let mut fs = false;
-                let mut max = false;
-                for &chunk in states.as_chunks::<4>().0 {
-                    let val = u32::from_ne_bytes(chunk);
-                    if val == xdg_toplevel::State::Fullscreen as u32 {
-                        fs = true;
-                    } else if val == xdg_toplevel::State::Maximized as u32 {
-                        max = true;
-                    }
-                }
-                state.host.pending_configure_fs = fs;
-                state.host.pending_configure_max = max;
+                let has = |wanted: xdg_toplevel::State| {
+                    states
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .any(|chunk| u32::from_ne_bytes(*chunk) == wanted as u32)
+                };
+                state.host.pending_configure_fs = has(xdg_toplevel::State::Fullscreen);
+                state.host.pending_configure_max = has(xdg_toplevel::State::Maximized);
+                state.host.pending_configure_activated = has(xdg_toplevel::State::Activated);
             }
             xdg_toplevel::Event::Close => {
                 state.host.ui.push_event(WaylandUiEvent::CloseRequested);
@@ -727,12 +752,15 @@ impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, ()> for App
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let zxdg_toplevel_decoration_v1::Event::Configure { mode } = event {
-            state.host.has_server_decoration = matches!(
-                mode,
-                WEnum::Value(zxdg_toplevel_decoration_v1::Mode::ServerSide)
-            );
-        }
+        let zxdg_toplevel_decoration_v1::Event::Configure { mode } = event else {
+            return;
+        };
+        let server_side = matches!(
+            mode,
+            WEnum::Value(zxdg_toplevel_decoration_v1::Mode::ServerSide)
+        );
+        tracing::info!(target: "wayland.host", server_side, "xdg-decoration mode configured");
+        state.host.has_server_decoration = server_side;
     }
 }
 
@@ -749,182 +777,9 @@ impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ()> for AppState {
             let clamped = if scale == 0 { 120 } else { scale };
             if clamped != state.host.scale_120 {
                 state.host.scale_120 = clamped;
+                state.host.csd.dirty = true;
                 state.host.emit_configure_event();
-                state.bridge.notify_configure(
-                    state.host.logical_w,
-                    state.host.logical_h,
-                    state.host.fullscreen,
-                    state.host.scale_120,
-                );
-            }
-        }
-    }
-}
-
-impl Dispatch<zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1, ()> for AppState {
-    fn event(
-        state: &mut Self,
-        _: &zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1,
-        event: zwp_linux_dmabuf_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            zwp_linux_dmabuf_v1::Event::Format { format } => {
-                state.host.dmabuf_formats.push((format, 0));
-            }
-            zwp_linux_dmabuf_v1::Event::Modifier {
-                format,
-                modifier_hi,
-                modifier_lo,
-            } => {
-                let modifier = (u64::from(modifier_hi) << 32) | u64::from(modifier_lo);
-                state.host.dmabuf_formats.push((format, modifier));
-            }
-            _ => {}
-        }
-    }
-}
-
-impl Dispatch<zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1, DmabufFeedbackTag>
-    for AppState
-{
-    fn event(
-        state: &mut Self,
-        _: &zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1,
-        event: zwp_linux_dmabuf_feedback_v1::Event,
-        _: &DmabufFeedbackTag,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if state.host.dmabuf_feedback_done
-            && matches!(
-                event,
-                zwp_linux_dmabuf_feedback_v1::Event::MainDevice { .. }
-                    | zwp_linux_dmabuf_feedback_v1::Event::FormatTable { .. }
-            )
-        {
-            state.host.dmabuf_feedback.clear();
-            state.host.dmabuf_feedback_done = false;
-        }
-        match event {
-            zwp_linux_dmabuf_feedback_v1::Event::MainDevice { device } => {
-                let rdev = <[u8; 8]>::try_from(device.as_slice())
-                    .ok()
-                    .map(u64::from_ne_bytes)
-                    .or_else(|| {
-                        <[u8; 4]>::try_from(device.as_slice())
-                            .ok()
-                            .map(|bytes| u64::from(u32::from_ne_bytes(bytes)))
-                    });
-                if let Some(rdev) = rdev {
-                    state.host.ui.set_main_device_rdev(rdev);
-                }
-                state
-                    .host
-                    .dmabuf_feedback
-                    .push(FeedbackEvent::MainDevice(device));
-            }
-            zwp_linux_dmabuf_feedback_v1::Event::FormatTable { fd, size } => {
-                state.host.dmabuf_feedback.push(FeedbackEvent::FormatTable {
-                    fd: Arc::new(fd),
-                    size,
-                });
-            }
-            zwp_linux_dmabuf_feedback_v1::Event::TrancheTargetDevice { device } => {
-                state
-                    .host
-                    .dmabuf_feedback
-                    .push(FeedbackEvent::TrancheTargetDevice(device));
-            }
-            zwp_linux_dmabuf_feedback_v1::Event::TrancheFlags { flags } => {
-                state
-                    .host
-                    .dmabuf_feedback
-                    .push(FeedbackEvent::TrancheFlags(u32::from(flags)));
-            }
-            zwp_linux_dmabuf_feedback_v1::Event::TrancheFormats { indices } => {
-                state
-                    .host
-                    .dmabuf_feedback
-                    .push(FeedbackEvent::TrancheFormats(indices));
-            }
-            zwp_linux_dmabuf_feedback_v1::Event::TrancheDone => {
-                state.host.dmabuf_feedback.push(FeedbackEvent::TrancheDone);
-            }
-            zwp_linux_dmabuf_feedback_v1::Event::Done => {
-                state.host.dmabuf_feedback.push(FeedbackEvent::Done);
-                state.host.dmabuf_feedback_done = true;
-            }
-            _ => {}
-        }
-    }
-}
-
-impl Dispatch<zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, DmaBufParamsTag> for AppState {
-    wayland_client::event_created_child!(AppState, zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, [
-        zwp_linux_buffer_params_v1::EVT_CREATED_OPCODE => (wl_buffer::WlBuffer, HostBufferTag::Video),
-    ]);
-
-    fn event(
-        state: &mut Self,
-        params: &zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1,
-        event: zwp_linux_buffer_params_v1::Event,
-        tag: &DmaBufParamsTag,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match tag {
-            DmaBufParamsTag::VideoImmed => {
-                params.destroy();
-            }
-            DmaBufParamsTag::Ui(req_id) => {
-                state
-                    .host
-                    .handle_ui_dmabuf_params_event(*req_id, params, event);
-            }
-            DmaBufParamsTag::Video(weak_cparams) => {
-                let Ok(cparams) = weak_cparams.upgrade() else {
-                    params.destroy();
-                    return;
-                };
-                match event {
-                    zwp_linux_buffer_params_v1::Event::Created { buffer } => {
-                        if let Some(dh) = state.bridge.dhandle.as_ref()
-                            && let Ok(client) = dh.get_client(cparams.id())
-                            && let Ok(cbuf) = client.create_resource::<
-                                wayland_server::protocol::wl_buffer::WlBuffer,
-                                (),
-                                AppState,
-                            >(dh, 1, ())
-                        {
-                            let hid = buffer.id();
-                            state
-                                .bridge
-                                .buffer_id_by_client
-                                .insert(cbuf.id(), hid.clone());
-                            state.bridge.video_buffers.insert(
-                                hid,
-                                super::bridge::VideoBufferEntry {
-                                    host_buffer: buffer,
-                                    client_buffer: cbuf.downgrade(),
-                                    _fds: Vec::new(),
-                                },
-                            );
-                            cparams.created(&cbuf);
-                        } else {
-                            buffer.destroy();
-                            cparams.failed();
-                        }
-                        params.destroy();
-                    }
-                    zwp_linux_buffer_params_v1::Event::Failed => {
-                        cparams.failed();
-                        params.destroy();
-                    }
-                    _ => {}
-                }
+                state.bridge.notify_configure(&state.host);
             }
         }
     }

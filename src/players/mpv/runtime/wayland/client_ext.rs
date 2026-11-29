@@ -3,8 +3,8 @@ use std::time::{Duration, Instant};
 
 use wayland_client::Proxy as _;
 use wayland_client::protocol::{
-    wl_compositor, wl_keyboard, wl_pointer, wl_region, wl_seat, wl_shm_pool, wl_subcompositor,
-    wl_subsurface, wl_touch,
+    wl_compositor, wl_keyboard, wl_region, wl_seat, wl_shm_pool, wl_subcompositor, wl_subsurface,
+    wl_touch,
 };
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::wp::color_management::v1::client::{
@@ -32,15 +32,11 @@ use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_prese
 use wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1;
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::decoration::zv1::client::zxdg_decoration_manager_v1;
-use wayland_protocols::xdg::shell::client::xdg_toplevel;
 
 use crate::preferences::FullscreenBehavior;
 
 use super::client::{AppState, HeldKey, HostState, HostSurfaceTag, PopupSurface};
 use super::{WaylandUiCommand, WaylandUiEvent};
-
-const BTN_LEFT: u32 = 0x110;
-const RESIZE_BORDER_PX: i32 = 6;
 
 impl HostState {
     pub fn apply_ui_command(&mut self, command: WaylandUiCommand) -> bool {
@@ -82,6 +78,16 @@ impl HostState {
             return false;
         };
         s.xdg_toplevel.set_title(title.to_string());
+        tracing::debug!(
+            target: "wayland.host",
+            width,
+            height,
+            maximized,
+            user_configured = self.user_configured,
+            configured_once = self.configured_once,
+            "ConfigureWindow from UI"
+        );
+        let titlebar_h = self.titlebar_height();
         let mut size_changed = false;
         if !self.user_configured
             && !self.fullscreen
@@ -92,7 +98,7 @@ impl HostState {
             self.user_configured = true;
             self.logical_w = width;
             self.logical_h = height;
-            s.sync_root_geometry(width, height);
+            s.sync_root_geometry(width, height, titlebar_h);
             size_changed = true;
         }
         if maximized != self.maximized {
@@ -101,6 +107,10 @@ impl HostState {
             } else {
                 s.xdg_toplevel.unset_maximized();
             }
+        }
+        self.set_csd_title(title);
+        if size_changed {
+            self.csd.dirty = true;
         }
         self.emit_configure_event();
         size_changed
@@ -114,16 +124,6 @@ impl HostState {
             s.xdg_toplevel.set_fullscreen(None);
         } else {
             s.xdg_toplevel.unset_fullscreen();
-        }
-    }
-
-    fn apply_cursor_shape(&mut self, shape: u32) {
-        self.last_cursor_shape = shape.max(1);
-        if let Some(device) = self.cursor_device.as_ref()
-            && self.pointer_enter_serial != 0
-            && let Ok(parsed) = wp_cursor_shape_device_v1::Shape::try_from(self.last_cursor_shape)
-        {
-            device.set_shape(self.pointer_enter_serial, parsed);
         }
     }
 
@@ -183,58 +183,11 @@ impl HostState {
         i32::try_from(rem.max(1)).unwrap_or(100)
     }
 
-    fn resize_edge_at(&self, x: i32, y: i32) -> xdg_toplevel::ResizeEdge {
-        let w = i32::from(self.logical_w);
-        let h = i32::from(self.logical_h);
-        let left = x <= RESIZE_BORDER_PX;
-        let right = x >= w - RESIZE_BORDER_PX;
-        let top = y <= RESIZE_BORDER_PX;
-        let bottom = y >= h - RESIZE_BORDER_PX;
-        match (left, right, top, bottom) {
-            (true, _, true, _) => xdg_toplevel::ResizeEdge::TopLeft,
-            (_, true, true, _) => xdg_toplevel::ResizeEdge::TopRight,
-            (true, _, _, true) => xdg_toplevel::ResizeEdge::BottomLeft,
-            (_, true, _, true) => xdg_toplevel::ResizeEdge::BottomRight,
-            (true, _, _, _) => xdg_toplevel::ResizeEdge::Left,
-            (_, true, _, _) => xdg_toplevel::ResizeEdge::Right,
-            (_, _, true, _) => xdg_toplevel::ResizeEdge::Top,
-            (_, _, _, true) => xdg_toplevel::ResizeEdge::Bottom,
-            _ => xdg_toplevel::ResizeEdge::None,
-        }
-    }
-
-    pub fn flush_wheel(&mut self) {
-        let dx = if self.wheel_x_120 != 0 {
-            self.wheel_x_120
-        } else {
-            let v = (self.wheel_x_acc * 8.0).round() as i32;
-            self.wheel_x_acc = 0.0;
-            v
-        };
-        let dy = if self.wheel_y_120 != 0 {
-            self.wheel_y_120
-        } else {
-            let v = (self.wheel_y_acc * 8.0).round() as i32;
-            self.wheel_y_acc = 0.0;
-            v
-        };
-        self.wheel_x_120 = 0;
-        self.wheel_y_120 = 0;
-        if dx != 0 || dy != 0 {
-            self.ui.push_event(WaylandUiEvent::PointerWheel {
-                x: self.pointer_x,
-                y: self.pointer_y,
-                delta_x: -dx,
-                delta_y: -dy,
-                modifiers: self.modifiers,
-            });
-        }
-    }
-
     pub fn emit_configure_event(&mut self) {
         self.ui.push_event(WaylandUiEvent::Configure {
             width: self.logical_w,
             height: self.logical_h,
+            content_height: self.content_size().1,
             scale_120: self.scale_120,
             fullscreen: self.fullscreen,
             maximized: self.maximized,
@@ -311,135 +264,6 @@ impl Dispatch<wl_seat::WlSeat, ()> for AppState {
             wl_seat::Event::Name { name } => state.host.seat_name = name,
             _ => {}
         }
-    }
-}
-
-impl Dispatch<wl_pointer::WlPointer, ()> for AppState {
-    fn event(
-        state: &mut Self,
-        _: &wl_pointer::WlPointer,
-        event: wl_pointer::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            wl_pointer::Event::Enter {
-                serial,
-                surface,
-                surface_x,
-                surface_y,
-            } => {
-                state.host.pointer_enter_serial = serial;
-                state.host.pointer_on_popup = state
-                    .host
-                    .popup
-                    .as_ref()
-                    .is_some_and(|p| p.surface == surface);
-                update_pointer_coords(&mut state.host, surface_x, surface_y);
-                let shape = state.host.last_cursor_shape;
-                if let Some(dev) = state.host.cursor_device.as_ref()
-                    && let Ok(parsed) = wp_cursor_shape_device_v1::Shape::try_from(shape)
-                {
-                    dev.set_shape(serial, parsed);
-                }
-                state.host.ui.push_event(WaylandUiEvent::PointerMove {
-                    x: state.host.pointer_x,
-                    y: state.host.pointer_y,
-                    modifiers: state.host.modifiers,
-                    leave: false,
-                });
-            }
-            wl_pointer::Event::Leave { .. } => {
-                state.host.ui.push_event(WaylandUiEvent::PointerMove {
-                    x: state.host.pointer_x,
-                    y: state.host.pointer_y,
-                    modifiers: state.host.modifiers,
-                    leave: true,
-                });
-            }
-            wl_pointer::Event::Motion {
-                surface_x,
-                surface_y,
-                ..
-            } => {
-                update_pointer_coords(&mut state.host, surface_x, surface_y);
-                state.host.ui.push_event(WaylandUiEvent::PointerMove {
-                    x: state.host.pointer_x,
-                    y: state.host.pointer_y,
-                    modifiers: state.host.modifiers,
-                    leave: false,
-                });
-            }
-            wl_pointer::Event::Button {
-                serial,
-                button,
-                state: btn_state,
-                ..
-            } => {
-                let pressed = matches!(btn_state, WEnum::Value(wl_pointer::ButtonState::Pressed));
-                update_button_modifier(&mut state.host, button, pressed);
-                if pressed
-                    && button == BTN_LEFT
-                    && !state.host.has_server_decoration
-                    && !state.host.fullscreen
-                    && !state.host.maximized
-                    && !state.host.pointer_on_popup
-                    && let Some(s) = state.host.surfaces.as_ref()
-                    && let Some(seat) = s.seat.as_ref()
-                {
-                    let edge = state
-                        .host
-                        .resize_edge_at(state.host.pointer_x, state.host.pointer_y);
-                    if !matches!(edge, xdg_toplevel::ResizeEdge::None) {
-                        s.xdg_toplevel.resize(seat, serial, edge);
-                        return;
-                    }
-                }
-                state.host.ui.push_event(WaylandUiEvent::PointerButton {
-                    x: state.host.pointer_x,
-                    y: state.host.pointer_y,
-                    button,
-                    pressed,
-                    modifiers: state.host.modifiers,
-                });
-            }
-            wl_pointer::Event::Axis { axis, value, .. } => match axis {
-                WEnum::Value(wl_pointer::Axis::VerticalScroll) => state.host.wheel_y_acc += value,
-                WEnum::Value(wl_pointer::Axis::HorizontalScroll) => state.host.wheel_x_acc += value,
-                _ => {}
-            },
-            wl_pointer::Event::AxisValue120 { axis, value120 } => match axis {
-                WEnum::Value(wl_pointer::Axis::VerticalScroll) => {
-                    state.host.wheel_y_120 += value120
-                }
-                WEnum::Value(wl_pointer::Axis::HorizontalScroll) => {
-                    state.host.wheel_x_120 += value120
-                }
-                _ => {}
-            },
-            wl_pointer::Event::Frame => state.host.flush_wheel(),
-            _ => {}
-        }
-    }
-}
-
-fn update_pointer_coords(host: &mut HostState, sx: f64, sy: f64) {
-    let (ox, oy) = if host.pointer_on_popup {
-        host.popup.as_ref().map_or((0, 0), |p| (p.x, p.y))
-    } else {
-        (0, 0)
-    };
-    host.pointer_x = ox.saturating_add(sx.round() as i32);
-    host.pointer_y = oy.saturating_add(sy.round() as i32);
-}
-
-fn update_button_modifier(host: &mut HostState, button: u32, pressed: bool) {
-    match button {
-        BTN_LEFT => host.modifiers.left_button = pressed,
-        0x111 => host.modifiers.right_button = pressed,
-        0x112 => host.modifiers.middle_button = pressed,
-        _ => {}
     }
 }
 
