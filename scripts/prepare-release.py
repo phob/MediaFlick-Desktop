@@ -17,7 +17,7 @@ PACKAGE_VERSION_RE = re.compile(r'(?m)^version\s*=\s*"([^"]+)"\s*$')
 LOCK_VERSION_RE = re.compile(r'(\[\[package\]\]\s*\nname = "mediaflick-desktop"\s*\nversion = ")([^"]+)("\s*\n)')
 
 RELEASE_FILE = "release.toml"
-RELEASE_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+RELEASE_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-rc\.([1-9]\d*))?$")
 
 SCHEMA_SOURCE = Path("src/library/db/migrate.rs")
 SCHEMA_VERSION_RE = re.compile(r"^pub const SCHEMA_VERSION: i32 = (\d+);$", re.MULTILINE)
@@ -91,25 +91,40 @@ def has_entries(release_notes: str) -> bool:
     return any(line.lstrip().startswith("- ") for line in release_notes.splitlines())
 
 
-def strip_empty_subsections(section: str) -> str:
-    section = section.strip()
-    if not section:
-        return ""
+def split_subsections(section: str) -> tuple[str, list[tuple[str, str]]]:
+    parts = re.split(r"(?m)^(### .*)\s*$", section.strip())
+    subsections = [(parts[index].strip(), parts[index + 1].strip() if index + 1 < len(parts) else "") for index in range(1, len(parts), 2)]
+    return parts[0].strip(), subsections
 
-    parts = re.split(r"(?m)^(### .*)\s*$", section)
-    kept: list[str] = []
 
-    preamble = parts[0].strip()
-    if preamble:
-        kept.append(preamble)
-
-    for index in range(1, len(parts), 2):
-        heading = parts[index].strip()
-        body = parts[index + 1].strip() if index + 1 < len(parts) else ""
-        if body:
-            kept.append(f"{heading}\n\n{body}")
-
+def join_notes(preamble: str, subsections: list[tuple[str, str]]) -> str:
+    kept = [preamble] if preamble else []
+    kept.extend(f"{heading}\n\n{body}" for heading, body in subsections if body)
     return "\n\n".join(kept).strip()
+
+
+def strip_empty_subsections(section: str) -> str:
+    return join_notes(*split_subsections(section))
+
+
+def merge_notes(sections: list[str]) -> str:
+    preambles: list[str] = []
+    bodies: dict[str, list[str]] = {heading: [] for heading in re.findall(r"(?m)^### .*$", EMPTY_UNRELEASED_SECTION)}
+    for section in sections:
+        preamble, subsections = split_subsections(section)
+        if preamble:
+            preambles.append(preamble)
+        for heading, body in subsections:
+            if body:
+                bodies.setdefault(heading, []).append(body)
+    return join_notes("\n\n".join(preambles), [(heading, "\n".join(parts)) for heading, parts in bodies.items()])
+
+
+def candidate_sections(changelog: str, version: str) -> list[tuple[int, int, int]]:
+    if parse_version(version).rc is not None:
+        return []
+    headings = re.finditer(rf"^## \[{re.escape(version)}-rc\.([1-9]\d*)\](?:\s+-\s+\d{{4}}-\d{{2}}-\d{{2}})?\s*$", changelog, re.MULTILINE)
+    return sorted((int(heading.group(1)), heading.start(), section_end(changelog, heading)) for heading in headings)
 
 
 def promote_changelog(version: str, release_date: str) -> str:
@@ -123,14 +138,27 @@ def promote_changelog(version: str, release_date: str) -> str:
     if not unreleased_heading:
         raise SystemExit("CHANGELOG.md is missing a '## [Unreleased]' section.")
     unreleased_end = section_end(changelog, unreleased_heading)
-    release_notes = strip_empty_subsections(changelog[unreleased_heading.end():unreleased_end])
+    unreleased = changelog[unreleased_heading.end():unreleased_end]
+    candidates = candidate_sections(changelog, version)
+    if candidates:
+        candidate_notes = [changelog[start:end].split("\n", 1)[-1] for _, start, end in candidates]
+        release_notes = merge_notes([*candidate_notes, unreleased])
+    else:
+        release_notes = strip_empty_subsections(unreleased)
 
     if not has_entries(release_notes):
-        raise SystemExit("CHANGELOG.md [Unreleased] has no bullet entries to release. Run /cl before releasing.")
+        rolled_up = f" or its {version}-rc.N sections" if candidates else ""
+        raise SystemExit(f"CHANGELOG.md [Unreleased]{rolled_up} has no bullet entries to release. Run /cl before releasing.")
 
     replacement = f"{EMPTY_UNRELEASED_SECTION}\n\n## [{version}] - {release_date}\n\n{release_notes}\n"
-    updated = changelog[:unreleased_heading.start()] + replacement + changelog[unreleased_end:].lstrip("\n")
-    changelog_path.write_text(updated, encoding="utf-8")
+    spans = sorted([(unreleased_heading.start(), unreleased_end, replacement), *((start, end, "") for _, start, end in candidates)])
+    pieces: list[str] = []
+    cursor = 0
+    for start, end, text in spans:
+        pieces.extend((changelog[cursor:start], text))
+        cursor = end
+    pieces.append(changelog[cursor:])
+    changelog_path.write_text("".join(pieces), encoding="utf-8")
     return f"{release_notes}\n"
 
 
@@ -172,12 +200,26 @@ def git(*args: str) -> str:
     return result.stdout
 
 
-def version_key(version: str) -> tuple[int, int, int]:
+@dataclass(frozen=True)
+class Version:
+
+    major: int
+    minor: int
+    patch: int
+    rc: int | None
+
+
+def parse_version(version: str) -> Version:
     match = RELEASE_VERSION_RE.match(version)
     if not match:
-        raise SystemExit(f"A release version looks like 1.2.3, not {version!r}. {RELEASE_FILE}'s channel marks a prerelease.")
-    major, minor, patch = match.groups()
-    return int(major), int(minor), int(patch)
+        raise SystemExit(f"A release version looks like 1.2.3 or a release candidate 1.2.3-rc.1, not {version!r}.")
+    major, minor, patch, rc = match.groups()
+    return Version(int(major), int(minor), int(patch), None if rc is None else int(rc))
+
+
+def version_key(version: str) -> tuple[int, int, int, int, int]:
+    parsed = parse_version(version)
+    return parsed.major, parsed.minor, parsed.patch, 1 if parsed.rc is None else 0, parsed.rc or 0
 
 
 def parse_release(text: str, source: str) -> Release:
@@ -215,6 +257,8 @@ def write_release(release: Release) -> None:
 
 
 def transition(before: Release | None, after: Release) -> Action:
+    if parse_version(after.version).rc is not None and after.channel == "latest":
+        raise SystemExit(f'{after.version} is a release candidate: it stays on channel = "prerelease", and only its final release becomes "latest".')
     if before is None or before == after:
         return "none"
     if version_key(after.version) > version_key(before.version):

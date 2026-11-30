@@ -21,6 +21,8 @@ class DesktopTagTests(unittest.TestCase):
             "companion-v0.2.2.0",
             "companion-v0.2.2",
             "v0.2.0-rc.1",
+            "v0.2.3-rc.1",
+            "v1.0.0-rc.2",
             "v0.2.0-test.2",
             "v0.2.0+build",
             "v0.2",
@@ -52,6 +54,15 @@ class DecisionTests(unittest.TestCase):
     def test_suffixed_desktop_latest_is_restored(self):
         releases = [release("v0.2.0-rc.1", id=30), *DESKTOP]
         self.assertEqual(decide("v0.2.0-rc.1", releases), Restore("v0.2.0-rc.1", DESKTOP[1]))
+
+    def test_release_candidates_never_take_or_keep_latest(self):
+        stable = release("v0.2.2", id=22)
+        candidates = [release("v0.2.3-rc.1", id=31), release("v1.0.0-rc.2", id=102)]
+        releases = [*candidates, stable]
+        for latest in (None, "companion-v0.2.3.0", "v0.2.3-rc.1", "v1.0.0-rc.2"):
+            with self.subTest(latest=latest):
+                self.assertEqual(decide(latest, releases), Restore(latest, stable))
+        self.assertEqual(decide("v1.0.0-rc.2", candidates), NoCandidate("v1.0.0-rc.2"))
 
     def test_no_latest_is_restored(self):
         self.assertEqual(decide(None, DESKTOP), Restore(None, DESKTOP[1]))

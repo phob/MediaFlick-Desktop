@@ -1,4 +1,5 @@
 import os
+import plistlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -46,6 +47,20 @@ class MacPackageTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         credits = self.root / "dist/macos/MediaFlick Desktop.app/Contents/Resources/Licenses/CREDITS.html"
         self.assertEqual(credits.read_text(), "Chromium credits fixture")
+
+    def test_a_release_candidate_version_from_cargo_toml_names_the_package(self):
+        (self.runtime / "CREDITS.html").write_text("Chromium credits fixture")
+        (self.root / "Cargo.toml").write_text('[package]\nname = "mediaflick-desktop"\nversion = "0.2.3-rc.1"\n\n[dependencies]\n')
+        for name in ("VERSION", "TAG"):
+            self.env.pop(name)
+        self.env["MACOS_ARTIFACT_ARCH"] = "aarch64"
+        result = self.run_package()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("DMG: dist/macos/MediaFlickDesktop-v0.2.3-rc.1-macos-arm64.dmg", result.stdout)
+        contents = self.root / "dist/macos/MediaFlick Desktop.app/Contents"
+        self.assertEqual((contents / "Info.plist").read_text(), "0.2.3-rc.1")
+        helper = plistlib.loads((contents / "Frameworks/MediaFlick Desktop Helper (GPU).app/Contents/Info.plist").read_bytes())
+        self.assertEqual((helper["CFBundleShortVersionString"], helper["CFBundleVersion"]), ("0.2.3-rc.1", "0.2.3-rc.1"))
 
     def test_missing_credits_still_rejects_package(self):
         result = self.run_package()
