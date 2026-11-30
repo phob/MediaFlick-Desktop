@@ -65,7 +65,7 @@ sha2 = "0.11"
 syn = { version = "3", features = ["full", "visit"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-sevenz-rust2 = { version = "0.25", default-features = false, features = ["util"] }
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["util"] }
 windows = { version = "0.62", features = [
     "Foundation",
     "Media",
