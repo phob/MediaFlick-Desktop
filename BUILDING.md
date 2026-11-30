@@ -90,12 +90,29 @@ change to it is the release:
    prerelease as Latest without rebuilding it. It fails if that version has no
    published prerelease.
 
+To test a version before it ships, publish release candidates first. Each
+candidate is a release PR as in step 1, with `--version 0.2.3-rc.1`, then
+`0.2.3-rc.2` after the next fixes, and so on. Every candidate is its own
+immutable `v0.2.3-rc.N` tag and GitHub prerelease, and its changelog section
+lists only what `[Unreleased]` gained since the previous candidate, so a
+candidate needs at least one new entry. A candidate never becomes Latest.
+Once the last candidate holds, a release PR with `--version 0.2.3` folds every
+`[0.2.3-rc.N]` section, oldest first, and any new `[Unreleased]` entries into
+one `[0.2.3]` section, merging matching `###` subsections and removing the
+candidate sections. It works even when nothing changed after the last
+candidate. That PR builds and publishes `v0.2.3` as a prerelease from the final
+commit, and the Latest PR in step 2 then promotes it. The in-app updater ranks
+versions by SemVer, so a computer running `0.2.3-rc.N` is offered `0.2.3` once
+it is Latest, and never an older release.
+
 The PR checks run `prepare-release.py --transition origin/main` on the merged
 result. `release.toml` must name the version in `Cargo.toml`, versions only move
-forward, a new version starts on the `prerelease` channel with its changelog
-section and its frozen `library.db` schema, and a Latest version cannot become
-a prerelease again. A merge that leaves `release.toml` unchanged releases
-nothing.
+forward by SemVer precedence (`0.2.2` < `0.2.3-rc.1` < `0.2.3-rc.2` < `0.2.3`),
+a new version, candidate or final, starts on the `prerelease` channel with its
+changelog section and its frozen `library.db` schema, only a final `X.Y.Z`
+version already published as a prerelease becomes Latest, and a Latest version
+cannot become a prerelease again. A merge that leaves `release.toml` unchanged
+releases nothing.
 
 When a platform build fails, nothing is tagged or published. Rerun the failed
 jobs, or merge the fix and run **Build Release** in GitHub Actions on `main` with

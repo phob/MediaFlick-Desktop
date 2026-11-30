@@ -64,6 +64,8 @@ jobs:
             echo "::error::$1"
             exit 1
           }
+          [[ "$TAG" != *-* ]] \
+            || fail "${TAG} is a release candidate or another prerelease version. Only a final X.Y.Z release becomes Latest."
           gh release view "$TAG" --json isDraft,isPrerelease > "$RUNNER_TEMP/release.json" \
             || fail "There is no release ${TAG}. Its release PR publishes it as a prerelease first."
           jq -e '.isDraft | not' "$RUNNER_TEMP/release.json" > /dev/null \

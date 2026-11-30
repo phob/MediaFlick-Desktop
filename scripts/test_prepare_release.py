@@ -81,6 +81,25 @@ def load_script():
     return module
 
 
+def with_entry(changelog, heading, entry):
+    unreleased = changelog.index("## [Unreleased]")
+    end = changelog.find("\n## [", unreleased + 1)
+    end = len(changelog) if end == -1 else end
+    section = changelog[unreleased:end]
+    marker = f"### {heading}\n"
+    if marker in section:
+        section = section.replace(marker, f"{marker}\n- {entry}\n", 1)
+    else:
+        section = f"{section.rstrip()}\n\n{marker}\n- {entry}\n\n"
+    return changelog[:unreleased] + section + changelog[end:]
+
+
+def section_of(changelog, version):
+    start = changelog.index(f"## [{version}]")
+    end = changelog.find("\n## [", start + 1)
+    return changelog[start:len(changelog) if end == -1 else end]
+
+
 def prepared_files(version, channel="prerelease", base=RELEASE_FILES):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -205,7 +224,11 @@ class ReleaseFileTests(unittest.TestCase):
             "the version main is already at": (RELEASE_FILES, "0.1.6"),
             "an older version": (RELEASE_FILES, "0.1.5"),
             "a version 0.9.0 sorts after as text": ({name: text.replace("0.1.6", "0.10.0") for name, text in RELEASE_FILES.items()}, "0.9.0"),
-            "a suffixed version": (RELEASE_FILES, "0.2.0-rc.1"),
+            "a beta suffix": (RELEASE_FILES, "0.2.0-beta.1"),
+            "release candidate zero": (RELEASE_FILES, "0.2.0-rc.0"),
+            "a release candidate with a leading zero": (RELEASE_FILES, "0.2.0-rc.01"),
+            "a release candidate without a number": (RELEASE_FILES, "0.2.0-rc"),
+            "a test suffix outside a test draft": (RELEASE_FILES, "0.2.0-test.1"),
         }
         for name, (base, version) in refused.items():
             with self.subTest(name):
@@ -287,6 +310,14 @@ class ReleaseFileTests(unittest.TestCase):
             "unknown key": (RELEASE_FILES, RELEASE_FILES | {"release.toml": RELEASE_FILES["release.toml"] + 'draft = true\n'}),
             "version with a v": (RELEASE_FILES, RELEASE_FILES | {"release.toml": release_toml("v0.1.6", "latest")}),
             "not TOML": (RELEASE_FILES, RELEASE_FILES | {"release.toml": "version = 0.1.6\n"}),
+            "release candidate straight to latest": (RELEASE_FILES, prepared_files("0.2.0-rc.1", "latest")),
+            "release candidate promoted to latest": (prepared_files("0.2.0-rc.1"), prepared_files("0.2.0-rc.1", "latest")),
+            "final release straight to latest after its candidate": (prepared_files("0.2.0-rc.1"), prepared_files("0.2.0", "latest", base=prepared_files("0.2.0-rc.1") | {"CHANGELOG.md": with_entry(prepared_files("0.2.0-rc.1")["CHANGELOG.md"], "Fixed", "A fix.")})),
+            "back from a final release to its candidate": (prepared_files("0.2.0"), prepared_files("0.2.0-rc.1") | {"release.toml": release_toml("0.2.0-rc.1", "prerelease")}),
+            "a beta suffix": (RELEASE_FILES, RELEASE_FILES | {"release.toml": release_toml("0.1.7-beta.1", "prerelease")}),
+            "release candidate zero": (RELEASE_FILES, RELEASE_FILES | {"release.toml": release_toml("0.1.7-rc.0", "prerelease")}),
+            "a release candidate with a leading zero": (RELEASE_FILES, RELEASE_FILES | {"release.toml": release_toml("0.1.7-rc.01", "prerelease")}),
+            "a release candidate with a v": (RELEASE_FILES, RELEASE_FILES | {"release.toml": release_toml("v0.1.7-rc.1", "prerelease")}),
         }
         for name, (base, merged) in rejected.items():
             with self.subTest(name):
@@ -303,13 +334,17 @@ class ReleaseFileTests(unittest.TestCase):
         script = load_script()
         generator = random.Random(20261115)
 
-        def number(version):
-            return tuple(int(part) for part in version.split("."))
+        def precedence(version):
+            core, _, candidate = version.partition("-rc.")
+            major, minor, patch = (int(part) for part in core.split("."))
+            return major, minor, patch, 0 if candidate else 1, int(candidate or 0)
 
         def expected(before, after):
+            if "-rc." in after.version and after.channel == "latest":
+                return None
             if before is None or before == after:
                 return "none"
-            if number(after.version) > number(before.version):
+            if precedence(after.version) > precedence(before.version):
                 return "prerelease" if after.channel == "prerelease" else None
             if after.version == before.version and before.channel == "prerelease":
                 return "latest"
@@ -317,12 +352,17 @@ class ReleaseFileTests(unittest.TestCase):
 
         def release():
             version = ".".join(str(generator.choice((0, 1, 2, 9, 10, 11))) for _ in range(3))
+            if generator.random() < 0.5:
+                version = f"{version}-rc.{generator.choice((1, 2, 3, 9, 10, 11))}"
             return script.Release(version=version, channel=generator.choice(("prerelease", "latest")))
 
         for _ in range(2000):
             before, after = (None if generator.random() < 0.05 else release()), release()
             if generator.random() < 0.3 and before is not None:
                 after = script.Release(version=before.version, channel=after.channel)
+            elif generator.random() < 0.3 and before is not None:
+                core = before.version.partition("-")[0]
+                after = script.Release(version=generator.choice((core, f"{core}-rc.{generator.choice((1, 2, 3, 10))}")), channel=after.channel)
             want = expected(before, after)
             with self.subTest(before=before, after=after):
                 if want is None:
@@ -330,6 +370,168 @@ class ReleaseFileTests(unittest.TestCase):
                         script.transition(before, after)
                 else:
                     self.assertEqual(script.transition(before, after), want)
+
+
+    def test_precedence_orders_candidates_between_releases(self):
+        script = load_script()
+        ordered = ["0.2.2", "0.2.3-rc.1", "0.2.3-rc.2", "0.2.3-rc.10", "0.2.3", "0.2.4-rc.1", "0.10.0-rc.1", "0.10.0"]
+        for index, older in enumerate(ordered):
+            for newer in ordered[index + 1:]:
+                with self.subTest(older=older, newer=newer):
+                    self.assertLess(script.version_key(older), script.version_key(newer))
+
+    def test_each_step_of_a_candidate_cycle_publishes_a_prerelease(self):
+        candidate = prepared_files("0.2.0-rc.1")
+        second = prepared_files("0.2.0-rc.2", base=candidate | {"CHANGELOG.md": with_entry(candidate["CHANGELOG.md"], "Fixed", "Second fix.")})
+        final = prepared_files("0.2.0", base=second)
+        for name, (base, merged, action, version) in {
+            "first candidate": (RELEASE_FILES, candidate, "prerelease", "0.2.0-rc.1"),
+            "next candidate": (candidate, second, "prerelease", "0.2.0-rc.2"),
+            "final release": (second, final, "prerelease", "0.2.0"),
+            "final release made Latest": (final, final | {"release.toml": release_toml("0.2.0", "latest")}, "latest", "0.2.0"),
+        }.items():
+            with self.subTest(name):
+                self.assert_action(self.plan(base, merged), action, version)
+
+
+class ReleaseCandidateChangelogTests(unittest.TestCase):
+    BASE = RELEASE_FILES | {"CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n\n### Breaking Changes\n\n### Added\n\n- First feature.\n\n### Changed\n\n### Fixed\n\n### Removed\n" + OLDER_RELEASE}
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        write_release_files(self.root, self.BASE)
+
+    def changelog(self):
+        return (self.root / "CHANGELOG.md").read_text()
+
+    def add(self, heading, entry):
+        (self.root / "CHANGELOG.md").write_text(with_entry(self.changelog(), heading, entry))
+
+    def prepare(self, version, notes="notes.md"):
+        return run_script(self.root, "--version", version, "--date", "2026-12-01", "--notes-out", notes)
+
+    def assert_prepared(self, version, notes="notes.md"):
+        result = self.prepare(version, notes)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(read_release(self.root), {"version": version, "channel": "prerelease"})
+        for name in ("Cargo.toml", "Cargo.lock"):
+            self.assertIn(f'version = "{version}"', (self.root / name).read_text())
+        return (self.root / notes).read_text()
+
+    def test_a_candidate_takes_the_unreleased_entries_as_its_own_notes(self):
+        notes = self.assert_prepared("0.2.0-rc.1")
+        self.assertEqual(notes, "### Added\n\n- First feature.\n")
+        changelog = self.changelog()
+        self.assertIn("## [0.2.0-rc.1] - 2026-12-01\n\n### Added\n\n- First feature.\n", changelog)
+        self.assertNotIn("- First feature.", section_of(changelog, "Unreleased"))
+        self.assertIn("### Removed", section_of(changelog, "Unreleased"))
+        self.assertIn(OLDER_RELEASE.strip(), changelog)
+
+    def test_the_next_candidate_lists_only_what_changed_since_the_last(self):
+        self.assert_prepared("0.2.0-rc.1")
+        self.add("Fixed", "Second fix.")
+        notes = self.assert_prepared("0.2.0-rc.2")
+        self.assertEqual(notes, "### Fixed\n\n- Second fix.\n")
+        changelog = self.changelog()
+        self.assertLess(changelog.index("## [0.2.0-rc.2]"), changelog.index("## [0.2.0-rc.1]"))
+        self.assertNotIn("First feature", section_of(changelog, "0.2.0-rc.2"))
+
+    def test_a_candidate_without_new_entries_is_refused_before_writing(self):
+        self.assert_prepared("0.2.0-rc.1")
+        before = read_files(self.root)
+        result = self.prepare("0.2.0-rc.2", "second.md")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no bullet entries", result.stderr)
+        self.assertEqual(read_files(self.root), before)
+
+    def test_a_candidate_section_that_already_exists_is_refused(self):
+        self.assert_prepared("0.2.0-rc.1")
+        (self.root / "release.toml").write_text(release_toml("0.1.6", "latest"))
+        self.add("Fixed", "Second fix.")
+        before = read_files(self.root)
+        result = self.prepare("0.2.0-rc.1", "again.md")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("already contains a section for 0.2.0-rc.1", result.stderr)
+        self.assertEqual(read_files(self.root), before)
+
+    def test_the_final_release_rolls_up_every_candidate_and_new_entries(self):
+        self.assert_prepared("0.2.0-rc.1")
+        self.add("Fixed", "Second fix.")
+        self.add("Breaking Changes", "Dropped a setting.")
+        self.assert_prepared("0.2.0-rc.2")
+        self.add("Added", "Late feature.")
+        self.add("Changed", "Faster start.")
+        self.add("Security", "Patched a library.")
+        notes = self.assert_prepared("0.2.0", "final.md")
+        self.assertEqual(
+            notes,
+            "### Breaking Changes\n\n- Dropped a setting.\n\n"
+            "### Added\n\n- First feature.\n- Late feature.\n\n"
+            "### Changed\n\n- Faster start.\n\n"
+            "### Fixed\n\n- Second fix.\n\n"
+            "### Security\n\n- Patched a library.\n",
+        )
+        changelog = self.changelog()
+        self.assertNotIn("-rc.", changelog)
+        self.assertEqual(f"{section_of(changelog, '0.2.0')}\n", f"## [0.2.0] - 2026-12-01\n\n{notes}")
+        self.assertEqual(sum(line.startswith("- ") for line in changelog.splitlines()), 7)
+        self.assertTrue(changelog.endswith(OLDER_RELEASE))
+        unreleased = section_of(changelog, "Unreleased")
+        self.assertNotIn("- ", unreleased)
+        for heading in ("Breaking Changes", "Added", "Changed", "Fixed", "Removed"):
+            self.assertIn(f"### {heading}", unreleased)
+
+        checked = run_script(self.root, "--version", "0.2.0", "--check", "--notes-out", "checked.md")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertEqual((self.root / "checked.md").read_text(), notes)
+
+    def test_the_final_release_after_a_quiet_candidate_still_rolls_up(self):
+        self.assert_prepared("0.2.0-rc.1")
+        notes = self.assert_prepared("0.2.0", "final.md")
+        self.assertEqual(notes, "### Added\n\n- First feature.\n")
+        self.assertNotIn("0.2.0-rc.1", self.changelog())
+
+    def test_the_final_release_keeps_every_candidate_preamble_in_order(self):
+        self.assert_prepared("0.2.0-rc.1")
+        changelog = self.changelog().replace("## [0.2.0-rc.1] - 2026-12-01\n\n", "## [0.2.0-rc.1] - 2026-12-01\n\nFirst candidate.\n\n")
+        (self.root / "CHANGELOG.md").write_text(changelog)
+        self.add("Fixed", "Second fix.")
+        self.assert_prepared("0.2.0-rc.2")
+        changelog = self.changelog().replace("## [0.2.0-rc.2] - 2026-12-01\n\n", "## [0.2.0-rc.2] - 2026-12-01\n\nSecond candidate.\n\n")
+        (self.root / "CHANGELOG.md").write_text(changelog)
+        notes = self.assert_prepared("0.2.0", "final.md")
+        self.assertEqual(notes, "First candidate.\n\nSecond candidate.\n\n### Added\n\n- First feature.\n\n### Fixed\n\n- Second fix.\n")
+
+    def test_the_final_release_folds_only_its_own_candidates(self):
+        changelog = self.changelog() + "\n## [0.1.6-rc.1] - 2026-07-01\n\n### Fixed\n\n- Older candidate fix.\n"
+        (self.root / "CHANGELOG.md").write_text(changelog)
+        notes = self.assert_prepared("0.2.0", "final.md")
+        self.assertNotIn("Older candidate", notes)
+        self.assertIn("## [0.1.6-rc.1] - 2026-07-01\n\n### Fixed\n\n- Older candidate fix.\n", self.changelog())
+
+    def test_a_final_release_with_nothing_to_roll_up_is_refused(self):
+        changelog = self.changelog().replace("- First feature.\n", "")
+        changelog = changelog.replace(OLDER_RELEASE, "\n## [0.2.0-rc.1] - 2026-11-30\n\n### Added\n" + OLDER_RELEASE)
+        (self.root / "CHANGELOG.md").write_text(changelog)
+        (self.root / "release.toml").write_text(release_toml("0.2.0-rc.1", "prerelease"))
+        before = read_files(self.root)
+        result = self.prepare("0.2.0", "final.md")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no bullet entries", result.stderr)
+        self.assertEqual(read_files(self.root), before)
+
+    def test_check_accepts_a_prepared_candidate(self):
+        notes = self.assert_prepared("0.2.0-rc.1")
+        checked = run_script(self.root, "--version", "v0.2.0-rc.1", "--check", "--notes-out", "checked.md")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertEqual((self.root / "checked.md").read_text(), notes)
+
+    def test_a_test_draft_still_takes_any_suffix(self):
+        result = run_script(self.root, "--version", "0.2.0-test.3", "--test-draft", "--notes-out", "draft.md")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.changelog(), self.BASE["CHANGELOG.md"])
 
 
 if __name__ == "__main__":
