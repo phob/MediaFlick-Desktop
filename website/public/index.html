@@ -3,19 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>MediaFlick — Jellyfin on desktop, without the browser</title>
-    <meta name="description" content="MediaFlick is a native Jellyfin desktop app built around mpv: local SQLite search, bundled libmpv or external mpv with synced playstate, an in-app book and comic reader, and an optional server plugin for Seerr, Sonarr, Radarr, MDBList, and TMDB." />
+    <title>MediaFlick — a Jellyfin desktop app that plays through mpv</title>
+    <meta name="description" content="MediaFlick is a native Jellyfin desktop app for Windows and Linux, with a macOS alpha. It searches a local index of your library, plays through bundled libmpv or your own mpv, and with an optional server plugin shows Sonarr and Radarr downloads, Seerr requests, TMDB franchises and MDBList ratings." />
     <meta name="theme-color" content="#070b09" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="MediaFlick — Jellyfin on desktop, without the browser" />
-    <meta property="og:description" content="Native Jellyfin desktop app with bundled libmpv or external mpv, instant local search, built-in EPUB/comic reader, and an optional Companion plugin for Sonarr, Radarr, Seerr, MDBList, and TMDB." />
+    <meta property="og:title" content="MediaFlick — a Jellyfin desktop app that plays through mpv" />
+    <meta property="og:description" content="Local library search, bundled libmpv or your own mpv, and Sonarr and Radarr downloads on the pages they belong to." />
     <meta property="og:url" content="https://flick.media/" />
-    <meta property="og:image" content="https://flick.media/media/home.webp" />
+    <meta property="og:image" content="https://flick.media/media/home-full.webp" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://flick.media/" />
     <link rel="icon" href="/app-icon.svg" type="image/svg+xml" />
-    <link rel="preload" href="/media/hero-poster.webp" as="image" />
+    <link rel="preload" href="/media/home-full.webp" as="image" />
     <link rel="stylesheet" href="/styles.css" />
+    <noscript><link rel="stylesheet" href="/noscript.css" /></noscript>
     <script src="/site.js" defer></script>
   </head>
   <body>
@@ -24,16 +25,15 @@
     <header class="chrome" data-chrome>
       <div class="shell chrome-row">
         <a class="brand" href="#top" aria-label="MediaFlick home">
-          <img class="brand-icon" src="/app-icon.svg" alt="" width="30" height="30" />
+          <img class="brand-icon" src="/app-icon.svg" alt="" width="28" height="28" />
           <span class="wordmark">Media<b>Flick</b></span>
         </a>
-        <nav class="chrome-nav" aria-label="Main">
-          <a href="#highlights">Highlights</a>
+        <nav class="chrome-nav" aria-label="Sections">
+          <a href="#living">Living Library</a>
           <a href="#companion">Companion</a>
-          <a href="#library">Search</a>
-          <a href="#players">Playback</a>
+          <a href="#playback">Playback</a>
+          <a href="#browsing">Browsing</a>
           <a href="#gallery">Screens</a>
-          <i class="nav-ink" aria-hidden="true"></i>
         </nav>
         <div class="chrome-actions">
           <a class="icon-link" href="https://github.com/phob/MediaFlick-Desktop" rel="noreferrer" aria-label="MediaFlick on GitHub">
@@ -44,785 +44,502 @@
       </div>
     </header>
 
-    <!-- Wide screens get a spine: the page's sections as a rail that fills as you read. -->
-    <nav class="spine" aria-label="Sections">
-      <span class="spine-line" aria-hidden="true"><i></i></span>
-      <a class="data" href="#highlights" data-name="Highlights">01</a>
-      <a class="data" href="#companion" data-name="Companion">02</a>
-      <a class="data" href="#library" data-name="Search">03</a>
-      <a class="data" href="#players" data-name="Playback">04</a>
-      <a class="data" href="#browse" data-name="Browse">05</a>
-      <a class="data" href="#sync" data-name="Playstate">06</a>
-      <a class="data" href="#details" data-name="Details">07</a>
-      <a class="data" href="#gallery" data-name="Screens">08</a>
-    </nav>
-
     <main id="main">
-      <!-- Hero -->
-      <section class="hero" id="top">
-        <div class="hero-glow" aria-hidden="true"></div>
-        <div class="shell hero-copy">
-          <p class="eyebrow reveal"><span class="pulse" aria-hidden="true"></span>Jellyfin 10.11+ · Windows · Linux · macOS alpha</p>
-          <h1 class="reveal" data-reveal="words">
-            <span class="line"><span class="w">Jellyfin</span> <span class="w">on</span> <span class="w">desktop,</span></span>
-            <span class="line accent-text"><span class="w">without</span> <span class="w">the</span> <span class="w">browser.</span></span>
-          </h1>
-          <p class="lede reveal">
-            MediaFlick keeps a local SQLite copy of your Jellyfin library for instant search,
-            direct-plays through bundled libmpv or your own tuned mpv, and pulls Seerr, Sonarr,
-            Radarr, MDBList, and TMDB into the same window — without handing a single API key to clients.
+      <section class="hero" id="top" aria-labelledby="hero-title">
+        <div class="shell">
+          <div class="hero-copy">
+            <p class="eyebrow data">Jellyfin desktop client <span aria-hidden="true">/</span> Windows · Linux · macOS alpha</p>
+            <h1 id="hero-title">Your Jellyfin library, played through <em>mpv</em>.</h1>
+            <div class="hero-aside">
+              <p class="hero-lede">
+                MediaFlick searches a local index of your library, plays through a bundled
+                libmpv or your own mpv setup, and with an optional server plugin shows Sonarr
+                and Radarr downloads on the pages they belong to.
+              </p>
+              <div class="hero-actions">
+                <a class="btn btn-primary btn-lg" href="#download" data-download-primary>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+                  <span data-download-label>Download</span>
+                  <span class="btn-tag data" data-release-version>latest</span>
+                </a>
+                <a class="btn btn-ghost btn-lg" href="https://github.com/phob/MediaFlick-Desktop" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.9-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.3 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>GitHub</a>
+              </div>
+              <p class="hero-meta data">Free · GPL-2.0-or-later · Jellyfin 10.11 or newer</p>
+            </div>
+          </div>
+
+          <div class="stage" data-tabs data-stage>
+            <div class="stage-bar">
+              <div class="segmented" role="tablist" aria-label="Hero view">
+                <button type="button" role="tab" id="stage-tab-home" aria-controls="stage-home" aria-selected="true" data-tab="home">Home <span class="data">still</span></button>
+                <button type="button" role="tab" id="stage-tab-tour" aria-controls="stage-tour" aria-selected="false" tabindex="-1" data-tab="tour">Tour <span class="data">0:17</span></button>
+              </div>
+              <p class="readout data" aria-hidden="true"><span class="dot"></span><span data-stage-readout>1600 × 1000 · unedited capture</span></p>
+            </div>
+            <div class="frame frame-hero">
+              <figure class="stage-panel" role="tabpanel" id="stage-home" aria-labelledby="stage-tab-home" data-panel="home" data-readout="1600 × 1000 · unedited capture">
+                <a class="frame-media" href="/media/home-full.webp" data-shot data-caption="Home on a private server running the Companion.">
+                  <img src="/media/home-full.webp" srcset="/media/home-full-960.webp 960w, /media/home-full.webp 1600w" sizes="(min-width: 1440px) 1360px, 100vw" width="1600" height="1000" alt="MediaFlick's Home page: a Children of Men billboard with Play, Details and add buttons, a Watching row whose cards show 4K, Dolby Vision, TrueHD and Atmos badges, and a Recently Added Movies row with IMDb, Rotten Tomatoes and Letterboxd scores on each poster." fetchpriority="high" />
+                </a>
+                <figcaption class="caption">
+                  <span class="data">Home</span>
+                  Billboard, a Watching row with 4K · DV · TrueHD Atmos badges, and three rating sources on every poster.
+                </figcaption>
+              </figure>
+              <figure class="stage-panel" role="tabpanel" id="stage-tour" aria-labelledby="stage-tab-tour" data-panel="tour" data-readout="1600 × 900 · 17 s · unedited" hidden>
+                <div class="frame-media frame-video">
+                  <video data-loop data-tour data-play-at="11.7" muted loop playsinline controls preload="none" poster="/media/hero-poster.webp" width="1600" height="900" aria-label="MediaFlick in use: Home, a hover card, a film's details page, then playback in the built-in player">
+                    <source src="/media/hero.webm" type="video/webm" />
+                    <source src="/media/hero.mp4" type="video/mp4" />
+                  </video>
+                </div>
+                <figcaption class="caption">
+                  <span class="data">Tour</span>
+                  Home, a hover card, a details page, then playback in the built-in player. Jellyfin's public demo server.
+                  <button type="button" class="toggle data" data-video-toggle hidden>Pause</button>
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="living" aria-labelledby="living-title">
+        <div class="shell">
+          <header class="section-head">
+            <p class="kicker data"><span>01</span> Living Library <span class="tag tag-companion">Companion · Sonarr · Radarr</span></p>
+            <h2 id="living-title" class="reveal">Downloads show up where the show lives.</h2>
+            <p class="lede reveal">
+              Connect Sonarr or Radarr to the Companion and series and movie pages show what is
+              downloading, upgrading, missing or still to air, in order between the episodes you own.
+            </p>
+          </header>
+
+          <div class="living">
+            <figure class="frame frame-living reveal">
+              <a class="frame-media" href="/media/living-library.webp" data-shot data-caption="Living Library on the 1883 series page.">
+                <img src="/media/living-library.webp" srcset="/media/living-library-960.webp 960w, /media/living-library.webp 1280w" sizes="(min-width: 1100px) 64vw, 100vw" width="1280" height="800" loading="lazy" alt="The 1883 series page. Under the overview, an amber pill reads Arriving: 3 episodes, Downloading 60%, 2m left, and a green pill reads Upgrade: Downloading 20%, 15m left. The sidebar shows Downloading · 7 with a warning sign, and Season 2 and Season 3 appear as ghost cards." />
+                <span class="spot spot-arriving" aria-hidden="true"></span>
+                <span class="spot spot-upgrade" aria-hidden="true"></span>
+                <span class="spot spot-ghost" aria-hidden="true"></span>
+                <span class="spot spot-queue" aria-hidden="true"></span>
+              </a>
+              <figcaption class="caption"><span class="data">1883</span> Three episodes arriving, one upgrade, Seasons 2 and 3 not on disk yet.</figcaption>
+            </figure>
+
+            <ol class="legend">
+              <li data-spot="arriving">
+                <span class="legend-key data">Arriving</span>
+                <p>Episodes on their way, with progress and time left.</p>
+              </li>
+              <li data-spot="upgrade">
+                <span class="legend-key data">Upgrade</span>
+                <p>A better file replacing one you have, tracked on its own.</p>
+              </li>
+              <li data-spot="ghost">
+                <span class="legend-key data">Ghost seasons</span>
+                <p>Seasons and episodes Sonarr knows but Jellyfin doesn't have yet: downloading, stalled, missing or upcoming.</p>
+              </li>
+              <li>
+                <span class="legend-key data">Binge guard</span>
+                <p>With two or fewer episodes left before a gap, the page warns you and offers <b>Request Season N</b> if Seerr hasn't requested it.</p>
+              </li>
+              <li data-spot="queue">
+                <span class="legend-key data">Downloading · 7</span>
+                <p>The sidebar lists every download with progress, time left and quality, and flags stalled ones.</p>
+              </li>
+              <li>
+                <span class="legend-key data">Ready to play</span>
+                <p>A notice with Play and Open when something lands. One per series for a batch, none for upgrades.</p>
+              </li>
+            </ol>
+          </div>
+          <p class="fine">
+            Shown to Jellyfin administrators and unrestricted accounts. Release names, indexers,
+            download clients and paths never reach Desktop. Needs Companion 0.2.3.0.
           </p>
-          <div class="hero-actions reveal">
-            <a class="btn btn-primary btn-lg" href="#download" data-download-primary>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>
-              <span data-download-label>Download MediaFlick</span>
-            </a>
-            <a class="btn btn-ghost btn-lg" href="#highlights">Why not Jellyfin Web?</a>
-          </div>
-          <p class="hero-meta data reveal"><span data-release-version>Latest release</span><span aria-hidden="true">/</span>Open source · GPL-2.0-or-later<span aria-hidden="true">/</span>Jellyfin 10.11+</p>
-        </div>
-
-        <div class="shell hero-stage reveal" data-hero-stage>
-          <figure class="screen screen-hero" data-tilt>
-            <div class="screen-bar" aria-hidden="true">
-              <span class="dots"><i></i><i></i><i></i></span>
-              <span class="data" data-hero-title>MediaFlick · Home</span>
-            </div>
-            <!-- data-play-at is the second at which the recording cuts from the library tour to playback (see website/README.md). -->
-            <video class="screen-media" data-autoplay data-hero data-play-at="11.7" autoplay muted loop playsinline preload="auto" poster="/media/hero-poster.webp" width="1600" height="900" aria-label="MediaFlick in use: the Home page, a hover card, a film's details page, then playback in the built-in player">
-              <source src="/media/hero.webm" type="video/webm" />
-              <source src="/media/hero.mp4" type="video/mp4" />
-            </video>
-            <span class="brackets" aria-hidden="true"></span>
-          </figure>
-
-          <!-- Readouts follow the recording: the library ones while it browses, the playback ones once the film starts. -->
-          <div class="float-chip chip-browse chip-d" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.6" fill="none" stroke="currentColor" stroke-width="2" /><path fill="none" stroke="currentColor" stroke-width="2" d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6" /></svg>
-            <span><b>Local SQLite index</b><small class="data">Instant search · cached art</small></span>
-          </div>
-          <div class="float-chip chip-browse chip-e" aria-hidden="true">
-            <span class="sync-dot"></span>
-            <span><b>Hover preview</b><small class="data">Play · Favorite · Watched</small></span>
-          </div>
-          <div class="float-chip chip-play chip-a" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M8.5 5.9v12.2c0 .9 1 1.5 1.8 1L20 13a1.15 1.15 0 0 0 0-2L10.3 4.9c-.8-.5-1.8.1-1.8 1Z"/></svg>
-            <span><b>Direct play · libmpv</b><small class="data">Original file · no transcode</small></span>
-          </div>
-          <div class="float-chip chip-play chip-b" aria-hidden="true">
-            <span class="sync-dot"></span>
-            <span><b>Playstate synced</b><small class="data">42:17 → Jellyfin</small></span>
-          </div>
-          <div class="float-chip chip-play chip-c" aria-hidden="true">
-            <span class="skip-ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" /></svg><b class="data">5</b></span>
-            <span><b>Skip intro</b><small class="data">Auto-skip in 5 s</small></span>
-          </div>
         </div>
       </section>
 
-      <!-- Ticker -->
-      <div class="ticker" aria-label="Highlights">
-        <div class="ticker-track">
-          <ul class="ticker-list data">
-            <li>Bundled libmpv + external mpv</li><li>Vulkan &amp; NVDEC on Linux</li><li>SVP 4 on Windows</li><li>Local SQLite search</li><li>Live Sonarr &amp; Radarr status</li><li>Owned &amp; missing franchises</li><li>EPUB, PDF &amp; comic reader</li><li>Twelve MDBList rating sources</li><li>Friends&#39; Letterboxd reviews</li><li>Isolated per-account profiles</li><li>Per-type segment skipping</li><li>Jellyfin Play On cast target</li>
-          </ul>
-          <ul class="ticker-list data" aria-hidden="true">
-            <li>Bundled libmpv + external mpv</li><li>Vulkan &amp; NVDEC on Linux</li><li>SVP 4 on Windows</li><li>Local SQLite search</li><li>Live Sonarr &amp; Radarr status</li><li>Owned &amp; missing franchises</li><li>EPUB, PDF &amp; comic reader</li><li>Twelve MDBList rating sources</li><li>Friends&#39; Letterboxd reviews</li><li>Isolated per-account profiles</li><li>Per-type segment skipping</li><li>Jellyfin Play On cast target</li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- 01 Highlights: what sets MediaFlick apart, before what any Jellyfin app does. -->
-      <section class="section" id="highlights">
+      <section class="section" id="suite" aria-labelledby="suite-title">
         <div class="shell">
-          <div class="rail reveal" data-reveal="draw"><span class="rail-mark"></span><p class="data">01 · Highlights</p><span class="rail-rule"></span></div>
-          <div class="section-head reveal" data-reveal="clip">
-            <h2>Stop juggling five browser tabs to watch one movie.</h2>
-            <p>
-              Most self-hosted setups scatter browsing, requests, release calendars, ratings,
-              and actual playback across separate web apps. MediaFlick brings them into one fast
-              desktop client built around mpv.
+          <header class="section-head">
+            <p class="kicker data"><span>02</span> Requests · Releases · Collections · Ratings</p>
+            <h2 id="suite-title" class="reveal">Seerr, TMDB and MDBList, inside the library.</h2>
+            <p class="lede reveal">
+              Each view says what it needs. <b class="tag tag-builtin">Built-in</b> works on any
+              Jellyfin 10.11+ server. <b class="tag tag-companion">Companion</b> needs the plugin on Jellyfin 12.0+.
             </p>
-            <div class="legend-pills data">
-              <span class="legend-pill"><i aria-hidden="true"></i>Built in · Jellyfin 10.11+</span>
-              <span class="legend-pill legend-pill-companion"><i aria-hidden="true"></i>Companion plugin · Jellyfin 12.0+</span>
-            </div>
-          </div>
+          </header>
 
-          <div class="bento feature-grid">
-            <article class="tile feature feature-wide reveal">
-              <div class="pict pict-status" aria-hidden="true">
-                <span class="poster"></span>
-                <span class="status-card">
-                  <span class="status-title"><i></i><i></i></span>
-                  <span class="states data"><b>Requested</b><b>Searching</b><b>Downloading</b><b class="done">In your library</b></span>
-                  <span class="status-bar"><i></i></span>
-                </span>
-              </div>
-              <span class="feature-tag data" data-needs="companion">Companion · Seerr + Sonarr + Radarr</span>
-              <h3>Real download state, not "Processing".</h3>
-              <p>Seerr stops telling you what's going on the moment a request is approved. MediaFlick checks Radarr and Sonarr and shows Searching, Downloading, In cinemas, Unreleased, or Awaiting episodes until the file lands.</p>
-            </article>
-            <article class="tile feature feature-wide reveal">
-              <div class="pict pict-franchise" aria-hidden="true">
-                <span class="posters"><i></i><i></i><i class="miss"></i><i></i><i class="miss"></i></span>
-                <span class="franchise-row"><span class="data">3 of 5 owned</span><span class="ask data">Request 2</span></span>
-              </div>
-              <span class="feature-tag data" data-needs="companion">Companion · TMDB + Seerr</span>
-              <h3>Franchises split into owned and missing.</h3>
-              <p>Every TMDB movie franchise you own part of, ordered by release date, with the gaps called out and a Request button on each missing film. Prefer your Jellyfin BoxSets? Switch modes per account.</p>
-            </article>
-            <article class="tile feature reveal">
-              <div class="pict pict-timeline" aria-hidden="true">
-                <span class="timeline"><i class="got"></i><i class="got"></i><i class="gap"></i><b class="today data">Today</b><i class="soon"></i><i class="soon"></i></span>
-                <span class="timeline-legend data"><span>On disk</span><span>Missing</span><span>Next</span></span>
-              </div>
-              <span class="feature-tag data" data-needs="companion">Companion · Sonarr + Radarr</span>
-              <h3>Last 30 days and what airs next.</h3>
-              <p>Home gets a Release Timeline anchored on Today, marking recent drops downloaded or missing. The full Calendar adds agenda and month views — and still works from Jellyfin metadata alone.</p>
-            </article>
-            <article class="tile feature reveal">
-              <div class="pict pict-seasons" aria-hidden="true">
-                <span class="seasons data"><i>S1</i><i>S2</i><i>S3</i><i class="miss">S4</i><i class="miss">S5</i></span>
-                <span class="season-ask data"><span class="season-fill"></span><span>Request seasons 4–5</span></span>
-              </div>
-              <span class="feature-tag data" data-needs="companion">Companion · Seerr</span>
-              <h3>Request only the missing seasons.</h3>
-              <p>Series pages show which seasons Seerr can still fetch, including 4K profiles where your permissions allow. Search shows titles outside your library right below what you own.</p>
-            </article>
-            <article class="tile feature reveal">
-              <div class="pict pict-lists" aria-hidden="true">
-                <span class="list-row"><b class="data">Trending</b><span class="meter"><i></i></span><small class="data">14</small></span>
-                <span class="list-row"><b class="data">On Netflix</b><span class="meter"><i></i></span><small class="data">23</small></span>
-                <span class="list-row"><b class="data">MDBList</b><span class="meter"><i></i></span><small class="data">9</small></span>
-              </div>
-              <span class="feature-tag data" data-needs="companion">Companion · TMDB + MDBList</span>
-              <h3>Auto-updating collections, your posters.</h3>
-              <p>Build personal shelves from Trending, Top rated, streaming services, or any public MDBList list. MediaFlick matches them against your server, keeps them fresh, and stores custom posters locally per account.</p>
-            </article>
-            <article class="tile feature reveal">
-              <div class="pict pict-letterboxd" aria-hidden="true">
-                <span class="avatar"></span>
-                <span class="review">
-                  <span class="data">@maria · watched</span>
-                  <span class="stars" data-stars="★★★★★">★★★★★</span>
-                  <span class="lines"><i></i><i></i></span>
-                </span>
-              </div>
-              <span class="feature-tag data">Built in</span>
-              <h3>Friends' Letterboxd takes on every film.</h3>
-              <p>Add public Letterboxd usernames in Settings and their ratings and reviews appear right on movie pages and Discover. No Letterboxd login, no API key.</p>
-            </article>
-            <article class="tile feature feature-wide reveal">
-              <div class="pict pict-search" aria-hidden="true">
-                <span class="pipeline">
-                  <span class="key data">d</span><span class="key data">u</span><span class="key data">n</span>
-                  <svg class="pipe-arrow" viewBox="0 0 40 12"><path d="M0 6h36m-5-4 5 4-5 4" /></svg>
-                  <span class="db">
-                    <svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.6" /><path d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6" /></svg>
-                    <small class="data">library.db</small>
-                  </span>
-                  <svg class="pipe-arrow" viewBox="0 0 40 12"><path d="M0 6h36m-5-4 5 4-5 4" /></svg>
-                  <span class="hits data">0 ms round trip</span>
-                </span>
-              </div>
-              <span class="feature-tag data">Built in</span>
-              <h3>Local SQLite search that answers as you type.</h3>
-              <p>Your catalog mirrors into a local SQLite database and stays fresh via live server events. Search hits titles, overviews, genres, and cast on your machine — no waiting on Jellyfin per keystroke. <a href="#library">See how it syncs</a></p>
-            </article>
-            <article class="tile feature feature-wide reveal">
-              <div class="pict pict-mpv" aria-hidden="true">
-                <span class="mini-switch data"><i class="mini-thumb"></i><span>Built-in libmpv</span><span>Your mpv</span></span>
-                <span class="mpv-notes data"><span>Vulkan / NVDEC</span><span>mpv.conf</span><span>SVP 4</span></span>
-              </div>
-              <span class="feature-tag data">Built in</span>
-              <h3>Bundled libmpv, or your own tuned mpv.</h3>
-              <p>Direct-play inside the app window with Vulkan &amp; hardware decoding on Linux or DirectComposition + SVP 4 on Windows — or hand streams to your external <code>mpv</code> with every shader and script intact. <a href="#players">Compare both modes</a></p>
-            </article>
-          </div>
+          <div class="suite" data-tabs>
+            <div class="suite-tabs" role="tablist" aria-label="Companion features">
+              <button type="button" role="tab" id="suite-tab-requests" aria-controls="suite-requests" aria-selected="true" data-tab="requests"><span class="data">A</span>Requests</button>
+              <button type="button" role="tab" id="suite-tab-releases" aria-controls="suite-releases" aria-selected="false" tabindex="-1" data-tab="releases"><span class="data">B</span>Releases</button>
+              <button type="button" role="tab" id="suite-tab-collections" aria-controls="suite-collections" aria-selected="false" tabindex="-1" data-tab="collections"><span class="data">C</span>Franchises</button>
+              <button type="button" role="tab" id="suite-tab-ratings" aria-controls="suite-ratings" aria-selected="false" tabindex="-1" data-tab="ratings"><span class="data">D</span>Ratings</button>
+            </div>
 
-          <!-- Contrast matrix: Standard Jellyfin Web vs. MediaFlick Desktop -->
-          <div class="compare reveal" aria-labelledby="compare-heading">
-            <div class="compare-head">
-              <div>
-                <p class="data compare-kicker">Side by side</p>
-                <h3 id="compare-heading">What changes when you leave Jellyfin Web.</h3>
+            <article class="suite-panel" role="tabpanel" id="suite-requests" aria-labelledby="suite-tab-requests" data-panel="requests">
+              <div class="suite-copy">
+                <p class="tags"><span class="tag tag-companion">Companion · Seerr · Sonarr · Radarr</span></p>
+                <h3>Request states from Sonarr and Radarr.</h3>
+                <p>Seerr's “Processing” becomes Downloading, Searching, In cinemas, Unreleased or Awaiting episodes.</p>
+                <p>Discover filters by genre, decade, score, studio or network, and requests a film, a single missing season, or 4K.</p>
               </div>
-              <p class="compare-sub">Stock Jellyfin in a browser is great for server admin. For daily watching, browsing, and managing requests, a native client removes the friction.</p>
-            </div>
-            <div class="compare-table" role="table" aria-label="Comparison between standard Jellyfin Web and MediaFlick Desktop">
-              <div class="compare-row compare-row-head" role="row">
-                <span class="data" role="columnheader">Area</span>
-                <span class="data" role="columnheader">Standard Jellyfin Web</span>
-                <span class="data compare-col-mf" role="columnheader">MediaFlick Desktop</span>
+              <a class="frame suite-shot" href="/media/requests.webp" data-shot data-caption="Requests with states read from Sonarr and Radarr.">
+                <img src="/media/requests-960.webp" srcset="/media/requests-960.webp 960w, /media/requests.webp 1600w" sizes="(min-width: 1100px) 60vw, 100vw" width="1600" height="1000" loading="lazy" alt="The Requests page listing Hope, Brothers, Resident Evil, Street Fighter and The Brink of War, each marked Approved with a state such as In cinemas, In your library or Unreleased." />
+              </a>
+            </article>
+
+            <article class="suite-panel" role="tabpanel" id="suite-releases" aria-labelledby="suite-tab-releases" data-panel="releases" hidden>
+              <div class="suite-copy">
+                <p class="tags"><span class="tag tag-builtin">Built-in</span> <span class="tag tag-companion">Companion adds status</span></p>
+                <h3>A release timeline anchored on today.</h3>
+                <p>Agenda and month views of upcoming episodes and films work from Jellyfin metadata alone.</p>
+                <p>With the Companion, Sonarr and Radarr add monitored and on-disk status, and the Home shelf opens with the past 30 days marked downloaded or missing.</p>
               </div>
-              <div class="compare-row" role="row">
-                <div class="compare-area data" role="rowheader">Playback</div>
-                <div class="compare-base" role="cell">HTML5 browser video — HEVC, Dolby Vision, high-bitrate MKVs, and styled ASS subtitles frequently trigger server transcoding.</div>
-                <div class="compare-mf" role="cell"><b>Native mpv direct play</b> via bundled libmpv (Vulkan &amp; NVDEC on Linux, DirectComposition + SVP 4 on Windows) or your external <code>mpv.conf</code>.</div>
+              <a class="frame suite-shot" href="/media/timeline.webp" data-shot data-caption="The Release Timeline shelf on Home.">
+                <img src="/media/timeline-960.webp" srcset="/media/timeline-960.webp 960w, /media/timeline.webp 1600w" sizes="(min-width: 1100px) 60vw, 100vw" width="1600" height="1000" loading="lazy" alt="The Release Timeline shelf: Slow Horses, Brothers with a New Season label, MobLand, Dark Matter and It's Always Sunny in Philadelphia, each dated and checked as on disk." />
+              </a>
+            </article>
+
+            <article class="suite-panel" role="tabpanel" id="suite-collections" aria-labelledby="suite-tab-collections" data-panel="collections" hidden>
+              <div class="suite-copy">
+                <p class="tags"><span class="tag tag-companion">Companion · TMDB · MDBList</span> <span class="tag tag-builtin">Built-in BoxSets</span></p>
+                <h3>Franchises with the gaps marked.</h3>
+                <p>Exact TMDB collections split into owned and missing, with Request on each missing film.</p>
+                <p>Personal collections build from templates or public MDBList lists, with posters you upload. Prefer your Jellyfin BoxSets? Jellyfin mode shows them untouched.</p>
               </div>
-              <div class="compare-row" role="row">
-                <div class="compare-area data" role="rowheader">Browsing</div>
-                <div class="compare-base" role="cell">Server round-trip for every search query; clicking into a title just to check codecs, ratings, or mark it watched.</div>
-                <div class="compare-mf" role="cell"><b>Local SQLite index</b> for instant type-ahead search, hover preview cards with codec &amp; rating badges, A–Z jump rail, and remembered per-library filters.</div>
+              <a class="frame suite-shot" href="/media/collections.webp" data-shot data-caption="Movie Franchises with owned and missing counts.">
+                <img src="/media/collections-960.webp" srcset="/media/collections-960.webp 960w, /media/collections.webp 1600w" sizes="(min-width: 1100px) 60vw, 100vw" width="1600" height="1000" loading="lazy" alt="The Movie Franchises page: posters for the 28 Days Later, Alien, Anaconda, Austin Powers and Back to the Future collections, each labelled with how many films are owned and missing." />
+              </a>
+            </article>
+
+            <article class="suite-panel" role="tabpanel" id="suite-ratings" aria-labelledby="suite-tab-ratings" data-panel="ratings" hidden>
+              <div class="suite-copy">
+                <p class="tags"><span class="tag tag-companion">Companion · MDBList</span> <span class="tag tag-builtin">Built-in Letterboxd</span></p>
+                <h3>Twelve rating sources, cached once on the server.</h3>
+                <p>IMDb, Rotten Tomatoes critics and audience, Metacritic critics and users, Letterboxd, Trakt, TMDB, MyAnimeList, Roger Ebert and two MDBList scores, on cards, previews and details. One quota-aware cache serves every user.</p>
+                <p>Add public Letterboxd profiles to see friends' ratings and reviews on movie pages. No Letterboxd account or API key.</p>
               </div>
-              <div class="compare-row" role="row">
-                <div class="compare-area data" role="rowheader">*arr Stack</div>
-                <div class="compare-base" role="cell">Separate browser tabs for Seerr, Sonarr, Radarr, and IMDb/Rotten Tomatoes — or risking API keys in browser extensions.</div>
-                <div class="compare-mf" role="cell"><b>Optional Companion plugin</b> brings Discover, a Living Library with live Sonarr/Radarr download and upgrade progress, Release Timeline, TMDB franchises, and 12 MDBList rating sources with all keys encrypted on the server.</div>
-              </div>
-              <div class="compare-row" role="row">
-                <div class="compare-area data" role="rowheader">Media types</div>
-                <div class="compare-base" role="cell">Video-first web UI; reading comics or EPUBs and listening to music while browsing feel bolted on.</div>
-                <div class="compare-mf" role="cell"><b>Unified desktop media:</b> video, music &amp; audiobooks with a persistent now-playing bar and media keys, plus an in-app EPUB, MOBI, AZW3, PDF, and comic archive reader.</div>
-              </div>
-              <div class="compare-row" role="row">
-                <div class="compare-area data" role="rowheader">Profiles &amp; Skip</div>
-                <div class="compare-base" role="cell">Browser-wide state; limited control over when intros, recaps, credits, or commercials appear on the timeline.</div>
-                <div class="compare-mf" role="cell"><b>Strict per-account isolation</b> (shelves, collections, custom posters, viewing rules) and per-type segment skip: <b>Auto-skip</b>, <b>Never</b> (button only), or <b>Don't show</b>.</div>
-              </div>
-            </div>
+              <a class="frame suite-shot" href="/media/rated-detail.webp" data-shot data-caption="A movie page with IMDb, Rotten Tomatoes and Letterboxd scores.">
+                <img src="/media/rated-detail-960.webp" srcset="/media/rated-detail-960.webp 960w, /media/rated-detail.webp 1600w" sizes="(min-width: 1100px) 60vw, 100vw" width="1600" height="1000" loading="lazy" alt="The Scary Movie details page with its rating row, Play and Mark watched buttons, the cast rail, and the Details and Media tables." />
+              </a>
+            </article>
           </div>
         </div>
       </section>
 
-      <!-- 02 Companion -->
-      <section class="section section-tint" id="companion">
+      <section class="section section-band" id="companion" aria-labelledby="companion-title">
         <div class="shell">
-          <div class="rail reveal" data-reveal="draw"><span class="rail-mark"></span><p class="data">02 · Companion</p><span class="rail-rule"></span></div>
-          <div class="section-head reveal" data-reveal="clip">
-            <h2>One server plugin. Zero keys on clients.</h2>
-            <p>
-              The optional MediaFlick Companion installs inside Jellyfin 12.0+ and talks to
-              Sonarr, Radarr, Seerr, MDBList, and TMDB on the server's behalf. Desktop only
-              calls typed, Jellyfin-authenticated endpoints — there is no generic proxy, and
-              service URLs and API keys never leave your server.
+          <header class="section-head">
+            <p class="kicker data"><span>03</span> The Companion</p>
+            <h2 id="companion-title" class="reveal">Provider keys stay on the server.</h2>
+            <p class="lede reveal">
+              MediaFlick Desktop holds no API keys and no service addresses. An administrator sets
+              up one Jellyfin plugin, and every MediaFlick user on that server gets the features above.
             </p>
-          </div>
+          </header>
 
-          <div class="companion">
-            <div class="companion-arch reveal" data-reveal="wire">
-              <svg class="topology" viewBox="0 0 560 300" role="img" aria-label="MediaFlick Desktop talks only to Jellyfin. The Companion plugin inside Jellyfin holds the keys for Sonarr, Radarr, Seerr, MDBList and TMDB.">
-                <defs>
-                  <path id="t-desk" d="M110 150 H 220" />
-                  <path id="t-1" d="M340 150 C 390 150, 390 50, 440 50" />
-                  <path id="t-2" d="M340 150 C 390 150, 390 100, 440 100" />
-                  <path id="t-3" d="M340 150 H 440" />
-                  <path id="t-4" d="M340 150 C 390 150, 390 200, 440 200" />
-                  <path id="t-5" d="M340 150 C 390 150, 390 250, 440 250" />
-                </defs>
-                <use href="#t-desk" class="wire" />
-                <use href="#t-1" class="wire wire-dim" /><use href="#t-2" class="wire wire-dim" /><use href="#t-3" class="wire wire-dim" /><use href="#t-4" class="wire wire-dim" /><use href="#t-5" class="wire wire-dim" />
-                <g class="node"><rect x="10" y="118" width="100" height="64" rx="4" /><text x="60" y="146">Desktop</text><text class="sub" x="60" y="163">no keys</text></g>
-                <g class="node node-accent"><rect x="220" y="100" width="120" height="100" rx="4" /><text x="280" y="136">Jellyfin</text><text class="sub" x="280" y="153">+ Companion</text>
-                  <g class="lock" transform="translate(270 162)"><rect x="0" y="9" width="20" height="15" rx="2" /><path d="M4 9V6a6 6 0 0 1 12 0v3" /></g>
-                </g>
-                <g class="service"><rect x="440" y="34" width="110" height="32" rx="3" /><text x="495" y="55">Sonarr</text></g>
-                <g class="service"><rect x="440" y="84" width="110" height="32" rx="3" /><text x="495" y="105">Radarr</text></g>
-                <g class="service"><rect x="440" y="134" width="110" height="32" rx="3" /><text x="495" y="155">Seerr</text></g>
-                <g class="service"><rect x="440" y="184" width="110" height="32" rx="3" /><text x="495" y="205">MDBList</text></g>
-                <g class="service"><rect x="440" y="234" width="110" height="32" rx="3" /><text x="495" y="255">TMDB</text></g>
-                <circle class="packet" r="4"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#t-desk" /></animateMotion></circle>
-                <circle class="packet packet-dim" r="3"><animateMotion dur="2.6s" begin="0.2s" repeatCount="indefinite"><mpath href="#t-1" /></animateMotion></circle>
-                <circle class="packet packet-dim" r="3"><animateMotion dur="2.6s" begin="0.9s" repeatCount="indefinite"><mpath href="#t-3" /></animateMotion></circle>
-                <circle class="packet packet-dim" r="3"><animateMotion dur="2.6s" begin="1.6s" repeatCount="indefinite"><mpath href="#t-5" /></animateMotion></circle>
-                <text class="label" x="165" y="140">typed API</text>
-              </svg>
-
-              <div class="companion-meta">
-                <p><b>Requires Jellyfin 12.0.0+.</b> Every service is optional, Seerr calls run as the mapped Jellyfin user, and MDBList uses one shared, quota-aware cache. On Jellyfin 10.11, Desktop still runs in full without the plugin.</p>
-                <a class="companion-link data" href="/companion/">Read the 3-step install guide →</a>
-              </div>
+          <div class="schematic reveal" role="img" aria-label="MediaFlick Desktop talks only to Jellyfin through typed, authenticated endpoints. The Companion plugin inside Jellyfin 12 holds encrypted credentials and calls Seerr, Sonarr, Radarr, MDBList and TMDB at fixed addresses.">
+            <div class="node node-client">
+              <p class="node-label data">Client</p>
+              <p class="node-title">MediaFlick Desktop</p>
+              <ul class="node-facts data">
+                <li>Jellyfin sign-in</li>
+                <li class="is-zero">0 provider keys</li>
+                <li class="is-zero">0 service URLs</li>
+              </ul>
             </div>
-
-            <div class="showcase reveal" data-showcase>
-              <div class="showcase-tabs" role="tablist" aria-label="Companion features">
-                <button type="button" role="tab" aria-selected="true" aria-controls="show-timeline" id="st-timeline" data-show="timeline">Release Timeline</button>
-                <button type="button" role="tab" aria-selected="false" aria-controls="show-requests" id="st-requests" data-show="requests" tabindex="-1">Requests</button>
-                <button type="button" role="tab" aria-selected="false" aria-controls="show-collections" id="st-collections" data-show="collections" tabindex="-1">Franchises</button>
-                <button type="button" role="tab" aria-selected="false" aria-controls="show-calendar" id="st-calendar" data-show="calendar" tabindex="-1">Calendar</button>
-                <button type="button" role="tab" aria-selected="false" aria-controls="show-ratings" id="st-ratings" data-show="ratings" tabindex="-1">Ratings</button>
-                <button type="button" role="tab" aria-selected="false" aria-controls="show-discover" id="st-discover" data-show="discover" tabindex="-1">Discover</button>
-                <button type="button" role="tab" aria-selected="false" aria-controls="show-living" id="st-living" data-show="living" tabindex="-1">Living Library</button>
-              </div>
-              <div class="showcase-progress" aria-hidden="true"><i data-showcase-progress></i></div>
-              <div class="showcase-stage">
-                <figure class="screen showcase-panel" role="tabpanel" id="show-timeline" aria-labelledby="st-timeline" data-show-panel="timeline">
-                  <img src="/media/timeline-960.webp" srcset="/media/timeline-960.webp 960w, /media/timeline.webp 1600w" sizes="(min-width: 1200px) 760px, 94vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Release Timeline shelf on Home: recent releases marked downloaded, then upcoming ones" />
-                  <figcaption><b>Release Timeline on Home.</b> Recent episodes and film drops from the past 30 days sit next to what airs next, with green checkmarks for files already on disk and format badges like 4K DV / TrueHD Atmos on every movie card.</figcaption>
-                </figure>
-                <figure class="screen showcase-panel" role="tabpanel" id="show-requests" aria-labelledby="st-requests" data-show-panel="requests" hidden>
-                  <img src="/media/requests-960.webp" srcset="/media/requests-960.webp 960w, /media/requests.webp 1600w" sizes="(min-width: 1200px) 760px, 94vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Seerr requests with their approval and download status" />
-                  <figcaption><b>Live Seerr requests.</b> Track your requests, cancel pending ones, and jump straight to <i>Open in library</i> once they finish. Sonarr and Radarr replace vague "Processing" tags with Searching, Downloading, In cinemas, or Unreleased.</figcaption>
-                </figure>
-                <figure class="screen showcase-panel" role="tabpanel" id="show-collections" aria-labelledby="st-collections" data-show-panel="collections" hidden>
-                  <img src="/media/collections-960.webp" srcset="/media/collections-960.webp 960w, /media/collections.webp 1600w" sizes="(min-width: 1200px) 760px, 94vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Movie franchises grid showing how many films of each collection you own" />
-                  <figcaption><b>TMDB franchises &amp; My Collections.</b> Every franchise shows owned vs. missing counts with one-click Request buttons on the gaps — alongside personal template and MDBList collections with your own poster art.</figcaption>
-                </figure>
-                <figure class="screen showcase-panel" role="tabpanel" id="show-calendar" aria-labelledby="st-calendar" data-show-panel="calendar" hidden>
-                  <img src="/media/calendar-960.webp" srcset="/media/calendar-960.webp 960w, /media/calendar.webp 1600w" sizes="(min-width: 1200px) 760px, 94vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Release calendar agenda with episodes and film releases, each marked ready or tracked" />
-                  <figcaption><b>Release calendar.</b> Filter by Episodes, Digital, Cinema, or Physical across Agenda and Month views. Works from Jellyfin metadata alone; Sonarr and Radarr add monitored status and direct-play Ready buttons.</figcaption>
-                </figure>
-                <figure class="screen showcase-panel" role="tabpanel" id="show-ratings" aria-labelledby="st-ratings" data-show-panel="ratings" hidden>
-                  <img src="/media/rated-detail-960.webp" srcset="/media/rated-detail-960.webp 960w, /media/rated-detail.webp 1600w" sizes="(min-width: 1200px) 760px, 94vw" width="1600" height="1000" loading="lazy" decoding="async" alt="A film's details page with IMDb, Rotten Tomatoes and Letterboxd ratings" />
-                  <figcaption><b>Twelve rating sources, one admin key.</b> Show IMDb, Rotten Tomatoes, Metacritic, Letterboxd, and more on cards and detail pages. The Companion shares one quota-aware MDBList cache across every user on your server.</figcaption>
-                </figure>
-                <figure class="screen showcase-panel" role="tabpanel" id="show-discover" aria-labelledby="st-discover" data-show-panel="discover" hidden>
-                  <img src="/media/discover-960.webp" srcset="/media/discover-960.webp 960w, /media/discover.webp 1600w" sizes="(min-width: 1200px) 760px, 94vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Discover page with trending films and series and their ratings" />
-                  <figcaption><b>Discover inside your library client.</b> Browse Trending, Popular, and Upcoming movies and series filtered by genre, decade, score, studio, or network — with live ratings, library ownership links, and quick-request buttons.</figcaption>
-                </figure>
-                <figure class="screen showcase-panel" role="tabpanel" id="show-living" aria-labelledby="st-living" data-show-panel="living" hidden>
-                  <img src="/media/living-library-960.webp" srcset="/media/living-library-960.webp 960w, /media/living-library.webp 1280w" sizes="(min-width: 1200px) 760px, 94vw" width="1280" height="800" loading="lazy" decoding="async" alt="Series page with Arriving and Upgrade progress pills, ghost seasons still to come, and a Downloading count in the sidebar" />
-                  <figcaption><b>A library that shows what's on the way.</b> Arriving and Upgrade pills track live Sonarr and Radarr progress, missing and upcoming episodes and seasons sit in place as ghosts, a binge guard points to the next season, and the sidebar flags stalled downloads and titles ready to play. For admins and unrestricted accounts; release details stay on the server.</figcaption>
-                </figure>
-              </div>
+            <div class="wire">
+              <span class="wire-line"><i></i></span>
+              <span class="wire-label data">Typed endpoints<br /> Jellyfin auth</span>
             </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 03 Search -->
-      <section class="section" id="library">
-        <div class="shell split">
-          <div class="split-copy">
-            <div class="rail reveal" data-reveal="draw"><span class="rail-mark"></span><p class="data">03 · Search</p><span class="rail-rule"></span></div>
-            <div class="reveal" data-reveal="clip"><h2>Your catalog lives on disk.</h2></div>
-            <p class="reveal">
-              MediaFlick mirrors your Jellyfin libraries into a local SQLite database and keeps
-              it current with live server updates and background syncs. Type-ahead search queries
-              your machine directly across titles, overviews, genres, and cast — and every library
-              gets remembered filters, custom sorting, and an A–Z jump rail.
-            </p>
-            <div class="pipeline reveal" aria-hidden="true">
-              <span class="key data">t</span><span class="key data">h</span><span class="key data">e</span>
-              <svg class="pipe-arrow" viewBox="0 0 40 12"><path d="M0 6h36m-5-4 5 4-5 4" /></svg>
-              <span class="db">
-                <svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.6" /><path d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6" /></svg>
-                <small class="data">library.db</small>
-              </span>
-              <svg class="pipe-arrow" viewBox="0 0 40 12"><path d="M0 6h36m-5-4 5 4-5 4" /></svg>
-              <span class="hits data">2 results</span>
+            <div class="node node-server">
+              <p class="node-label data">Jellyfin 12.0+</p>
+              <p class="node-title">MediaFlick Companion</p>
+              <ul class="node-facts data">
+                <li>Credentials · ASP.NET Data Protection</li>
+                <li>Shared MDBList cache</li>
+                <li>No generic proxy</li>
+              </ul>
             </div>
-            <ul class="facts reveal">
-              <li><span class="data">Index</span>Local SQLite FTS</li>
-              <li><span class="data">Updates</span>Live + background sync</li>
-              <li><span class="data">Artwork</span>Cached on disk</li>
+            <div class="wire">
+              <span class="wire-line"><i></i></span>
+              <span class="wire-label data">Fixed origins</span>
+            </div>
+            <ul class="node node-services data">
+              <li>Seerr</li>
+              <li>Sonarr</li>
+              <li>Radarr</li>
+              <li>MDBList</li>
+              <li>TMDB</li>
             </ul>
           </div>
-          <figure class="screen split-media reveal" data-reveal="lock">
-            <video class="screen-media" data-autoplay muted loop playsinline preload="none" poster="/media/search-poster.webp" width="1280" height="800" aria-label="Typing a search in the sidebar; results appear as you type">
-              <source src="/media/search.webm" type="video/webm" />
-              <source src="/media/search.mp4" type="video/mp4" />
-            </video>
-            <span class="brackets" aria-hidden="true"></span>
-          </figure>
+
+          <dl class="specs specs-3">
+            <div><dt class="data">Endpoints</dt><dd>Typed and Jellyfin-authenticated. Nothing forwards arbitrary requests.</dd></div>
+            <div><dt class="data">Setup</dt><dd>Every service is optional and has its own connection test in the plugin dashboard.</dd></div>
+            <div><dt class="data">Requires</dt><dd>Jellyfin 12.0.0 or newer. Desktop works fully on 10.11 without it.</dd></div>
+          </dl>
+
+          <p class="section-actions">
+            <a class="btn btn-primary" href="/companion/">Install the Companion</a>
+            <a class="btn btn-ghost" href="https://github.com/phob/MediaFlick-Desktop/blob/main/plugin/README.md" rel="noreferrer">Administrator guide</a>
+          </p>
         </div>
       </section>
 
-      <!-- 04 Playback -->
-      <section class="section" id="players">
+      <section class="section" id="playback" aria-labelledby="playback-title">
         <div class="shell">
-          <div class="rail reveal" data-reveal="draw"><span class="rail-mark"></span><p class="data">04 · Playback</p><span class="rail-rule"></span></div>
-          <div class="section-head reveal" data-reveal="clip">
-            <h2>It's mpv either way.</h2>
-            <p>
-              Most people want playback to just work on first launch — so Windows releases and
-              the Linux AppImage bundle libmpv right inside the app window. Already spent years
-              dialing in shaders, HDR profiles, and <code>mpv.conf</code>? Flip one toggle to
-              hand off to your own external <code>mpv</code>.
-            </p>
-          </div>
+          <header class="section-head">
+            <p class="kicker data"><span>04</span> Playback</p>
+            <h2 id="playback-title" class="reveal">Bundled libmpv, or your own mpv.</h2>
+            <p class="lede reveal">Both report start, progress, watched state and resume points to Jellyfin.</p>
+          </header>
 
-          <div class="player-switch reveal" data-switch>
-            <div class="switch-bar">
-              <div class="segmented" role="tablist" aria-label="Player">
-                <button type="button" role="tab" id="tab-builtin" aria-controls="panel-builtin" aria-selected="true" data-switch-tab="builtin">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="currentColor" d="M10 9.2v5.6l4.6-2.8z"/></svg>
-                  Built-in player
-                </button>
-                <button type="button" role="tab" id="tab-external" aria-controls="panel-external" aria-selected="false" data-switch-tab="external" tabindex="-1">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m5 8 4 4-4 4M11 16h8"/></svg>
-                  External mpv
-                </button>
-                <span class="segmented-thumb" aria-hidden="true"></span>
-              </div>
-              <div class="platform-specs data" aria-label="Player support by platform">
-                <span>Win · libmpv + SVP 4</span>
-                <span>Linux · Vulkan + NVDEC</span>
-                <span>macOS alpha · External mpv</span>
-              </div>
+          <div class="player" data-tabs>
+            <div class="segmented segmented-lg" role="tablist" aria-label="Player">
+              <button type="button" role="tab" id="player-tab-builtin" aria-controls="player-builtin" aria-selected="true" data-tab="builtin">Built-in <span class="data">libmpv</span></button>
+              <button type="button" role="tab" id="player-tab-external" aria-controls="player-external" aria-selected="false" tabindex="-1" data-tab="external">External <span class="data">mpv</span></button>
             </div>
 
-            <div class="switch-panels">
-              <div class="switch-panel" role="tabpanel" id="panel-builtin" aria-labelledby="tab-builtin" data-switch-panel="builtin">
-                <figure class="screen">
-                  <video class="screen-media" data-autoplay muted loop playsinline preload="none" poster="/media/player-poster.webp" width="1280" height="720" aria-label="The built-in player: Caminandes playing under MediaFlick's controls">
+            <div class="player-panel" role="tabpanel" id="player-builtin" aria-labelledby="player-tab-builtin" data-panel="builtin">
+              <figure class="frame frame-player">
+                <div class="frame-media frame-video">
+                  <video data-loop muted loop playsinline controls preload="none" poster="/media/player-poster.webp" width="1280" height="720" aria-label="The built-in player showing Caminandes: Llama Drama with MediaFlick's controls along the bottom">
                     <source src="/media/player.webm" type="video/webm" />
                     <source src="/media/player.mp4" type="video/mp4" />
                   </video>
-                  <span class="brackets" aria-hidden="true"></span>
-                </figure>
-                <ul class="checklist">
-                  <li><b>Zero setup on Windows and Linux.</b> Windows releases and the Linux AppImage ship a bundled libmpv runtime — nothing extra to install.</li>
-                  <li><b>Native GPU rendering in one window.</b> DirectComposition on Windows with automatic SVP 4 hooking; Vulkan (<code>gpu-next</code>) and hardware decoding (NVDEC / <code>auto-safe</code>) with OpenGL fallback on Linux X11 or XWayland.</li>
-                  <li><b>Controls made for your setup.</b> MediaFlick's overlay sits over native video with live subtitle styling preview, recordable keyboard shortcuts, and TV remote support.</li>
-                  <li><b>Original quality by default.</b> Keep direct play, switch per-session right beside the Play button, or cap bitrate from 1.5 to 120 Mbps with Jellyfin transcoding.</li>
-                </ul>
-              </div>
-
-              <div class="switch-panel" role="tabpanel" id="panel-external" aria-labelledby="tab-external" data-switch-panel="external" hidden>
-                <div class="handoff">
-                  <div class="terminal" aria-label="An unchanged mpv.conf">
-                    <div class="terminal-bar"><span class="data">~/.config/mpv/mpv.conf</span><span class="badge data">Unchanged</span></div>
-                    <pre class="data" data-typer><code>profile=gpu-hq
-vo=gpu-next
-glsl-shaders-append="~~/shaders/FSRCNNX_x2.glsl"
-target-colorspace-hint=yes
-input-conf="~~/input.conf"
-script-opts-append=svp-enabled=yes</code></pre>
-                  </div>
-                  <svg class="handoff-diagram" viewBox="0 0 520 170" role="img" aria-label="MediaFlick hands the stream to mpv, and reports playback back to Jellyfin">
-                    <defs>
-                      <path id="wire-a" d="M120 60 H 250" />
-                      <path id="wire-b" d="M330 60 H 420" />
-                      <path id="wire-c" d="M462 90 C 462 150, 70 150, 70 90" />
-                    </defs>
-                    <use href="#wire-a" class="wire" />
-                    <use href="#wire-b" class="wire" />
-                    <use href="#wire-c" class="wire wire-back" />
-                    <g class="node">
-                      <rect x="20" y="30" width="100" height="60" rx="4" />
-                      <text x="70" y="58">MediaFlick</text>
-                      <text class="sub" x="70" y="74">library + UI</text>
-                    </g>
-                    <g class="node node-accent">
-                      <rect x="250" y="30" width="80" height="60" rx="4" />
-                      <text x="290" y="58">mpv</text>
-                      <text class="sub" x="290" y="74">your build</text>
-                    </g>
-                    <g class="node">
-                      <rect x="420" y="30" width="84" height="60" rx="4" />
-                      <text x="462" y="58">Jellyfin</text>
-                      <text class="sub" x="462" y="74">server</text>
-                    </g>
-                    <circle class="packet" r="4"><animateMotion dur="2.4s" repeatCount="indefinite"><mpath href="#wire-a" /></animateMotion></circle>
-                    <circle class="packet" r="4"><animateMotion dur="2.4s" begin="1.2s" repeatCount="indefinite"><mpath href="#wire-b" /></animateMotion></circle>
-                    <circle class="packet packet-back" r="4"><animateMotion dur="3.2s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#wire-c" /></animateMotion></circle>
-                    <text class="label" x="185" y="50">stream</text>
-                    <text class="label" x="375" y="50">IPC</text>
-                    <text class="label" x="266" y="162">progress · watched · resume</text>
-                  </svg>
                 </div>
-                <ul class="checklist">
-                  <li><b>Your config stays untouched.</b> SVP 4, GLSL upscalers, Lua scripts, HDR tone-mapping profiles, and <code>input.conf</code> bindings run just like launching mpv yourself.</li>
-                  <li><b>Full Jellyfin sync over persistent IPC.</b> Start, progress, watched state, resume seek, segment skipping, and tokens in auth headers (never stream URLs) all work in external mode.</li>
-                  <li><b>No manual hunting for binaries.</b> Windows offers one-click mpv download in Settings; Linux and macOS auto-detect your system <code>mpv</code>.</li>
-                </ul>
-              </div>
+                <figcaption class="caption">
+                  <span class="data">Built-in</span>
+                  Video drawn natively under MediaFlick's own controls. Nothing else to install on Windows or Linux.
+                  <button type="button" class="toggle data" data-video-toggle hidden>Pause</button>
+                </figcaption>
+              </figure>
+              <dl class="specs specs-stack">
+                <div><dt class="data">Windows</dt><dd><code>gpu-next</code> on Direct3D 11, presented through DirectComposition. SVP 4 is detected automatically.</dd></div>
+                <div><dt class="data">Linux</dt><dd>Native Wayland video and interface without a per-frame CPU copy, Vulkan rendering and NVDEC decoding, a dark title bar on GNOME, and an X11 fallback. The player runs in its own process, so a GPU driver crash leaves the app running.</dd></div>
+                <div><dt class="data">Audio</dt><dd>Dolby and DTS passthrough to your receiver.</dd></div>
+                <div><dt class="data">Diagnostics</dt><dd>Video output, GPU context, hwdec, pixel format, color space and HDR peak, dropped frames, A/V sync.</dd></div>
+              </dl>
             </div>
+
+            <div class="player-panel" role="tabpanel" id="player-external" aria-labelledby="player-tab-external" data-panel="external" hidden>
+              <figure class="frame frame-config">
+                <div class="config-bar data"><span>~/.config/mpv</span><span>read by mpv, not by MediaFlick</span></div>
+                <table class="config">
+                  <caption class="visually-hidden">What External mpv keeps</caption>
+                  <tbody>
+                    <tr><th scope="row"><code>mpv.conf</code></th><td>your options and profiles</td><td class="data">kept</td></tr>
+                    <tr><th scope="row"><code>input.conf</code></th><td>your key bindings</td><td class="data">kept</td></tr>
+                    <tr><th scope="row"><code>shaders/*.glsl</code></th><td>upscalers, debanding</td><td class="data">kept</td></tr>
+                    <tr><th scope="row"><code>scripts/*.lua</code></th><td>your scripts</td><td class="data">kept</td></tr>
+                    <tr><th scope="row"><code>[hdr]</code> profiles</th><td>tone mapping, target peak</td><td class="data">kept</td></tr>
+                    <tr><th scope="row">SVP 4</th><td>frame interpolation</td><td class="data">kept</td></tr>
+                  </tbody>
+                </table>
+                <figcaption class="caption"><span class="data">IPC</span> Position, pause, watched state and the next episode stay in sync with Jellyfin over mpv's IPC.</figcaption>
+              </figure>
+              <dl class="specs specs-stack">
+                <div><dt class="data">Setup</dt><dd>Point MediaFlick at your <code>mpv</code>. Windows offers a one-click download; Linux and macOS find a system mpv.</dd></div>
+                <div><dt class="data">Keys</dt><dd>mpv keeps its own bindings. MediaFlick adds one: mark watched and play next, <kbd>W</kbd> by default.</dd></div>
+                <div><dt class="data">macOS</dt><dd>External mpv is the only player on macOS.</dd></div>
+              </dl>
+            </div>
+          </div>
+
+          <dl class="specs specs-grid">
+            <div><dt class="data">Quality</dt><dd>The original file, played directly. Or a cap from 1.5 to 120 Mbps, transcoded by the server.</dd></div>
+            <div><dt class="data">Timeline</dt><dd>Trickplay thumbnails while you scrub the built-in player.</dd></div>
+            <div><dt class="data">Resume</dt><dd>The seek to your position happens after the file loads, and Jellyfin keeps the old position until it lands.</dd></div>
+            <div><dt class="data">Offline</dt><dd>Progress that can't reach Jellyfin, because the server is down or the app closed, is kept per account and sent in order later. No tokens stored with it.</dd></div>
+            <div><dt class="data">System</dt><dd>MPRIS on Linux, the media overlay on Windows, Now Playing on macOS. The display stays awake during video.</dd></div>
+            <div><dt class="data">Play On</dt><dd>A Jellyfin cast target: other Jellyfin apps can start and control playback here.</dd></div>
+          </dl>
+
+          <div class="segments">
+            <p class="segments-head"><span class="data">Segments</span> Intros, credits, recaps and commercials, each set on its own.</p>
+            <dl class="segments-modes">
+              <div><dt>Always skip</dt><dd>Skips after a countdown.</dd></div>
+              <div><dt>Ask me</dt><dd>Shows a Skip button.</dd></div>
+              <div><dt>Never</dt><dd>Keeps the Skip button; never skips by itself.</dd></div>
+              <div><dt>Don't show</dt><dd>No prompt, no button, no timeline marker.</dd></div>
+            </dl>
           </div>
         </div>
       </section>
 
-      <!-- 05 Browse: one path through the app, told by scrolling. The window pins
-           while each step scrolls past and swaps what it shows. -->
-      <section class="section walk" id="browse">
+      <section class="section" id="browsing" aria-labelledby="browsing-title">
         <div class="shell">
-          <div class="rail reveal" data-reveal="draw"><span class="rail-mark"></span><p class="data">05 · Browse</p><span class="rail-rule"></span></div>
-          <div class="section-head reveal" data-reveal="clip">
-            <h2>Everything you need before you click Play.</h2>
-            <p>
-              Configurable Home shelves, hover cards that surface codecs and quick actions,
-              and detail pages that put audio tracks, subtitles, cast, and quality selection
-              right where your eyes go. Scroll through the flow.
+          <header class="section-head">
+            <p class="kicker data"><span>05</span> Browsing</p>
+            <h2 id="browsing-title" class="reveal">Search runs on your machine.</h2>
+            <p class="lede reveal">
+              MediaFlick mirrors your catalog into a local SQLite database, kept current by live server
+              updates and background sync. Search matches titles, original titles and genres as you type,
+              on libraries past 100,000 items.
             </p>
-          </div>
-        </div>
-        <div class="shell walk-body" data-walk data-walk-active="home">
-          <div class="walk-stage reveal" data-reveal="lock">
-            <figure class="screen screen-walk">
-              <div class="screen-bar" aria-hidden="true">
-                <span class="dots"><i></i><i></i><i></i></span>
-                <span class="data" data-walk-title>MediaFlick · Home</span>
+          </header>
+
+          <div class="duo">
+            <figure class="frame reveal">
+              <div class="frame-media frame-video">
+                <video data-loop muted loop playsinline controls preload="none" poster="/media/search-poster.webp" width="1280" height="800" aria-label="Typing “the great” into search shows The Great Train Robbery and The Great St. Louis Bank Robbery">
+                  <source src="/media/search.webm" type="video/webm" />
+                  <source src="/media/search.mp4" type="video/mp4" />
+                </video>
               </div>
-              <div class="walk-frames">
-                <img class="walk-frame is-active" data-walk-frame="home" src="/media/home-960.webp" srcset="/media/home-960.webp 960w, /media/home.webp 1600w" sizes="(min-width: 900px) 58vw, 94vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Home with the billboard, Continue Watching and the latest additions" />
-                <video class="walk-frame" data-walk-frame="hover" muted loop playsinline preload="none" poster="/media/home-hover-poster.webp" width="1280" height="800" aria-label="Hovering a poster on Home opens a card with play, favorite and mark-watched actions">
+              <figcaption class="caption">
+                <span class="data">Search</span> “the great”, answered from the local index.
+                <button type="button" class="toggle data" data-video-toggle hidden>Pause</button>
+              </figcaption>
+            </figure>
+            <figure class="frame reveal">
+              <div class="frame-media frame-video">
+                <video data-loop muted loop playsinline controls preload="none" poster="/media/home-hover-poster.webp" width="1280" height="800" aria-label="Hovering a poster on Home opens a card with the title, stream details, Play, add and like buttons, and genres">
                   <source src="/media/home-hover.webm" type="video/webm" />
                   <source src="/media/home-hover.mp4" type="video/mp4" />
                 </video>
-                <img class="walk-frame" data-walk-frame="film" src="/media/movie-detail-960.webp" srcset="/media/movie-detail-960.webp 960w, /media/movie-detail.webp 1600w" sizes="(min-width: 900px) 58vw, 94vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Details page for Night of the Living Dead, with resume, cast and media information" />
-                <img class="walk-frame" data-walk-frame="series" src="/media/series-detail-960.webp" srcset="/media/series-detail-960.webp 960w, /media/series-detail.webp 1600w" sizes="(min-width: 900px) 58vw, 94vw" width="1600" height="1000" loading="lazy" decoding="async" alt="Series page for Pioneer One with its next episode and season browser" />
               </div>
-              <span class="brackets" aria-hidden="true"></span>
+              <figcaption class="caption">
+                <span class="data">Hover</span> Stream details and Play without opening the page.
+                <button type="button" class="toggle data" data-video-toggle hidden>Pause</button>
+              </figcaption>
             </figure>
           </div>
-          <ol class="walk-steps">
-            <li class="walk-step is-active" data-walk-step="home" data-walk-title="MediaFlick · Home">
-              <span class="data">Step 01</span>
-              <h3>A Home you actually arrange.</h3>
-              <p>A rotating trailer billboard up top, then Watching, Next Up, Releases, genre rows, and your custom collections — reorder or hide any shelf per account.</p>
-            </li>
-            <li class="walk-step" data-walk-step="hover" data-walk-title="MediaFlick · Home · Hover card">
-              <span class="data">Step 02</span>
-              <h3>Hover for instant actions.</h3>
-              <p>Rest on a poster for Play, Favorite, and Mark Watched alongside resolution, video/audio codecs, runtime, and genres. Prefer static cards? Turn hover previews off in Appearance.</p>
-            </li>
-            <li class="walk-step" data-walk-step="film" data-walk-title="MediaFlick · Night of the Living Dead">
-              <span class="data">Step 03</span>
-              <h3>Every track and spec up front.</h3>
-              <p>Inspect container, codec, bitrate, audio, and subtitle tracks, override streaming quality for this session right beside Play, or click any cast member to browse their library and Discover credits.</p>
-            </li>
-            <li class="walk-step" data-walk-step="series" data-walk-title="MediaFlick · Pioneer One">
-              <span class="data">Step 04</span>
-              <h3>Series built for bingeing without spoilers.</h3>
-              <p>Resume the next episode from the top bar, browse seasons instantly from the local index, and keep unwatched episode thumbnails and summaries blurred until you click Reveal.</p>
-            </li>
-          </ol>
+
+          <dl class="specs specs-grid">
+            <div><dt class="data">Grids</dt><dd>Virtualized poster grids with an A–Z jump rail and filters remembered per library.</dd></div>
+            <div><dt class="data">Spoilers</dt><dd>Unwatched episode images, titles and summaries stay blurred behind Reveal.</dd></div>
+            <div><dt class="data">Home</dt><dd>Shelves chosen per account: Continue Watching, Next Up, Recently Added, Releases, Favorites, your collections.</dd></div>
+          </dl>
+
+          <div class="appearance">
+            <div class="appearance-copy">
+              <h3 class="reveal">Accent and density, previewed before you save.</h3>
+              <p>Appearance shows your own shelves with unsaved choices applied. This page uses the app's four accents.</p>
+              <div class="swatches" role="group" aria-label="Accent color" data-swatches hidden>
+                <button type="button" class="swatch swatch-signal" data-accent-choice="signal" aria-pressed="true"><i aria-hidden="true"></i>Signal</button>
+                <button type="button" class="swatch swatch-cobalt" data-accent-choice="cobalt" aria-pressed="false"><i aria-hidden="true"></i>Cobalt</button>
+                <button type="button" class="swatch swatch-amber" data-accent-choice="amber" aria-pressed="false"><i aria-hidden="true"></i>Amber</button>
+                <button type="button" class="swatch swatch-violet" data-accent-choice="violet" aria-pressed="false"><i aria-hidden="true"></i>Violet</button>
+              </div>
+            </div>
+            <a class="frame appearance-shot" href="/media/appearance.webp" data-shot data-caption="Settings → Appearance with its live preview.">
+              <img src="/media/appearance-960.webp" srcset="/media/appearance-960.webp 960w, /media/appearance.webp 1600w" sizes="(min-width: 1100px) 56vw, 100vw" width="1600" height="1000" loading="lazy" alt="Settings, Appearance page: a live preview of the Recently added shelf above the Accent and Density selects, with Reset, Discard and Save." />
+            </a>
+          </div>
         </div>
       </section>
 
-      <!-- 06 Playstate -->
-      <section class="section" id="sync">
+      <section class="section" id="desktop" aria-labelledby="desktop-title">
         <div class="shell">
-          <div class="rail reveal" data-reveal="draw"><span class="rail-mark"></span><p class="data">06 · Playstate</p><span class="rail-rule"></span></div>
-          <div class="section-head reveal" data-reveal="clip">
-            <h2>Jellyfin never loses your place.</h2>
-            <p>
-              Stepping outside the browser usually breaks watched state or snaps resume points
-              back to zero. Both players use one shared IPC reporter that seeks after file load,
-              holds Jellyfin's saved timestamp until the seek settles, and syncs continuously.
-            </p>
-          </div>
-
-          <div class="duo">
-            <article class="panel reveal">
-              <div class="sync-demo" aria-hidden="true">
-                <div class="sync-row">
-                  <span class="sync-label data">MediaFlick</span>
-                  <span class="bar"><i class="bar-fill"></i></span>
-                  <span class="sync-time data" data-sync-time>0:00</span>
-                </div>
-                <div class="sync-beam"><i></i><i></i><i></i></div>
-                <div class="sync-row">
-                  <span class="sync-label data">Jellyfin</span>
-                  <span class="bar"><i class="bar-fill bar-fill-lag"></i></span>
-                  <span class="sync-state data">Resume</span>
-                </div>
-              </div>
-              <h3>Exact resume, every device</h3>
-              <p>Both built-in libmpv and external mpv report start, progress, pause, and stop in order — with optional 0, 5, 10, or 30-second resume rewind per account.</p>
+          <header class="section-head">
+            <p class="kicker data"><span>06</span> Also in the app</p>
+            <h2 id="desktop-title" class="reveal">Books, music, accounts, settings.</h2>
+          </header>
+          <div class="cells">
+            <article class="cell">
+              <h3>Reader</h3>
+              <p>Books open in a sandboxed reader with scripts disabled. Keyboard, mouse or TV remote; your place syncs to Jellyfin.</p>
+              <ul class="chips data" aria-label="Formats">
+                <li>EPUB</li><li>MOBI</li><li>AZW</li><li>AZW3</li><li>PDF</li><li>CBZ</li><li>CBR · RAR 4/5</li><li>CB7</li><li>CBT</li>
+              </ul>
             </article>
-
-            <article class="panel reveal">
-              <div class="skip-demo" aria-hidden="true">
-                <div class="seek">
-                  <span class="seg seg-intro"></span>
-                  <span class="seg seg-recap"></span>
-                  <span class="seg seg-credits"></span>
-                  <span class="seek-head"></span>
-                </div>
-                <div class="seek-legend data"><span>Intro</span><span>Recap</span><span>Credits</span></div>
-                <span class="skip-button"><span class="skip-fill"></span><span class="skip-text">Skip intro</span></span>
-              </div>
-              <h3>Fine-grained segment skipping</h3>
-              <p>Set intros, recaps, credits, and commercials independently: <b>Auto-skip</b> with a countdown, <b>Never</b> (keeps the Skip button handy), or <b>Don't show</b> to hide prompts and timeline markers completely.</p>
+            <article class="cell">
+              <h3>Music and audiobooks</h3>
+              <p>A now-playing bar with queue, shuffle and media keys stays put while you browse.</p>
             </article>
-          </div>
-
-          <figure class="screen wide reveal" data-reveal="lock">
-            <img src="/media/player-960.webp" srcset="/media/player-960.webp 960w, /media/player.webp 1600w" sizes="(min-width: 1200px) 1100px, 94vw" width="1600" height="900" loading="lazy" decoding="async" alt="The built-in player's controls: previous, rewind, pause, forward, next, stop, seek bar, time, volume, settings and fullscreen" />
-            <span class="brackets" aria-hidden="true"></span>
-            <figcaption class="data">Built-in player · Caminandes: Llama Drama (Blender Foundation, CC BY)</figcaption>
-          </figure>
-        </div>
-      </section>
-
-      <!-- 07 Details -->
-      <section class="section" id="details">
-        <div class="shell">
-          <div class="rail reveal" data-reveal="draw"><span class="rail-mark"></span><p class="data">07 · Details</p><span class="rail-rule"></span></div>
-          <div class="section-head reveal" data-reveal="clip">
-            <h2>Beyond movies, down to the workflow.</h2>
-            <p>An in-app book and comic reader, background music and casting, isolated user profiles, and settings that never silently overwrite your choices.</p>
-          </div>
-          <div class="bento">
-            <article class="tile reveal">
-              <div class="pict pict-reader" aria-hidden="true">
-                <span class="book-spread"><i></i><i></i></span>
-                <span class="format-tags data"><span>EPUB</span><span>PDF</span><span>CBZ</span></span>
-              </div>
-              <h3>Built-in book &amp; comic reader</h3>
-              <p>Read EPUB, MOBI, AZW, AZW3, PDF, and CBZ/CBR/CB7/CBT archives with keyboard, mouse, or TV remote — reading progress syncs back to Jellyfin.</p>
+            <article class="cell">
+              <h3>Accounts</h3>
+              <p>Sign in with a password or Quick Connect. Settings, collections, reading positions and the library cache belong to the account that made them.</p>
             </article>
-            <article class="tile reveal">
-              <div class="pict pict-audio" aria-hidden="true">
-                <span class="eq"><i></i><i></i><i></i><i></i><i></i></span>
-                <span class="cast-pill data">Now playing · Play On</span>
-              </div>
-              <h3>Music, audiobooks &amp; casting</h3>
-              <p>Play albums and audiobooks with a persistent now-playing bar, queue, shuffle, and media keys — or cast to MediaFlick via Play On from other Jellyfin apps.</p>
-            </article>
-            <article class="tile reveal">
-              <div class="pict pict-accounts" aria-hidden="true">
-                <span class="acct-pill acct-active data"><b>A</b> Alex · Signal</span>
-                <span class="acct-pill data"><b>S</b> Sam · Cobalt</span>
-              </div>
-              <h3>Isolated per-account state</h3>
-              <p>Home rows, Viewing rules, Collections, custom posters, and Letterboxd feeds stay scoped to each account. Switching stops playback and drops stale responses.</p>
-            </article>
-            <article class="tile reveal">
-              <div class="pict pict-quick" aria-hidden="true">
-                <span class="code data"><i>4</i><i>8</i><i>1</i><i>9</i><i>2</i><i>7</i></span>
-              </div>
-              <h3>Quick Connect</h3>
-              <p>Sign in with a one-click-copy Quick Connect code approved on another device, or with a standard username and password.</p>
-            </article>
-            <article class="tile reveal">
-              <div class="pict pict-spoiler" aria-hidden="true">
-                <span class="thumb"></span><span class="lines"><i></i><i></i></span><span class="reveal-chip data">Reveal</span>
-              </div>
-              <h3>Spoiler protection</h3>
-              <p>Unwatched episode artwork, titles, and summaries stay hidden across series pages and calendars until you explicitly reveal them.</p>
-            </article>
-            <article class="tile tile-accent reveal">
-              <div class="pict pict-accent">
-                <div class="swatches" role="group" aria-label="Try an accent color on this page">
-                  <button type="button" class="swatch swatch-signal" data-accent-choice="signal" aria-pressed="true" aria-label="Signal green"></button>
-                  <button type="button" class="swatch swatch-cobalt" data-accent-choice="cobalt" aria-pressed="false" aria-label="Cobalt"></button>
-                  <button type="button" class="swatch swatch-amber" data-accent-choice="amber" aria-pressed="false" aria-label="Amber"></button>
-                  <button type="button" class="swatch swatch-violet" data-accent-choice="violet" aria-pressed="false" aria-label="Violet"></button>
-                </div>
-              </div>
-              <h3>Your accent &amp; density</h3>
-              <p>Four accents, two densities, and a live preview built from your real library. Click a swatch above to test it on this page.</p>
-            </article>
-            <article class="tile reveal">
-              <div class="pict pict-keys" aria-hidden="true">
-                <kbd class="data">Space</kbd><kbd class="data">←</kbd><kbd class="data">→</kbd><kbd class="data key-w">W</kbd>
-              </div>
-              <h3>Recordable shortcuts</h3>
-              <p>Bind your own keys for pause, mute, seek intervals, fullscreen, subtitles, or <code>W</code> to mark watched and jump straight to the next episode.</p>
-            </article>
-            <article class="tile reveal">
-              <div class="pict pict-next" aria-hidden="true">
-                <span class="next-card"><span class="ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" /></svg></span><span class="data">Next episode</span></span>
-              </div>
-              <h3>Next episode &amp; binge cap</h3>
-              <p>Choose off, a cancellable countdown, or automatic advance — plus an optional episode limit so autoplay doesn't run all night.</p>
-            </article>
-            <article class="tile reveal">
-              <div class="pict pict-quality" aria-hidden="true">
-                <span class="track"><i></i></span>
-                <span class="scale data"><span>1.5</span><span>Auto</span><span>120 Mbps</span></span>
-              </div>
-              <h3>Quality when you need it</h3>
-              <p>Original file direct play by default, with Jellyfin automatic limits, fixed bitrate caps, and a quick per-session picker next to Play.</p>
-            </article>
-            <article class="tile reveal">
-              <div class="pict pict-draft" aria-hidden="true">
-                <span class="draft-bar data"><i>Reset</i><i>Discard</i><b class="save">Save</b></span>
-              </div>
-              <h3>Safe draft settings</h3>
-              <p>Every settings page stages edits behind Save, Reset, and Discard with an unsaved-changes guard — and writes files atomically.</p>
-            </article>
-            <article class="tile reveal">
-              <div class="pict pict-update" aria-hidden="true">
-                <svg viewBox="0 0 48 48"><path class="arc" d="M38 24a14 14 0 1 1-4.1-9.9" /><path class="tip" d="M34 8v7h-7" /></svg>
-              </div>
-              <h3>In-app Windows updates</h3>
-              <p>New Windows releases download and install from inside the app while keeping your library database, settings, and posters intact.</p>
-            </article>
-            <article class="tile reveal">
-              <div class="pict pict-admin" aria-hidden="true">
-                <span class="menu data"><i>Settings</i><i class="on">Open Jellyfin dashboard</i><i>About</i></span>
-              </div>
-              <h3>Admin stays in the browser</h3>
-              <p>Right-click anywhere to open the Jellyfin dashboard in your browser. MediaFlick doesn't reinvent user management or metadata editing.</p>
+            <article class="cell">
+              <h3>Settings</h3>
+              <p>Every page edits a draft with Save, Discard and Restore defaults. Files are written atomically and database upgrades only add. Right-click → <b>Open Jellyfin dashboard</b> for server admin.</p>
             </article>
           </div>
         </div>
       </section>
 
-      <!-- 08 Gallery -->
-      <section class="section" id="gallery">
+      <section class="section" id="gallery" aria-labelledby="gallery-title">
         <div class="shell">
-          <div class="rail reveal" data-reveal="draw"><span class="rail-mark"></span><p class="data">08 · Screens</p><span class="rail-rule"></span></div>
-          <div class="section-head section-head-row reveal" data-reveal="clip">
+          <header class="section-head section-head-row">
             <div>
-              <h2>Inside the app.</h2>
-              <p>Unedited captures from Jellyfin's demo server and a live Companion setup. Click any screen to inspect full size.</p>
+              <p class="kicker data"><span>07</span> Screens</p>
+              <h2 id="gallery-title" class="reveal">Unedited captures.</h2>
             </div>
-            <div class="gallery-nav">
-              <button type="button" class="icon-btn" data-gallery-prev aria-label="Previous screens"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg></button>
-              <button type="button" class="icon-btn" data-gallery-next aria-label="Next screens"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></button>
-            </div>
-          </div>
+            <p class="lede">Open any screen at full size. Arrow keys step through, Esc closes.</p>
+          </header>
+          <ul class="shots" data-gallery>
+            <li><a href="/media/movies.webp" data-shot data-caption="Movies library grid."><img src="/media/movies-960.webp" width="960" height="600" loading="lazy" alt="Movies library grid with stream badges on each poster" /><span class="data">Movies</span></a></li>
+            <li><a href="/media/movie-detail.webp" data-shot data-caption="Night of the Living Dead details page."><img src="/media/movie-detail-960.webp" width="960" height="600" loading="lazy" alt="Night of the Living Dead details page with cast, details and media tables" /><span class="data">Movie</span></a></li>
+            <li><a href="/media/series-detail.webp" data-shot data-caption="Pioneer One series page."><img src="/media/series-detail-960.webp" width="960" height="600" loading="lazy" alt="Pioneer One series page with Resume S1E2 and the episode row" /><span class="data">Series</span></a></li>
+            <li><a href="/media/discover.webp" data-shot data-caption="Seerr Discover with filters."><img src="/media/discover-960.webp" width="960" height="600" loading="lazy" alt="Discover page with Trending, Popular and Upcoming tabs and refine filters" /><span class="data">Discover</span></a></li>
+            <li><a href="/media/calendar.webp" data-shot data-caption="Release calendar, agenda view."><img src="/media/calendar-960.webp" width="960" height="600" loading="lazy" alt="September 2026 release calendar in agenda view, every episode marked Ready" /><span class="data">Calendar</span></a></li>
+            <li><a href="/media/player.webp" data-shot data-caption="The built-in player."><img src="/media/player-960.webp" width="960" height="540" loading="lazy" alt="The built-in player playing Caminandes: Llama Drama" /><span class="data">Player</span></a></li>
+            <li><a href="/media/search.webp" data-shot data-caption="Search results."><img src="/media/search-960.webp" width="960" height="600" loading="lazy" alt="Search results for “the great”" /><span class="data">Search</span></a></li>
+            <li><a href="/media/signin.webp" data-shot data-caption="Sign-in with Quick Connect."><img src="/media/signin-960.webp" width="960" height="600" loading="lazy" alt="Sign-in screen with server address, Use Quick Connect, username and password" /><span class="data">Sign in</span></a></li>
+          </ul>
         </div>
-        <ul class="gallery" data-gallery>
-          <li><button type="button" class="shot" data-full="/media/home-full.webp"><img src="/media/home-full-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Home on a full library with ratings and format badges on every card" /><span class="data">Home · Full library</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/timeline.webp"><img src="/media/timeline-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Release Timeline shelf" /><span class="data">Release Timeline</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/requests.webp"><img src="/media/requests-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Seerr requests with live Sonarr and Radarr states" /><span class="data">Live Requests</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/collections.webp"><img src="/media/collections-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Movie franchises with owned and missing counts" /><span class="data">Movie Franchises</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/rated-detail.webp"><img src="/media/rated-detail-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Film details page with IMDb, Rotten Tomatoes, Letterboxd ratings and 4K Dolby Vision specs" /><span class="data">Ratings &amp; Specs</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/calendar.webp"><img src="/media/calendar-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Release calendar" /><span class="data">Calendar</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/discover.webp"><img src="/media/discover-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Discover" /><span class="data">Discover</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/living-library.webp"><img src="/media/living-library-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Series page with arriving downloads, an upgrade in progress, and ghost seasons" /><span class="data">Living Library</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/home.webp"><img src="/media/home-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Home with the billboard and shelves" /><span class="data">Home · Demo</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/movies.webp"><img src="/media/movies-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Movies library grid with sort and filters" /><span class="data">Library</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/movie-detail.webp"><img src="/media/movie-detail-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Film details page" /><span class="data">Film details</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/series-detail.webp"><img src="/media/series-detail-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Series page with seasons and episodes" /><span class="data">Series</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/search.webp"><img src="/media/search-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Search results" /><span class="data">Search</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/appearance.webp"><img src="/media/appearance-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Appearance settings with a live preview" /><span class="data">Appearance</span></button></li>
-          <li><button type="button" class="shot" data-full="/media/signin.webp"><img src="/media/signin-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Sign-in screen with Quick Connect" /><span class="data">Sign in</span></button></li>
-        </ul>
-        <dialog class="lightbox" data-lightbox aria-label="Screenshot">
-          <form method="dialog"><button class="icon-btn lightbox-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button></form>
-          <img data-lightbox-image alt="" />
-        </dialog>
       </section>
 
-      <!-- Download -->
-      <section class="section download" id="download">
+      <section class="section section-band" id="download" aria-labelledby="download-title">
         <div class="shell">
-          <div class="download-head reveal" data-reveal="clip">
-            <img src="/app-icon.svg" alt="" width="88" height="88" class="download-icon" />
-            <h2>Get MediaFlick.</h2>
-            <p>Free, open source, and pointed straight at your server. <span class="data" data-release-version>Latest release</span></p>
-          </div>
-          <div class="download-req reveal">
-            <span><b class="data">Desktop</b> Requires Jellyfin 10.11.0 or newer</span>
-            <span aria-hidden="true">·</span>
-            <span><b class="data">Companion plugin</b> Optional · Requires Jellyfin 12.0.0 or newer</span>
-          </div>
+          <header class="section-head section-head-row">
+            <div>
+              <p class="kicker data"><span>08</span> Download</p>
+              <h2 id="download-title">Download MediaFlick <span class="version data" data-release-version>latest</span></h2>
+            </div>
+            <p class="lede">
+              Desktop needs <b>Jellyfin 10.11.0</b> or newer. The optional Companion needs <b>Jellyfin 12.0.0</b> or newer.
+            </p>
+          </header>
+
           <div class="platforms">
-            <a class="platform reveal" href="https://github.com/phob/MediaFlick-Desktop/releases/latest" data-platform="windows" data-asset-suffix=".exe">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10 4.5v7H3zM11 4.3 21 3v8.5H11zM3 12.5h7v7L3 18.5zM11 12.5h10V21l-10-1.4z"/></svg>
-              <span class="platform-name">Windows</span>
-              <span class="data">Installer · x64 (portable zip on Releases)</span>
-              <span class="platform-note">Bundled libmpv, SVP 4 auto-detect, and automatic in-app updates.</span>
-            </a>
-            <a class="platform reveal" href="https://github.com/phob/MediaFlick-Desktop/releases/latest" data-platform="linux" data-asset-suffix="linux-x86_64.AppImage">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5c-2.2 0-3.4 1.8-3.4 4.4 0 1.3.2 2.3-.5 3.5-.9 1.5-2.6 3.3-2.6 5.7 0 .6.1 1.1.3 1.5-.9.4-1.8 1-1.8 1.9 0 1.4 2.2 1.4 3.6 2 1.2.5 1.8.6 2.4-.3.4.2 1.2.3 2 .3s1.6-.1 2-.3c.6.9 1.2.8 2.4.3 1.4-.6 3.6-.6 3.6-2 0-.9-.9-1.5-1.8-1.9.2-.4.3-.9.3-1.5 0-2.4-1.7-4.2-2.6-5.7-.7-1.2-.5-2.2-.5-3.5 0-2.6-1.2-4.4-3.4-4.4Zm-1.3 4.2c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1Zm2.6 0c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1ZM12 9.4c.9 0 2 .6 2 1s-1.1 1.1-2 1.1-2-.7-2-1.1 1.1-1 2-1Z"/></svg>
-              <span class="platform-name">Linux</span>
-              <span class="data">AppImage · x86_64</span>
-              <span class="platform-note">Bundled libmpv with Vulkan &amp; hardware decoding (OpenGL fallback) on X11 or XWayland.</span>
-            </a>
-            <a class="platform platform-alpha reveal" href="https://github.com/phob/MediaFlick-Desktop/releases/latest" data-platform="macos">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.8a4.9 4.9 0 0 0-4.1 2.5c-1.8 3.1-.5 7.6 1.2 10.1.8 1.2 1.8 2.6 3.1 2.5 1.3 0 1.7-.8 3.3-.8s2 .8 3.3.8c1.4 0 2.2-1.2 3-2.4a10 10 0 0 0 1.4-2.8 4.4 4.4 0 0 1-2.6-4.3ZM14 5.2A4.3 4.3 0 0 0 15 2a4.4 4.4 0 0 0-2.9 1.5 4.1 4.1 0 0 0-1 3.1c1.1.1 2.2-.5 2.9-1.4Z"/></svg>
-              <span class="platform-title-row">
-                <span class="platform-name">macOS</span>
-                <span class="platform-badge-alpha data">Untested alpha</span>
-              </span>
-              <span class="data">DMG · Apple silicon &amp; Intel · External mpv</span>
-              <span class="platform-note">Only run on Apple silicon VMs without a GPU (software video). Real Mac GPUs, audio, and Intel builds are untested; ad-hoc signed, needs external mpv.</span>
-            </a>
+            <article class="platform" data-platform="windows">
+              <header>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10 4.5v7H3zM11 4.3 21 3v8.5H11zM3 12.5h7v7L3 18.5zM11 12.5h10V21l-10-1.4z"/></svg>
+                <h3>Windows</h3>
+                <span class="data">x64</span>
+              </header>
+              <p>Bundled libmpv. Installed copies update themselves from GitHub Releases.</p>
+              <div class="platform-links">
+                <a class="btn btn-primary" href="https://github.com/phob/MediaFlick-Desktop/releases/latest" data-asset-suffix=".exe">Installer <span class="data">.exe</span></a>
+                <a class="btn btn-ghost" href="https://github.com/phob/MediaFlick-Desktop/releases/latest" data-asset-suffix="windows-x64.zip">Portable <span class="data">.zip</span></a>
+              </div>
+            </article>
+            <article class="platform" data-platform="linux">
+              <header>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5c-2.2 0-3.4 1.8-3.4 4.4 0 1.3.2 2.3-.5 3.5-.9 1.5-2.6 3.3-2.6 5.7 0 .6.1 1.1.3 1.5-.9.4-1.8 1-1.8 1.9 0 1.4 2.2 1.4 3.6 2 1.2.5 1.8.6 2.4-.3.4.2 1.2.3 2 .3s1.6-.1 2-.3c.6.9 1.2.8 2.4.3 1.4-.6 3.6-.6 3.6-2 0-.9-.9-1.5-1.8-1.9.2-.4.3-.9.3-1.5 0-2.4-1.7-4.2-2.6-5.7-.7-1.2-.5-2.2-.5-3.5 0-2.6-1.2-4.4-3.4-4.4Zm-1.3 4.2c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1Zm2.6 0c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1ZM12 9.4c.9 0 2 .6 2 1s-1.1 1.1-2 1.1-2-.7-2-1.1 1.1-1 2-1Z"/></svg>
+                <h3>Linux</h3>
+                <span class="data">x86_64</span>
+              </header>
+              <p>Bundled libmpv. Native Wayland or X11. Make it executable and run it.</p>
+              <div class="platform-links">
+                <a class="btn btn-primary" href="https://github.com/phob/MediaFlick-Desktop/releases/latest" data-asset-suffix="linux-x86_64.AppImage">AppImage</a>
+              </div>
+            </article>
+            <article class="platform platform-alpha" data-platform="macos">
+              <header>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.8a4.9 4.9 0 0 0-4.1 2.5c-1.8 3.1-.5 7.6 1.2 10.1.8 1.2 1.8 2.6 3.1 2.5 1.3 0 1.7-.8 3.3-.8s2 .8 3.3.8c1.4 0 2.2-1.2 3-2.4a10 10 0 0 0 1.4-2.8 4.4 4.4 0 0 1-2.6-4.3ZM14 5.2A4.3 4.3 0 0 0 15 2a4.4 4.4 0 0 0-2.9 1.5 4.1 4.1 0 0 0-1 3.1c1.1.1 2.2-.5 2.9-1.4Z"/></svg>
+                <h3>macOS</h3>
+                <span class="tag tag-alpha">Untested alpha</span>
+              </header>
+              <p>Needs external mpv, for example <code>brew install mpv</code>. Ad-hoc signed, not notarized. Only run on Apple silicon VMs without a GPU: real Mac GPUs, audio and Intel builds are untested.</p>
+              <div class="platform-links">
+                <a class="btn btn-ghost" href="https://github.com/phob/MediaFlick-Desktop/releases/latest" data-asset-suffix="macos-arm64.dmg">Apple silicon <span class="data">.dmg</span></a>
+                <a class="btn btn-ghost" href="https://github.com/phob/MediaFlick-Desktop/releases/latest" data-asset-suffix="macos-x86_64.dmg">Intel <span class="data">.dmg</span></a>
+              </div>
+            </article>
           </div>
-          <p class="download-more reveal">
-            Adding the Companion to Jellyfin 12+? Follow the
-            <a href="/companion/">3-step install guide</a>.
-            Building from source? Read
-            <a href="https://github.com/phob/MediaFlick-Desktop/blob/main/BUILDING.md" rel="noreferrer">BUILDING.md</a>.
+
+          <p class="download-more">
+            Adding the plugin to Jellyfin 12? <a href="/companion/">Install the Companion</a>.
+            Building from source? Read <a href="https://github.com/phob/MediaFlick-Desktop/blob/main/BUILDING.md" rel="noreferrer">BUILDING.md</a>.
           </p>
         </div>
       </section>
@@ -832,25 +549,36 @@ script-opts-append=svp-enabled=yes</code></pre>
       <div class="shell footer-grid">
         <div>
           <a class="brand" href="#top">
-            <img class="brand-icon" src="/app-icon.svg" alt="" width="26" height="26" />
+            <img class="brand-icon" src="/app-icon.svg" alt="" width="24" height="24" />
             <span class="wordmark">Media<b>Flick</b></span>
           </a>
-          <p class="footer-note">A native Jellyfin desktop client for people who care how their library feels and what plays the video. Not affiliated with the Jellyfin project.</p>
+          <p class="footer-note">A Jellyfin desktop client. Not affiliated with the Jellyfin project.</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/phob/MediaFlick-Desktop" rel="noreferrer">GitHub</a>
           <a href="https://github.com/phob/MediaFlick-Desktop/releases" rel="noreferrer">Releases</a>
-          <a href="/companion/">Install the Companion</a>
           <a href="https://github.com/phob/MediaFlick-Desktop/blob/main/CHANGELOG.md" rel="noreferrer">Changelog</a>
+          <a href="/companion/">Companion</a>
           <a href="https://github.com/phob/MediaFlick-Desktop/blob/main/LICENSE" rel="noreferrer">GPL-2.0-or-later</a>
         </nav>
         <p class="footer-credits">
-          Screens show Jellyfin's public demo server, with public-domain films and
-          <i>Caminandes</i> © Blender Foundation (CC BY), and a private server running the
-          Companion for calendar, requests, ratings, franchises, and the Living Library. Poster art belongs to
-          its owners.
+          Screens come from Jellyfin's public demo server, with public-domain films and
+          <i>Caminandes</i> © Blender Foundation (CC BY), and from a private server running the
+          Companion. Poster art belongs to its owners.
         </p>
       </div>
     </footer>
+
+    <dialog class="lightbox" data-lightbox aria-label="Screenshot">
+      <div class="lightbox-bar">
+        <p class="data"><span data-lightbox-count>1 / 1</span> <span data-lightbox-caption></span></p>
+        <div class="lightbox-controls">
+          <button type="button" class="btn btn-ghost btn-sm" data-lightbox-prev aria-label="Previous screen">←</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-lightbox-next aria-label="Next screen">→</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-lightbox-close aria-label="Close">Esc</button>
+        </div>
+      </div>
+      <img data-lightbox-image alt="" />
+    </dialog>
   </body>
 </html>

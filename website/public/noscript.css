@@ -1,0 +1,11 @@
+[role="tablist"] { display: none; }
+
+.stage-panel[hidden] { display: block !important; }
+
+.suite-panel[hidden],
+.player-panel[hidden] { display: grid !important; }
+
+.stage-panel + .stage-panel { border-top: 1px solid var(--line-strong); }
+
+.suite-panel + .suite-panel,
+.player-panel + .player-panel { margin-top: clamp(3rem, 6vw, 4.5rem); }

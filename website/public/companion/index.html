@@ -18,10 +18,10 @@
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
 
-    <header class="chrome">
+    <header class="chrome" data-scrolled>
       <div class="shell chrome-row">
         <a class="brand" href="/" aria-label="MediaFlick home">
-          <img class="brand-icon" src="/app-icon.svg" alt="" width="30" height="30" />
+          <img class="brand-icon" src="/app-icon.svg" alt="" width="28" height="28" />
           <span class="wordmark">Media<b>Flick</b></span>
         </a>
         <div class="chrome-actions">
@@ -34,45 +34,22 @@
     </header>
 
     <main id="main">
-      <section class="section install">
+      <section class="install">
         <div class="shell">
-          <div class="rail"><span class="rail-mark"></span><p class="data">Companion · Install</p><span class="rail-rule"></span></div>
-          <div class="section-head">
-            <h1>Install the MediaFlick Companion.</h1>
-            <p>
-              The Companion is an optional Jellyfin server plugin. A server admin sets it up
-              once to connect Seerr, Sonarr, Radarr, MDBList, and TMDB — and every MediaFlick
-              Desktop user on the server gets those features without ever seeing an API key or
-              internal service address.
+          <header class="section-head">
+            <p class="kicker data"><span>Companion</span> Jellyfin plugin · install guide</p>
+            <h1 class="install-title">Install the MediaFlick Companion.</h1>
+            <p class="lede">
+              An optional Jellyfin plugin. A server administrator connects Seerr, Sonarr, Radarr,
+              MDBList and TMDB once, and every MediaFlick Desktop user on the server gets Living
+              Library, requests, franchises and ratings without seeing a key or a service address.
             </p>
-          </div>
+          </header>
 
           <p class="install-requires">
             <span class="data">Requires</span>
-            <span><b>Jellyfin 12.0.0 or newer.</b> Older servers won't list the Companion in their plugin catalog (MediaFlick Desktop still works fully on Jellyfin 10.11+ without it).</span>
+            <span><b>Jellyfin 12.0.0 or newer.</b> Older servers don't list the plugin. MediaFlick Desktop works fully on Jellyfin 10.11 without it.</span>
           </p>
-
-          <div class="install-split">
-            <div class="install-card">
-              <p class="data">Stays on your server</p>
-              <ul>
-                <li>Encrypted provider credentials (ASP.NET Data Protection)</li>
-                <li>Internal URLs for Seerr, Sonarr, Radarr, MDBList, and TMDB</li>
-                <li>Shared, quota-aware MDBList rating cache across all users</li>
-                <li>Typed, Jellyfin-authenticated endpoints — no generic proxy</li>
-              </ul>
-            </div>
-            <div class="install-card install-card-accent">
-              <p class="data">Unlocks in MediaFlick Desktop</p>
-              <ul>
-                <li>Live Sonarr &amp; Radarr status on Requests and the Home Timeline</li>
-                <li>Living Library: download and upgrade progress pills, ghost seasons and episodes, binge-guard prompts, and ready-to-play alerts for admins and unrestricted accounts</li>
-                <li>Seerr Discover, movie requests, and missing-season requests</li>
-                <li>TMDB movie franchises split into owned and missing</li>
-                <li>Up to twelve rating sources on cards, previews, and details</li>
-              </ul>
-            </div>
-          </div>
 
           <ol class="install-steps">
             <li class="install-step">
@@ -80,7 +57,7 @@
               <div>
                 <h2>Add the plugin repository</h2>
                 <p>
-                  In Jellyfin, go to <b>Dashboard → Plugins → Repositories</b>, add a repository
+                  In Jellyfin, open <b>Dashboard → Plugins → Repositories</b>, add a repository
                   named <b>MediaFlick Companion</b> with this URL, and save.
                 </p>
                 <div class="repo-url">
@@ -107,26 +84,32 @@
               <div>
                 <h2>Restart Jellyfin</h2>
                 <p>
-                  Jellyfin loads newly installed plugins on startup. Restart from the
-                  <b>Dashboard</b>, or restart the Jellyfin service or container.
+                  Jellyfin loads new plugins at startup. Restart from the <b>Dashboard</b>, or
+                  restart the Jellyfin service or container.
                 </p>
               </div>
             </li>
           </ol>
 
-          <div class="install-after">
-            <h2>Configure only what you run</h2>
-            <p>
-              Open <b>Dashboard → Plugins → MediaFlick Companion</b> to hook up Seerr, Sonarr,
-              Radarr, MDBList, or TMDB — every integration is optional and has its own connection
-              test. MediaFlick Desktop discovers the plugin automatically and reports which
-              features are active under <b>Settings → MediaFlick Companion</b>. Future plugin
-              updates arrive through the same repository.
-            </p>
-            <p>
-              See the <a href="https://github.com/phob/MediaFlick-Desktop/blob/main/plugin/README.md" rel="noreferrer">administrator guide</a>
-              for credential storage, Seerr user mapping, and MDBList quota details.
-            </p>
+          <div class="install-split">
+            <div>
+              <h2 class="install-sub">Configure only what you run</h2>
+              <p>
+                Open <b>Dashboard → Plugins → MediaFlick Companion</b> to connect Seerr, Sonarr,
+                Radarr, MDBList or TMDB. Each is optional and has its own connection test. Desktop
+                finds the plugin by itself and lists the active features under
+                <b>Settings → MediaFlick Companion</b>. Updates arrive through the same repository.
+              </p>
+              <p>
+                The <a href="https://github.com/phob/MediaFlick-Desktop/blob/main/plugin/README.md" rel="noreferrer">administrator guide</a>
+                covers credential storage, Seerr user mapping and the MDBList quota.
+              </p>
+            </div>
+            <dl class="specs specs-stack">
+              <div><dt class="data">Stays on the server</dt><dd>Provider keys and internal URLs, encrypted with ASP.NET Data Protection.</dd></div>
+              <div><dt class="data">Reaches Desktop</dt><dd>Typed answers through Jellyfin-authenticated endpoints. No generic proxy.</dd></div>
+              <div><dt class="data">Shared</dt><dd>One quota-aware MDBList rating cache for every user.</dd></div>
+            </dl>
           </div>
         </div>
       </section>
@@ -136,10 +119,10 @@
       <div class="shell footer-grid">
         <div>
           <a class="brand" href="/">
-            <img class="brand-icon" src="/app-icon.svg" alt="" width="26" height="26" />
+            <img class="brand-icon" src="/app-icon.svg" alt="" width="24" height="24" />
             <span class="wordmark">Media<b>Flick</b></span>
           </a>
-          <p class="footer-note">A native Jellyfin desktop client for people who care how their library feels and what plays the video. Not affiliated with the Jellyfin project.</p>
+          <p class="footer-note">A Jellyfin desktop client. Not affiliated with the Jellyfin project.</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/phob/MediaFlick-Desktop" rel="noreferrer">GitHub</a>
