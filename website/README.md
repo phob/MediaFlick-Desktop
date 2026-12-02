@@ -3,8 +3,9 @@
 This directory contains the static landing page for `flick.media`. It has no
 build step and does not share dependencies with the desktop UI:
 `public/index.html`, `public/styles.css`, `public/motion.css`, `public/site.js`,
-`public/motion.js`, `public/accent.js`, `public/noscript.css`, the fonts in
-`public/fonts`, and the screenshots and loops in `public/media`.
+`public/motion.js`, `public/backdrop.js`, `public/toys.js`, `public/accent.js`,
+`public/noscript.css`, the fonts in `public/fonts`, and the screenshots and
+loops in `public/media`.
 
 `public/companion/` is the Companion's install guide (`/companion/`, with
 `copy.js` for its copy button) and its Jellyfin plugin repository
@@ -51,38 +52,51 @@ button. iPads, which report a Mac, get no platform pick.
 
 ## Motion
 
-Motion lives in `motion.css` and `motion.js`, which both pages load; `site.js`
-keeps only what is specific to the landing page. Every continuous animation
-sits behind `prefers-reduced-motion: no-preference`, and `styles.css` stops any
-other under `reduce`.
+Motion lives in `motion.css`, `motion.js`, `backdrop.js`, and `toys.js`, which
+both pages load through `motion.js`; `site.js` keeps only what is specific to
+the landing page. Every continuous animation sits behind
+`prefers-reduced-motion: no-preference`, `backdrop.js` freezes to a single
+static composition under `reduce` and pauses when `document.hidden` is true, and
+`styles.css` stops any remaining transitions or animations under `reduce`.
 
-- **Backdrop.** Three accent-tinted light fields drift slowly behind both pages
-  (18–26 s, transform only) and fade to a new accent when one is picked. A beam
-  sweeps across the hero's and the bands' hairline grid, and the hero and
-  Living Library glows breathe.
-- **Header.** A 2px line under the header shows how far you've read (a scroll
-  timeline where supported, `--scroll-p` from `motion.js` elsewhere), and the
-  nav underline slides to the section in view.
-- **Hero.** The headline, the lede with its buttons and the screen rise in
-  turn, the screen's corner ticks lock once, and the screen settles back as it
-  scrolls away. The primary button shows a sheen on hover and presses in.
-- **Living Library.** While the section is in view and you haven't touched it,
-  the spotlight steps through its four parts every 4.5 seconds, with a progress
-  line on the active button. Hovering or focusing pauses it; a click or tap
-  stops it for good. The active outline pings and each zoom focuses in.
-- **Reveals.** Section headings and grid items (cards, feature cards, tiles,
-  screens, download cards, install steps) fade up in a stagger; cards lift and
-  catch a light that follows the pointer.
-- **Playback and the Companion.** The segment seek bar's playhead runs across
-  Recap, Intro and Credits, lighting each and showing a Skip intro countdown;
-  Downloading and Searching pulse; tab panels and External mpv rows slide in;
-  packets run along the schematic's wires and the plugin's halo breathes; the
-  lightbox fades in and between screens.
+- **Interactive cinema backdrop (`backdrop.js`).** A zero-dependency 2D canvas
+  (DPR capped at 2) renders volumetric projector light cones, drifting luminous
+  film-frame geometry with magnetic corner lock and signal-constellation
+  sightlines, and reactive cinema dust motes behind both `/` and `/companion/`.
+  The backdrop shifts atmosphere with the section in view, stretches softly with
+  scroll velocity, ripples on clicks and interactive toy actions, and sweeps an
+  accent color-wave shockwave (paired with `.accent-wave`) from whichever accent
+  dot or swatch you click.
+- **Header and controls.** A 2px line under the header shows reading progress,
+  the nav underline and segmented tab indicators slide with spring overshoot,
+  primary buttons apply subtle magnetic pull and hover sheen, accent dots and
+  format chips (`EPUB`–`CBT`) bounce playfully, and monospace section kickers
+  run a brief optical decode shimmer as they enter view.
+- **Hero and cards.** The headline, lede and stage rise in turn, corner
+  viewfinder ticks lock in, and cards, tiles, platform boxes and the hero stage
+  follow the mouse with spring-damped 3D tilt and specular rim light.
+- **Living Library (`toys.js`).** While in view and untouched, the spotlight
+  cycles through its four regions every 4.5 seconds with a progress line on the
+  active button; hovering or focusing pauses it and clicking stops it. A
+  spring-damped four-corner optical reticle glides across the 1883 screenshot
+  from region to region with a focus-lock scanline and a spring-bouncing loupe
+  zoom.
+- **Interactive Companion topology (`toys.js`).** Hovering, focusing or clicking
+  any service chip (`Seerr`, `Sonarr`, `Radarr`, `MDBList`, `TMDB`) or the
+  Companion vault launches glowing packet bursts from Desktop through the
+  encrypted Jellyfin Companion shield to that fixed-origin service and back.
+- **Playable segment-skip demo (`toys.js`).** The timeline auto-plays smoothly
+  when untouched, lets visitors hover or drag to scrub with a live timecode
+  tooltip, jump straight to Recap, Intro or Credits markers, click **Skip intro**
+  to warp past the intro with a flash confirmation (`Skipped → 2:10`), and click
+  any of the four skip-mode cards (`Always skip`, `Ask me`, `Never`,
+  `Don't show`) to preview its behavior live.
 - **Recordings.** Loops play only while on screen and selected, and pause when
   their tab is left.
 
-Under reduced motion nothing moves: no drift, beams, reveals, cycling or seek
-loop, and the recordings wait with their own controls instead of a toggle.
+Under reduced motion nothing moves continuously: the canvas renders static with
+zero animation frames, no beams, reveals, cycling, tilt or seek loop run, and
+recordings wait with their own controls instead of a toggle.
 
 ## Run locally
 
@@ -137,14 +151,17 @@ every request waiting for the keyring. It fails on:
   the arrow keys and buttons, close on Esc, and return focus
 - a hero download button that doesn't name the platform and link its release
   asset, or a download link that doesn't point at its asset
-- a backdrop or seek-bar playhead that doesn't move, a reading-progress line
-  that doesn't follow the scroll, or a nav underline that doesn't slide to the
-  section's link
-- a Living Library spotlight that doesn't step on its own while in view, or
-  keeps stepping after a click
-- under reduced motion, any running animation, a cycling spotlight,
-  recordings that play or lack controls, or hidden content; without
-  JavaScript, a hidden panel or a video without controls
+- a backdrop canvas or seek-bar playhead that doesn't animate across frames, a
+  playable segment-skip demo that doesn't skip past Intro, a Companion topology
+  that doesn't fire packet bursts, an accent switch that doesn't trigger a
+  color-wave, a reading-progress line that doesn't follow the scroll, or a nav
+  underline that doesn't slide to the section's link
+- a Living Library spotlight or gliding reticle that doesn't step on its own
+  while in view, or keeps stepping after a click
+- under reduced motion, any running CSS animation, advancing canvas frame,
+  advancing seek bar, cycling spotlight, recordings that play or lack controls,
+  or hidden content; without JavaScript, a hidden panel or a video without
+  controls
 - an install guide that does not show the repository URL, its three steps and
   the Jellyfin 12.0.0 minimum, link back to the overview, keep the chosen
   accent, or whose copy button does not copy the URL

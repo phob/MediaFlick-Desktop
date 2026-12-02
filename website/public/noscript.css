@@ -1,5 +1,9 @@
 [role="tablist"],
-.dots { display: none; }
+.dots,
+.seek-pill,
+.seek-time,
+.seek-toast,
+.spot-reticle { display: none; }
 
 .stage-panel[hidden],
 .stage-caption[hidden] { display: block !important; }
@@ -10,4 +14,6 @@
 
 .player-panel + .player-panel { margin-top: clamp(3rem, 6vw, 4.5rem); }
 
-.spots button { cursor: default; }
+.spots button,
+.service-chip,
+.seek-mark { cursor: default; }

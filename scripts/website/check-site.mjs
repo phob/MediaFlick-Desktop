@@ -305,24 +305,73 @@ try {
     if (result.assets.failed.length) fail(name, `images do not decode: ${result.assets.failed.join(", ")}`)
     for (const video of result.assets.videos) if (!video.ok) fail(name, `video did not load: ${video.src}`)
 
-    step(`${name}: living motion`)
+    step(`${name}: living motion and interactive toys`)
     await scrollTo(".seekbar", "center")
     await sleep(400)
     result.motion = await page.evaluate(`(async () => {
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
       const running = (selector) => [...document.querySelectorAll(selector)].flatMap((element) => element.getAnimations()).filter((animation) => animation.playState === "running")
-      const rail = running(".seek-rail")[0]
-      const before = rail ? Number(rail.currentTime) : null
-      await new Promise((resolve) => setTimeout(resolve, 600))
+      const canvas = document.querySelector(".cinema-canvas")
+      const framesBefore = Number(canvas?.dataset.backdropFrames ?? 0)
+      const bar = document.querySelector("[data-seekbar]")
+      const seekBefore = Number(bar?.dataset.seekProgress ?? 0)
+      await wait(600)
+      const framesAfter = Number(canvas?.dataset.backdropFrames ?? 0)
+      const seekAfter = Number(bar?.dataset.seekProgress ?? 0)
+      const ctx = canvas?.getContext("2d")
+      let painted = false
+      if (ctx && canvas.width > 0 && canvas.height > 0) {
+        const sample = ctx.getImageData(0, 0, canvas.width, Math.min(canvas.height, 240)).data
+        for (let i = 3; i < sample.length; i += 64) if (sample[i] > 0) { painted = true; break }
+      }
+
+      document.querySelector('[data-seek-segment="intro"]')?.click()
+      await wait(120)
+      const skipButton = document.querySelector("[data-seek-skip]")
+      const introReady = bar?.dataset.seekSegment === "intro" && Boolean(skipButton?.hasAttribute("data-visible"))
+      skipButton?.click()
+      await wait(140)
+      const afterSkip = {
+        progress: Number(bar?.dataset.seekProgress ?? 0),
+        count: Number(bar?.dataset.skipCount ?? 0),
+        toast: document.querySelector("[data-seek-toast]")?.textContent.trim() ?? "",
+      }
+      document.querySelector('[data-skip-mode="hide"]')?.click()
+      const hiddenMode = bar?.dataset.seekMode ?? ""
+      document.querySelector('[data-skip-mode="ask"]')?.click()
+
+      const schematic = document.querySelector(".schematic")
+      schematic?.scrollIntoView({ block: "center", behavior: "instant" })
+      await wait(180)
+      schematic?.querySelector('[data-service="sonarr"]')?.click()
+      await wait(120)
+      schematic?.querySelector('[data-service="mdblist"]')?.click()
+      await wait(120)
+      const topology = {
+        service: schematic?.dataset.activeService ?? "",
+        bursts: Number(schematic?.dataset.burstCount ?? 0),
+      }
+
       const progress = () => parseFloat(getComputedStyle(document.querySelector(".chrome"), "::after").scale)
       scrollTo({ top: 0, behavior: "instant" })
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       const top = progress()
       scrollTo({ top: (document.documentElement.scrollHeight - innerHeight) / 2, behavior: "instant" })
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      return { backdrop: running(".backdrop i").length, seekbar: rail ? Number(rail.currentTime) - before : 0, progress: { top, middle: progress() } }
+      return {
+        backdrop: running(".backdrop i").length,
+        canvas: { state: canvas?.dataset.backdropState ?? "", delta: framesAfter - framesBefore, width: canvas?.width ?? 0, height: canvas?.height ?? 0, painted },
+        seekDelta: Math.abs(seekAfter - seekBefore),
+        seekToy: { introReady, ...afterSkip, hiddenMode },
+        topology,
+        progress: { top, middle: progress() },
+      }
     })()`)
     const motion = result.motion
-    if (motion.backdrop < 3 || motion.seekbar < 300) fail(name, `the backdrop or the seek bar is not moving: ${JSON.stringify(motion)}`)
+    if (motion.backdrop < 3 || motion.seekDelta < 0.015) fail(name, `the backdrop or the seek bar is not moving: ${JSON.stringify(motion)}`)
+    if (motion.canvas.state !== "running" || motion.canvas.delta < 3 || !motion.canvas.painted || motion.canvas.width === 0) fail(name, `the interactive canvas backdrop did not render across frames: ${JSON.stringify(motion.canvas)}`)
+    if (!motion.seekToy.introReady || motion.seekToy.progress < 0.22 || motion.seekToy.count < 1 || !motion.seekToy.toast.includes("2:10") || motion.seekToy.hiddenMode !== "hide") fail(name, `the playable segment-skip demo did not respond: ${JSON.stringify(motion.seekToy)}`)
+    if (motion.topology.service !== "mdblist" || motion.topology.bursts < 2) fail(name, `the Companion topology did not launch packet bursts: ${JSON.stringify(motion.topology)}`)
     if (!(motion.progress.top < 0.02) || Math.abs(motion.progress.middle - 0.5) > 0.05) fail(name, `the reading progress line does not follow the scroll: ${JSON.stringify(motion.progress)}`)
 
     step(`${name}: navigation tracking`)
@@ -424,12 +473,13 @@ try {
       active: document.querySelector("[data-living]").dataset.spot,
       pressed: [...document.querySelectorAll("[data-spot-button]")].filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.dataset.spotButton),
       lit: [...document.querySelectorAll(".spot")].filter((element) => getComputedStyle(element).opacity === "1" && element.getBoundingClientRect().width > 0).map((element) => element.className.replace("spot ", "")),
+      reticle: document.querySelector(".spot-reticle")?.dataset.reticleSpot ?? "",
       loupe: [...document.querySelectorAll(".loupe img")].filter((image) => image.getBoundingClientRect().height > 0 && image.naturalWidth > 0).map((image) => image.className),
       pointer: getComputedStyle(document.querySelector('[data-spot-button="${spot}"]')).cursor,
     })`)
     const checkSpot = async (spot, how) => {
       const lit = metrics.mobile ? [] : [`spot-${spot}`]
-      const settled = (state) => state.active === spot && state.pressed.join() === spot && state.lit.join() === lit.join() && state.loupe.join() === `loupe-${spot}` && state.pointer === "pointer"
+      const settled = (state) => state.active === spot && state.pressed.join() === spot && state.lit.join() === lit.join() && state.reticle === spot && state.loupe.join() === `loupe-${spot}` && state.pointer === "pointer"
       let state = await spotState(spot)
       for (let attempt = 0; attempt < 8 && !settled(state); attempt++) {
         await sleep(200)
@@ -506,6 +556,8 @@ try {
     await scrollTo("#browsing .swatches", "center")
     result.accent = await page.evaluate(`(async () => {
       const primary = () => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim()
+      const canvasWavesBefore = Number(document.querySelector(".cinema-canvas")?.dataset.waveCount ?? 0)
+      const domWavesBefore = Number(document.querySelector(".accent-wave")?.dataset.waveCount ?? 0)
       const visible = !document.querySelector("[data-swatches]").hidden
       document.querySelector('.swatches [data-accent-choice="amber"]').click()
       await new Promise((resolve) => setTimeout(resolve, 100))
@@ -514,10 +566,12 @@ try {
       if (dots) document.querySelector('.dots [data-accent-choice="violet"]').click()
       const violet = primary()
       document.querySelector('.swatches [data-accent-choice="signal"]').click()
-      return { visible, amber, dots, violet, after: primary() }
+      const canvasWavesAfter = Number(document.querySelector(".cinema-canvas")?.dataset.waveCount ?? 0)
+      const domWavesAfter = Number(document.querySelector(".accent-wave")?.dataset.waveCount ?? 0)
+      return { visible, amber, dots, violet, after: primary(), canvasWaves: canvasWavesAfter - canvasWavesBefore, domWaves: domWavesAfter - domWavesBefore }
     })()`)
     const accent = result.accent
-    if (!accent.visible || accent.amber.primary !== "#ffbd4a" || accent.amber.pressed.some((value) => value !== "true") || accent.amber.stored !== "amber" || accent.after !== "#2bff88" || (accent.dots && accent.violet !== "#b69cff")) fail(name, `accent swatches did not recolor the page: ${JSON.stringify(accent)}`)
+    if (!accent.visible || accent.amber.primary !== "#ffbd4a" || accent.amber.pressed.some((value) => value !== "true") || accent.amber.stored !== "amber" || accent.after !== "#2bff88" || (accent.dots && accent.violet !== "#b69cff") || accent.canvasWaves < 2 || accent.domWaves < 2) fail(name, `accent swatches did not recolor the page with a color-wave: ${JSON.stringify(accent)}`)
 
     await scrollTo("#screens .shots", "center")
     const shotCount = await page.evaluate(`document.querySelectorAll("a[data-shot]").length`)
@@ -578,17 +632,29 @@ try {
   const livingReduced = await page.evaluate(`({ active: document.querySelector("[data-living]").dataset.spot, cycling: document.querySelector("[data-living]").hasAttribute("data-cycling") })`)
   await page.evaluate(`document.querySelector("#playback").scrollIntoView({ behavior: "instant" })`)
   await sleep(1200)
-  report.reducedMotion = await page.evaluate(`({
-    running: document.getAnimations().filter((animation) => animation instanceof CSSAnimation && animation.timeline instanceof DocumentTimeline && animation.playState === "running").map((animation) => animation.animationName),
-    motionClass: document.documentElement.classList.contains("motion"),
-    videos: [...document.querySelectorAll("video[data-loop]")].map((video) => ({ paused: video.paused, controls: video.controls })),
-    toggles: [...document.querySelectorAll("[data-video-toggle]")].map((toggle) => toggle.hidden),
-    hiddenReveals: [...document.querySelectorAll(".reveal")].filter((element) => getComputedStyle(element).opacity !== "1").length,
-    escapedControls: [...document.querySelectorAll("video[controls]")].filter((video) => { const own = video.getBoundingClientRect(); const box = video.parentElement.getBoundingClientRect(); return own.width > box.width + 1 || own.height > box.height + 1 || own.right > box.right + 1 || own.bottom > box.bottom + 1 }).map((video) => video.currentSrc || video.querySelector("source").getAttribute("src")),
-  })`)
+  report.reducedMotion = await page.evaluate(`(async () => {
+    const canvas = document.querySelector(".cinema-canvas")
+    const bar = document.querySelector("[data-seekbar]")
+    const framesBefore = Number(canvas?.dataset.backdropFrames ?? -1)
+    const seekBefore = bar?.dataset.seekProgress ?? ""
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    return {
+      running: document.getAnimations().filter((animation) => animation instanceof CSSAnimation && animation.timeline instanceof DocumentTimeline && animation.playState === "running").map((animation) => animation.animationName),
+      motionClass: document.documentElement.classList.contains("motion"),
+      canvasState: canvas?.dataset.backdropState ?? "",
+      canvasFrames: [framesBefore, Number(canvas?.dataset.backdropFrames ?? -1)],
+      seekFrozen: seekBefore === (bar?.dataset.seekProgress ?? ""),
+      videos: [...document.querySelectorAll("video[data-loop]")].map((video) => ({ paused: video.paused, controls: video.controls })),
+      toggles: [...document.querySelectorAll("[data-video-toggle]")].map((toggle) => toggle.hidden),
+      hiddenReveals: [...document.querySelectorAll(".reveal")].filter((element) => getComputedStyle(element).opacity !== "1").length,
+      escapedControls: [...document.querySelectorAll("video[controls]")].filter((video) => { const own = video.getBoundingClientRect(); const box = video.parentElement.getBoundingClientRect(); return own.width > box.width + 1 || own.height > box.height + 1 || own.right > box.right + 1 || own.bottom > box.bottom + 1 }).map((video) => video.currentSrc || video.querySelector("source").getAttribute("src")),
+    }
+  })()`)
   const reduced = report.reducedMotion
   reduced.living = livingReduced
   if (reduced.running.length) fail("reduced-motion", `animations still run: ${[...new Set(reduced.running)].join(", ")}`)
+  if (reduced.canvasState !== "static" || reduced.canvasFrames[0] !== 0 || reduced.canvasFrames[1] !== 0) fail("reduced-motion", `the interactive canvas did not stay static under reduced motion: ${JSON.stringify(reduced)}`)
+  if (!reduced.seekFrozen) fail("reduced-motion", `the seek bar kept advancing under reduced motion`)
   if (livingReduced.cycling || livingReduced.active !== "arriving") fail("reduced-motion", `the Living Library cycles under reduced motion: ${JSON.stringify(livingReduced)}`)
   if (reduced.motionClass || reduced.hiddenReveals || reduced.videos.some((video) => !video.paused || !video.controls) || reduced.toggles.some((hidden) => !hidden)) fail("reduced-motion", JSON.stringify(reduced))
   if (reduced.escapedControls.length) fail("reduced-motion", `videos with controls are scaled past their frame: ${reduced.escapedControls.join(", ")}`)
@@ -649,21 +715,26 @@ try {
     await sleep(400)
     await page.evaluate(`localStorage.setItem("mf-accent", "cobalt")`)
     await navigate(`${siteUrl}companion/`)
-    await sleep(400)
+    await sleep(750)
     const guide = await page.evaluate(`(async () => {
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
       const accent = { value: document.documentElement.dataset.accent, pressed: document.querySelector('[data-accent-choice="cobalt"]').getAttribute("aria-pressed") }
       localStorage.removeItem("mf-accent")
       await document.fonts.ready
+      const canvas = document.querySelector(".cinema-canvas")
+      const framesBefore = Number(canvas?.dataset.backdropFrames ?? 0)
       const button = document.querySelector("[data-copy]")
       const visible = !!button && !button.hidden && getComputedStyle(button).display !== "none"
       button?.click()
-      await wait(300)
+      await wait(350)
+      const framesAfter = Number(canvas?.dataset.backdropFrames ?? 0)
       const copied = await navigator.clipboard.readText().catch((error) => "error: " + error)
       return {
         title: document.title,
         heading: document.querySelector("h1")?.textContent.trim(),
         steps: [...document.querySelectorAll(".install-step h2")].map((heading) => heading.textContent.trim()),
+        hiddenSteps: [...document.querySelectorAll(".install-step")].filter((step) => parseFloat(getComputedStyle(step).opacity) < 0.99).length,
+        canvas: { state: canvas?.dataset.backdropState ?? "", delta: framesAfter - framesBefore },
         url: document.querySelector("[data-copy-source]")?.textContent.trim(),
         requires: document.querySelector(".install-requires")?.textContent.replace(/\\s+/g, " ").trim(),
         copyVisible: visible,
@@ -680,7 +751,8 @@ try {
       }
     })()`)
     if (guide.url !== REPOSITORY_URL) fail(`companion-${name}`, `repository URL is ${guide.url}`)
-    if (guide.steps.length !== 3) fail(`companion-${name}`, `the guide has ${guide.steps.length} steps`)
+    if (guide.steps.length !== 3 || guide.hiddenSteps > 0) fail(`companion-${name}`, `the guide steps are missing or hidden: ${JSON.stringify({ steps: guide.steps, hiddenSteps: guide.hiddenSteps })}`)
+    if (guide.canvas.state !== "running" || guide.canvas.delta < 2) fail(`companion-${name}`, `the companion backdrop canvas is not animating: ${JSON.stringify(guide.canvas)}`)
     if (!guide.requires?.includes("Jellyfin 12.0.0 or newer")) fail(`companion-${name}`, `the guide does not state the Jellyfin 12.0.0 minimum: ${guide.requires}`)
     if (!guide.copyVisible) fail(`companion-${name}`, "copy button is hidden")
     if (guide.copied !== REPOSITORY_URL || guide.copyLabel !== "Copied") fail(`companion-${name}`, `copy button put ${JSON.stringify(guide.copied)} on the clipboard (label ${guide.copyLabel})`)

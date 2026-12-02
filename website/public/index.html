@@ -27,7 +27,8 @@
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <div class="backdrop" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="backdrop" aria-hidden="true"><canvas class="cinema-canvas" aria-hidden="true"></canvas><i></i><i></i><i></i></div>
+    <div class="accent-wave" aria-hidden="true"></div>
 
     <header class="chrome" data-chrome>
       <div class="shell chrome-row">
@@ -130,6 +131,7 @@
                 <span class="spot spot-upgrade" aria-hidden="true"></span>
                 <span class="spot spot-ghost" aria-hidden="true"></span>
                 <span class="spot spot-queue" aria-hidden="true"></span>
+                <span class="spot-reticle" aria-hidden="true"><i></i><i></i><i></i><i></i><b class="spot-scan"></b></span>
               </a>
               <figcaption class="caption"><span class="data">1883</span> Three episodes arriving, one upgrade, Seasons 2 and 3 not on disk yet.</figcaption>
             </figure>
@@ -244,22 +246,23 @@
               <h3 class="reveal">Provider keys stay on the server.</h3>
               <p>Desktop holds no API keys and no service addresses. An administrator sets up the plugin once, and it answers only typed, Jellyfin-authenticated requests.</p>
             </div>
-            <div class="schematic reveal" role="img" aria-label="MediaFlick Desktop talks only to Jellyfin through typed, authenticated endpoints. The Companion plugin inside Jellyfin 12 holds encrypted credentials and calls Seerr, Sonarr, Radarr, MDBList and TMDB at fixed addresses.">
+            <div class="schematic reveal" role="region" aria-label="MediaFlick Desktop talks only to Jellyfin through typed, authenticated endpoints. The Companion plugin inside Jellyfin 12 holds encrypted credentials and calls Seerr, Sonarr, Radarr, MDBList and TMDB at fixed addresses.">
               <div class="node">
                 <p class="node-label data">Client</p>
                 <p class="node-title">MediaFlick Desktop</p>
                 <ul class="node-facts data"><li>Jellyfin sign-in</li><li class="is-zero">0 provider keys</li><li class="is-zero">0 service URLs</li></ul>
               </div>
-              <div class="wire"><span class="wire-line"><i></i><i></i></span><span class="wire-label data">Typed endpoints · Jellyfin auth</span></div>
+              <div class="wire"><span class="wire-line"><i></i><i></i><span class="wire-burst" aria-hidden="true"></span></span><span class="wire-label data">Typed endpoints · Jellyfin auth</span></div>
               <div class="node node-server">
+                <span class="vault-shield" aria-hidden="true"></span>
                 <p class="node-label data">Jellyfin 12.0+</p>
                 <p class="node-title">MediaFlick Companion</p>
                 <ul class="node-facts data"><li>Keys encrypted · ASP.NET Data Protection</li><li>Shared MDBList cache</li><li>No generic proxy</li></ul>
               </div>
-              <div class="wire"><span class="wire-line"><i></i><i></i></span><span class="wire-label data">Fixed origins</span></div>
+              <div class="wire"><span class="wire-line"><i></i><i></i><span class="wire-burst" aria-hidden="true"></span></span><span class="wire-label data">Fixed origins</span></div>
               <div class="node">
                 <p class="node-label data">Services</p>
-                <ul class="node-services data"><li>Seerr</li><li>Sonarr</li><li>Radarr</li><li>MDBList</li><li>TMDB</li></ul>
+                <ul class="node-services data"><li><button type="button" class="service-chip" data-service="seerr">Seerr</button></li><li><button type="button" class="service-chip" data-service="sonarr">Sonarr</button></li><li><button type="button" class="service-chip" data-service="radarr">Radarr</button></li><li><button type="button" class="service-chip" data-service="mdblist">MDBList</button></li><li><button type="button" class="service-chip" data-service="tmdb">TMDB</button></li></ul>
               </div>
             </div>
             <p class="boundary-actions">
@@ -344,18 +347,20 @@
               <h3>Segment skipping</h3>
               <p>Intros, recaps, credits and commercials, each set on its own.</p>
             </div>
-            <div class="seekbar" aria-hidden="true">
-              <span class="seek-track"><i class="seek-played"></i><i class="seek-rail"><i class="seek-head"></i></i></span>
-              <span class="seek-pill data">Skip intro<i></i></span>
-              <span class="seek-mark seek-recap"><b class="data">Recap</b></span>
-              <span class="seek-mark seek-intro"><b class="data">Intro</b></span>
-              <span class="seek-mark seek-credits"><b class="data">Credits</b></span>
+            <div class="seekbar" data-seekbar>
+              <span class="seek-track"><i class="seek-played"></i><span class="seek-warp" aria-hidden="true"></span><i class="seek-rail"><i class="seek-head"></i></i><span class="seek-tip data" aria-hidden="true"></span></span>
+              <button type="button" class="seek-pill data" data-seek-skip><span>Skip intro</span><i></i></button>
+              <span class="seek-toast data" data-seek-toast aria-live="polite"></span>
+              <span class="seek-time data" data-seek-time aria-hidden="true">1:04 / 9:20</span>
+              <button type="button" class="seek-mark seek-recap" data-seek-segment="recap" aria-label="Jump to Recap segment"><b class="data">Recap</b></button>
+              <button type="button" class="seek-mark seek-intro" data-seek-segment="intro" aria-label="Jump to Intro segment"><b class="data">Intro</b></button>
+              <button type="button" class="seek-mark seek-credits" data-seek-segment="credits" aria-label="Jump to Credits segment"><b class="data">Credits</b></button>
             </div>
             <dl class="modes">
-              <div><dt>Always skip</dt><dd>Skips after a countdown.</dd></div>
-              <div><dt>Ask me</dt><dd>Prompts with a Skip button.</dd></div>
-              <div><dt>Never</dt><dd>Keeps the Skip button available; never prompts or skips by itself.</dd></div>
-              <div><dt>Don't show</dt><dd>Hides prompts, Skip button and timeline markers.</dd></div>
+              <div data-skip-mode="always"><dt>Always skip</dt><dd>Skips after a countdown.</dd></div>
+              <div data-skip-mode="ask"><dt>Ask me</dt><dd>Prompts with a Skip button.</dd></div>
+              <div data-skip-mode="never"><dt>Never</dt><dd>Keeps the Skip button available; never prompts or skips by itself.</dd></div>
+              <div data-skip-mode="hide"><dt>Don't show</dt><dd>Hides prompts, Skip button and timeline markers.</dd></div>
             </dl>
           </div>
         </div>
