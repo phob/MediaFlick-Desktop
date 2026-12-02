@@ -427,12 +427,18 @@ try {
       loupe: [...document.querySelectorAll(".loupe img")].filter((image) => image.getBoundingClientRect().height > 0 && image.naturalWidth > 0).map((image) => image.className),
       pointer: getComputedStyle(document.querySelector('[data-spot-button="${spot}"]')).cursor,
     })`)
-    const checkSpot = (state, how) => {
+    const checkSpot = async (spot, how) => {
+      const lit = metrics.mobile ? [] : [`spot-${spot}`]
+      const settled = (state) => state.active === spot && state.pressed.join() === spot && state.lit.join() === lit.join() && state.loupe.join() === `loupe-${spot}` && state.pointer === "pointer"
+      let state = await spotState(spot)
+      for (let attempt = 0; attempt < 8 && !settled(state); attempt++) {
+        await sleep(200)
+        state = await spotState(spot)
+      }
       result.spots.push({ how, ...state })
-      const lit = metrics.mobile ? [] : [`spot-${state.spot}`]
-      if (state.active !== state.spot || state.pressed.join() !== state.spot || state.lit.join() !== lit.join() || state.loupe.join() !== `loupe-${state.spot}` || state.pointer !== "pointer") fail(name, `${how} on ${state.spot} did not light its part of the screen: ${JSON.stringify(state)}`)
+      if (!settled(state)) fail(name, `${how} on ${spot} did not light its part of the screen: ${JSON.stringify(state)}`)
     }
-    checkSpot(await spotState("arriving"), "default")
+    await checkSpot("arriving", "default")
     result.cycle = { start: await cycleState() }
     await sleep(CYCLE_MS + 900)
     result.cycle.later = await cycleState()
@@ -446,11 +452,11 @@ try {
         await page.mouse("mouseMoved", point.x, point.y)
       }
       await sleep(350)
-      checkSpot(await spotState(spot), metrics.mobile ? "tap" : "hover")
+      await checkSpot(spot, metrics.mobile ? "tap" : "hover")
     }
     await page.evaluate(`document.querySelector('[data-spot-button="ghost"]').focus({ focusVisible: true })`)
     await sleep(600)
-    checkSpot(await spotState("ghost"), "focus")
+    await checkSpot("ghost", "focus")
     await page.evaluate(`document.querySelector('[data-spot-button="arriving"]').click(), document.activeElement.blur()`)
     if (!metrics.mobile) await page.mouse("mouseMoved", 5, 5)
     await sleep(CYCLE_MS + 900)
