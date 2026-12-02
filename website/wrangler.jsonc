@@ -1,8 +1,11 @@
 {
   "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
   "name": "flick-media",
+  "main": "./worker.js",
   "compatibility_date": "2026-08-28",
   "assets": {
-    "directory": "./public"
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/media/*.mp4", "/media/*.webm"]
   }
 }

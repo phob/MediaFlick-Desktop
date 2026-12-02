@@ -1,9 +1,11 @@
 # MediaFlick website
 
 This directory contains the static landing page for `flick.media`. It has no
-build step and does not share dependencies with the desktop UI:
-`public/index.html`, `public/styles.css`, `public/motion.css`, `public/site.js`,
-`public/motion.js`, `public/backdrop.js`, `public/toys.js`, `public/accent.js`,
+build step and does not share dependencies with the desktop UI: `worker.js`
+(Cloudflare Worker adding HTTP `206 Partial Content` Range support for
+`/media/*.mp4` and `/media/*.webm`), `public/index.html`, `public/styles.css`,
+`public/motion.css`, `public/site.js`, `public/motion.js`,
+`public/backdrop.js`, `public/toys.js`, `public/accent.js`,
 `public/noscript.css`, the fonts in `public/fonts`, and the screenshots and
 loops in `public/media`.
 
@@ -91,8 +93,14 @@ static composition under `reduce` and pauses when `document.hidden` is true, and
   to warp past the intro with a flash confirmation (`Skipped → 2:10`), and click
   any of the four skip-mode cards (`Always skip`, `Ask me`, `Never`,
   `Don't show`) to preview its behavior live.
-- **Recordings.** Loops play only while on screen and selected, and pause when
-  their tab is left.
+- **Recordings and Tour chapters.** Loops play only while on screen and
+  selected (at a 5% visibility threshold so tall frames never stall on short
+  laptop viewports), and pause when their tab is left. Selecting the Hero Tour
+  starts playback directly inside the click/keydown gesture, scrolls a clipped
+  stage into view, disables 3D stage tilt, and exposes a 4-chapter proportional
+  rail (`Home`, `Hover card`, `Movie details`, `Built-in player`) with live
+  timecode, Restart and Pause/Play controls below the 16:9 frame. Under reduced
+  motion, clicking a chapter seeks the paused video without auto-playing.
 
 Under reduced motion nothing moves continuously: the canvas renders static with
 zero animation frames, no beams, reveals, cycling, tilt or seek loop run, and
@@ -138,9 +146,11 @@ every request waiting for the keyring. It fails on:
   "Jellyfin 12.0"
 - a tab that doesn't show its panel alone, or a tab list whose arrow keys,
   Home and End don't move the selection
-- a hero tour that doesn't autoplay in a 16:9 frame, a caption that doesn't
-  follow the tab, a Pause/Play toggle that doesn't work, or a tour that keeps
-  playing after its tab is left
+- a hero tour that doesn't autoplay in a 16:9 frame (even when scrolled so only
+  ~25% of the stage is visible), a live timecode that doesn't advance, chapter
+  buttons that don't seek to the player scene, a Restart or Pause/Play control
+  that doesn't work, a caption that doesn't follow the tab, or a tour that keeps
+  playing or leaves controls visible after its tab is left
 - a Living Library button that doesn't outline its part of the screen and show
   its zoom on load, hover, tap and keyboard focus
 - a built-in player recording that doesn't play in view, or External mpv rows
@@ -171,10 +181,11 @@ every request waiting for the keyring. It fails on:
 
 Pass an output directory as the first argument (default
 `build/website-check`). It receives `report.json` and the screenshots
-`desktop-hero.png`, `desktop-living.png`, `desktop-companion.png`,
-`desktop-playback.png`, `desktop-speed.png`, `desktop-desktop.png`,
-`desktop-download.png`, `desktop-full.png`, `mobile-hero.png`,
-`mobile-full.png`, `companion-desktop.png` and `companion-mobile.png`.
+`desktop-hero.png`, `desktop-tour.png`, `desktop-living.png`,
+`desktop-companion.png`, `desktop-playback.png`, `desktop-speed.png`,
+`desktop-desktop.png`, `desktop-download.png`, `desktop-full.png`,
+`mobile-hero.png`, `mobile-full.png`, `companion-desktop.png` and
+`companion-mobile.png`.
 
 ## Regenerate the screenshots and loops
 
@@ -222,7 +233,13 @@ CC BY), which the page credits in its footer.
 
 The repository also contains the desktop app's Vite project under `ui`. Set the
 Worker's root directory to `website` so Cloudflare finds this directory's
-`wrangler.jsonc` instead of auto-detecting the desktop UI.
+`wrangler.jsonc` instead of auto-detecting the desktop UI. `wrangler.jsonc`
+wires `worker.js` with `run_worker_first` strictly on `/media/*.mp4` and
+`/media/*.webm` so video requests receive RFC 9110 `206 Partial Content` byte
+ranges and `Accept-Ranges: bytes` (which Safari/WebKit requires for `<video>`
+playback) while all other static files bypass the Worker on the edge. `node
+--test scripts/website/worker.test.mjs` verifies the Range handler against the
+real `hero.mp4` bytes.
 
 Use these settings under **Settings > Build**:
 

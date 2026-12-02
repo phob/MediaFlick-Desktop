@@ -35,8 +35,135 @@ spy()
 
 const loops = [...document.querySelectorAll("video[data-loop]")]
 const toggles = [...document.querySelectorAll("[data-video-toggle]")]
+const stage = document.querySelector("[data-stage]")
+const heroFrame = stage?.querySelector(".frame-hero")
+const tourTab = document.getElementById("stage-tab-tour")
+const tourVideo = document.getElementById("tour-video")
+const tourActions = document.querySelector("[data-tour-actions]")
+const tourTime = document.querySelector("[data-tour-time]")
+const tourRestart = document.querySelector("[data-tour-restart]")
+const tourRail = document.querySelector("[data-tour-rail]")
+const tourChapters = [...document.querySelectorAll("[data-tour-chapter]")]
 const inView = new Set()
 const pausedByViewer = new Set()
+const TOUR_DURATION = 17.47
+let tourScrollGrace = 0
+let tourRaf = 0
+let tourPendingSeek = null
+let tourBuffering = false
+
+function formatTourClock(seconds) {
+  const clamped = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))
+  const min = Math.floor(clamped / 60)
+  const rem = clamped % 60
+  return `${min}:${String(rem).padStart(2, "0")}`
+}
+
+function tourTotalDuration() {
+  return tourVideo && Number.isFinite(tourVideo.duration) && tourVideo.duration > 0 ? tourVideo.duration : TOUR_DURATION
+}
+
+function tourIsVisible() {
+  return Boolean(tourVideo && !tourVideo.closest("[hidden]"))
+}
+
+function syncTourState() {
+  if (!tourTime || !tourVideo) return
+  if (tourVideo.paused) tourTime.dataset.tourState = "paused"
+  else if (tourBuffering || tourVideo.readyState < 2) tourTime.dataset.tourState = "buffering"
+  else tourTime.dataset.tourState = "playing"
+}
+
+function renderTourProgress(overrideTime = null) {
+  if (!tourVideo) return
+  const total = tourTotalDuration()
+  const now = overrideTime !== null ? overrideTime : (tourPendingSeek !== null ? tourPendingSeek : tourVideo.currentTime)
+  if (tourTime) {
+    tourTime.textContent = `${formatTourClock(now)} / ${formatTourClock(Math.round(total))}`
+    syncTourState()
+  }
+  let activeIndex = 0
+  for (let i = 0; i < tourChapters.length; i++) {
+    const start = Number(tourChapters[i].dataset.start)
+    if (now >= start - 0.02) activeIndex = i
+  }
+  const onTour = tourIsVisible()
+  for (let i = 0; i < tourChapters.length; i++) {
+    const chapter = tourChapters[i]
+    const start = Number(chapter.dataset.start)
+    const end = i === tourChapters.length - 1 ? total : Number(chapter.dataset.end)
+    const span = Math.max(0.01, end - start)
+    const active = i === activeIndex
+    const done = i < activeIndex
+    const ratio = done ? 1 : active ? Math.max(0, Math.min(1, (now - start) / span)) : 0
+    chapter.style.setProperty("--ch-p", ratio.toFixed(4))
+    chapter.toggleAttribute("data-active", active)
+    chapter.toggleAttribute("data-done", done)
+    if (onTour && active) chapter.setAttribute("aria-current", "true")
+    else chapter.removeAttribute("aria-current")
+  }
+}
+
+function stopTourRaf() {
+  if (tourRaf) {
+    cancelAnimationFrame(tourRaf)
+    tourRaf = 0
+  }
+}
+
+function stepTourRaf() {
+  tourRaf = 0
+  if (!tourVideo || tourVideo.paused || !tourIsVisible() || document.hidden || reducedMotion.matches) {
+    syncTourState()
+    return
+  }
+  renderTourProgress()
+  tourRaf = requestAnimationFrame(stepTourRaf)
+}
+
+function startTourRaf() {
+  if (!tourVideo || tourVideo.paused || !tourIsVisible() || document.hidden || reducedMotion.matches) {
+    stopTourRaf()
+    renderTourProgress()
+    return
+  }
+  if (!tourRaf) tourRaf = requestAnimationFrame(stepTourRaf)
+}
+
+function syncTourChrome() {
+  const onTour = tourIsVisible()
+  const showInteractive = onTour && !reducedMotion.matches
+  if (tourActions) tourActions.hidden = !showInteractive
+  if (tourTime) tourTime.hidden = !showInteractive
+  if (tourRestart) tourRestart.hidden = !showInteractive
+  if (tourRail) tourRail.hidden = !onTour
+  if (onTour) {
+    renderTourProgress()
+    startTourRaf()
+  } else {
+    stopTourRaf()
+    for (const chapter of tourChapters) chapter.removeAttribute("aria-current")
+  }
+}
+
+function seekTour(targetSeconds, playAfter) {
+  if (!tourVideo) return
+  tourVideo.preload = "auto"
+  if (tourVideo.readyState >= 1) {
+    tourPendingSeek = null
+    tourVideo.currentTime = targetSeconds
+  } else {
+    tourPendingSeek = targetSeconds
+    if (tourVideo.networkState === HTMLMediaElement.NETWORK_EMPTY) tourVideo.load()
+  }
+  if (playAfter && !reducedMotion.matches) {
+    pausedByViewer.delete(tourVideo)
+    inView.add(tourVideo)
+    tourVideo.play().catch(() => undefined)
+  }
+  renderTourProgress(targetSeconds)
+  startTourRaf()
+}
 
 function syncVideo(video) {
   const play = !reducedMotion.matches && inView.has(video) && !pausedByViewer.has(video) && !video.closest("[hidden]")
@@ -53,6 +180,7 @@ function syncToggles() {
     const video = document.getElementById(toggle.dataset.video)
     toggle.hidden = reducedMotion.matches || !video || Boolean(video.closest("[hidden]"))
   }
+  syncTourChrome()
 }
 
 function applyMotionPreference() {
@@ -66,14 +194,92 @@ function applyMotionPreference() {
 const videoObserver = new IntersectionObserver(
   (entries) => {
     for (const entry of entries) {
+      if (!entry.isIntersecting && entry.target === tourVideo && performance.now() < tourScrollGrace) continue
       if (entry.isIntersecting) inView.add(entry.target)
       else inView.delete(entry.target)
       syncVideo(entry.target)
     }
   },
-  { threshold: 0.35 },
+  { threshold: 0.05 },
 )
 for (const video of loops) videoObserver.observe(video)
+
+if (tourTab && tourVideo) {
+  const prefetchTour = () => {
+    tourVideo.preload = "auto"
+  }
+  tourTab.addEventListener("pointerenter", prefetchTour, { once: true })
+  tourTab.addEventListener("focus", prefetchTour, { once: true })
+}
+
+if (tourVideo) {
+  tourVideo.addEventListener("loadedmetadata", () => {
+    if (tourPendingSeek !== null) {
+      const target = tourPendingSeek
+      tourPendingSeek = null
+      tourVideo.currentTime = target
+    }
+    renderTourProgress()
+  })
+  tourVideo.addEventListener("play", () => {
+    tourBuffering = tourVideo.readyState < 2
+    renderTourProgress()
+    startTourRaf()
+  })
+  tourVideo.addEventListener("playing", () => {
+    tourBuffering = false
+    renderTourProgress()
+    startTourRaf()
+  })
+  tourVideo.addEventListener("waiting", () => {
+    tourBuffering = true
+    syncTourState()
+  })
+  tourVideo.addEventListener("pause", () => {
+    tourBuffering = false
+    stopTourRaf()
+    renderTourProgress()
+  })
+  tourVideo.addEventListener("timeupdate", () => {
+    if (tourIsVisible() && !tourRaf) renderTourProgress()
+  })
+  tourVideo.addEventListener("seeked", () => renderTourProgress())
+  tourVideo.addEventListener("click", () => {
+    if (reducedMotion.matches) return
+    if (tourVideo.paused) {
+      pausedByViewer.delete(tourVideo)
+      inView.add(tourVideo)
+      tourVideo.preload = "auto"
+      tourVideo.play().catch(() => undefined)
+    } else {
+      pausedByViewer.add(tourVideo)
+      tourVideo.pause()
+    }
+  })
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopTourRaf()
+    else startTourRaf()
+  })
+}
+
+tourRestart?.addEventListener("click", () => {
+  seekTour(0, true)
+  const rect = tourRestart.getBoundingClientRect()
+  window.dispatchEvent(new CustomEvent("mf:pulse", {
+    detail: { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5, strength: 0.75 },
+  }))
+})
+
+for (const chapter of tourChapters) {
+  chapter.addEventListener("click", () => {
+    const start = Number(chapter.dataset.start)
+    seekTour(Number.isFinite(start) ? start : 0, !reducedMotion.matches)
+    const rect = chapter.getBoundingClientRect()
+    window.dispatchEvent(new CustomEvent("mf:pulse", {
+      detail: { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5, strength: 0.85 },
+    }))
+  })
+}
 
 for (const toggle of toggles) {
   const video = document.getElementById(toggle.dataset.video)
@@ -104,19 +310,41 @@ for (const group of document.querySelectorAll("[data-tabs]")) {
   const tabs = [...group.querySelectorAll("[role=tab]")]
   const panelOf = (tab) => document.getElementById(tab.getAttribute("aria-controls"))
 
-  const select = (tab) => {
+  const select = (tab, fromUser = false) => {
     for (const other of tabs) {
       const selected = other === tab
       other.setAttribute("aria-selected", String(selected))
       other.tabIndex = selected ? 0 : -1
       panelOf(other).hidden = !selected
     }
+    if (group.hasAttribute("data-stage")) group.dataset.stageView = tab.dataset.tab
     for (const caption of group.querySelectorAll("[data-caption-for]")) caption.hidden = caption.dataset.captionFor !== tab.dataset.tab
-    for (const video of group.querySelectorAll("video[data-loop]")) syncVideo(video)
+    const activePanel = panelOf(tab)
+    for (const video of group.querySelectorAll("video[data-loop]")) {
+      if (activePanel.contains(video)) {
+        pausedByViewer.delete(video)
+        video.preload = "auto"
+        if (!reducedMotion.matches) {
+          inView.add(video)
+          video.play().catch(() => undefined)
+        } else if (!video.paused) {
+          video.pause()
+        }
+      } else {
+        syncVideo(video)
+      }
+    }
+    if (fromUser && tab === tourTab && heroFrame) {
+      const rect = heroFrame.getBoundingClientRect()
+      if (rect.top < 72 || rect.bottom > innerHeight) {
+        tourScrollGrace = performance.now() + 700
+        heroFrame.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" })
+      }
+    }
     syncToggles()
   }
 
-  for (const tab of tabs) tab.addEventListener("click", () => select(tab))
+  for (const tab of tabs) tab.addEventListener("click", () => select(tab, true))
   group.querySelector("[role=tablist]")?.addEventListener("keydown", (event) => {
     const current = tabs.indexOf(document.activeElement)
     if (current < 0) return
@@ -125,7 +353,7 @@ for (const group of document.querySelectorAll("[data-tabs]")) {
     event.preventDefault()
     const target = tabs[(next + tabs.length) % tabs.length]
     target.focus()
-    select(target)
+    select(target, true)
   })
 }
 

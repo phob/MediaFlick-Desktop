@@ -435,17 +435,71 @@ try {
     }
     await page.evaluate("document.activeElement?.blur()")
 
-    step(`${name}: tour recording and playback toggle`)
-    await scrollTo(".stage")
+    step(`${name}: tour recording, chapters and playback controls`)
+    await page.evaluate(`(() => {
+      const frame = document.querySelector(".frame-hero")
+      const top = frame.getBoundingClientRect().top + scrollY
+      scrollTo({ top: Math.round(top + frame.offsetHeight * 0.75), behavior: "instant" })
+    })()`)
+    await sleep(300)
     await page.evaluate(`document.getElementById("stage-tab-tour").click()`)
-    await sleep(2500)
+    await sleep(1600)
     result.tour = await page.evaluate(`(async () => {
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
       const video = document.querySelector("video[data-tour]")
       const toggle = document.querySelector('[data-video="tour-video"]')
+      const restart = document.querySelector("[data-tour-restart]")
+      const timeEl = document.querySelector("[data-tour-time]")
+      const rail = document.querySelector("[data-tour-rail]")
       const box = video.parentElement.getBoundingClientRect()
       const caption = () => [...document.querySelectorAll("[data-caption-for]")].filter((element) => !element.hidden).map((element) => element.dataset.captionFor)
-      const before = { playing: !video.paused, controls: video.controls, toggleVisible: !toggle.hidden, ratio: Math.round((box.width / box.height) * 100) / 100, caption: caption() }
+      const timeBefore = video.currentTime
+      const clockBefore = timeEl?.textContent.trim() ?? ""
+      await wait(800)
+      const timeAfter = video.currentTime
+      const clockAfter = timeEl?.textContent.trim() ?? ""
+      const before = {
+        playing: !video.paused,
+        controls: video.controls,
+        toggleVisible: !toggle.hidden,
+        restartVisible: !restart?.hidden,
+        timeVisible: !timeEl?.hidden,
+        railVisible: !rail?.hidden,
+        ratio: Math.round((box.width / box.height) * 100) / 100,
+        caption: caption(),
+        timeBefore,
+        timeAfter,
+        clockBefore,
+        clockAfter,
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      }
+      const playerChapter = document.querySelector('[data-tour-chapter="player"]')
+      playerChapter?.click()
+      await wait(550)
+      const chapter = {
+        time: video.currentTime,
+        playing: !video.paused,
+        current: playerChapter?.getAttribute("aria-current"),
+        clock: timeEl?.textContent.trim() ?? "",
+      }
+      return { before, chapter }
+    })()`)
+    if (!metrics.mobile) {
+      await page.evaluate(`document.querySelector(".frame-hero").scrollIntoView({ block: "end", behavior: "instant" }), scrollBy(0, 20)`)
+      await sleep(350)
+      await capture("desktop-tour.png", metrics)
+    }
+    const tourControls = await page.evaluate(`(async () => {
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      const video = document.querySelector("video[data-tour]")
+      const toggle = document.querySelector('[data-video="tour-video"]')
+      const restart = document.querySelector("[data-tour-restart]")
+      const timeEl = document.querySelector("[data-tour-time]")
+      const rail = document.querySelector("[data-tour-rail]")
+      const caption = () => [...document.querySelectorAll("[data-caption-for]")].filter((element) => !element.hidden).map((element) => element.dataset.captionFor)
+      restart?.click()
+      await wait(500)
+      const restarted = { time: video.currentTime, playing: !video.paused }
       toggle.click()
       await wait(400)
       const paused = { playing: !video.paused, toggle: toggle.textContent }
@@ -454,14 +508,31 @@ try {
       const resumed = { playing: !video.paused, toggle: toggle.textContent }
       document.getElementById("stage-tab-home").click()
       await wait(200)
-      return { before, paused, resumed, pausedWhenHidden: video.paused, toggleHiddenOnHome: toggle.hidden, captionOnHome: caption() }
+      return {
+        restarted,
+        paused,
+        resumed,
+        pausedWhenHidden: video.paused,
+        toggleHiddenOnHome: toggle.hidden,
+        restartHiddenOnHome: restart?.hidden ?? true,
+        timeHiddenOnHome: timeEl?.hidden ?? true,
+        railHiddenOnHome: rail?.hidden ?? true,
+        captionOnHome: caption(),
+      }
     })()`)
+    Object.assign(result.tour, tourControls)
     const tour = result.tour
-    if (!tour.before.playing || tour.before.controls || !tour.before.toggleVisible) fail(name, `tour recording did not autoplay without controls: ${JSON.stringify(tour.before)}`)
+    const chapterSec = Number((tour.chapter.clock.split("/")[0] ?? "0:00").split(":")[1] ?? 0)
+    if (!tour.before.playing || tour.before.controls || !tour.before.toggleVisible || !tour.before.restartVisible || !tour.before.timeVisible || !tour.before.railVisible) fail(name, `tour recording did not autoplay with its controls: ${JSON.stringify(tour.before)}`)
+    if (!(tour.before.timeAfter > tour.before.timeBefore + 0.4)) fail(name, `tour recording did not advance while scrolled: ${JSON.stringify(tour.before)}`)
+    if (!/^\d+:\d{2}\s*\/\s*\d+:\d{2}$/.test(tour.before.clockAfter) || tour.before.clockAfter === "0:00 / 0:17") fail(name, `tour clock did not update: ${JSON.stringify(tour.before)}`)
+    if (tour.before.overflow > 1) fail(name, `tour rail overflowed horizontally by ${tour.before.overflow}px`)
     if (Math.abs(tour.before.ratio - 16 / 9) > 0.02) fail(name, `tour frame is ${tour.before.ratio}:1, not 16:9`)
+    if (tour.chapter.time < 11 || tour.chapter.current !== "true" || chapterSec < 11 || !tour.chapter.playing) fail(name, `clicking the player chapter did not seek the tour: ${JSON.stringify(tour.chapter)}`)
+    if (tour.restarted.time >= 2 || !tour.restarted.playing) fail(name, `Restart did not return the tour to the start: ${JSON.stringify(tour.restarted)}`)
     if (tour.before.caption.join() !== "tour" || tour.captionOnHome.join() !== "home") fail(name, `stage caption did not follow the tab: ${JSON.stringify(tour)}`)
     if (tour.paused.playing || tour.paused.toggle !== "Play" || !tour.resumed.playing || tour.resumed.toggle !== "Pause") fail(name, `playback toggle did not pause and resume: ${JSON.stringify(tour)}`)
-    if (!tour.pausedWhenHidden || !tour.toggleHiddenOnHome) fail(name, `leaving the tour tab did not pause it and hide its toggle: ${JSON.stringify(tour)}`)
+    if (!tour.pausedWhenHidden || !tour.toggleHiddenOnHome || !tour.restartHiddenOnHome || !tour.timeHiddenOnHome || !tour.railHiddenOnHome) fail(name, `leaving the tour tab did not pause it and hide its controls: ${JSON.stringify(tour)}`)
 
     step(`${name}: Living Library`)
     if (!metrics.mobile) await page.mouse("mouseMoved", 5, 5)
@@ -633,17 +704,35 @@ try {
   await page.evaluate(`document.querySelector("#playback").scrollIntoView({ behavior: "instant" })`)
   await sleep(1200)
   report.reducedMotion = await page.evaluate(`(async () => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     const canvas = document.querySelector(".cinema-canvas")
     const bar = document.querySelector("[data-seekbar]")
     const framesBefore = Number(canvas?.dataset.backdropFrames ?? -1)
     const seekBefore = bar?.dataset.seekProgress ?? ""
-    await new Promise((resolve) => setTimeout(resolve, 600))
+    await wait(600)
+    document.getElementById("stage-tab-tour")?.click()
+    await wait(200)
+    const tourVideo = document.querySelector("video[data-tour]")
+    const tourRailVisible = !document.querySelector("[data-tour-rail]")?.hidden
+    const tourControlsHidden = Boolean(document.querySelector("[data-tour-restart]")?.hidden && document.querySelector("[data-tour-time]")?.hidden)
+    document.querySelector('[data-tour-chapter="player"]')?.click()
+    await wait(450)
+    const tourReduced = {
+      paused: tourVideo?.paused ?? false,
+      controls: tourVideo?.controls ?? false,
+      time: tourVideo?.currentTime ?? 0,
+      railVisible: tourRailVisible,
+      controlsHidden: tourControlsHidden,
+    }
+    document.getElementById("stage-tab-home")?.click()
+    await wait(150)
     return {
       running: document.getAnimations().filter((animation) => animation instanceof CSSAnimation && animation.timeline instanceof DocumentTimeline && animation.playState === "running").map((animation) => animation.animationName),
       motionClass: document.documentElement.classList.contains("motion"),
       canvasState: canvas?.dataset.backdropState ?? "",
       canvasFrames: [framesBefore, Number(canvas?.dataset.backdropFrames ?? -1)],
       seekFrozen: seekBefore === (bar?.dataset.seekProgress ?? ""),
+      tourReduced,
       videos: [...document.querySelectorAll("video[data-loop]")].map((video) => ({ paused: video.paused, controls: video.controls })),
       toggles: [...document.querySelectorAll("[data-video-toggle]")].map((toggle) => toggle.hidden),
       hiddenReveals: [...document.querySelectorAll(".reveal")].filter((element) => getComputedStyle(element).opacity !== "1").length,
@@ -655,6 +744,7 @@ try {
   if (reduced.running.length) fail("reduced-motion", `animations still run: ${[...new Set(reduced.running)].join(", ")}`)
   if (reduced.canvasState !== "static" || reduced.canvasFrames[0] !== 0 || reduced.canvasFrames[1] !== 0) fail("reduced-motion", `the interactive canvas did not stay static under reduced motion: ${JSON.stringify(reduced)}`)
   if (!reduced.seekFrozen) fail("reduced-motion", `the seek bar kept advancing under reduced motion`)
+  if (!reduced.tourReduced.paused || !reduced.tourReduced.controls || !reduced.tourReduced.railVisible || !reduced.tourReduced.controlsHidden || reduced.tourReduced.time < 11) fail("reduced-motion", `the Tour chapter rail did not seek quietly under reduced motion: ${JSON.stringify(reduced.tourReduced)}`)
   if (livingReduced.cycling || livingReduced.active !== "arriving") fail("reduced-motion", `the Living Library cycles under reduced motion: ${JSON.stringify(livingReduced)}`)
   if (reduced.motionClass || reduced.hiddenReveals || reduced.videos.some((video) => !video.paused || !video.controls) || reduced.toggles.some((hidden) => !hidden)) fail("reduced-motion", JSON.stringify(reduced))
   if (reduced.escapedControls.length) fail("reduced-motion", `videos with controls are scaled past their frame: ${reduced.escapedControls.join(", ")}`)
