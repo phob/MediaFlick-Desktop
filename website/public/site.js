@@ -1,58 +1,30 @@
 const root = document.documentElement
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)")
 
-const ACCENTS = new Set(["signal", "cobalt", "amber", "violet"])
-const accentButtons = [...document.querySelectorAll("[data-accent-choice]")]
-
-function applyAccent(value) {
-  if (!ACCENTS.has(value)) return
-  if (value === "signal") delete root.dataset.accent
-  else root.dataset.accent = value
-  for (const button of accentButtons) button.setAttribute("aria-pressed", String(button.dataset.accentChoice === value))
-}
-
-function storedAccent() {
-  try {
-    return localStorage.getItem("mf-accent")
-  } catch {
-    return null
-  }
-}
-
-function storeAccent(value) {
-  try {
-    localStorage.setItem("mf-accent", value)
-  } catch {
-    return
-  }
-}
-
-applyAccent(storedAccent())
-for (const button of accentButtons) {
-  button.addEventListener("click", () => {
-    applyAccent(button.dataset.accentChoice)
-    storeAccent(button.dataset.accentChoice)
-  })
-}
-const swatches = document.querySelector("[data-swatches]")
-if (swatches) swatches.hidden = false
-
 const chrome = document.querySelector("[data-chrome]")
-const markScrolled = () => chrome?.toggleAttribute("data-scrolled", scrollY > 8)
-addEventListener("scroll", markScrolled, { passive: true })
-markScrolled()
+const spyTargets = [...document.querySelectorAll(".chrome-nav a[href^='#'], [data-spy]")]
+const spySections = [...document.querySelectorAll("main > section[id]")]
+let spyFrame = 0
 
-const navLinks = [...document.querySelectorAll(".chrome-nav a[href^='#']")]
-const sectionObserver = new IntersectionObserver(
-  (entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue
-      for (const link of navLinks) link.toggleAttribute("aria-current", link.getAttribute("href") === `#${entry.target.id}`)
-    }
-  },
-  { rootMargin: "-45% 0px -50% 0px" },
-)
-for (const section of document.querySelectorAll("main > section[id]")) sectionObserver.observe(section)
+function spy() {
+  spyFrame = 0
+  chrome?.toggleAttribute("data-scrolled", scrollY > 8)
+  const line = innerHeight * 0.4
+  const atBottom = innerHeight + scrollY >= root.scrollHeight - 2
+  const current = atBottom ? spySections.at(-1) : spySections.findLast((section) => section.getBoundingClientRect().top <= line)
+  const id = current?.id ?? ""
+  for (const target of spyTargets) {
+    const matches = target.getAttribute("href") === `#${id}`
+    if (matches) target.setAttribute("aria-current", "location")
+    else target.removeAttribute("aria-current")
+  }
+}
+
+addEventListener("scroll", () => {
+  spyFrame ||= requestAnimationFrame(spy)
+}, { passive: true })
+addEventListener("resize", spy)
+spy()
 
 if (!reducedMotion.matches) {
   root.classList.add("motion")
@@ -84,12 +56,19 @@ function syncVideo(video) {
   }
 }
 
+function syncToggles() {
+  for (const toggle of toggles) {
+    const video = document.getElementById(toggle.dataset.video)
+    toggle.hidden = reducedMotion.matches || !video || Boolean(video.closest("[hidden]"))
+  }
+}
+
 function applyMotionPreference() {
   for (const video of loops) {
     video.controls = reducedMotion.matches
     syncVideo(video)
   }
-  for (const toggle of toggles) toggle.hidden = reducedMotion.matches
+  syncToggles()
 }
 
 const videoObserver = new IntersectionObserver(
@@ -105,7 +84,7 @@ const videoObserver = new IntersectionObserver(
 for (const video of loops) videoObserver.observe(video)
 
 for (const toggle of toggles) {
-  const video = toggle.closest("figure")?.querySelector("video")
+  const video = document.getElementById(toggle.dataset.video)
   if (!video) continue
   const label = () => {
     toggle.textContent = video.paused ? "Play" : "Pause"
@@ -129,23 +108,6 @@ for (const toggle of toggles) {
 applyMotionPreference()
 reducedMotion.addEventListener("change", applyMotionPreference)
 
-const readout = document.querySelector("[data-stage-readout]")
-const tour = document.querySelector("video[data-tour]")
-
-function clock(seconds) {
-  const whole = Math.floor(seconds)
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`
-}
-
-if (readout && tour) {
-  const playAt = Number(tour.dataset.playAt)
-  tour.addEventListener("timeupdate", () => {
-    if (tour.closest("[hidden]")) return
-    const phase = tour.currentTime >= playAt ? "playback" : "library"
-    readout.textContent = `${clock(tour.currentTime)} / ${clock(tour.duration || 17)} · ${phase}`
-  })
-}
-
 for (const group of document.querySelectorAll("[data-tabs]")) {
   const tabs = [...group.querySelectorAll("[role=tab]")]
   const panelOf = (tab) => document.getElementById(tab.getAttribute("aria-controls"))
@@ -157,10 +119,9 @@ for (const group of document.querySelectorAll("[data-tabs]")) {
       other.tabIndex = selected ? 0 : -1
       panelOf(other).hidden = !selected
     }
-    group.dataset.active = tab.dataset.tab
+    for (const caption of group.querySelectorAll("[data-caption-for]")) caption.hidden = caption.dataset.captionFor !== tab.dataset.tab
     for (const video of group.querySelectorAll("video[data-loop]")) syncVideo(video)
-    const label = panelOf(tab).dataset.readout
-    if (readout && group.hasAttribute("data-stage") && label) readout.textContent = label
+    syncToggles()
   }
 
   for (const tab of tabs) tab.addEventListener("click", () => select(tab))
@@ -174,6 +135,22 @@ for (const group of document.querySelectorAll("[data-tabs]")) {
     target.focus()
     select(target)
   })
+}
+
+const living = document.querySelector("[data-living]")
+if (living) {
+  const buttons = [...living.querySelectorAll("[data-spot-button]")]
+  const activate = (button) => {
+    living.dataset.spot = button.dataset.spotButton
+    for (const other of buttons) other.setAttribute("aria-pressed", String(other === button))
+  }
+  for (const button of buttons) {
+    button.addEventListener("click", () => activate(button))
+    button.addEventListener("focus", () => activate(button))
+    button.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "mouse") activate(button)
+    })
+  }
 }
 
 const lightbox = document.querySelector("[data-lightbox]")
@@ -227,7 +204,7 @@ function detectPlatform() {
   const agent = navigator.userAgent.toLowerCase()
   const hint = (navigator.userAgentData?.platform ?? navigator.platform ?? agent).toLowerCase()
   if (hint.includes("win")) return "windows"
-  if (hint.includes("mac")) return "macos"
+  if (hint.includes("mac")) return navigator.maxTouchPoints > 1 ? null : "macos"
   if (hint.includes("linux") && !agent.includes("android")) return "linux"
   return null
 }

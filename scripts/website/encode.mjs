@@ -13,6 +13,19 @@ const STILLS = [
   "timeline", "calendar", "discover", "requests", "collections", "rated-detail",
 ]
 const STILL_WIDTHS = [1600, 960]
+const CROPS = {
+  "home-full-mobile": ["home-full", 290, 40, 960, 660],
+  "living-library-mobile": ["living-library", 330, 50, 805, 495],
+  "appearance-mobile": ["appearance", 365, 218, 935, 502],
+  "timeline-mobile": ["timeline", 300, 0, 1000, 480],
+  "collections-mobile": ["collections", 90, 30, 980, 530],
+  "rated-detail-mobile": ["rated-detail", 90, 40, 1030, 420],
+  "requests-mobile": ["requests", 90, 30, 1180, 610],
+  "living-arriving": ["living-library", 350, 422, 378, 54],
+  "living-upgrade": ["living-library", 726, 422, 308, 54],
+  "living-queue": ["living-library", 4, 656, 248, 46],
+  "living-ghost": ["living-library", 256, 662, 306, 138],
+}
 const VIDEO_WIDTH = 1280
 const HERO_WIDTH = 1600
 
@@ -143,10 +156,16 @@ for (const [kind, file] of Object.entries(encodeLoop(["-i", heroClip], "", "hero
   await note(file, kind === "poster" ? "still" : "video")
 }
 
+for (const [name, [source, x, y, width, height]] of Object.entries(CROPS)) {
+  const file = path.join(outDir, `${name}.webp`)
+  ffmpeg(["-i", path.join(outDir, `${source}.webp`), "-vf", `crop=${width}:${height}:${x}:${y}`, "-c:v", "libwebp", "-quality", "90", "-compression_level", "6", file])
+  await note(file, "still")
+}
+
 const report = path.join(root, "build", "website-capture", "encode-report.json")
 const heroPlayAt = Math.round((duration(tourClip) - fade / 2) * 10) / 10
 await writeFile(report, JSON.stringify({ encodedAt: new Date().toISOString(), heroPlayAt, outputs }, null, 2))
-console.log(`hero playback starts at ${heroPlayAt}s; set data-play-at on the hero video in website/public/index.html`)
+console.log(`hero playback starts at ${heroPlayAt}s`)
 const total = outputs.reduce((sum, output) => sum + output.bytes, 0)
 console.log(`${outputs.length} files, ${(total / 1024 / 1024).toFixed(1)} MiB → ${path.relative(root, outDir)}`)
 console.log(`report: ${path.relative(root, report)}`)

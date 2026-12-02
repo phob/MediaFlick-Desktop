@@ -2,8 +2,9 @@
 
 This directory contains the static landing page for `flick.media`. It has no
 build step and does not share dependencies with the desktop UI:
-`public/index.html`, `public/styles.css`, `public/site.js`, `public/noscript.css`,
-and the screenshots and loops in `public/media`.
+`public/index.html`, `public/styles.css`, `public/site.js`, `public/accent.js`,
+`public/noscript.css`, the fonts in `public/fonts`, and the screenshots and
+loops in `public/media`.
 
 `public/companion/` is the Companion's install guide (`/companion/`, with
 `copy.js` for its copy button) and its Jellyfin plugin repository
@@ -12,46 +13,52 @@ Jellyfin servers poll the manifest. Change the manifest only through
 `plugin/package.py add` (see [Companion release](../plugin/README.md#release)).
 
 The page leads with what sets MediaFlick apart. After the hero come the
-**Living Library**, then **Requests · Releases · Collections · Ratings**, then
-the **Companion** boundary, and only then the features any Jellyfin app has
-(playback, browsing). Keep that order when adding features, and give each
-feature one home on the page. Describe what MediaFlick does rather than what
-other clients lack; nobody can vouch for every client. Every Companion feature
-carries a **Built-in** or **Companion** tag.
+**Living Library**, then **the Companion** (requests, releases, franchises and
+ratings, then the key boundary), and only then the features any Jellyfin app
+has (playback, browsing, the rest of the desktop app). Keep that order when
+adding features, and give each feature one home on the page. Describe what
+MediaFlick does rather than what other clients lack; nobody can vouch for every
+client. Every Companion feature carries a **Built-in** or **Companion** tag.
 
 The real captures are the page's pictures. Nothing is drawn over a screenshot:
-the Living Library's highlight boxes are outlines that appear only while the
-matching legend entry is hovered, and they never take pointer events. Each
-recording lives in one place: the tour in the hero, the player in Playback,
-search and the hover card in Browsing.
+the Living Library's outlines appear around the part of the screen its selected
+button names and never take pointer events, and its zoom shows crops of the same
+capture (`living-*.webp`). Phones get crops of the captures instead of shrunken
+full screens (`*-mobile.webp`, through `<picture>`). `just website-encode`
+cuts both from the encoded captures; nothing is redrawn. Each recording lives in one place: the
+tour in the hero, the player in Playback, search and the hover card in Browsing.
 
 The page follows the app's "Signal" look, with tokens mirrored from
-`ui/src/app.css`. `public/_headers` sets a strict CSP. Scripts, styles, and
-media are same-origin only, and the only outside connection allowed is
-`https://api.github.com`. Don't add inline scripts, inline `style`
-attributes, or third-party assets.
+`ui/src/app.css`. Type is self-hosted: Space Grotesk for headings, Inter for
+text and JetBrains Mono for data, latin subsets of the Fontsource variable
+builds under the SIL Open Font License (`public/fonts/LICENSE.txt`).
+`public/_headers` sets a strict CSP. Scripts, styles, fonts and media are
+same-origin only, and the only outside connection allowed is
+`https://api.github.com`. Don't add inline scripts, inline `style` attributes,
+or third-party assets.
 
-`site.js` is optional. Without JavaScript, `noscript.css` shows every tab
-panel in order and hides the tab lists, and every video keeps its own
-controls. With it, the script adds the tabs (arrow keys, Home and End), the
-loops that play only while in view and selected, their Pause/Play toggles, the
-hero's readout, the accent swatches, the screenshot lightbox (a `<dialog>`;
-arrow keys step through every `a[data-shot]` on the page, Esc closes), and
-download links for the newest GitHub release, picking the visitor's platform
-for the hero button.
+`accent.js` applies the accent saved by either page's swatches before the page
+paints, so `/companion/` keeps the visitor's choice. `site.js` is optional.
+Without JavaScript, `noscript.css` shows every tab panel in order and hides the
+tab lists and accent controls, and every video keeps its own controls. With it,
+the script adds the tabs (arrow keys, Home and End), the loops that play only
+while in view and selected, their Pause/Play toggles, the Living Library
+buttons (hover, click, tap or focus), the header's section tracking
+(`aria-current="location"`), the screenshot lightbox (a `<dialog>`; arrow keys
+step through every `a[data-shot]` on the page, Esc closes), and download links
+for the newest GitHub release, picking the visitor's platform for the hero
+button. iPads, which report a Mac, get no platform pick.
 
 ## Motion
 
 Motion is limited to what the app does:
 
-- **Reveals.** Section headings and screens fade up once as they enter.
+- **Reveals.** Section headings fade up once as they enter.
 - **Recordings.** Loops play only while on screen and selected, and pause when
-  their tab is left. While the hero tour plays, the readout above it shows its
-  time and whether it is in the library or in playback (`data-play-at` on the
-  tour video is that second; `just website-encode` prints it).
+  their tab is left.
 - **Companion wires.** A pulse runs along the two connections in the schematic.
-- **Highlights.** Hovering a Living Library legend entry outlines that part of
-  the screenshot.
+- **Living Library.** The selected button outlines its part of the screen and
+  swaps the zoom.
 
 `prefers-reduced-motion` turns all of it off: nothing reveals, the wires stay
 still, and the recordings wait with their own controls instead of a toggle.
@@ -76,44 +83,54 @@ just website-check
 `scripts/website/check-site.mjs` serves `public/` with the production CSP and
 drives headless Chrome or Edge (`CHROME_PATH` picks one) at 1440×900 and
 390×844. GitHub's release API is answered with a fixed `v0.2.2` release, so the
-check does not depend on the network. Set `CHROME_NO_SANDBOX=1` to pass
-`--no-sandbox`, which Playwright's Chromium needs under Ubuntu's AppArmor
-rules. Chrome starts with `--password-store=basic`; without it, Chrome on a
-GNOME desktop can hold every request waiting for the keyring. It fails on:
+check does not depend on the network; the hero button is expected to name the
+platform the check runs on. Set `CHROME_NO_SANDBOX=1` to pass `--no-sandbox`,
+which Playwright's Chromium needs under Ubuntu's AppArmor rules. Chrome starts
+with `--password-store=basic`; without it, Chrome on a GNOME desktop can hold
+every request waiting for the keyring. It fails on:
 
 - console errors, CSP violations and 404s
-- missing or undecodable images, and videos that don't load
+- missing or undecodable images (including every `<picture>` crop), videos
+  that don't load, and self-hosted fonts that don't load
 - horizontal overflow, with JavaScript and without it
-- a hero screen that starts below 62% of the desktop viewport, is narrower
-  than 85% of it, isn't the full-size capture, or has anything drawn over it
-- sections out of order (`top, living, suite, companion, playback, browsing,
-  desktop, gallery, download`)
+- a hero screen that starts lower than 400px on the desktop or past 60% of the
+  phone viewport, is narrower than 85% of the desktop, isn't the capture meant
+  for that viewport, or has anything drawn over it
+- sections out of order (`top, living, companion, playback, browsing,
+  desktop, screens, download`), or a header that doesn't mark the section in
+  view with `aria-current="location"` (and never with an empty value)
+- a page that doesn't say "Untested alpha", "Jellyfin 10.11" and
+  "Jellyfin 12.0"
 - a tab that doesn't show its panel alone, or a tab list whose arrow keys,
   Home and End don't move the selection
-- a hero tour that doesn't autoplay, a readout that doesn't follow it into
-  playback, a Pause/Play toggle that doesn't work, or a tour that keeps playing
-  after its tab is left
-- a Living Library legend entry that doesn't outline its own part of the screen
-- a built-in player recording that doesn't play in view
-- accent swatches that don't recolor the page or aren't remembered
-- a lightbox that doesn't open at full size, step with the arrow keys and
-  buttons, close on Esc, and return focus
+- a hero tour that doesn't autoplay in a 16:9 frame, a caption that doesn't
+  follow the tab, a Pause/Play toggle that doesn't work, or a tour that keeps
+  playing after its tab is left
+- a Living Library button that doesn't outline its part of the screen and show
+  its zoom on load, hover, tap and keyboard focus
+- a built-in player recording that doesn't play in view, or External mpv rows
+  whose descriptions are hidden
+- accent swatches or header dots that don't recolor the page or aren't
+  remembered
+- a lightbox that doesn't open at full size with a readable caption, step with
+  the arrow keys and buttons, close on Esc, and return focus
 - a hero download button that doesn't name the platform and link its release
   asset, or a download link that doesn't point at its asset
 - under reduced motion, recordings that play or lack controls, or hidden
   content; without JavaScript, a hidden panel or a video without controls
 - an install guide that does not show the repository URL, its three steps and
-  the Jellyfin 12.0.0 minimum, or whose copy button does not copy the URL
+  the Jellyfin 12.0.0 minimum, link back to the overview, keep the chosen
+  accent, or whose copy button does not copy the URL
 - a Companion manifest that is not served as JSON in Jellyfin's repository
   format, or that has an entry pointing anywhere but its published
   `companion-v<version>` release asset
 
 Pass an output directory as the first argument (default
 `build/website-check`). It receives `report.json` and the screenshots
-`desktop-hero.png`, `desktop-living.png`, `desktop-playback.png`,
-`desktop-speed.png`, `desktop-download.png`, `desktop-full.png`,
-`mobile-hero.png`, `mobile-full.png`, `companion-desktop.png` and
-`companion-mobile.png`.
+`desktop-hero.png`, `desktop-living.png`, `desktop-companion.png`,
+`desktop-playback.png`, `desktop-speed.png`, `desktop-desktop.png`,
+`desktop-download.png`, `desktop-full.png`, `mobile-hero.png`,
+`mobile-full.png`, `companion-desktop.png` and `companion-mobile.png`.
 
 ## Regenerate the screenshots and loops
 
@@ -134,8 +151,9 @@ Pass scene names to re-capture only those, for example
 `report-<profile>.json` go to `build/website-capture/raw`;
 `build/website-capture/encode-report.json` lists every encoded file with its
 size and dimensions, plus `heroPlayAt`, the second at which the hero recording
-cuts to playback. After re-encoding, copy that value to `data-play-at` on the
-hero video in `public/index.html`.
+cuts to playback. The last step cuts the `*-mobile.webp` and `living-*.webp`
+crops from the encoded stills; `CROPS` in `encode.mjs` holds their rectangles in
+the full-size still's pixels, so check them against new captures.
 
 How the capture works:
 
