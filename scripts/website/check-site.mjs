@@ -20,6 +20,7 @@ const TYPES = {
 const COMPANION_GUID = "11d8f2bb-2b9d-4ce1-8c33-5a0f809dfd2f"
 const REPOSITORY_URL = "https://flick.media/companion/manifest.json"
 const SECTION_ORDER = ["top", "living", "companion", "playback", "browsing", "desktop", "screens", "download"]
+const CYCLE_MS = 4500
 const FONT_FAMILIES = ["Space Grotesk Variable", "Inter Variable", "JetBrains Mono Variable"]
 const RELEASE_TAG = "v0.2.2"
 const RELEASE_ASSETS = [
@@ -304,15 +305,48 @@ try {
     if (result.assets.failed.length) fail(name, `images do not decode: ${result.assets.failed.join(", ")}`)
     for (const video of result.assets.videos) if (!video.ok) fail(name, `video did not load: ${video.src}`)
 
+    step(`${name}: living motion`)
+    await scrollTo(".seekbar", "center")
+    await sleep(400)
+    result.motion = await page.evaluate(`(async () => {
+      const running = (selector) => [...document.querySelectorAll(selector)].flatMap((element) => element.getAnimations()).filter((animation) => animation.playState === "running")
+      const rail = running(".seek-rail")[0]
+      const before = rail ? Number(rail.currentTime) : null
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      const progress = () => parseFloat(getComputedStyle(document.querySelector(".chrome"), "::after").scale)
+      scrollTo({ top: 0, behavior: "instant" })
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const top = progress()
+      scrollTo({ top: (document.documentElement.scrollHeight - innerHeight) / 2, behavior: "instant" })
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      return { backdrop: running(".backdrop i").length, seekbar: rail ? Number(rail.currentTime) - before : 0, progress: { top, middle: progress() } }
+    })()`)
+    const motion = result.motion
+    if (motion.backdrop < 3 || motion.seekbar < 300) fail(name, `the backdrop or the seek bar is not moving: ${JSON.stringify(motion)}`)
+    if (!(motion.progress.top < 0.02) || Math.abs(motion.progress.middle - 0.5) > 0.05) fail(name, `the reading progress line does not follow the scroll: ${JSON.stringify(motion.progress)}`)
+
     step(`${name}: navigation tracking`)
     result.tracking = []
     for (const id of SECTION_ORDER.slice(1)) {
       await scrollTo(`#${id}`)
       await page.evaluate("scrollBy(0, 40)")
-      await sleep(250)
-      const state = await page.evaluate(`({ current: [...document.querySelectorAll("[aria-current]")].map((element) => element.getAttribute("href") + "=" + element.getAttribute("aria-current")) })`)
+      await sleep(550)
+      const state = await page.evaluate(`({
+        current: [...document.querySelectorAll("[aria-current]")].map((element) => element.getAttribute("href") + "=" + element.getAttribute("aria-current")),
+        ink: (() => {
+          const nav = document.querySelector(".chrome-nav")
+          if (getComputedStyle(nav).display === "none") return null
+          const ink = nav.querySelector(".nav-ink")
+          const link = nav.querySelector("a[aria-current]")
+          const rect = ink.getBoundingClientRect()
+          const target = link?.getBoundingClientRect()
+          return { opacity: getComputedStyle(ink).opacity, dx: target ? Math.round(rect.left - target.left) : null, dw: target ? Math.round(rect.width - target.width) : null }
+        })(),
+      })`)
       result.tracking.push({ id, ...state })
       if (state.current.join() !== `#${id}=location`) fail(name, `scrolled to #${id}, the header marks ${JSON.stringify(state.current)}`)
+      const linked = id !== "download"
+      if (state.ink && (linked ? state.ink.opacity !== "1" || Math.abs(state.ink.dx) > 1 || Math.abs(state.ink.dw) > 1 : state.ink.opacity !== "0")) fail(name, `the nav underline did not slide to #${id}: ${JSON.stringify(state.ink)}`)
     }
 
     step(`${name}: tabs`)
@@ -381,8 +415,10 @@ try {
     if (!tour.pausedWhenHidden || !tour.toggleHiddenOnHome) fail(name, `leaving the tour tab did not pause it and hide its toggle: ${JSON.stringify(tour)}`)
 
     step(`${name}: Living Library`)
+    if (!metrics.mobile) await page.mouse("mouseMoved", 5, 5)
     await scrollTo(".living-rail", "center")
     result.spots = []
+    const cycleState = () => page.evaluate(`({ active: document.querySelector("[data-living]").dataset.spot, cycling: document.querySelector("[data-living]").hasAttribute("data-cycling") })`)
     const spotState = (spot) => page.evaluate(`({
       spot: ${JSON.stringify(spot)},
       active: document.querySelector("[data-living]").dataset.spot,
@@ -397,6 +433,10 @@ try {
       if (state.active !== state.spot || state.pressed.join() !== state.spot || state.lit.join() !== lit.join() || state.loupe.join() !== `loupe-${state.spot}` || state.pointer !== "pointer") fail(name, `${how} on ${state.spot} did not light its part of the screen: ${JSON.stringify(state)}`)
     }
     checkSpot(await spotState("arriving"), "default")
+    result.cycle = { start: await cycleState() }
+    await sleep(CYCLE_MS + 900)
+    result.cycle.later = await cycleState()
+    if (!result.cycle.start.cycling || result.cycle.later.active !== "upgrade" || !result.cycle.later.cycling) fail(name, `the Living Library did not step through its spots on its own: ${JSON.stringify(result.cycle)}`)
     for (const spot of ["upgrade", "ghost", "queue", "arriving"]) {
       const point = await page.center(`[data-spot-button="${spot}"]`)
       if (metrics.mobile) {
@@ -412,6 +452,10 @@ try {
     await sleep(600)
     checkSpot(await spotState("ghost"), "focus")
     await page.evaluate(`document.querySelector('[data-spot-button="arriving"]').click(), document.activeElement.blur()`)
+    if (!metrics.mobile) await page.mouse("mouseMoved", 5, 5)
+    await sleep(CYCLE_MS + 900)
+    result.cycle.afterClick = await cycleState()
+    if (result.cycle.afterClick.active !== "arriving" || result.cycle.afterClick.cycling) fail(name, `the Living Library kept cycling after a click: ${JSON.stringify(result.cycle)}`)
     if (!metrics.mobile) {
       await page.mouse("mouseMoved", 5, 5)
       await scrollTo("#living .kicker")
@@ -523,9 +567,13 @@ try {
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] })
   await navigate(siteUrl)
   await sleep(600)
+  await page.evaluate(`document.querySelector("#living").scrollIntoView({ behavior: "instant" })`)
+  await sleep(CYCLE_MS + 900)
+  const livingReduced = await page.evaluate(`({ active: document.querySelector("[data-living]").dataset.spot, cycling: document.querySelector("[data-living]").hasAttribute("data-cycling") })`)
   await page.evaluate(`document.querySelector("#playback").scrollIntoView({ behavior: "instant" })`)
   await sleep(1200)
   report.reducedMotion = await page.evaluate(`({
+    running: document.getAnimations().filter((animation) => animation instanceof CSSAnimation && animation.timeline instanceof DocumentTimeline && animation.playState === "running").map((animation) => animation.animationName),
     motionClass: document.documentElement.classList.contains("motion"),
     videos: [...document.querySelectorAll("video[data-loop]")].map((video) => ({ paused: video.paused, controls: video.controls })),
     toggles: [...document.querySelectorAll("[data-video-toggle]")].map((toggle) => toggle.hidden),
@@ -533,6 +581,9 @@ try {
     escapedControls: [...document.querySelectorAll("video[controls]")].filter((video) => { const own = video.getBoundingClientRect(); const box = video.parentElement.getBoundingClientRect(); return own.width > box.width + 1 || own.height > box.height + 1 || own.right > box.right + 1 || own.bottom > box.bottom + 1 }).map((video) => video.currentSrc || video.querySelector("source").getAttribute("src")),
   })`)
   const reduced = report.reducedMotion
+  reduced.living = livingReduced
+  if (reduced.running.length) fail("reduced-motion", `animations still run: ${[...new Set(reduced.running)].join(", ")}`)
+  if (livingReduced.cycling || livingReduced.active !== "arriving") fail("reduced-motion", `the Living Library cycles under reduced motion: ${JSON.stringify(livingReduced)}`)
   if (reduced.motionClass || reduced.hiddenReveals || reduced.videos.some((video) => !video.paused || !video.controls) || reduced.toggles.some((hidden) => !hidden)) fail("reduced-motion", JSON.stringify(reduced))
   if (reduced.escapedControls.length) fail("reduced-motion", `videos with controls are scaled past their frame: ${reduced.escapedControls.join(", ")}`)
   for (const problem of problems) fail("reduced-motion", problem)

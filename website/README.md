@@ -2,8 +2,8 @@
 
 This directory contains the static landing page for `flick.media`. It has no
 build step and does not share dependencies with the desktop UI:
-`public/index.html`, `public/styles.css`, `public/site.js`, `public/accent.js`,
-`public/noscript.css`, the fonts in `public/fonts`, and the screenshots and
+`public/index.html`, `public/styles.css`, `public/motion.css`, `public/site.js`,
+`public/motion.js`, `public/accent.js`, `public/noscript.css`, the fonts in `public/fonts`, and the screenshots and
 loops in `public/media`.
 
 `public/companion/` is the Companion's install guide (`/companion/`, with
@@ -51,17 +51,38 @@ button. iPads, which report a Mac, get no platform pick.
 
 ## Motion
 
-Motion is limited to what the app does:
+Motion lives in `motion.css` and `motion.js`, which both pages load; `site.js`
+keeps only what is specific to the landing page. Every continuous animation
+sits behind `prefers-reduced-motion: no-preference`, and `styles.css` stops any
+other under `reduce`.
 
-- **Reveals.** Section headings fade up once as they enter.
+- **Backdrop.** Three accent-tinted light fields drift slowly behind both pages
+  (18–26 s, transform only) and fade to a new accent when one is picked. A beam
+  sweeps across the hero's and the bands' hairline grid, and the hero and
+  Living Library glows breathe.
+- **Header.** A 2px line under the header shows how far you've read (a scroll
+  timeline where supported, `--scroll-p` from `motion.js` elsewhere), and the
+  nav underline slides to the section in view.
+- **Hero.** The headline, the lede with its buttons and the screen rise in
+  turn, the screen's corner ticks lock once, and the screen settles back as it
+  scrolls away. The primary button shows a sheen on hover and presses in.
+- **Living Library.** While the section is in view and you haven't touched it,
+  the spotlight steps through its four parts every 4.5 seconds, with a progress
+  line on the active button. Hovering or focusing pauses it; a click or tap
+  stops it for good. The active outline pings and each zoom focuses in.
+- **Reveals.** Section headings and grid items (cards, feature cards, tiles,
+  screens, download cards, install steps) fade up in a stagger; cards lift and
+  catch a light that follows the pointer.
+- **Playback and the Companion.** The segment seek bar's playhead runs across
+  Recap, Intro and Credits, lighting each and showing a Skip intro countdown;
+  Downloading and Searching pulse; tab panels and External mpv rows slide in;
+  packets run along the schematic's wires and the plugin's halo breathes; the
+  lightbox fades in and between screens.
 - **Recordings.** Loops play only while on screen and selected, and pause when
   their tab is left.
-- **Companion wires.** A pulse runs along the two connections in the schematic.
-- **Living Library.** The selected button outlines its part of the screen and
-  swaps the zoom.
 
-`prefers-reduced-motion` turns all of it off: nothing reveals, the wires stay
-still, and the recordings wait with their own controls instead of a toggle.
+Under reduced motion nothing moves: no drift, beams, reveals, cycling or seek
+loop, and the recordings wait with their own controls instead of a toggle.
 
 ## Run locally
 
@@ -116,8 +137,14 @@ every request waiting for the keyring. It fails on:
   the arrow keys and buttons, close on Esc, and return focus
 - a hero download button that doesn't name the platform and link its release
   asset, or a download link that doesn't point at its asset
-- under reduced motion, recordings that play or lack controls, or hidden
-  content; without JavaScript, a hidden panel or a video without controls
+- a backdrop or seek-bar playhead that doesn't move, a reading-progress line
+  that doesn't follow the scroll, or a nav underline that doesn't slide to the
+  section's link
+- a Living Library spotlight that doesn't step on its own while in view, or
+  keeps stepping after a click
+- under reduced motion, any running animation, a cycling spotlight,
+  recordings that play or lack controls, or hidden content; without
+  JavaScript, a hidden panel or a video without controls
 - an install guide that does not show the repository URL, its three steps and
   the Jellyfin 12.0.0 minimum, link back to the overview, keep the chosen
   accent, or whose copy button does not copy the URL

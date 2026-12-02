@@ -1,0 +1,214 @@
+@property --glow {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #2bff88;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  --glow: var(--primary);
+  transition: --glow 900ms var(--ease-out);
+}
+
+.backdrop i {
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 16%, transparent), transparent);
+  opacity: 0.5;
+  will-change: transform;
+}
+
+.backdrop i:nth-child(1) { top: -30vmax; left: -18vmax; }
+.backdrop i:nth-child(2) { top: 18vh; right: -34vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 11%, transparent), transparent); }
+.backdrop i:nth-child(3) { bottom: -42vmax; left: 22vw; width: 60vmax; height: 60vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 8%, transparent), transparent); }
+
+.hero::after,
+.section-band::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(color-mix(in srgb, var(--primary) 22%, transparent) 1px, transparent 1px) 0 0 / 100% 120px,
+    linear-gradient(90deg, color-mix(in srgb, var(--primary) 22%, transparent) 1px, transparent 1px) 0 0 / 120px 100%;
+  mask-image: linear-gradient(105deg, transparent 42%, #000 50%, transparent 58%);
+  mask-size: 300% 100%;
+  mask-position: 120% 0;
+  opacity: 0;
+}
+
+.section-band::after { background-size: 100% 96px, 96px 100%; }
+
+.reveal { --delay: calc(var(--stagger, 0) * 70ms); transition: opacity 700ms var(--ease-out) var(--delay), transform 700ms var(--ease-out) var(--delay); }
+
+.motion .reveal:not(.is-visible) { opacity: 0; transform: translateY(22px) scale(0.985); }
+
+.glow { transition: translate 260ms var(--ease-out), border-color 260ms; }
+
+.glow.reveal { transition: opacity 700ms var(--ease-out) var(--delay), transform 700ms var(--ease-out) var(--delay), translate 260ms var(--ease-out), border-color 260ms; }
+
+.glow:hover {
+  translate: 0 -3px;
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--line-strong));
+  background-image: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--primary) 9%, transparent), transparent 65%);
+}
+
+.nav-ink { transition: translate 420ms var(--ease-out), width 420ms var(--ease-out), opacity 200ms; }
+
+.btn-primary { position: relative; overflow: hidden; }
+
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 45%) 50%, transparent 65%);
+  translate: -110% 0;
+  pointer-events: none;
+}
+
+.btn-primary:hover::after { translate: 110% 0; transition: translate 700ms var(--ease-out); }
+
+.btn:active { scale: 0.97; }
+
+.seek-pill {
+  position: absolute;
+  top: 0;
+  left: 14%;
+  padding: 0.15rem 0.5rem 0.3rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);
+  border-radius: 999px;
+  background: var(--background-deep);
+  color: var(--primary);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0;
+}
+
+.seek-pill i { position: absolute; inset: auto 8px 3px; height: 1px; background: var(--primary); transform-origin: left; }
+
+.lightbox[open] img { transition: opacity 260ms var(--ease-out); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .backdrop i:nth-child(1) { animation: drift-a 22s ease-in-out infinite alternate; }
+  .backdrop i:nth-child(2) { animation: drift-b 26s ease-in-out infinite alternate; }
+  .backdrop i:nth-child(3) { animation: drift-c 18s ease-in-out infinite alternate; }
+
+  .hero::after,
+  .section-band::after { opacity: 1; animation: beam 11s linear infinite; }
+
+  .section-band::after { animation-duration: 14s; animation-delay: -5s; }
+
+  .ambient { animation: breathe 20s ease-in-out infinite alternate; }
+
+  .ambient-living { animation-duration: 24s; }
+
+  .hero h1 { animation: enter 700ms var(--ease-out) both; }
+  .hero-row { animation: enter 700ms 120ms var(--ease-out) both; }
+  .hero .stage { animation: enter-stage 800ms 220ms var(--ease-out) both; }
+  .frame-hero.frame-ticks::before { animation: tick-lock 1100ms 700ms var(--ease-out) both; }
+
+  .spot::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border: 1.5px solid var(--primary);
+    border-radius: inherit;
+    opacity: 0;
+  }
+
+  .living[data-spot="arriving"] .spot-arriving::after,
+  .living[data-spot="upgrade"] .spot-upgrade::after,
+  .living[data-spot="ghost"] .spot-ghost::after,
+  .living[data-spot="queue"] .spot-queue::after { animation: ping 1.8s var(--ease-out) infinite; }
+
+  .loupe img { animation: focus-lock 520ms var(--ease-out) both; }
+
+  .spots button { position: relative; }
+
+  .living[data-cycling] .spots button[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset: -1px 0 auto;
+    height: 2px;
+    background: var(--primary);
+    transform-origin: left;
+    animation: cycle var(--cycle, 4500ms) linear both;
+  }
+
+  .seek-played { animation: scrub-fill 12s linear infinite; }
+  .seek-rail { animation: scrub-head 12s linear infinite; }
+  .seek-mark { opacity: 0.45; }
+  .seek-recap { animation: lit-recap 12s linear infinite; }
+  .seek-intro { animation: lit-intro 12s linear infinite; }
+  .seek-credits { animation: lit-credits 12s linear infinite; }
+  .seek-pill { display: block; animation: pill 12s linear infinite; }
+  .seek-pill i { animation: countdown 12s linear infinite; }
+
+  .states li:nth-child(-n+2)::before { animation: status 1.6s ease-in-out infinite; }
+  .states li:nth-child(2)::before { animation-delay: -0.8s; }
+
+  [role="tabpanel"]:not([hidden]) { animation: panel-in 420ms var(--ease-out) both; }
+
+  .config tr { animation: row-in 480ms var(--ease-out) both; }
+  .config tr:nth-child(2) { animation-delay: 60ms; }
+  .config tr:nth-child(3) { animation-delay: 120ms; }
+  .config tr:nth-child(4) { animation-delay: 180ms; }
+  .config tr:nth-child(5) { animation-delay: 240ms; }
+  .config tr:nth-child(6) { animation-delay: 300ms; }
+
+  .node-server { position: relative; }
+
+  .node-server::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+    border-radius: 16px;
+    pointer-events: none;
+    animation: halo 3.6s ease-in-out infinite;
+  }
+
+  .lightbox[open] { animation: lightbox-in 280ms var(--ease-out) both; }
+  .lightbox[open]::backdrop { animation: fade-in 280ms var(--ease-out) both; }
+}
+
+@keyframes drift-a { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(14vw, 10vh, 0) scale(1.18); } }
+@keyframes drift-b { from { transform: translate3d(0, 0, 0) scale(1.1); } to { transform: translate3d(-18vw, 14vh, 0) scale(0.92); } }
+@keyframes drift-c { from { transform: translate3d(0, 0, 0) scale(0.95); } to { transform: translate3d(-10vw, -12vh, 0) scale(1.15); } }
+@keyframes beam { from { mask-position: 120% 0; } to { mask-position: -20% 0; } }
+@keyframes breathe { from { transform: scale(1) translate3d(0, 0, 0); opacity: 0.16; } to { transform: scale(1.08) translate3d(2%, -2%, 0); opacity: 0.26; } }
+@keyframes enter { from { opacity: 0; translate: 0 18px; } to { opacity: 1; translate: none; } }
+@keyframes enter-stage { from { opacity: 0; translate: 0 28px; scale: 0.985; } to { opacity: 1; translate: none; scale: none; } }
+@keyframes tick-lock { 0% { opacity: 0; scale: 1.03; } 55% { opacity: 1; scale: 1; filter: drop-shadow(0 0 6px var(--primary)); } 100% { opacity: 1; scale: 1; } }
+@keyframes ping { 0% { opacity: 0.8; scale: 1; } 100% { opacity: 0; scale: 1.14 1.6; } }
+@keyframes focus-lock { from { opacity: 0; scale: 1.18; filter: blur(4px); } to { opacity: 1; scale: 1; filter: none; } }
+@keyframes cycle { from { scale: 0 1; } to { scale: 1 1; } }
+@keyframes scrub-fill { from { scale: 0 1; } to { scale: 1 1; } }
+@keyframes scrub-head { from { translate: 0 0; } to { translate: 100% 0; } }
+@keyframes lit-recap { 0%, 1.5% { opacity: 0.45; } 2%, 9% { opacity: 1; } 10%, 100% { opacity: 0.45; } }
+@keyframes lit-intro { 0%, 13.5% { opacity: 0.45; } 14%, 23% { opacity: 1; } 24%, 100% { opacity: 0.45; } }
+@keyframes lit-credits { 0%, 86.5% { opacity: 0.45; } 87%, 100% { opacity: 1; } }
+@keyframes pill { 0%, 13% { opacity: 0; translate: 0 4px; } 14%, 22.5% { opacity: 1; translate: none; } 23.5%, 100% { opacity: 0; translate: 0 -4px; } }
+@keyframes countdown { 0%, 14% { scale: 1 1; } 23%, 100% { scale: 0 1; } }
+@keyframes status { 0%, 100% { opacity: 1; scale: 1; } 50% { opacity: 0.35; scale: 1.5; } }
+@keyframes panel-in { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: none; } }
+@keyframes row-in { from { opacity: 0; translate: -10px 0; } to { opacity: 1; translate: none; } }
+@keyframes halo { 0%, 100% { opacity: 0.15; scale: 1; } 50% { opacity: 0.7; scale: 1.015; } }
+@keyframes lightbox-in { from { opacity: 0; scale: 0.985; } to { opacity: 1; scale: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .frame-hero { animation: settle linear both; animation-timeline: view(); animation-range: exit 0% exit 80%; }
+  }
+}
+
+@keyframes settle { from { scale: 1; opacity: 1; } to { scale: 0.96; opacity: 0.55; } }

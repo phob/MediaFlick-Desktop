@@ -177,6 +177,23 @@ kbd { padding: 0.05em 0.4em; border: 1px solid var(--line-strong); border-bottom
   transition: background-color 200ms, border-color 200ms;
 }
 
+.chrome::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 30%, transparent), var(--primary));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 60%, transparent);
+  transform-origin: left;
+  scale: var(--scroll-p, 0) 1;
+}
+
+@supports (animation-timeline: scroll()) {
+  .chrome::after { animation: read-progress linear both; animation-timeline: scroll(root); }
+}
+
+@keyframes read-progress { from { scale: 0 1; } to { scale: 1 1; } }
+
 .chrome[data-scrolled] { background: rgb(7 11 9 / 84%); border-bottom-color: var(--line); backdrop-filter: blur(14px) saturate(140%); }
 
 .chrome-row { display: flex; align-items: center; gap: 2rem; height: 100%; }
@@ -189,24 +206,27 @@ kbd { padding: 0.05em 0.4em; border: 1px solid var(--line-strong); border-bottom
 
 .wordmark b { color: var(--primary); font-weight: 600; }
 
-.chrome-nav { display: flex; gap: 1.5rem; margin-right: auto; }
+.chrome-nav { position: relative; display: flex; gap: 1.5rem; margin-right: auto; }
 
 .chrome-nav a { position: relative; padding: 0.4rem 0; color: var(--muted); font-size: 0.88rem; text-decoration: none; transition: color 160ms; }
 
-.chrome-nav a::after {
-  content: "";
+.nav-ink {
   position: absolute;
-  inset: auto 0 -2px;
-  height: 1px;
+  bottom: 2px;
+  left: 0;
+  width: var(--ink-w, 0);
+  height: 2px;
+  border-radius: 2px;
   background: var(--primary);
-  scale: 0 1;
-  transform-origin: left;
-  transition: scale 260ms var(--ease-out);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 70%, transparent);
+  translate: var(--ink-x, 0) 0;
+  opacity: 0;
 }
+
+.chrome-nav[data-ink] .nav-ink { opacity: 1; }
 
 .chrome-nav a:hover, .chrome-nav a[aria-current] { color: var(--foreground); }
 
-.chrome-nav a[aria-current]::after { scale: 1 1; }
 
 .chrome-actions .btn[aria-current] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent); }
 
@@ -400,7 +420,7 @@ a.frame img { border-radius: 11px; }
   background:
     linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 100% 96px,
     linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 96px 100%,
-    var(--background-deep);
+    rgb(4 7 5 / 84%);
 }
 
 .section-head { max-width: 62rem; margin-bottom: clamp(2.25rem, 4.5vw, 3.5rem); }
@@ -574,6 +594,8 @@ h3 { font: 600 1.2rem/1.25 var(--font-display); letter-spacing: -0.01em; text-wr
 
 .wire-line i { position: absolute; inset: 0 auto 0 0; width: 28%; background: linear-gradient(90deg, transparent, var(--primary)); animation: flow 2.4s linear infinite; }
 
+.wire-line i + i { animation-delay: -1.2s; opacity: 0.6; }
+
 .wire-label { color: var(--muted); font-size: 0.64rem; line-height: 1.5; letter-spacing: 0.08em; text-align: center; text-transform: uppercase; text-wrap: balance; }
 
 @keyframes flow { from { translate: -100% 0; } to { translate: 360% 0; } }
@@ -634,9 +656,11 @@ h3 { font: 600 1.2rem/1.25 var(--font-display); letter-spacing: -0.01em; text-wr
 
 .seek-track { position: absolute; inset: 26px 0 auto; height: 6px; border-radius: 3px; background: var(--line-strong); }
 
-.seek-played { position: absolute; inset: 0 auto 0 0; width: 34%; border-radius: 3px; background: var(--primary); }
+.seek-played { position: absolute; inset: 0; border-radius: 3px; background: var(--primary); transform-origin: left; scale: 0.34 1; }
 
-.seek-head { position: absolute; top: 50%; left: 34%; width: 14px; height: 14px; border-radius: 50%; background: var(--foreground); translate: -50% -50%; box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 25%, transparent); }
+.seek-rail { position: absolute; inset: 0; translate: 34% 0; }
+
+.seek-head { position: absolute; top: 50%; left: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--foreground); translate: -50% -50%; box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 25%, transparent); }
 
 .seek-mark { position: absolute; top: 24px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--amber) 70%, transparent); }
 
@@ -649,6 +673,8 @@ h3 { font: 600 1.2rem/1.25 var(--font-display); letter-spacing: -0.01em; text-wr
 .seek-credits b { left: auto; right: 0; }
 
 .seek-recap b { bottom: auto; top: 16px; }
+
+.seek-pill { display: none; }
 
 .modes { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
 
@@ -854,9 +880,6 @@ h3 { font: 600 1.2rem/1.25 var(--font-display); letter-spacing: -0.01em; text-wr
 
 .install-split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr); gap: clamp(2rem, 5vw, 4rem); margin-top: clamp(3rem, 6vw, 4.5rem); }
 
-.reveal { transition: opacity 700ms var(--ease-out), translate 700ms var(--ease-out); }
-
-.motion .reveal:not(.is-visible) { opacity: 0; translate: 0 18px; }
 
 @media (max-width: 1180px) {
   .chrome-nav { display: none; }

@@ -3,6 +3,7 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)")
 
 const chrome = document.querySelector("[data-chrome]")
 const spyTargets = [...document.querySelectorAll(".chrome-nav a[href^='#'], [data-spy]")]
+const nav = document.querySelector(".chrome-nav")
 const spySections = [...document.querySelectorAll("main > section[id]")]
 let spyFrame = 0
 
@@ -18,6 +19,12 @@ function spy() {
     if (matches) target.setAttribute("aria-current", "location")
     else target.removeAttribute("aria-current")
   }
+  const active = nav?.querySelector("a[aria-current]")
+  nav?.toggleAttribute("data-ink", Boolean(active))
+  if (active) {
+    nav.style.setProperty("--ink-x", `${active.offsetLeft}px`)
+    nav.style.setProperty("--ink-w", `${active.offsetWidth}px`)
+  }
 }
 
 addEventListener("scroll", () => {
@@ -25,21 +32,6 @@ addEventListener("scroll", () => {
 }, { passive: true })
 addEventListener("resize", spy)
 spy()
-
-if (!reducedMotion.matches) {
-  root.classList.add("motion")
-  const revealObserver = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue
-        entry.target.classList.add("is-visible")
-        revealObserver.unobserve(entry.target)
-      }
-    },
-    { rootMargin: "0px 0px -6% 0px" },
-  )
-  for (const element of document.querySelectorAll(".reveal")) revealObserver.observe(element)
-}
 
 const loops = [...document.querySelectorAll("video[data-loop]")]
 const toggles = [...document.querySelectorAll("[data-video-toggle]")]
@@ -139,18 +131,54 @@ for (const group of document.querySelectorAll("[data-tabs]")) {
 
 const living = document.querySelector("[data-living]")
 if (living) {
+  const CYCLE_MS = 4500
   const buttons = [...living.querySelectorAll("[data-spot-button]")]
+  const state = { inView: false, hovering: false, focused: false, chosen: false, timer: 0 }
+  living.style.setProperty("--cycle", `${CYCLE_MS}ms`)
+
   const activate = (button) => {
     living.dataset.spot = button.dataset.spotButton
     for (const other of buttons) other.setAttribute("aria-pressed", String(other === button))
   }
+
+  const schedule = () => {
+    clearTimeout(state.timer)
+    const cycling = state.inView && !state.hovering && !state.focused && !state.chosen && !reducedMotion.matches
+    living.toggleAttribute("data-cycling", cycling)
+    if (!cycling) return
+    state.timer = setTimeout(() => {
+      const current = buttons.findIndex((button) => button.dataset.spotButton === living.dataset.spot)
+      activate(buttons[(current + 1) % buttons.length])
+      schedule()
+    }, CYCLE_MS)
+  }
+
   for (const button of buttons) {
-    button.addEventListener("click", () => activate(button))
+    button.addEventListener("click", () => {
+      state.chosen = true
+      activate(button)
+      schedule()
+    })
     button.addEventListener("focus", () => activate(button))
     button.addEventListener("pointerenter", (event) => {
       if (event.pointerType === "mouse") activate(button)
     })
   }
+  const pause = (key, value) => (event) => {
+    if (key === "hovering" && event.pointerType !== "mouse") return
+    state[key] = value
+    schedule()
+  }
+  living.addEventListener("pointerenter", pause("hovering", true))
+  living.addEventListener("pointerleave", pause("hovering", false))
+  living.addEventListener("focusin", pause("focused", true))
+  living.addEventListener("focusout", pause("focused", false))
+  new IntersectionObserver(([entry]) => {
+    state.inView = entry.isIntersecting
+    if (!state.inView && !state.chosen) activate(buttons[0])
+    schedule()
+  }, { threshold: 0.4 }).observe(living)
+  reducedMotion.addEventListener("change", schedule)
 }
 
 const lightbox = document.querySelector("[data-lightbox]")
@@ -170,6 +198,7 @@ if (lightbox && shots.length) {
     image.alt = shot.querySelector("img")?.alt ?? ""
     caption.textContent = shot.dataset.caption ?? ""
     count.textContent = `${pad(current + 1)} / ${pad(shots.length)}`
+    if (!reducedMotion.matches) image.animate([{ opacity: 0, scale: 0.985 }, { opacity: 1, scale: 1 }], { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" })
   }
 
   for (const [index, shot] of shots.entries()) {

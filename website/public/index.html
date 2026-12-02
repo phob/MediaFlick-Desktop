@@ -19,12 +19,15 @@
     <link rel="preload" href="/media/home-full.webp" as="image" media="(min-width: 761px)" />
     <link rel="preload" href="/media/home-full-mobile.webp" as="image" media="(max-width: 760px)" />
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/motion.css" />
     <noscript><link rel="stylesheet" href="/noscript.css" /></noscript>
     <script src="/accent.js"></script>
-    <script src="/site.js" defer></script>
+    <script type="module" src="/motion.js"></script>
+    <script type="module" src="/site.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
+    <div class="backdrop" aria-hidden="true"><i></i><i></i><i></i></div>
 
     <header class="chrome" data-chrome>
       <div class="shell chrome-row">
@@ -39,6 +42,7 @@
           <a href="#browsing">Browsing</a>
           <a href="#desktop">Desktop</a>
           <a href="#screens">Screens</a>
+          <i class="nav-ink" aria-hidden="true"></i>
         </nav>
         <div class="chrome-actions">
           <div class="dots" role="group" aria-label="Accent color"><button type="button" class="dot-signal" data-accent-choice="signal" aria-pressed="true" aria-label="Signal accent"></button><button type="button" class="dot-cobalt" data-accent-choice="cobalt" aria-pressed="false" aria-label="Cobalt accent"></button><button type="button" class="dot-amber" data-accent-choice="amber" aria-pressed="false" aria-label="Amber accent"></button><button type="button" class="dot-violet" data-accent-choice="violet" aria-pressed="false" aria-label="Violet accent"></button></div>
@@ -175,7 +179,7 @@
           </header>
 
           <div class="bento">
-            <article class="card card-wide">
+            <article class="card card-wide glow">
               <a class="card-shot" href="/media/timeline.webp" data-shot data-caption="The Release Timeline shelf on Home.">
                 <picture>
                   <source media="(max-width: 760px)" srcset="/media/timeline-mobile.webp" width="1000" height="480" />
@@ -189,7 +193,7 @@
               </div>
             </article>
 
-            <article class="card">
+            <article class="card glow">
               <a class="card-shot" href="/media/requests.webp" data-shot data-caption="Requests with states read from Sonarr and Radarr.">
                 <picture>
                   <source media="(max-width: 760px)" srcset="/media/requests-mobile.webp" width="1180" height="610" />
@@ -206,7 +210,7 @@
               </div>
             </article>
 
-            <article class="card">
+            <article class="card glow">
               <a class="card-shot" href="/media/collections.webp" data-shot data-caption="Movie Franchises with owned and missing counts.">
                 <picture>
                   <source media="(max-width: 760px)" srcset="/media/collections-mobile.webp" width="980" height="530" />
@@ -220,7 +224,7 @@
               </div>
             </article>
 
-            <article class="card card-wide">
+            <article class="card card-wide glow">
               <a class="card-shot" href="/media/rated-detail.webp" data-shot data-caption="A movie page with IMDb, Rotten Tomatoes and Letterboxd scores.">
                 <picture>
                   <source media="(max-width: 760px)" srcset="/media/rated-detail-mobile.webp" width="1030" height="420" />
@@ -246,13 +250,13 @@
                 <p class="node-title">MediaFlick Desktop</p>
                 <ul class="node-facts data"><li>Jellyfin sign-in</li><li class="is-zero">0 provider keys</li><li class="is-zero">0 service URLs</li></ul>
               </div>
-              <div class="wire"><span class="wire-line"><i></i></span><span class="wire-label data">Typed endpoints · Jellyfin auth</span></div>
+              <div class="wire"><span class="wire-line"><i></i><i></i></span><span class="wire-label data">Typed endpoints · Jellyfin auth</span></div>
               <div class="node node-server">
                 <p class="node-label data">Jellyfin 12.0+</p>
                 <p class="node-title">MediaFlick Companion</p>
                 <ul class="node-facts data"><li>Keys encrypted · ASP.NET Data Protection</li><li>Shared MDBList cache</li><li>No generic proxy</li></ul>
               </div>
-              <div class="wire"><span class="wire-line"><i></i></span><span class="wire-label data">Fixed origins</span></div>
+              <div class="wire"><span class="wire-line"><i></i><i></i></span><span class="wire-label data">Fixed origins</span></div>
               <div class="node">
                 <p class="node-label data">Services</p>
                 <ul class="node-services data"><li>Seerr</li><li>Sonarr</li><li>Radarr</li><li>MDBList</li><li>TMDB</li></ul>
@@ -327,12 +331,12 @@
           </div>
 
           <ul class="features">
-            <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0"/></svg><h3>Quality</h3><p>The original file, played directly. Or a cap from 1.5 to 120 Mbps, transcoded by the server.</p></li>
-            <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM3 20h18M9 16v4"/></svg><h3>Trickplay</h3><p>Thumbnails while you scrub the built-in player's timeline.</p></li>
-            <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg><h3>Resume</h3><p>Seeks after the file loads and holds your saved position in Jellyfin until it lands, instead of reporting 0:00.</p></li>
-            <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16a4 4 0 0 1 1.5-7.7A6 6 0 0 1 18 10a4 4 0 0 1 1 7.9M3 3l18 18"/></svg><h3>Offline</h3><p>Server down or app closed? Your progress waits on this machine and reaches Jellyfin once it's back.</p></li>
-            <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M9 5l10 7-10 7z"/></svg><h3>Media controls</h3><p>MPRIS on Linux and the media overlay on Windows (Now Playing on the macOS alpha). Keeps the display awake during video.</p></li>
-            <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16a5 5 0 0 1 5 5M2 12a9 9 0 0 1 9 9M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/></svg><h3>Play On</h3><p>A Jellyfin cast target: other Jellyfin apps can start and control playback here.</p></li>
+            <li class="glow"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0"/></svg><h3>Quality</h3><p>The original file, played directly. Or a cap from 1.5 to 120 Mbps, transcoded by the server.</p></li>
+            <li class="glow"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM3 20h18M9 16v4"/></svg><h3>Trickplay</h3><p>Thumbnails while you scrub the built-in player's timeline.</p></li>
+            <li class="glow"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg><h3>Resume</h3><p>Seeks after the file loads and holds your saved position in Jellyfin until it lands, instead of reporting 0:00.</p></li>
+            <li class="glow"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16a4 4 0 0 1 1.5-7.7A6 6 0 0 1 18 10a4 4 0 0 1 1 7.9M3 3l18 18"/></svg><h3>Offline</h3><p>Server down or app closed? Your progress waits on this machine and reaches Jellyfin once it's back.</p></li>
+            <li class="glow"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M9 5l10 7-10 7z"/></svg><h3>Media controls</h3><p>MPRIS on Linux and the media overlay on Windows (Now Playing on the macOS alpha). Keeps the display awake during video.</p></li>
+            <li class="glow"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16a5 5 0 0 1 5 5M2 12a9 9 0 0 1 9 9M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/></svg><h3>Play On</h3><p>A Jellyfin cast target: other Jellyfin apps can start and control playback here.</p></li>
           </ul>
 
           <div class="segments">
@@ -341,7 +345,8 @@
               <p>Intros, recaps, credits and commercials, each set on its own.</p>
             </div>
             <div class="seekbar" aria-hidden="true">
-              <span class="seek-track"><i class="seek-played"></i><i class="seek-head"></i></span>
+              <span class="seek-track"><i class="seek-played"></i><i class="seek-rail"><i class="seek-head"></i></i></span>
+              <span class="seek-pill data">Skip intro<i></i></span>
               <span class="seek-mark seek-recap"><b class="data">Recap</b></span>
               <span class="seek-mark seek-intro"><b class="data">Intro</b></span>
               <span class="seek-mark seek-credits"><b class="data">Credits</b></span>
@@ -431,23 +436,23 @@
             <h2 id="desktop-title" class="reveal">Built like a desktop app.</h2>
           </header>
           <div class="tiles">
-            <article class="tile">
+            <article class="tile glow">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>
               <h3>Book and comic reader</h3>
               <p>A sandboxed reader with scripts off. Keyboard, mouse or TV remote, and your place syncs to Jellyfin.</p>
               <ul class="chips data" aria-label="Formats"><li>EPUB</li><li>MOBI</li><li>AZW</li><li>AZW3</li><li>PDF</li><li>CBZ</li><li>CBR · RAR 4/5</li><li>CB7</li><li>CBT</li></ul>
             </article>
-            <article class="tile">
+            <article class="tile glow">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg>
               <h3>Music and audiobooks</h3>
               <p>A now-playing bar with queue, shuffle and media keys stays put while you browse.</p>
             </article>
-            <article class="tile">
+            <article class="tile glow">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>
               <h3>Accounts kept apart</h3>
               <p>Sign in with Quick Connect or a password. Settings, collections, posters and reading positions belong to the account that made them.</p>
             </article>
-            <article class="tile">
+            <article class="tile glow">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
               <h3>Staged settings, safe updates</h3>
               <p>Every settings page has Save, Discard and Reset. Updates keep your settings and local library, with no forced re-sync. Right-click → <b>Open Jellyfin dashboard</b> for server admin.</p>
@@ -489,7 +494,7 @@
           </header>
 
           <div class="platforms">
-            <article class="platform" data-platform="windows">
+            <article class="platform glow" data-platform="windows">
               <header><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10 4.5v7H3zM11 4.3 21 3v8.5H11zM3 12.5h7v7L3 18.5zM11 12.5h10V21l-10-1.4z"/></svg><h3>Windows</h3><span class="data">x64</span></header>
               <p>Bundled libmpv. Installed copies update themselves from GitHub Releases.</p>
               <div class="platform-links">
@@ -497,14 +502,14 @@
                 <a class="btn btn-ghost" href="https://github.com/phob/MediaFlick-Desktop/releases/latest" data-asset-suffix="windows-x64.zip">Portable <span class="data">.zip</span></a>
               </div>
             </article>
-            <article class="platform" data-platform="linux">
+            <article class="platform glow" data-platform="linux">
               <header><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c-2.2 0-3.4 1.8-3.4 4.4 0 1.3.2 2.3-.5 3.5-.9 1.5-2.6 3.3-2.6 5.7 0 .6.1 1.1.3 1.5-.9.4-1.8 1-1.8 1.9 0 1.4 2.2 1.4 3.6 2 1.2.5 1.8.6 2.4-.3.4.2 1.2.3 2 .3s1.6-.1 2-.3c.6.9 1.2.8 2.4.3 1.4-.6 3.6-.6 3.6-2 0-.9-.9-1.5-1.8-1.9.2-.4.3-.9.3-1.5 0-2.4-1.7-4.2-2.6-5.7-.7-1.2-.5-2.2-.5-3.5 0-2.6-1.2-4.4-3.4-4.4Zm-1.3 4.2c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1Zm2.6 0c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1ZM12 9.4c.9 0 2 .6 2 1s-1.1 1.1-2 1.1-2-.7-2-1.1 1.1-1 2-1Z"/></svg><h3>Linux</h3><span class="data">x86_64</span></header>
               <p>Bundled libmpv. Native Wayland or X11. Make it executable and run it.</p>
               <div class="platform-links">
                 <a class="btn btn-primary" href="https://github.com/phob/MediaFlick-Desktop/releases/latest" data-asset-suffix="linux-x86_64.AppImage">AppImage</a>
               </div>
             </article>
-            <article class="platform platform-alpha" data-platform="macos">
+            <article class="platform platform-alpha glow" data-platform="macos">
               <header><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.8a4.9 4.9 0 0 0-4.1 2.5c-1.8 3.1-.5 7.6 1.2 10.1.8 1.2 1.8 2.6 3.1 2.5 1.3 0 1.7-.8 3.3-.8s2 .8 3.3.8c1.4 0 2.2-1.2 3-2.4a10 10 0 0 0 1.4-2.8 4.4 4.4 0 0 1-2.6-4.3ZM14 5.2A4.3 4.3 0 0 0 15 2a4.4 4.4 0 0 0-2.9 1.5 4.1 4.1 0 0 0-1 3.1c1.1.1 2.2-.5 2.9-1.4Z"/></svg><h3>macOS</h3><span class="tag tag-alpha">Untested alpha</span></header>
               <p>Needs external mpv, for example <code>brew install mpv</code>. Ad-hoc signed, not notarized. So far tested only on GPU-less Apple silicon VMs; real Mac GPUs, audio and Intel builds are untested.</p>
               <div class="platform-links">
