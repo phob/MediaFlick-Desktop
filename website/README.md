@@ -3,8 +3,8 @@
 This directory contains the static landing page for `flick.media`. It has no
 build step and does not share dependencies with the desktop UI:
 `public/index.html`, `public/styles.css`, `public/motion.css`, `public/site.js`,
-`public/motion.js`, `public/accent.js`, `public/noscript.css`, the fonts in `public/fonts`, and the screenshots and
-loops in `public/media`.
+`public/motion.js`, `public/accent.js`, `public/noscript.css`, the fonts in
+`public/fonts`, and the screenshots and loops in `public/media`.
 
 `public/companion/` is the Companion's install guide (`/companion/`, with
 `copy.js` for its copy button) and its Jellyfin plugin repository
