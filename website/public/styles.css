@@ -216,27 +216,33 @@ kbd { padding: 0.05em 0.4em; border: 1px solid var(--line-strong); border-bottom
 
 .icon-link:hover { color: var(--foreground); }
 
-.dots { display: flex; gap: 6px; padding: 5px; border: 1px solid var(--line); border-radius: 999px; }
+.dots { display: flex; padding: 1px 3px; border: 1px solid var(--line); border-radius: 999px; }
 
-.dots button {
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  border: 0;
+.dots button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+
+.dots button::before {
+  content: "";
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  cursor: pointer;
+  background: currentColor;
   opacity: 0.55;
   transition: opacity 160ms, box-shadow 160ms;
 }
 
-.dots button:hover { opacity: 1; }
+.dots button:hover::before { opacity: 1; }
 
-.dots button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--background), 0 0 0 3px currentColor; }
+.dots button[aria-pressed="true"]::before { opacity: 1; box-shadow: 0 0 0 2px var(--background), 0 0 0 3px currentColor; }
 
-.dot-signal, .swatch-signal i { background: var(--signal); color: var(--signal); }
-.dot-cobalt, .swatch-cobalt i { background: var(--cobalt); color: var(--cobalt); }
-.dot-amber, .swatch-amber i { background: var(--amber); color: var(--amber); }
-.dot-violet, .swatch-violet i { background: var(--violet); color: var(--violet); }
+.dot-signal { color: var(--signal); }
+.dot-cobalt { color: var(--cobalt); }
+.dot-amber { color: var(--amber); }
+.dot-violet { color: var(--violet); }
+
+.swatch-signal i { background: var(--signal); }
+.swatch-cobalt i { background: var(--cobalt); }
+.swatch-amber i { background: var(--amber); }
+.swatch-violet i { background: var(--violet); }
 
 .ambient {
   position: absolute;
@@ -326,7 +332,7 @@ a.frame img { border-radius: 11px; }
 
 .frame-video video { height: 100%; object-fit: contain; }
 
-.frame-zoom video { scale: 1.6; transform-origin: 0 0; }
+.frame-zoom video:not([controls]) { scale: 1.6; transform-origin: 0 0; }
 
 .frame-hero { box-shadow: 0 60px 160px -70px color-mix(in srgb, var(--primary) 40%, transparent), 0 40px 90px -40px #000; }
 

@@ -185,8 +185,10 @@ if (lightbox && shots.length) {
   lightbox.querySelector("[data-lightbox-next]")?.addEventListener("click", () => show(current + 1))
   lightbox.querySelector("[data-lightbox-close]")?.addEventListener("click", () => lightbox.close())
   lightbox.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowLeft") show(current - 1)
-    else if (event.key === "ArrowRight") show(current + 1)
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+    if (step === undefined) return
+    event.preventDefault()
+    show(current + step)
   })
   lightbox.addEventListener("click", (event) => {
     if (event.target === lightbox) lightbox.close()

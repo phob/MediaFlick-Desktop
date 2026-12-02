@@ -266,6 +266,7 @@ try {
       downloads: Object.fromEntries([...document.querySelectorAll("a[data-asset-suffix]")].map((link) => [link.dataset.assetSuffix, link.href])),
       text: document.body.textContent.replace(/\\s+/g, " "),
       emptyCurrent: document.querySelectorAll('[aria-current=""]').length,
+      dots: [...document.querySelectorAll(".dots button")].map((button) => button.getBoundingClientRect()).filter((rect) => rect.width > 0).map((rect) => [Math.round(rect.width), Math.round(rect.height)]),
       clippedHeader: [...document.querySelectorAll(".chrome-row > *, .chrome-actions > *")].filter((element) => { const rect = element.getBoundingClientRect(); return rect.width > 0 && (rect.right > innerWidth || rect.left < 0) }).map((element) => element.className || element.tagName),
     }))()`)
     const pageState = result.page
@@ -274,6 +275,7 @@ try {
     if (pageState.brokenImages.length) fail(name, `images failed: ${pageState.brokenImages.join(", ")}`)
     if (pageState.overflow > 1) fail(name, `page overflows horizontally by ${pageState.overflow}px (${pageState.wide.join(", ")})`)
     if (pageState.clippedHeader.length) fail(name, `header items run off the screen: ${pageState.clippedHeader.join(", ")}`)
+    if (pageState.dots.length !== 4 || pageState.dots.some(([width, height]) => width < 24 || height < 24)) fail(name, `header accent dots are not four 24×24 targets: ${JSON.stringify(pageState.dots)}`)
     if (pageState.emptyCurrent) fail(name, `${pageState.emptyCurrent} elements carry an empty aria-current`)
     for (const phrase of ["Untested alpha", "Jellyfin 10.11", "Jellyfin 12.0"]) if (!pageState.text.includes(phrase)) fail(name, `the page never says "${phrase}"`)
     for (const [suffix, href] of Object.entries(pageState.downloads)) {
@@ -528,9 +530,11 @@ try {
     videos: [...document.querySelectorAll("video[data-loop]")].map((video) => ({ paused: video.paused, controls: video.controls })),
     toggles: [...document.querySelectorAll("[data-video-toggle]")].map((toggle) => toggle.hidden),
     hiddenReveals: [...document.querySelectorAll(".reveal")].filter((element) => getComputedStyle(element).opacity !== "1").length,
+    escapedControls: [...document.querySelectorAll("video[controls]")].filter((video) => { const own = video.getBoundingClientRect(); const box = video.parentElement.getBoundingClientRect(); return own.width > box.width + 1 || own.height > box.height + 1 || own.right > box.right + 1 || own.bottom > box.bottom + 1 }).map((video) => video.currentSrc || video.querySelector("source").getAttribute("src")),
   })`)
   const reduced = report.reducedMotion
   if (reduced.motionClass || reduced.hiddenReveals || reduced.videos.some((video) => !video.paused || !video.controls) || reduced.toggles.some((hidden) => !hidden)) fail("reduced-motion", JSON.stringify(reduced))
+  if (reduced.escapedControls.length) fail("reduced-motion", `videos with controls are scaled past their frame: ${reduced.escapedControls.join(", ")}`)
   for (const problem of problems) fail("reduced-motion", problem)
   await page.send("Emulation.setEmulatedMedia", { features: [] })
 
@@ -544,12 +548,14 @@ try {
     tablists: [...document.querySelectorAll("[role=tablist]")].map((list) => getComputedStyle(list).display),
     videosWithControls: [...document.querySelectorAll("video")].every((video) => video.hasAttribute("controls")),
     overflow: document.documentElement.scrollWidth - innerWidth,
+    escapedControls: [...document.querySelectorAll("video[controls]")].filter((video) => { const own = video.getBoundingClientRect(); const box = video.parentElement.getBoundingClientRect(); return own.width > box.width + 1 || own.height > box.height + 1 || own.right > box.right + 1 || own.bottom > box.bottom + 1 }).map((video) => video.currentSrc || video.querySelector("source").getAttribute("src")),
   })`)
   const noScript = report.noScript
   if (noScript.panels.some((panel) => panel.height < 100)) fail("no-script", `panels hidden without JavaScript: ${JSON.stringify(noScript.panels)}`)
   if (noScript.tablists.some((display) => display !== "none")) fail("no-script", "tab lists still show without JavaScript")
   if (!noScript.videosWithControls) fail("no-script", "a video has no controls without JavaScript")
   if (noScript.overflow > 1) fail("no-script", `page overflows horizontally by ${noScript.overflow}px`)
+  if (noScript.escapedControls.length) fail("no-script", `videos with controls are scaled past their frame: ${noScript.escapedControls.join(", ")}`)
   for (const problem of problems) fail("no-script", problem)
   await page.send("Emulation.setScriptExecutionDisabled", { value: false })
   if (releaseRequests === 0) fail("release", "the page never asked GitHub for the latest release")
