@@ -48,7 +48,7 @@ export function GhostEpisodeCard({ episode }: { episode: LivingEpisode }) {
     >
       <div
         className={cn(
-          "relative grid aspect-video place-items-center overflow-hidden rounded-media border border-dashed bg-card/40 text-muted-foreground",
+          "relative grid aspect-video place-items-center overflow-hidden rounded-media border border-dashed bg-card/75 text-muted-foreground",
           active ? "border-primary/50" : "border-edge",
         )}
       >
@@ -104,7 +104,7 @@ export function GhostSeasonPoster({ name, living, selected }: { name: string; li
   return (
     <span
       className={cn(
-        "relative grid aspect-2/3 w-full place-items-center overflow-hidden rounded-media border border-dashed bg-card/40 px-2 text-center text-xs text-muted-foreground",
+        "relative grid aspect-2/3 w-full place-items-center overflow-hidden rounded-media border border-dashed bg-card/75 px-2 text-center text-xs text-muted-foreground",
         selected ? "border-primary ring-2 ring-primary" : "border-edge",
       )}
     >

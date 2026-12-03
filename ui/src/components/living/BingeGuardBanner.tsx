@@ -42,7 +42,7 @@ export function BingeGuardBanner({
     <div
       role="group"
       aria-label={`Binge guard: ${text}`}
-      className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm"
+      className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-card/85 px-4 py-3 text-sm"
     >
       <Radar className="size-4 shrink-0 text-primary" aria-hidden />
       <span className="min-w-0 flex-1">{text}</span>

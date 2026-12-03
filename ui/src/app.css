@@ -16,7 +16,8 @@
   --secondary: #18211d;
   --secondary-foreground: #e6ede9;
   --muted: #18211d;
-  --muted-foreground: #83958b;
+  --muted-foreground-base: #83958b;
+  --muted-foreground: var(--muted-foreground-base);
   --accent: #18211d;
   --accent-foreground: #e6ede9;
   --destructive: #ff6b6b;
@@ -1300,6 +1301,20 @@ html[data-libmpv-cursor-hidden] * {
   font-size: 1.25rem;
   font-weight: 650;
   letter-spacing: -0.02em;
+}
+
+.detail-page:has(.detail-backdrop) {
+  --muted-foreground: color-mix(in srgb, var(--foreground) 30%, var(--muted-foreground-base));
+}
+
+.detail-backdrop-scrim {
+  background: linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 10rem,
+    color-mix(in srgb, var(--background) 55%, transparent) 22rem,
+    color-mix(in srgb, var(--background) 55%, transparent) 100%
+  );
 }
 
 .detail-page .section-title {
