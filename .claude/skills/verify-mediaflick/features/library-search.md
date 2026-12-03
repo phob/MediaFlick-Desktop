@@ -9,6 +9,7 @@ The library shows a virtualized grid of poster cards for Movies, Series or Favor
 - `library-filter` filters by genre, studio (Network in TV libraries), tag, release decade, watch status (including In progress), parental rating, series status (Series only) and favorites, with removable chips.
 - `library-letters` jumps to a letter from the A–Z rail while the view sorts by name without a search.
 - `library-unwatched` shows a series' unwatched episode count on its card.
+- `library-preview` opens an expanded card preview on hover and dismisses it cleanly when leaving across neighboring cards, clicking outside, scrolling, or leaving the window.
 - `library-search` searches from the sidebar after a short debounce.
 - `library-empty` shows `Nothing to show` with a reason.
 
@@ -38,7 +39,8 @@ Preconditions:
 - **Chips.** Active filters sit in `{ role: "group", name: "Active filters" }`, each a button `Remove <label> filter` (`Remove Released: 1960s filter`, `Remove Genre: Action filter`, `Remove Studio: Bad Robot filter`, `Remove Network: Paramount+ filter`, `Remove Tag: kidnapping filter`, `Remove Unwatched filter`, `Remove In progress filter`, `Remove Rated: PG filter`, `Remove Ended filter`, `Remove Favorites filter`), followed by `Clear all`. Removing the last chip, or `Clear all`, removes the group and keeps the sort. *Proven by `home-library`, `library-filters`.*
 - **Favorites.** `ctx.press({ role: "link", name: "Favorites" })` lands on `/library?favorite=true` with `{ role: "heading", name: "Favorites" }`, `Filters, 1 active` and the chip `Remove Favorites filter`. *Proven by `home-library`.*
 - **Unwatched badge.** A series card with unwatched episodes has `[data-unplayed-count="N"]` in its poster's top-right corner; its text includes `N unwatched episodes`, or `1 unwatched episode` (screen-reader text) and the card's `Open details for …` link is described by it. `/api/items` carries `unplayedCount` on Series rows. *Proven by `library-parity` against the server's `UserData.UnplayedItemCount`.*
-- **Proof.** `05-filtered.png`, `06-empty-search.png` and `07-favorites.png` from `home-library`, `01-series.png`, `05-two-filters.png` and `library-filters.json` from `library-filters`, `parity-report.json`, `11-movies-controls.png` and `12-series-controls.png` from `library-parity`, and the search steps in `browse`'s `steps.log`.
+- **Card preview dismissal.** Hovering a card opens `.preview-panel` after the configured delay; leaving the open panel across vertically or horizontally adjacent cards into empty space closes it cleanly without leaving it orphaned open, clicking outside (`pointerdown`) dismisses it immediately, and resting on another card switches the preview cleanly. *Proven by `preview-dismissal` (`preview-dismissal.json`, `01-middle-row-open.png`, `02-after-vertical-sweep.png`, `03-after-horizontal-sweep.png`, `04-after-outside-click.png`, `05-switched-to-card-b.png`).*
+- **Proof.** `05-filtered.png`, `06-empty-search.png` and `07-favorites.png` from `home-library`, `01-series.png`, `05-two-filters.png` and `library-filters.json` from `library-filters`, `parity-report.json`, `11-movies-controls.png` and `12-series-controls.png` from `library-parity`, `preview-dismissal.json` and `01-middle-row-open.png`–`05-switched-to-card-b.png` from `preview-dismissal`, and the search steps in `browse`'s `steps.log`.
 
 ## Gotchas
 
