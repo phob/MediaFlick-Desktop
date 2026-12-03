@@ -27,9 +27,11 @@ The real captures are the page's pictures. Nothing is drawn over a screenshot:
 the Living Library's outlines appear around the part of the screen its selected
 button names and never take pointer events, and its zoom shows crops of the same
 capture (`living-*.webp`). Phones get crops of the captures instead of shrunken
-full screens (`*-mobile.webp`, through `<picture>`). `just website-encode`
-cuts both from the encoded captures; nothing is redrawn. Each recording lives in one place: the
-tour in the hero, the player in Playback, search and the hover card in Browsing.
+full screens (`*-mobile.webp`, through `<picture>`). `just website-encode` cuts both from the encoded captures; nothing is redrawn.
+The hero Tour steps through five real high-resolution captures (Living Library,
+Release Timeline, Ratings & Details, Instant Search, Built-in Player), and each
+recording lives in one place: the player in Playback, search and the hover card
+in Browsing.
 
 The page follows the app's "Signal" look, with tokens mirrored from
 `ui/src/app.css`. Type is self-hosted: Space Grotesk for headings, Inter for
@@ -93,14 +95,18 @@ static composition under `reduce` and pauses when `document.hidden` is true, and
   to warp past the intro with a flash confirmation (`Skipped → 2:10`), and click
   any of the four skip-mode cards (`Always skip`, `Ask me`, `Never`,
   `Don't show`) to preview its behavior live.
-- **Recordings and Tour chapters.** Loops play only while on screen and
-  selected (at a 5% visibility threshold so tall frames never stall on short
-  laptop viewports), and pause when their tab is left. Selecting the Hero Tour
-  starts playback directly inside the click/keydown gesture, scrolls a clipped
-  stage into view, disables 3D stage tilt, and exposes a 4-chapter proportional
-  rail (`Home`, `Hover card`, `Movie details`, `Built-in player`) with live
-  timecode, Restart and Pause/Play controls below the 16:9 frame. Under reduced
-  motion, clicking a chapter seeks the paused video without auto-playing.
+- **Guided Hero Tour & recordings.** Selecting the Hero Tour runs a 17.5 s
+  (5 × 3.5 s) zero-codec interactive guided tour across five real full-size
+  `.webp` captures (`01 Living Library`, `02 Release Timeline`,
+  `03 Ratings & Details`, `04 Instant Search`, `05 Built-in Player`) inside a
+  16:10 frame (zero height jump from Home, zero overlays over screenshots). A
+  single `requestAnimationFrame` clock drives smooth crossfades, a subtle Ken
+  Burns optical glide (`--slide-p`), live tabular timecode, and the 5-stop
+  progress rail in exact lockstep; clicking the stage or Pause freezes all three
+  together, clicking any stop jumps immediately, and Restart resets to 0:00.
+  Under reduced motion, the clock and glide stay off while the 5 stop buttons
+  switch screenshots quietly. Video loops in Playback and Browsing play only
+  while in view (5% threshold) and selected, and pause when hidden.
 
 Under reduced motion nothing moves continuously: the canvas renders static with
 zero animation frames, no beams, reveals, cycling, tilt or seek loop run, and
@@ -146,11 +152,12 @@ every request waiting for the keyring. It fails on:
   "Jellyfin 12.0"
 - a tab that doesn't show its panel alone, or a tab list whose arrow keys,
   Home and End don't move the selection
-- a hero tour that doesn't autoplay in a 16:9 frame (even when scrolled so only
-  ~25% of the stage is visible), a live timecode that doesn't advance, chapter
-  buttons that don't seek to the player scene, a Restart or Pause/Play control
-  that doesn't work, a caption that doesn't follow the tab, or a tour that keeps
-  playing or leaves controls visible after its tab is left
+- a hero tour that doesn't start cleanly in a 16:10 frame (even when scrolled so
+  only ~25% of the stage is visible), whose progress bar, live clock or optical
+  glide doesn't advance, that doesn't auto-advance from Stop 01 to Stop 02,
+  whose Pause/Play, Restart or chapter-jump controls don't work, whose caption
+  doesn't follow the active stop, or that keeps running or leaves controls
+  visible after its tab is left
 - a Living Library button that doesn't outline its part of the screen and show
   its zoom on load, hover, tap and keyboard focus
 - a built-in player recording that doesn't play in view, or External mpv rows

@@ -38,19 +38,34 @@ const toggles = [...document.querySelectorAll("[data-video-toggle]")]
 const stage = document.querySelector("[data-stage]")
 const heroFrame = stage?.querySelector(".frame-hero")
 const tourTab = document.getElementById("stage-tab-tour")
-const tourVideo = document.getElementById("tour-video")
+const tourStage = document.querySelector("[data-tour-stage]")
+const tourSlides = [...document.querySelectorAll("[data-tour-slide]")]
+const tourCaption = document.querySelector('[data-caption-for="tour"]')
 const tourActions = document.querySelector("[data-tour-actions]")
 const tourTime = document.querySelector("[data-tour-time]")
 const tourRestart = document.querySelector("[data-tour-restart]")
+const tourToggle = document.querySelector("[data-tour-toggle]")
 const tourRail = document.querySelector("[data-tour-rail]")
 const tourChapters = [...document.querySelectorAll("[data-tour-chapter]")]
 const inView = new Set()
 const pausedByViewer = new Set()
-const TOUR_DURATION = 17.47
+
+const TOUR_STOPS = [
+  { id: "living", caption: "Living Library on 1883 — arriving episodes, live upgrade progress, ghost seasons and Downloading · 7." },
+  { id: "timeline", caption: "Release timeline anchored on today — past 30 days marked on disk or missing, then what's coming." },
+  { id: "details", caption: "Twelve rating sources cached once on the server, full cast rail, and video and audio stream specs." },
+  { id: "search", caption: "Local SQLite search matches titles, original titles and genres as you type, past 100,000 items." },
+  { id: "player", caption: "Built-in libmpv draws video natively under MediaFlick's own controls — nothing else to install." },
+]
+const STOP_SECONDS = 3.5
+const TOUR_DURATION = TOUR_STOPS.length * STOP_SECONDS
+let tourElapsed = 0
+let tourPausedByViewer = false
+let tourInView = false
 let tourScrollGrace = 0
 let tourRaf = 0
-let tourPendingSeek = null
-let tourBuffering = false
+let tourClockStart = 0
+let tourPrefetched = false
 
 function formatTourClock(seconds) {
   const clamped = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))
@@ -59,43 +74,56 @@ function formatTourClock(seconds) {
   return `${min}:${String(rem).padStart(2, "0")}`
 }
 
-function tourTotalDuration() {
-  return tourVideo && Number.isFinite(tourVideo.duration) && tourVideo.duration > 0 ? tourVideo.duration : TOUR_DURATION
-}
-
 function tourIsVisible() {
-  return Boolean(tourVideo && !tourVideo.closest("[hidden]"))
+  return Boolean(tourStage && !tourStage.closest("[hidden]"))
 }
 
-function syncTourState() {
-  if (!tourTime || !tourVideo) return
-  if (tourVideo.paused) tourTime.dataset.tourState = "paused"
-  else if (tourBuffering || tourVideo.readyState < 2) tourTime.dataset.tourState = "buffering"
-  else tourTime.dataset.tourState = "playing"
+function tourIsRunning() {
+  return tourIsVisible() && tourInView && !tourPausedByViewer && !document.hidden && !reducedMotion.matches
 }
 
-function renderTourProgress(overrideTime = null) {
-  if (!tourVideo) return
-  const total = tourTotalDuration()
-  const now = overrideTime !== null ? overrideTime : (tourPendingSeek !== null ? tourPendingSeek : tourVideo.currentTime)
-  if (tourTime) {
-    tourTime.textContent = `${formatTourClock(now)} / ${formatTourClock(Math.round(total))}`
-    syncTourState()
+function prefetchTourSlides() {
+  if (tourPrefetched) return
+  tourPrefetched = true
+  for (const slide of tourSlides) {
+    slide.loading = "eager"
+    slide.decode?.().catch(() => undefined)
   }
-  let activeIndex = 0
-  for (let i = 0; i < tourChapters.length; i++) {
-    const start = Number(tourChapters[i].dataset.start)
-    if (now >= start - 0.02) activeIndex = i
-  }
+}
+
+function renderTour() {
+  if (!tourStage) return
+  const clamped = ((tourElapsed % TOUR_DURATION) + TOUR_DURATION) % TOUR_DURATION
+  const index = Math.min(TOUR_STOPS.length - 1, Math.floor(clamped / STOP_SECONDS))
+  const stopProgress = Math.max(0, Math.min(1, (clamped - index * STOP_SECONDS) / STOP_SECONDS))
   const onTour = tourIsVisible()
+  const playing = tourIsRunning()
+  const activeStop = TOUR_STOPS[index]
+
+  for (const slide of tourSlides) {
+    const active = slide.dataset.tourSlide === activeStop.id
+    slide.toggleAttribute("data-active", active)
+    slide.style.setProperty("--slide-p", active && !reducedMotion.matches ? stopProgress.toFixed(4) : "0")
+  }
+
+  if (tourCaption) tourCaption.textContent = activeStop.caption
+
+  if (tourTime) {
+    tourTime.textContent = `${formatTourClock(clamped)} / ${formatTourClock(Math.floor(TOUR_DURATION))}`
+    tourTime.dataset.tourState = playing ? "playing" : "paused"
+  }
+
+  if (tourToggle) {
+    const paused = !playing
+    tourToggle.textContent = paused ? "Play" : "Pause"
+    tourToggle.setAttribute("aria-label", `${paused ? "Play" : "Pause"} tour`)
+  }
+
   for (let i = 0; i < tourChapters.length; i++) {
     const chapter = tourChapters[i]
-    const start = Number(chapter.dataset.start)
-    const end = i === tourChapters.length - 1 ? total : Number(chapter.dataset.end)
-    const span = Math.max(0.01, end - start)
-    const active = i === activeIndex
-    const done = i < activeIndex
-    const ratio = done ? 1 : active ? Math.max(0, Math.min(1, (now - start) / span)) : 0
+    const active = i === index
+    const done = i < index
+    const ratio = done ? 1 : active ? (reducedMotion.matches ? 1 : stopProgress) : 0
     chapter.style.setProperty("--ch-p", ratio.toFixed(4))
     chapter.toggleAttribute("data-active", active)
     chapter.toggleAttribute("data-done", done)
@@ -109,25 +137,20 @@ function stopTourRaf() {
     cancelAnimationFrame(tourRaf)
     tourRaf = 0
   }
+  tourClockStart = 0
 }
 
-function stepTourRaf() {
+function stepTourRaf(now) {
   tourRaf = 0
-  if (!tourVideo || tourVideo.paused || !tourIsVisible() || document.hidden || reducedMotion.matches) {
-    syncTourState()
+  if (!tourIsRunning()) {
+    tourClockStart = 0
+    renderTour()
     return
   }
-  renderTourProgress()
+  if (!tourClockStart) tourClockStart = now - tourElapsed * 1000
+  tourElapsed = (((now - tourClockStart) / 1000) % TOUR_DURATION + TOUR_DURATION) % TOUR_DURATION
+  renderTour()
   tourRaf = requestAnimationFrame(stepTourRaf)
-}
-
-function startTourRaf() {
-  if (!tourVideo || tourVideo.paused || !tourIsVisible() || document.hidden || reducedMotion.matches) {
-    stopTourRaf()
-    renderTourProgress()
-    return
-  }
-  if (!tourRaf) tourRaf = requestAnimationFrame(stepTourRaf)
 }
 
 function syncTourChrome() {
@@ -136,33 +159,41 @@ function syncTourChrome() {
   if (tourActions) tourActions.hidden = !showInteractive
   if (tourTime) tourTime.hidden = !showInteractive
   if (tourRestart) tourRestart.hidden = !showInteractive
+  if (tourToggle) tourToggle.hidden = !showInteractive
   if (tourRail) tourRail.hidden = !onTour
   if (onTour) {
-    renderTourProgress()
-    startTourRaf()
+    renderTour()
+    if (tourIsRunning()) {
+      if (!tourRaf) {
+        tourClockStart = performance.now() - tourElapsed * 1000
+        tourRaf = requestAnimationFrame(stepTourRaf)
+      }
+    } else {
+      stopTourRaf()
+    }
   } else {
     stopTourRaf()
+    if (tourTime) tourTime.dataset.tourState = "paused"
     for (const chapter of tourChapters) chapter.removeAttribute("aria-current")
   }
 }
 
-function seekTour(targetSeconds, playAfter) {
-  if (!tourVideo) return
-  tourVideo.preload = "auto"
-  if (tourVideo.readyState >= 1) {
-    tourPendingSeek = null
-    tourVideo.currentTime = targetSeconds
-  } else {
-    tourPendingSeek = targetSeconds
-    if (tourVideo.networkState === HTMLMediaElement.NETWORK_EMPTY) tourVideo.load()
-  }
-  if (playAfter && !reducedMotion.matches) {
-    pausedByViewer.delete(tourVideo)
-    inView.add(tourVideo)
-    tourVideo.play().catch(() => undefined)
-  }
-  renderTourProgress(targetSeconds)
-  startTourRaf()
+function jumpTourTo(index) {
+  const safeIndex = Math.max(0, Math.min(TOUR_STOPS.length - 1, index))
+  prefetchTourSlides()
+  tourElapsed = safeIndex * STOP_SECONDS
+  tourPausedByViewer = false
+  tourInView = true
+  tourClockStart = performance.now() - tourElapsed * 1000
+  syncTourChrome()
+}
+
+function pulseFrom(element, strength) {
+  if (!element) return
+  const rect = element.getBoundingClientRect()
+  window.dispatchEvent(new CustomEvent("mf:pulse", {
+    detail: { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5, strength },
+  }))
 }
 
 function syncVideo(video) {
@@ -194,7 +225,6 @@ function applyMotionPreference() {
 const videoObserver = new IntersectionObserver(
   (entries) => {
     for (const entry of entries) {
-      if (!entry.isIntersecting && entry.target === tourVideo && performance.now() < tourScrollGrace) continue
       if (entry.isIntersecting) inView.add(entry.target)
       else inView.delete(entry.target)
       syncVideo(entry.target)
@@ -204,80 +234,50 @@ const videoObserver = new IntersectionObserver(
 )
 for (const video of loops) videoObserver.observe(video)
 
-if (tourTab && tourVideo) {
-  const prefetchTour = () => {
-    tourVideo.preload = "auto"
-  }
-  tourTab.addEventListener("pointerenter", prefetchTour, { once: true })
-  tourTab.addEventListener("focus", prefetchTour, { once: true })
-}
+if (tourStage) {
+  new IntersectionObserver(
+    ([entry]) => {
+      if (!entry.isIntersecting && performance.now() < tourScrollGrace) return
+      tourInView = entry.isIntersecting
+      syncTourChrome()
+    },
+    { threshold: 0.05 },
+  ).observe(tourStage)
 
-if (tourVideo) {
-  tourVideo.addEventListener("loadedmetadata", () => {
-    if (tourPendingSeek !== null) {
-      const target = tourPendingSeek
-      tourPendingSeek = null
-      tourVideo.currentTime = target
-    }
-    renderTourProgress()
+  tourStage.addEventListener("click", () => {
+    if (reducedMotion.matches || !tourIsVisible()) return
+    tourPausedByViewer = !tourPausedByViewer
+    if (!tourPausedByViewer) tourInView = true
+    syncTourChrome()
   })
-  tourVideo.addEventListener("play", () => {
-    tourBuffering = tourVideo.readyState < 2
-    renderTourProgress()
-    startTourRaf()
-  })
-  tourVideo.addEventListener("playing", () => {
-    tourBuffering = false
-    renderTourProgress()
-    startTourRaf()
-  })
-  tourVideo.addEventListener("waiting", () => {
-    tourBuffering = true
-    syncTourState()
-  })
-  tourVideo.addEventListener("pause", () => {
-    tourBuffering = false
-    stopTourRaf()
-    renderTourProgress()
-  })
-  tourVideo.addEventListener("timeupdate", () => {
-    if (tourIsVisible() && !tourRaf) renderTourProgress()
-  })
-  tourVideo.addEventListener("seeked", () => renderTourProgress())
-  tourVideo.addEventListener("click", () => {
-    if (reducedMotion.matches) return
-    if (tourVideo.paused) {
-      pausedByViewer.delete(tourVideo)
-      inView.add(tourVideo)
-      tourVideo.preload = "auto"
-      tourVideo.play().catch(() => undefined)
-    } else {
-      pausedByViewer.add(tourVideo)
-      tourVideo.pause()
-    }
-  })
+
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopTourRaf()
-    else startTourRaf()
+    else syncTourChrome()
   })
+}
+
+if (tourTab) {
+  tourTab.addEventListener("pointerenter", prefetchTourSlides, { once: true })
+  tourTab.addEventListener("focus", prefetchTourSlides, { once: true })
 }
 
 tourRestart?.addEventListener("click", () => {
-  seekTour(0, true)
-  const rect = tourRestart.getBoundingClientRect()
-  window.dispatchEvent(new CustomEvent("mf:pulse", {
-    detail: { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5, strength: 0.75 },
-  }))
+  jumpTourTo(0)
+  pulseFrom(tourRestart, 0.75)
 })
 
-for (const chapter of tourChapters) {
+tourToggle?.addEventListener("click", () => {
+  if (reducedMotion.matches) return
+  tourPausedByViewer = !tourPausedByViewer
+  if (!tourPausedByViewer) tourInView = true
+  syncTourChrome()
+})
+
+for (const [index, chapter] of tourChapters.entries()) {
   chapter.addEventListener("click", () => {
-    const start = Number(chapter.dataset.start)
-    seekTour(Number.isFinite(start) ? start : 0, !reducedMotion.matches)
-    const rect = chapter.getBoundingClientRect()
-    window.dispatchEvent(new CustomEvent("mf:pulse", {
-      detail: { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5, strength: 0.85 },
-    }))
+    jumpTourTo(index)
+    pulseFrom(chapter, 0.85)
   })
 }
 
@@ -334,11 +334,18 @@ for (const group of document.querySelectorAll("[data-tabs]")) {
         syncVideo(video)
       }
     }
-    if (fromUser && tab === tourTab && heroFrame) {
-      const rect = heroFrame.getBoundingClientRect()
-      if (rect.top < 72 || rect.bottom > innerHeight) {
-        tourScrollGrace = performance.now() + 700
-        heroFrame.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" })
+    if (tab === tourTab) {
+      prefetchTourSlides()
+      tourElapsed = 0
+      tourPausedByViewer = false
+      tourInView = true
+      tourClockStart = performance.now()
+      if (fromUser && heroFrame) {
+        const rect = heroFrame.getBoundingClientRect()
+        if (rect.top < 72 || rect.bottom > innerHeight) {
+          tourScrollGrace = performance.now() + 700
+          heroFrame.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" })
+        }
       }
     }
     syncToggles()

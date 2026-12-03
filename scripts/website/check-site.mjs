@@ -435,7 +435,7 @@ try {
     }
     await page.evaluate("document.activeElement?.blur()")
 
-    step(`${name}: tour recording, chapters and playback controls`)
+    step(`${name}: interactive 5-stop tour and controls`)
     await page.evaluate(`(() => {
       const frame = document.querySelector(".frame-hero")
       const top = frame.getBoundingClientRect().top + scrollY
@@ -443,46 +443,92 @@ try {
     })()`)
     await sleep(300)
     await page.evaluate(`document.getElementById("stage-tab-tour").click()`)
-    await sleep(1600)
+    await sleep(480)
     result.tour = await page.evaluate(`(async () => {
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-      const video = document.querySelector("video[data-tour]")
-      const toggle = document.querySelector('[data-video="tour-video"]')
+      const waitVisible = async (el) => {
+        for (let i = 0; i < 12 && getComputedStyle(el).opacity !== "1"; i++) await wait(100)
+        return getComputedStyle(el).opacity
+      }
+      const stageEl = document.querySelector("[data-tour-stage]")
+      const toggle = document.querySelector("[data-tour-toggle]")
       const restart = document.querySelector("[data-tour-restart]")
+      const actions = document.querySelector("[data-tour-actions]")
       const timeEl = document.querySelector("[data-tour-time]")
       const rail = document.querySelector("[data-tour-rail]")
-      const box = video.parentElement.getBoundingClientRect()
+      const tourCap = document.querySelector('[data-caption-for="tour"]')
+      const livingSlide = document.querySelector('[data-tour-slide="living"]')
+      const livingBtn = document.querySelector('[data-tour-chapter="living"]')
+      const box = stageEl.getBoundingClientRect()
       const caption = () => [...document.querySelectorAll("[data-caption-for]")].filter((element) => !element.hidden).map((element) => element.dataset.captionFor)
-      const timeBefore = video.currentTime
+      const chBefore = parseFloat(livingBtn.style.getPropertyValue("--ch-p") || "0")
+      const transformBefore = getComputedStyle(livingSlide).transform
       const clockBefore = timeEl?.textContent.trim() ?? ""
-      await wait(800)
-      const timeAfter = video.currentTime
+      await wait(900)
+      const chAfter = parseFloat(livingBtn.style.getPropertyValue("--ch-p") || "0")
+      const transformAfter = getComputedStyle(livingSlide).transform
       const clockAfter = timeEl?.textContent.trim() ?? ""
       const before = {
-        playing: !video.paused,
-        controls: video.controls,
-        toggleVisible: !toggle.hidden,
+        state: timeEl?.dataset.tourState ?? "",
+        livingOpacity: getComputedStyle(livingSlide).opacity,
+        livingDecoded: livingSlide.complete && livingSlide.naturalWidth > 0,
+        toggleVisible: !toggle?.hidden,
         restartVisible: !restart?.hidden,
         timeVisible: !timeEl?.hidden,
         railVisible: !rail?.hidden,
+        actionsVisible: !actions?.hidden,
         ratio: Math.round((box.width / box.height) * 100) / 100,
         caption: caption(),
-        timeBefore,
-        timeAfter,
+        chBefore,
+        chAfter,
+        transformBefore,
+        transformAfter,
         clockBefore,
         clockAfter,
         overflow: document.documentElement.scrollWidth - innerWidth,
       }
-      const playerChapter = document.querySelector('[data-tour-chapter="player"]')
-      playerChapter?.click()
-      await wait(550)
-      const chapter = {
-        time: video.currentTime,
-        playing: !video.paused,
-        current: playerChapter?.getAttribute("aria-current"),
-        clock: timeEl?.textContent.trim() ?? "",
+      await wait(2600)
+      const timelineSlide = document.querySelector('[data-tour-slide="timeline"]')
+      const timelineBtn = document.querySelector('[data-tour-chapter="timeline"]')
+      const timelineOpacity = await waitVisible(timelineSlide)
+      const advanced = {
+        current: timelineBtn?.getAttribute("aria-current"),
+        opacity: timelineOpacity,
+        decoded: timelineSlide.complete && timelineSlide.naturalWidth > 0,
+        captionText: tourCap?.textContent.trim() ?? "",
       }
-      return { before, chapter }
+      toggle?.click()
+      await wait(120)
+      const pauseChBefore = parseFloat(timelineBtn.style.getPropertyValue("--ch-p") || "0")
+      await wait(500)
+      const pauseChAfter = parseFloat(timelineBtn.style.getPropertyValue("--ch-p") || "0")
+      const paused = {
+        state: timeEl?.dataset.tourState ?? "",
+        toggle: toggle?.textContent.trim() ?? "",
+        frozen: pauseChAfter === pauseChBefore,
+      }
+      toggle?.click()
+      await wait(550)
+      const resumeChAfter = parseFloat(timelineBtn.style.getPropertyValue("--ch-p") || "0")
+      const resumed = {
+        state: timeEl?.dataset.tourState ?? "",
+        toggle: toggle?.textContent.trim() ?? "",
+        advanced: resumeChAfter > pauseChAfter + 0.05 || document.querySelector('[data-tour-chapter="details"]')?.getAttribute("aria-current") === "true",
+      }
+      const playerBtn = document.querySelector('[data-tour-chapter="player"]')
+      const playerSlide = document.querySelector('[data-tour-slide="player"]')
+      playerBtn?.click()
+      await wait(450)
+      const playerOpacity = await waitVisible(playerSlide)
+      const chapter = {
+        current: playerBtn?.getAttribute("aria-current"),
+        opacity: playerOpacity,
+        decoded: playerSlide.complete && playerSlide.naturalWidth > 0,
+        clock: timeEl?.textContent.trim() ?? "",
+        state: timeEl?.dataset.tourState ?? "",
+        captionText: tourCap?.textContent.trim() ?? "",
+      }
+      return { before, advanced, paused, resumed, chapter }
     })()`)
     if (!metrics.mobile) {
       await page.evaluate(`document.querySelector(".frame-hero").scrollIntoView({ block: "end", behavior: "instant" }), scrollBy(0, 20)`)
@@ -491,29 +537,30 @@ try {
     }
     const tourControls = await page.evaluate(`(async () => {
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-      const video = document.querySelector("video[data-tour]")
-      const toggle = document.querySelector('[data-video="tour-video"]')
+      const toggle = document.querySelector("[data-tour-toggle]")
       const restart = document.querySelector("[data-tour-restart]")
+      const actions = document.querySelector("[data-tour-actions]")
       const timeEl = document.querySelector("[data-tour-time]")
       const rail = document.querySelector("[data-tour-rail]")
+      const livingSlide = document.querySelector('[data-tour-slide="living"]')
+      const livingBtn = document.querySelector('[data-tour-chapter="living"]')
       const caption = () => [...document.querySelectorAll("[data-caption-for]")].filter((element) => !element.hidden).map((element) => element.dataset.captionFor)
       restart?.click()
-      await wait(500)
-      const restarted = { time: video.currentTime, playing: !video.paused }
-      toggle.click()
-      await wait(400)
-      const paused = { playing: !video.paused, toggle: toggle.textContent }
-      toggle.click()
-      await wait(700)
-      const resumed = { playing: !video.paused, toggle: toggle.textContent }
+      await wait(350)
+      for (let i = 0; i < 10 && getComputedStyle(livingSlide).opacity !== "1"; i++) await wait(100)
+      const restarted = {
+        current: livingBtn?.getAttribute("aria-current"),
+        opacity: getComputedStyle(livingSlide).opacity,
+        clock: timeEl?.textContent.trim() ?? "",
+        state: timeEl?.dataset.tourState ?? "",
+      }
       document.getElementById("stage-tab-home").click()
       await wait(200)
       return {
         restarted,
-        paused,
-        resumed,
-        pausedWhenHidden: video.paused,
-        toggleHiddenOnHome: toggle.hidden,
+        pausedWhenHidden: timeEl?.dataset.tourState === "paused",
+        actionsHiddenOnHome: actions?.hidden ?? true,
+        toggleHiddenOnHome: toggle?.hidden ?? true,
         restartHiddenOnHome: restart?.hidden ?? true,
         timeHiddenOnHome: timeEl?.hidden ?? true,
         railHiddenOnHome: rail?.hidden ?? true,
@@ -523,16 +570,17 @@ try {
     Object.assign(result.tour, tourControls)
     const tour = result.tour
     const chapterSec = Number((tour.chapter.clock.split("/")[0] ?? "0:00").split(":")[1] ?? 0)
-    if (!tour.before.playing || tour.before.controls || !tour.before.toggleVisible || !tour.before.restartVisible || !tour.before.timeVisible || !tour.before.railVisible) fail(name, `tour recording did not autoplay with its controls: ${JSON.stringify(tour.before)}`)
-    if (!(tour.before.timeAfter > tour.before.timeBefore + 0.4)) fail(name, `tour recording did not advance while scrolled: ${JSON.stringify(tour.before)}`)
-    if (!/^\d+:\d{2}\s*\/\s*\d+:\d{2}$/.test(tour.before.clockAfter) || tour.before.clockAfter === "0:00 / 0:17") fail(name, `tour clock did not update: ${JSON.stringify(tour.before)}`)
+    if (tour.before.state !== "playing" || tour.before.livingOpacity !== "1" || !tour.before.livingDecoded || !tour.before.toggleVisible || !tour.before.restartVisible || !tour.before.timeVisible || !tour.before.railVisible) fail(name, `tour did not start cleanly with its controls: ${JSON.stringify(tour.before)}`)
+    if (!(tour.before.chAfter > tour.before.chBefore + 0.12) || tour.before.transformAfter === tour.before.transformBefore || tour.before.transformAfter === "none") fail(name, `tour progress or Ken Burns glide did not advance: ${JSON.stringify(tour.before)}`)
+    if (!/^\d+:\d{2}\s*\/\s*0:17$/.test(tour.before.clockAfter) || tour.before.clockAfter === "0:00 / 0:17") fail(name, `tour clock did not update: ${JSON.stringify(tour.before)}`)
     if (tour.before.overflow > 1) fail(name, `tour rail overflowed horizontally by ${tour.before.overflow}px`)
-    if (Math.abs(tour.before.ratio - 16 / 9) > 0.02) fail(name, `tour frame is ${tour.before.ratio}:1, not 16:9`)
-    if (tour.chapter.time < 11 || tour.chapter.current !== "true" || chapterSec < 11 || !tour.chapter.playing) fail(name, `clicking the player chapter did not seek the tour: ${JSON.stringify(tour.chapter)}`)
-    if (tour.restarted.time >= 2 || !tour.restarted.playing) fail(name, `Restart did not return the tour to the start: ${JSON.stringify(tour.restarted)}`)
+    if (Math.abs(tour.before.ratio - 1.6) > 0.02) fail(name, `tour frame is ${tour.before.ratio}:1, not 16:10`)
+    if (tour.advanced.current !== "true" || tour.advanced.opacity !== "1" || !tour.advanced.decoded || !tour.advanced.captionText.includes("Release timeline")) fail(name, `tour did not auto-advance to Stop 02 Release Timeline: ${JSON.stringify(tour.advanced)}`)
+    if (tour.paused.state !== "paused" || tour.paused.toggle !== "Play" || !tour.paused.frozen || tour.resumed.state !== "playing" || tour.resumed.toggle !== "Pause" || !tour.resumed.advanced) fail(name, `tour Pause/Play toggle did not freeze and resume: ${JSON.stringify({ paused: tour.paused, resumed: tour.resumed })}`)
+    if (tour.chapter.current !== "true" || tour.chapter.opacity !== "1" || !tour.chapter.decoded || chapterSec < 14 || tour.chapter.state !== "playing") fail(name, `clicking the Built-in Player stop did not jump the tour: ${JSON.stringify(tour.chapter)}`)
+    if (tour.restarted.current !== "true" || tour.restarted.opacity !== "1" || tour.restarted.state !== "playing" || !/^0:0[01]\s*\/\s*0:17$/.test(tour.restarted.clock)) fail(name, `Restart did not reset the tour to 0:00: ${JSON.stringify(tour.restarted)}`)
     if (tour.before.caption.join() !== "tour" || tour.captionOnHome.join() !== "home") fail(name, `stage caption did not follow the tab: ${JSON.stringify(tour)}`)
-    if (tour.paused.playing || tour.paused.toggle !== "Play" || !tour.resumed.playing || tour.resumed.toggle !== "Pause") fail(name, `playback toggle did not pause and resume: ${JSON.stringify(tour)}`)
-    if (!tour.pausedWhenHidden || !tour.toggleHiddenOnHome || !tour.restartHiddenOnHome || !tour.timeHiddenOnHome || !tour.railHiddenOnHome) fail(name, `leaving the tour tab did not pause it and hide its controls: ${JSON.stringify(tour)}`)
+    if (!tour.pausedWhenHidden || !tour.actionsHiddenOnHome || !tour.toggleHiddenOnHome || !tour.restartHiddenOnHome || !tour.timeHiddenOnHome || !tour.railHiddenOnHome) fail(name, `leaving the tour tab did not pause it and hide its controls: ${JSON.stringify(tour)}`)
 
     step(`${name}: Living Library`)
     if (!metrics.mobile) await page.mouse("mouseMoved", 5, 5)
@@ -711,18 +759,20 @@ try {
     const seekBefore = bar?.dataset.seekProgress ?? ""
     await wait(600)
     document.getElementById("stage-tab-tour")?.click()
-    await wait(200)
-    const tourVideo = document.querySelector("video[data-tour]")
+    await wait(650)
+    const livingReducedCurrent = document.querySelector('[data-tour-chapter="living"]')?.getAttribute("aria-current")
     const tourRailVisible = !document.querySelector("[data-tour-rail]")?.hidden
-    const tourControlsHidden = Boolean(document.querySelector("[data-tour-restart]")?.hidden && document.querySelector("[data-tour-time]")?.hidden)
+    const tourActionsHidden = Boolean(document.querySelector("[data-tour-actions]")?.hidden)
     document.querySelector('[data-tour-chapter="player"]')?.click()
-    await wait(450)
+    await wait(250)
+    const playerSlide = document.querySelector('[data-tour-slide="player"]')
     const tourReduced = {
-      paused: tourVideo?.paused ?? false,
-      controls: tourVideo?.controls ?? false,
-      time: tourVideo?.currentTime ?? 0,
+      stayedOnFirst: livingReducedCurrent === "true",
       railVisible: tourRailVisible,
-      controlsHidden: tourControlsHidden,
+      actionsHidden: tourActionsHidden,
+      playerOpacity: playerSlide ? getComputedStyle(playerSlide).opacity : "0",
+      playerCurrent: document.querySelector('[data-tour-chapter="player"]')?.getAttribute("aria-current"),
+      playerTransform: playerSlide ? getComputedStyle(playerSlide).transform : "",
     }
     document.getElementById("stage-tab-home")?.click()
     await wait(150)
@@ -744,7 +794,7 @@ try {
   if (reduced.running.length) fail("reduced-motion", `animations still run: ${[...new Set(reduced.running)].join(", ")}`)
   if (reduced.canvasState !== "static" || reduced.canvasFrames[0] !== 0 || reduced.canvasFrames[1] !== 0) fail("reduced-motion", `the interactive canvas did not stay static under reduced motion: ${JSON.stringify(reduced)}`)
   if (!reduced.seekFrozen) fail("reduced-motion", `the seek bar kept advancing under reduced motion`)
-  if (!reduced.tourReduced.paused || !reduced.tourReduced.controls || !reduced.tourReduced.railVisible || !reduced.tourReduced.controlsHidden || reduced.tourReduced.time < 11) fail("reduced-motion", `the Tour chapter rail did not seek quietly under reduced motion: ${JSON.stringify(reduced.tourReduced)}`)
+  if (!reduced.tourReduced.stayedOnFirst || !reduced.tourReduced.railVisible || !reduced.tourReduced.actionsHidden || reduced.tourReduced.playerOpacity !== "1" || reduced.tourReduced.playerCurrent !== "true" || reduced.tourReduced.playerTransform !== "none") fail("reduced-motion", `the Tour rail did not switch stops quietly under reduced motion: ${JSON.stringify(reduced.tourReduced)}`)
   if (livingReduced.cycling || livingReduced.active !== "arriving") fail("reduced-motion", `the Living Library cycles under reduced motion: ${JSON.stringify(livingReduced)}`)
   if (reduced.motionClass || reduced.hiddenReveals || reduced.videos.some((video) => !video.paused || !video.controls) || reduced.toggles.some((hidden) => !hidden)) fail("reduced-motion", JSON.stringify(reduced))
   if (reduced.escapedControls.length) fail("reduced-motion", `videos with controls are scaled past their frame: ${reduced.escapedControls.join(", ")}`)
@@ -759,6 +809,7 @@ try {
   report.noScript = await page.evaluate(`({
     panels: [...document.querySelectorAll("[role=tabpanel]")].map((panel) => ({ id: panel.id, height: Math.round(panel.getBoundingClientRect().height) })),
     tablists: [...document.querySelectorAll("[role=tablist]")].map((list) => getComputedStyle(list).display),
+    brokenImages: [...document.images].filter((image) => image.complete && image.currentSrc && image.naturalWidth === 0).map((image) => image.currentSrc),
     videosWithControls: [...document.querySelectorAll("video")].every((video) => video.hasAttribute("controls")),
     overflow: document.documentElement.scrollWidth - innerWidth,
     escapedControls: [...document.querySelectorAll("video[controls]")].filter((video) => { const own = video.getBoundingClientRect(); const box = video.parentElement.getBoundingClientRect(); return own.width > box.width + 1 || own.height > box.height + 1 || own.right > box.right + 1 || own.bottom > box.bottom + 1 }).map((video) => video.currentSrc || video.querySelector("source").getAttribute("src")),
@@ -766,6 +817,7 @@ try {
   const noScript = report.noScript
   if (noScript.panels.some((panel) => panel.height < 100)) fail("no-script", `panels hidden without JavaScript: ${JSON.stringify(noScript.panels)}`)
   if (noScript.tablists.some((display) => display !== "none")) fail("no-script", "tab lists still show without JavaScript")
+  if (noScript.brokenImages.length) fail("no-script", `broken images without JavaScript: ${noScript.brokenImages.join(", ")}`)
   if (!noScript.videosWithControls) fail("no-script", "a video has no controls without JavaScript")
   if (noScript.overflow > 1) fail("no-script", `page overflows horizontally by ${noScript.overflow}px`)
   if (noScript.escapedControls.length) fail("no-script", `videos with controls are scaled past their frame: ${noScript.escapedControls.join(", ")}`)

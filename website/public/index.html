@@ -18,12 +18,12 @@
     <link rel="preload" href="/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/media/home-full.webp" as="image" media="(min-width: 761px)" />
     <link rel="preload" href="/media/home-full-mobile.webp" as="image" media="(max-width: 760px)" />
-    <link rel="stylesheet" href="/styles.css" />
-    <link rel="stylesheet" href="/motion.css" />
-    <noscript><link rel="stylesheet" href="/noscript.css" /></noscript>
-    <script src="/accent.js"></script>
-    <script type="module" src="/motion.js"></script>
-    <script type="module" src="/site.js"></script>
+    <link rel="stylesheet" href="/styles.css?v=7" />
+    <link rel="stylesheet" href="/motion.css?v=7" />
+    <noscript><link rel="stylesheet" href="/noscript.css?v=7" /></noscript>
+    <script src="/accent.js?v=7"></script>
+    <script type="module" src="/motion.js?v=7"></script>
+    <script type="module" src="/site.js?v=7"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -84,11 +84,12 @@
                 </a>
               </figure>
               <figure class="stage-panel" role="tabpanel" id="stage-tour" aria-labelledby="stage-tab-tour" data-panel="tour" hidden>
-                <div class="frame-media frame-video frame-wide">
-                  <video id="tour-video" data-loop data-tour muted loop playsinline controls preload="none" poster="/media/hero-poster.webp" width="1600" height="900" aria-label="MediaFlick in use: Home, a hover card, a film's details page, then playback in the built-in player">
-                    <source src="/media/hero.webm" type="video/webm" />
-                    <source src="/media/hero.mp4" type="video/mp4" />
-                  </video>
+                <div class="frame-media frame-tour" data-tour-stage>
+                  <img class="tour-slide" data-tour-slide="living" data-active src="/media/living-library.webp" width="1280" height="800" loading="eager" alt="Living Library on the 1883 series page showing arriving episodes, live upgrade progress, ghost seasons and Downloading · 7." />
+                  <img class="tour-slide" data-tour-slide="timeline" src="/media/timeline.webp" width="1600" height="1000" loading="lazy" alt="Release timeline shelf anchored on today with past 30 days marked on disk or missing and upcoming releases." />
+                  <img class="tour-slide" data-tour-slide="details" src="/media/rated-detail.webp" width="1600" height="1000" loading="lazy" alt="Movie details page with twelve cached rating sources, full cast rail, and video and audio stream specs." />
+                  <img class="tour-slide" data-tour-slide="search" src="/media/search.webp" width="1600" height="1000" loading="lazy" alt="Instant search from the local SQLite index matching titles, original titles and genres as you type." />
+                  <img class="tour-slide tour-slide-contain" data-tour-slide="player" src="/media/player.webp" width="1600" height="900" loading="lazy" alt="Built-in libmpv player drawing video natively under MediaFlick's own controls." />
                 </div>
               </figure>
               <div class="stage-bar">
@@ -97,28 +98,32 @@
                   <button type="button" role="tab" id="stage-tab-tour" aria-controls="stage-tour" aria-selected="false" tabindex="-1" data-tab="tour">Tour <span class="data">· 0:17</span></button>
                 </div>
                 <p class="stage-caption" data-caption-for="home">Billboard, a Watching row with 4K · DV · TrueHD Atmos badges, and three rating sources on movie posters.</p>
-                <p class="stage-caption" data-caption-for="tour" hidden>Home, a hover card, a details page, then the built-in player. Jellyfin's public demo server.</p>
+                <p class="stage-caption" data-caption-for="tour" hidden>Living Library on 1883 — arriving episodes, live upgrade progress, ghost seasons and Downloading · 7.</p>
                 <div class="tour-actions" data-tour-actions hidden>
                   <span class="tour-time data" data-tour-time data-tour-state="paused" hidden>0:00 / 0:17</span>
                   <button type="button" class="toggle data" data-tour-restart hidden aria-label="Restart tour">Restart</button>
-                  <button type="button" class="toggle data" data-video-toggle data-video="tour-video" hidden>Pause</button>
+                  <button type="button" class="toggle data" data-tour-toggle hidden aria-label="Pause tour">Pause</button>
                 </div>
-                <div class="tour-rail" data-tour-rail role="group" aria-label="Tour chapters" hidden>
-                  <button type="button" class="tour-chapter" data-tour-chapter="home" data-start="0" data-end="5.2" data-active>
+                <div class="tour-rail" data-tour-rail role="group" aria-label="Tour stops" hidden>
+                  <button type="button" class="tour-chapter" data-tour-chapter="living" data-active>
                     <span class="tour-track" aria-hidden="true"><i></i></span>
-                    <span class="tour-meta"><span class="tour-num data">01</span><span class="tour-name">Home</span></span>
+                    <span class="tour-meta"><span class="tour-num data">01</span><span class="tour-name">Living Library</span></span>
                   </button>
-                  <button type="button" class="tour-chapter" data-tour-chapter="hover" data-start="5.2" data-end="7.4">
+                  <button type="button" class="tour-chapter" data-tour-chapter="timeline">
                     <span class="tour-track" aria-hidden="true"><i></i></span>
-                    <span class="tour-meta"><span class="tour-num data">02</span><span class="tour-name">Hover card</span></span>
+                    <span class="tour-meta"><span class="tour-num data">02</span><span class="tour-name">Release Timeline</span></span>
                   </button>
-                  <button type="button" class="tour-chapter" data-tour-chapter="details" data-start="7.4" data-end="11.6">
+                  <button type="button" class="tour-chapter" data-tour-chapter="details">
                     <span class="tour-track" aria-hidden="true"><i></i></span>
-                    <span class="tour-meta"><span class="tour-num data">03</span><span class="tour-name">Movie details</span></span>
+                    <span class="tour-meta"><span class="tour-num data">03</span><span class="tour-name">Ratings &amp; Details</span></span>
                   </button>
-                  <button type="button" class="tour-chapter" data-tour-chapter="player" data-start="11.6" data-end="17.47">
+                  <button type="button" class="tour-chapter" data-tour-chapter="search">
                     <span class="tour-track" aria-hidden="true"><i></i></span>
-                    <span class="tour-meta"><span class="tour-num data">04</span><span class="tour-name">Built-in player</span></span>
+                    <span class="tour-meta"><span class="tour-num data">04</span><span class="tour-name">Instant Search</span></span>
+                  </button>
+                  <button type="button" class="tour-chapter" data-tour-chapter="player">
+                    <span class="tour-track" aria-hidden="true"><i></i></span>
+                    <span class="tour-meta"><span class="tour-num data">05</span><span class="tour-name">Built-in Player</span></span>
                   </button>
                 </div>
               </div>
