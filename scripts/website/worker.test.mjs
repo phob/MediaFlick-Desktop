@@ -5,8 +5,8 @@ import path from "node:path"
 import worker from "../../website/worker.js"
 
 const root = path.resolve(import.meta.dirname, "../..")
-const heroMp4 = await readFile(path.join(root, "website", "public", "media", "hero.mp4"))
-const total = heroMp4.byteLength
+const sampleMp4 = await readFile(path.join(root, "website", "public", "media", "player.mp4"))
+const total = sampleMp4.byteLength
 
 const BASE_HEADERS = {
   "Content-Type": "video/mp4",
@@ -16,7 +16,7 @@ const BASE_HEADERS = {
   ETag: '"hero-mp4-test"',
 }
 
-function makeEnv(bytes = heroMp4, extraHeaders = {}) {
+function makeEnv(bytes = sampleMp4, extraHeaders = {}) {
   return {
     ASSETS: {
       async fetch(request) {
@@ -33,7 +33,7 @@ function makeEnv(bytes = heroMp4, extraHeaders = {}) {
 
 describe("website/worker.js HTTP Range handling", () => {
   it("serves full GET without Range with Accept-Ranges and preserved headers", async () => {
-    const response = await worker.fetch(new Request("https://flick.media/media/hero.mp4"), makeEnv())
+    const response = await worker.fetch(new Request("https://flick.media/media/player.mp4"), makeEnv())
     assert.equal(response.status, 200)
     assert.equal(response.headers.get("accept-ranges"), "bytes")
     assert.equal(response.headers.get("content-type"), "video/mp4")
@@ -41,11 +41,11 @@ describe("website/worker.js HTTP Range handling", () => {
     assert.equal(response.headers.get("content-security-policy"), "default-src 'self'")
     const body = Buffer.from(await response.arrayBuffer())
     assert.equal(body.byteLength, total)
-    assert.deepEqual(body, heroMp4)
+    assert.deepEqual(body, sampleMp4)
   })
 
   it("serves HEAD with Accept-Ranges and an empty body", async () => {
-    const response = await worker.fetch(new Request("https://flick.media/media/hero.mp4", { method: "HEAD" }), makeEnv())
+    const response = await worker.fetch(new Request("https://flick.media/media/player.mp4", { method: "HEAD" }), makeEnv())
     assert.equal(response.status, 200)
     assert.equal(response.headers.get("accept-ranges"), "bytes")
     assert.equal(response.headers.get("content-type"), "video/mp4")
@@ -54,8 +54,8 @@ describe("website/worker.js HTTP Range handling", () => {
   })
 
   it("answers Safari's initial bytes=0-1 probe with 206 and exact two bytes", async () => {
-    const request = new Request("https://flick.media/media/hero.mp4", { headers: { Range: "bytes=0-1" } })
-    const response = await worker.fetch(request, makeEnv(heroMp4, { "Content-Encoding": "gzip" }))
+    const request = new Request("https://flick.media/media/player.mp4", { headers: { Range: "bytes=0-1" } })
+    const response = await worker.fetch(request, makeEnv(sampleMp4, { "Content-Encoding": "gzip" }))
     assert.equal(response.status, 206)
     assert.equal(response.headers.get("accept-ranges"), "bytes")
     assert.equal(response.headers.get("content-range"), `bytes 0-1/${total}`)
@@ -65,39 +65,39 @@ describe("website/worker.js HTTP Range handling", () => {
     assert.equal(response.headers.get("cache-control"), "public, max-age=604800")
     assert.equal(response.headers.get("content-security-policy"), "default-src 'self'")
     const body = Buffer.from(await response.arrayBuffer())
-    assert.deepEqual(body, heroMp4.subarray(0, 2))
+    assert.deepEqual(body, sampleMp4.subarray(0, 2))
   })
 
   it("answers middle byte range bytes=100-599 with exact 500 bytes", async () => {
-    const request = new Request("https://flick.media/media/hero.mp4", { headers: { Range: "bytes=100-599" } })
+    const request = new Request("https://flick.media/media/player.mp4", { headers: { Range: "bytes=100-599" } })
     const response = await worker.fetch(request, makeEnv())
     assert.equal(response.status, 206)
     assert.equal(response.headers.get("content-range"), `bytes 100-599/${total}`)
     assert.equal(response.headers.get("content-length"), "500")
     const body = Buffer.from(await response.arrayBuffer())
     assert.equal(body.byteLength, 500)
-    assert.deepEqual(body, heroMp4.subarray(100, 600))
+    assert.deepEqual(body, sampleMp4.subarray(100, 600))
   })
 
   it("answers open-ended range bytes=1000- and suffix range bytes=-256", async () => {
-    const openReq = new Request("https://flick.media/media/hero.mp4", { headers: { Range: "bytes=1000-" } })
+    const openReq = new Request("https://flick.media/media/player.mp4", { headers: { Range: "bytes=1000-" } })
     const openRes = await worker.fetch(openReq, makeEnv())
     assert.equal(openRes.status, 206)
     assert.equal(openRes.headers.get("content-range"), `bytes 1000-${total - 1}/${total}`)
     assert.equal(openRes.headers.get("content-length"), String(total - 1000))
-    assert.deepEqual(Buffer.from(await openRes.arrayBuffer()), heroMp4.subarray(1000))
+    assert.deepEqual(Buffer.from(await openRes.arrayBuffer()), sampleMp4.subarray(1000))
 
-    const suffixReq = new Request("https://flick.media/media/hero.mp4", { headers: { Range: "bytes=-256" } })
+    const suffixReq = new Request("https://flick.media/media/player.mp4", { headers: { Range: "bytes=-256" } })
     const suffixRes = await worker.fetch(suffixReq, makeEnv())
     assert.equal(suffixRes.status, 206)
     assert.equal(suffixRes.headers.get("content-range"), `bytes ${total - 256}-${total - 1}/${total}`)
     assert.equal(suffixRes.headers.get("content-length"), "256")
-    assert.deepEqual(Buffer.from(await suffixRes.arrayBuffer()), heroMp4.subarray(total - 256))
+    assert.deepEqual(Buffer.from(await suffixRes.arrayBuffer()), sampleMp4.subarray(total - 256))
   })
 
   it("returns 416 with Content-Range bytes */<total> for unsatisfiable or malformed ranges", async () => {
     for (const bad of [`bytes=${total}-`, "bytes=500-100", "bytes=-0", "bytes=-", "bytes=0-1, 2-3", "items=0-1"]) {
-      const request = new Request("https://flick.media/media/hero.mp4", { headers: { Range: bad } })
+      const request = new Request("https://flick.media/media/player.mp4", { headers: { Range: bad } })
       const response = await worker.fetch(request, makeEnv())
       assert.equal(response.status, 416, `expected 416 for ${bad}`)
       assert.equal(response.headers.get("content-range"), `bytes */${total}`)
@@ -105,7 +105,7 @@ describe("website/worker.js HTTP Range handling", () => {
     }
 
     const emptyRes = await worker.fetch(
-      new Request("https://flick.media/media/hero.mp4", { headers: { Range: "bytes=0-0" } }),
+      new Request("https://flick.media/media/player.mp4", { headers: { Range: "bytes=0-0" } }),
       makeEnv(Buffer.alloc(0)),
     )
     assert.equal(emptyRes.status, 416)
@@ -120,7 +120,7 @@ describe("website/worker.js HTTP Range handling", () => {
     assert.equal(missing.status, 404)
 
     const options = await worker.fetch(
-      new Request("https://flick.media/media/hero.mp4", { method: "OPTIONS" }),
+      new Request("https://flick.media/media/player.mp4", { method: "OPTIONS" }),
       makeEnv(),
     )
     assert.equal(options.status, 200)

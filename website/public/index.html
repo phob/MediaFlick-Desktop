@@ -10,20 +10,20 @@
     <meta property="og:title" content="MediaFlick — native Jellyfin, built around mpv" />
     <meta property="og:description" content="Instant search from a local index, bundled libmpv or your own mpv, and Sonarr and Radarr downloads on the pages they belong to." />
     <meta property="og:url" content="https://flick.media/" />
-    <meta property="og:image" content="https://flick.media/media/home-full.webp" />
+    <meta property="og:image" content="https://flick.media/media/home-full.webp?v=8" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://flick.media/" />
     <link rel="icon" href="/app-icon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/space-grotesk-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/media/home-full.webp" as="image" media="(min-width: 761px)" />
-    <link rel="preload" href="/media/home-full-mobile.webp" as="image" media="(max-width: 760px)" />
-    <link rel="stylesheet" href="/styles.css?v=7" />
-    <link rel="stylesheet" href="/motion.css?v=7" />
-    <noscript><link rel="stylesheet" href="/noscript.css?v=7" /></noscript>
-    <script src="/accent.js?v=7"></script>
-    <script type="module" src="/motion.js?v=7"></script>
-    <script type="module" src="/site.js?v=7"></script>
+    <link rel="preload" href="/media/home-full.webp?v=8" as="image" media="(min-width: 761px)" />
+    <link rel="preload" href="/media/home-full-mobile.webp?v=8" as="image" media="(max-width: 760px)" />
+    <link rel="stylesheet" href="/styles.css?v=8" />
+    <link rel="stylesheet" href="/motion.css?v=8" />
+    <noscript><link rel="stylesheet" href="/noscript.css?v=8" /></noscript>
+    <script src="/accent.js?v=8"></script>
+    <script type="module" src="/motion.js?v=8"></script>
+    <script type="module" src="/site.js?v=8"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -76,19 +76,19 @@
           <div class="stage" data-tabs data-stage data-stage-view="home">
             <div class="frame frame-ticks frame-hero">
               <figure class="stage-panel" role="tabpanel" id="stage-home" aria-labelledby="stage-tab-home" data-panel="home">
-                <a class="frame-media" href="/media/home-full.webp" data-shot data-caption="Home on a private server running the Companion.">
+                <a class="frame-media" href="/media/home-full.webp?v=8" data-shot data-caption="Home on a local Jellyfin 12 showcase server running the Companion.">
                   <picture>
-                    <source media="(max-width: 760px)" srcset="/media/home-full-mobile.webp" width="960" height="660" />
-                    <img src="/media/home-full.webp" width="1600" height="1000" alt="MediaFlick's Home page: a Children of Men billboard with Play, Details and add buttons, a Watching row whose cards show 4K, Dolby Vision, TrueHD and Atmos badges, and a Recently Added Movies row with IMDb, Rotten Tomatoes and Letterboxd scores on each poster." fetchpriority="high" />
+                    <source media="(max-width: 760px)" srcset="/media/home-full-mobile.webp?v=8" width="960" height="660" />
+                    <img src="/media/home-full.webp?v=8" width="1600" height="1000" alt="MediaFlick's Home page: a Charge billboard with Play, Details and favorite buttons, a Watching row showing Spring, Tears of Steel and Sintel with 4K, HDR10 and E-AC-3 5.1 badges, and a Recently Added Movies row with showcase IMDb, Rotten Tomatoes and Letterboxd scores on each poster." fetchpriority="high" />
                   </picture>
                 </a>
               </figure>
               <figure class="stage-panel" role="tabpanel" id="stage-tour" aria-labelledby="stage-tab-tour" data-panel="tour" hidden>
                 <div class="frame-media frame-tour" data-tour-stage>
-                  <img class="tour-slide" data-tour-slide="living" data-active src="/media/living-library.webp" width="1280" height="800" loading="eager" alt="Living Library on the 1883 series page showing arriving episodes, live upgrade progress, ghost seasons and Downloading · 7." />
-                  <img class="tour-slide" data-tour-slide="timeline" src="/media/timeline.webp" width="1600" height="1000" loading="lazy" alt="Release timeline shelf anchored on today with past 30 days marked on disk or missing and upcoming releases." />
-                  <img class="tour-slide" data-tour-slide="details" src="/media/rated-detail.webp" width="1600" height="1000" loading="lazy" alt="Movie details page with twelve cached rating sources, full cast rail, and video and audio stream specs." />
-                  <img class="tour-slide" data-tour-slide="search" src="/media/search.webp" width="1600" height="1000" loading="lazy" alt="Instant search from the local SQLite index matching titles, original titles and genres as you type." />
+                  <img class="tour-slide" data-tour-slide="living" data-active src="/media/living-library.webp?v=8" width="1600" height="1000" loading="eager" alt="Living Library on the Les Vampires series page showing arriving episodes, live upgrade progress, ghost seasons and Downloading · 7." />
+                  <img class="tour-slide" data-tour-slide="timeline" src="/media/timeline.webp?v=8" width="1600" height="1000" loading="lazy" alt="Releases shelf anchored on today with past releases marked downloaded or missing, a Today divider and upcoming releases." />
+                  <img class="tour-slide" data-tour-slide="details" src="/media/rated-detail.webp?v=8" width="1600" height="1000" loading="lazy" alt="Sintel movie details page with showcase rating badges, franchise chip, Resume controls and cast and crew rails." />
+                  <img class="tour-slide" data-tour-slide="search" src="/media/search.webp?v=8" width="1600" height="1000" loading="lazy" alt="Instant search from the local SQLite index matching titles, original titles and genres as you type." />
                   <img class="tour-slide tour-slide-contain" data-tour-slide="player" src="/media/player.webp" width="1600" height="900" loading="lazy" alt="Built-in libmpv player drawing video natively under MediaFlick's own controls." />
                 </div>
               </figure>
@@ -97,8 +97,8 @@
                   <button type="button" role="tab" id="stage-tab-home" aria-controls="stage-home" aria-selected="true" data-tab="home">Home</button>
                   <button type="button" role="tab" id="stage-tab-tour" aria-controls="stage-tour" aria-selected="false" tabindex="-1" data-tab="tour">Tour <span class="data">· 0:17</span></button>
                 </div>
-                <p class="stage-caption" data-caption-for="home">Billboard, a Watching row with 4K · DV · TrueHD Atmos badges, and three rating sources on movie posters.</p>
-                <p class="stage-caption" data-caption-for="tour" hidden>Living Library on 1883 — arriving episodes, live upgrade progress, ghost seasons and Downloading · 7.</p>
+                <p class="stage-caption" data-caption-for="home">Billboard, a Watching row with 4K · HDR10 · E-AC-3 5.1 badges, and three rating sources on movie posters.</p>
+                <p class="stage-caption" data-caption-for="tour" hidden>Living Library on Les Vampires — arriving episodes, live upgrade progress, ghost seasons and Downloading · 7.</p>
                 <div class="tour-actions" data-tour-actions hidden>
                   <span class="tour-time data" data-tour-time data-tour-state="paused" hidden>0:00 / 0:17</span>
                   <button type="button" class="toggle data" data-tour-restart hidden aria-label="Restart tour">Restart</button>
@@ -149,10 +149,10 @@
 
           <div class="living" data-living data-spot="arriving">
             <figure class="frame frame-ticks frame-living">
-              <a class="frame-media" href="/media/living-library.webp" data-shot data-caption="Living Library on the 1883 series page.">
+              <a class="frame-media" href="/media/living-library.webp?v=8" data-shot data-caption="Living Library on the Les Vampires series page (showcase fixtures).">
                 <picture>
-                  <source media="(max-width: 760px)" srcset="/media/living-library-mobile.webp" width="805" height="495" />
-                  <img src="/media/living-library.webp" srcset="/media/living-library-960.webp 960w, /media/living-library.webp 1280w" sizes="(min-width: 1100px) 900px, 100vw" width="1280" height="800" loading="lazy" alt="The 1883 series page. Under the overview, an amber pill reads Arriving: 3 episodes, Downloading 60%, 2m left, and a green pill reads Upgrade: Downloading 20%, 15m left. The sidebar shows Downloading · 7 with a warning sign, and Season 2 and Season 3 appear as ghost cards." />
+                  <source media="(max-width: 760px)" srcset="/media/living-library-mobile.webp?v=8" width="1006" height="619" />
+                  <img src="/media/living-library.webp?v=8" srcset="/media/living-library-960.webp?v=8 960w, /media/living-library.webp?v=8 1600w" sizes="(min-width: 1100px) 900px, 100vw" width="1600" height="1000" loading="lazy" alt="The Les Vampires series page. Under the overview, an amber pill reads Arriving: 3 episodes, Downloading 60%, 2m left, and a green pill reads Upgrade: Downloading 20%, 15m left. The sidebar shows Downloading · 7 with a warning sign, and Season 2 and Season 3 appear as ghost cards." />
                 </picture>
                 <span class="spot spot-arriving" aria-hidden="true"></span>
                 <span class="spot spot-upgrade" aria-hidden="true"></span>
@@ -160,16 +160,16 @@
                 <span class="spot spot-queue" aria-hidden="true"></span>
                 <span class="spot-reticle" aria-hidden="true"><i></i><i></i><i></i><i></i><b class="spot-scan"></b></span>
               </a>
-              <figcaption class="caption"><span class="data">1883</span> Three episodes arriving, one upgrade, Seasons 2 and 3 not on disk yet.</figcaption>
+              <figcaption class="caption"><span class="data">Les Vampires</span> Three episodes arriving, one upgrade, Seasons 2 and 3 not on disk yet (showcase fixtures).</figcaption>
             </figure>
 
             <div class="living-rail">
               <div class="loupe" aria-hidden="true">
                 <p class="loupe-label data">Zoom · from the same screen</p>
-                <img class="loupe-arriving" src="/media/living-arriving.webp" width="378" height="54" alt="" />
-                <img class="loupe-upgrade" src="/media/living-upgrade.webp" width="308" height="54" alt="" />
-                <img class="loupe-ghost" src="/media/living-ghost.webp" width="306" height="138" alt="" />
-                <img class="loupe-queue" src="/media/living-queue.webp" width="248" height="46" alt="" />
+                <img class="loupe-arriving" src="/media/living-arriving.webp?v=8" width="375" height="52" alt="" />
+                <img class="loupe-upgrade" src="/media/living-upgrade.webp?v=8" width="307" height="52" alt="" />
+                <img class="loupe-ghost" src="/media/living-ghost.webp?v=8" width="316" height="251" alt="" />
+                <img class="loupe-queue" src="/media/living-queue.webp?v=8" width="246" height="40" alt="" />
               </div>
               <ol class="spots" aria-label="Parts of the screen">
                 <li><button type="button" data-spot-button="arriving" aria-pressed="true"><span class="data">01 · Arriving</span>Episodes on their way, with progress and time left.</button></li>
@@ -209,10 +209,10 @@
 
           <div class="bento">
             <article class="card card-wide glow">
-              <a class="card-shot" href="/media/timeline.webp" data-shot data-caption="The Release Timeline shelf on Home.">
+              <a class="card-shot" href="/media/timeline.webp?v=8" data-shot data-caption="The Releases shelf on Home (showcase fixture dates).">
                 <picture>
-                  <source media="(max-width: 760px)" srcset="/media/timeline-mobile.webp" width="1000" height="480" />
-                  <img src="/media/timeline-960.webp" srcset="/media/timeline-960.webp 960w, /media/timeline.webp 1600w" sizes="(min-width: 1100px) 780px, 100vw" width="1600" height="1000" loading="lazy" alt="The Release Timeline shelf: Slow Horses, Brothers with a New Season label, MobLand, Dark Matter and It's Always Sunny in Philadelphia, each dated and checked as on disk." />
+                  <source media="(max-width: 760px)" srcset="/media/timeline-mobile.webp?v=8" width="1000" height="480" />
+                  <img src="/media/timeline-960.webp?v=8" srcset="/media/timeline-960.webp?v=8 960w, /media/timeline.webp?v=8 1600w" sizes="(min-width: 1100px) 780px, 100vw" width="1600" height="1000" loading="lazy" alt="The Releases shelf on Home: Charge and Les Vampires checked as downloaded, The Perils of Pauline marked missing, a vertical Today rule, and upcoming entries for Fantômas with a New Season label, Wings, Judex and Sunrise." />
                 </picture>
               </a>
               <div class="card-copy">
@@ -223,10 +223,10 @@
             </article>
 
             <article class="card glow">
-              <a class="card-shot" href="/media/requests.webp" data-shot data-caption="Requests with states read from Sonarr and Radarr.">
+              <a class="card-shot" href="/media/requests.webp?v=8" data-shot data-caption="Requests with states read from Sonarr and Radarr (showcase fixtures).">
                 <picture>
-                  <source media="(max-width: 760px)" srcset="/media/requests-mobile.webp" width="1180" height="610" />
-                  <img src="/media/requests-960.webp" srcset="/media/requests-960.webp 960w, /media/requests.webp 1600w" sizes="(min-width: 1100px) 560px, 100vw" width="1600" height="1000" loading="lazy" alt="The Requests page listing Hope, Brothers, Resident Evil, Street Fighter and The Brink of War, each marked Approved with a state such as In cinemas, In your library or Unreleased." />
+                  <source media="(max-width: 760px)" srcset="/media/requests-mobile.webp?v=8" width="1180" height="610" />
+                  <img src="/media/requests-960.webp?v=8" srcset="/media/requests-960.webp?v=8 960w, /media/requests.webp?v=8 1600w" sizes="(min-width: 1100px) 560px, 100vw" width="1600" height="1000" loading="lazy" alt="The Requests page listing Wings, Sunrise: A Song of Two Humans, The Passion of Joan of Arc, Judex, The Lodger and Sintel, each marked Approved with states including Downloading, In cinemas, Searching, Awaiting episodes, Unreleased and Open in library." />
                 </picture>
               </a>
               <div class="card-copy">
@@ -240,10 +240,10 @@
             </article>
 
             <article class="card glow">
-              <a class="card-shot" href="/media/collections.webp" data-shot data-caption="Movie Franchises with owned and missing counts.">
+              <a class="card-shot" href="/media/collections.webp?v=8" data-shot data-caption="Movie Franchises with owned and missing counts (showcase groupings).">
                 <picture>
-                  <source media="(max-width: 760px)" srcset="/media/collections-mobile.webp" width="980" height="530" />
-                  <img src="/media/collections-960.webp" srcset="/media/collections-960.webp 960w, /media/collections.webp 1600w" sizes="(min-width: 1100px) 560px, 100vw" width="1600" height="1000" loading="lazy" alt="The Movie Franchises page: posters for the 28 Days Later, Alien, Anaconda, Austin Powers and Back to the Future collections, each labelled with how many films are owned and missing." />
+                  <source media="(max-width: 760px)" srcset="/media/collections-mobile.webp?v=8" width="980" height="530" />
+                  <img src="/media/collections-960.webp?v=8" srcset="/media/collections-960.webp?v=8 960w, /media/collections.webp?v=8 1600w" sizes="(min-width: 1100px) 560px, 100vw" width="1600" height="1000" loading="lazy" alt="The Movie Franchises page showing showcase groupings including Blender Open Fantasy &amp; Comedy, Blender Open Sci-Fi, Buster Keaton Classics, Caminandes Collection, Charlie Chaplin Classics and German Expressionist Cinema, each labelled with owned and missing counts." />
                 </picture>
               </a>
               <div class="card-copy">
@@ -254,10 +254,10 @@
             </article>
 
             <article class="card card-wide glow">
-              <a class="card-shot" href="/media/rated-detail.webp" data-shot data-caption="A movie page with IMDb, Rotten Tomatoes and Letterboxd scores.">
+              <a class="card-shot" href="/media/rated-detail.webp?v=8" data-shot data-caption="Sintel details page with showcase IMDb, Rotten Tomatoes and Letterboxd scores.">
                 <picture>
-                  <source media="(max-width: 760px)" srcset="/media/rated-detail-mobile.webp" width="1030" height="420" />
-                  <img src="/media/rated-detail-960.webp" srcset="/media/rated-detail-960.webp 960w, /media/rated-detail.webp 1600w" sizes="(min-width: 1100px) 780px, 100vw" width="1600" height="1000" loading="lazy" alt="The Scary Movie details page with its rating row, Play and Mark watched buttons, the cast rail, and the Details and Media tables." />
+                  <source media="(max-width: 760px)" srcset="/media/rated-detail-mobile.webp?v=8" width="1030" height="420" />
+                  <img src="/media/rated-detail-960.webp?v=8" srcset="/media/rated-detail-960.webp?v=8 960w, /media/rated-detail.webp?v=8 1600w" sizes="(min-width: 1100px) 780px, 100vw" width="1600" height="1000" loading="lazy" alt="The Sintel movie details page with showcase IMDb, Rotten Tomatoes and Letterboxd scores, franchise link, Resume and Mark watched buttons, and cast and crew rails." />
                 </picture>
               </a>
               <div class="card-copy">
@@ -409,9 +409,9 @@
           <div class="duo">
             <figure class="frame">
               <div class="frame-media frame-video frame-zoom">
-                <video id="search-video" data-loop muted loop playsinline controls preload="none" poster="/media/search.webp" width="1280" height="800" aria-label="Typing “the great” into search shows The Great Train Robbery and The Great St. Louis Bank Robbery">
-                  <source src="/media/search.webm" type="video/webm" />
-                  <source src="/media/search.mp4" type="video/mp4" />
+                <video id="search-video" data-loop muted loop playsinline controls preload="none" poster="/media/search.webp?v=8" width="1280" height="800" aria-label="Typing “the great” into search shows The Great Gabbo, The Great Train Robbery and The Great K &amp; A Train Robbery">
+                  <source src="/media/search.webm?v=8" type="video/webm" />
+                  <source src="/media/search.mp4?v=8" type="video/mp4" />
                 </video>
               </div>
               <figcaption class="caption">
@@ -421,9 +421,9 @@
             </figure>
             <figure class="frame">
               <div class="frame-media frame-video">
-                <video id="hover-video" data-loop muted loop playsinline controls preload="none" poster="/media/home-hover-poster.webp" width="1280" height="800" aria-label="Hovering a poster on Home opens a card with the title, stream details, Play, add and like buttons, and genres">
-                  <source src="/media/home-hover.webm" type="video/webm" />
-                  <source src="/media/home-hover.mp4" type="video/mp4" />
+                <video id="hover-video" data-loop muted loop playsinline controls preload="none" poster="/media/home-hover-poster.webp?v=8" width="1280" height="800" aria-label="Hovering Caminandes: Llamigos on Home opens a card with the title, stream details, Play, favorite and watched buttons, and genres">
+                  <source src="/media/home-hover.webm?v=8" type="video/webm" />
+                  <source src="/media/home-hover.mp4?v=8" type="video/mp4" />
                 </video>
               </div>
               <figcaption class="caption">
@@ -440,10 +440,10 @@
               <div><dt class="data">Home</dt><dd>Shelves chosen per account: Continue Watching, Next Up, Recently Added, Releases, Favorites, your collections.</dd></div>
             </dl>
             <div class="appearance">
-              <a class="frame appearance-shot" href="/media/appearance.webp" data-shot data-caption="Settings → Appearance with its live preview.">
+              <a class="frame appearance-shot" href="/media/appearance.webp?v=8" data-shot data-caption="Settings → Appearance with its live preview.">
                 <picture>
-                  <source media="(max-width: 760px)" srcset="/media/appearance-mobile.webp" width="935" height="502" />
-                  <img src="/media/appearance-960.webp" srcset="/media/appearance-960.webp 960w, /media/appearance.webp 1600w" sizes="(min-width: 1100px) 700px, 100vw" width="1600" height="1000" loading="lazy" alt="Settings, Appearance page: a live preview of the Recently added shelf above the Accent and Density selects, with Reset, Discard and Save." />
+                  <source media="(max-width: 760px)" srcset="/media/appearance-mobile.webp?v=8" width="935" height="502" />
+                  <img src="/media/appearance-960.webp?v=8" srcset="/media/appearance-960.webp?v=8 960w, /media/appearance.webp?v=8 1600w" sizes="(min-width: 1100px) 700px, 100vw" width="1600" height="1000" loading="lazy" alt="Settings, Appearance page: a live preview of the Recently added shelf above the Accent and Density selects, with Restore defaults, Discard and Save." />
                 </picture>
               </a>
               <div class="appearance-copy">
@@ -503,14 +503,14 @@
             <p class="lede">Open any capture. Arrow keys step through every screen on this page; Esc closes.</p>
           </header>
           <ul class="shots" data-gallery>
-            <li><a href="/media/movies.webp" data-shot data-caption="Movies library grid."><img src="/media/movies-960.webp" width="960" height="600" loading="lazy" alt="Movies library grid with stream badges on each poster" /><span class="data">Movies grid</span></a></li>
-            <li><a href="/media/movie-detail.webp" data-shot data-caption="Night of the Living Dead details page."><img src="/media/movie-detail-960.webp" width="960" height="600" loading="lazy" alt="Night of the Living Dead details page with cast, details and media tables" /><span class="data">Movie details</span></a></li>
-            <li><a href="/media/series-detail.webp" data-shot data-caption="Pioneer One series page."><img src="/media/series-detail-960.webp" width="960" height="600" loading="lazy" alt="Pioneer One series page with Resume S1E2 and the episode row" /><span class="data">Series</span></a></li>
-            <li><a href="/media/discover.webp" data-shot data-caption="Seerr Discover with filters."><img src="/media/discover-960.webp" width="960" height="600" loading="lazy" alt="Discover page with Trending, Popular and Upcoming tabs and refine filters" /><span class="data">Discover</span></a></li>
-            <li><a href="/media/calendar.webp" data-shot data-caption="Release calendar, agenda view."><img src="/media/calendar-960.webp" width="960" height="600" loading="lazy" alt="September 2026 release calendar in agenda view, every episode marked Ready" /><span class="data">Calendar</span></a></li>
+            <li><a href="/media/movies.webp?v=8" data-shot data-caption="Movies library grid."><img src="/media/movies-960.webp?v=8" width="960" height="600" loading="lazy" alt="Movies library grid with stream and rating badges on each poster" /><span class="data">Movies grid</span></a></li>
+            <li><a href="/media/movie-detail.webp?v=8" data-shot data-caption="Night of the Living Dead details page."><img src="/media/movie-detail-960.webp?v=8" width="960" height="600" loading="lazy" alt="Night of the Living Dead details page with showcase scores, cast and Details and Media tables" /><span class="data">Movie details</span></a></li>
+            <li><a href="/media/series-detail.webp?v=8" data-shot data-caption="Fantômas series page."><img src="/media/series-detail-960.webp?v=8" width="960" height="600" loading="lazy" alt="Fantômas series page with Resume S1E2, live arriving pill and episode row" /><span class="data">Series</span></a></li>
+            <li><a href="/media/discover.webp?v=8" data-shot data-caption="Seerr Discover with filters (showcase fixtures)."><img src="/media/discover-960.webp?v=8" width="960" height="600" loading="lazy" alt="Discover page with Trending, Popular and Upcoming tabs, refine filters and showcase library and request state badges" /><span class="data">Discover</span></a></li>
+            <li><a href="/media/calendar.webp?v=8" data-shot data-caption="Release calendar, agenda view (showcase fixture dates)."><img src="/media/calendar-960.webp?v=8" width="960" height="600" loading="lazy" alt="December 2026 release calendar in agenda view with Ready and Tracked items" /><span class="data">Calendar</span></a></li>
             <li><a href="/media/player.webp" data-shot data-caption="The built-in player."><img src="/media/player-960.webp" width="960" height="540" loading="lazy" alt="The built-in player playing Caminandes: Llama Drama" /><span class="data">Player</span></a></li>
-            <li><a href="/media/search.webp" data-shot data-caption="Search results."><img src="/media/search-960.webp" width="960" height="600" loading="lazy" alt="Search results for “the great”" /><span class="data">Search</span></a></li>
-            <li><a href="/media/signin.webp" data-shot data-caption="Sign-in with Quick Connect."><img src="/media/signin-960.webp" width="960" height="600" loading="lazy" alt="Sign-in screen with server address, Use Quick Connect, username and password" /><span class="data">Sign in</span></a></li>
+            <li><a href="/media/search.webp?v=8" data-shot data-caption="Search results."><img src="/media/search-960.webp?v=8" width="960" height="600" loading="lazy" alt="Search results for “the great”" /><span class="data">Search</span></a></li>
+            <li><a href="/media/signin.webp?v=8" data-shot data-caption="Sign-in with Quick Connect."><img src="/media/signin-960.webp?v=8" width="960" height="600" loading="lazy" alt="Sign-in screen with server address, Use Quick Connect, username and password" /><span class="data">Sign in</span></a></li>
           </ul>
         </div>
       </section>
@@ -576,9 +576,12 @@
           <a href="https://github.com/phob/MediaFlick-Desktop/blob/main/LICENSE" rel="noreferrer">GPL-2.0-or-later</a>
         </nav>
         <p class="footer-credits">
-          Screens come from Jellyfin's public demo server, with public-domain films and
-          <i>Caminandes</i> © Blender Foundation (CC BY), and from a private server running the
-          Companion. Poster art belongs to its owners. Type: Space Grotesk, Inter and JetBrains Mono (SIL OFL 1.1).
+          Screens come from a local Jellyfin 12 + Companion showcase setup using U.S. public-domain classic films and silent serials
+          plus Blender Open Movies (<i>Charge</i>, <i>Sintel</i>, <i>Spring</i>, <i>Tears of Steel</i>, <i>Sprite Fright</i>,
+          <i>Cosmos Laundromat</i>, <i>Coffee Run</i>, <i>Big Buck Bunny</i>, <i>Elephants Dream</i> and <i>Caminandes</i> ©
+          Blender Foundation / Blender Studio and contributors, copyrighted licensed works under CC BY 2.5 / 3.0 / 4.0, not public domain).
+          Shown ratings, release dates, download queues, request states and movie franchise groupings are synthetic showcase fixtures.
+          Type: Space Grotesk, Inter and JetBrains Mono (SIL OFL 1.1).
         </p>
       </div>
     </footer>

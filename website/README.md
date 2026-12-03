@@ -82,9 +82,9 @@ static composition under `reduce` and pauses when `document.hidden` is true, and
 - **Living Library (`toys.js`).** While in view and untouched, the spotlight
   cycles through its four regions every 4.5 seconds with a progress line on the
   active button; hovering or focusing pauses it and clicking stops it. A
-  spring-damped four-corner optical reticle glides across the 1883 screenshot
-  from region to region with a focus-lock scanline and a spring-bouncing loupe
-  zoom.
+  spring-damped four-corner optical reticle glides across the *Les Vampires*
+  screenshot from region to region with a focus-lock scanline and a
+  spring-bouncing loupe zoom.
 - **Interactive Companion topology (`toys.js`).** Hovering, focusing or clicking
   any service chip (`Seerr`, `Sonarr`, `Radarr`, `MDBList`, `TMDB`) or the
   Companion vault launches glowing packet bursts from Desktop through the
@@ -196,45 +196,52 @@ Pass an output directory as the first argument (default
 
 ## Regenerate the screenshots and loops
 
-All media comes from the real app, driven over the Chrome DevTools Protocol.
-You need `just build`, ffmpeg on `PATH`, and Windows (window sizing uses
-Win32).
+All media comes from the real app, driven over the Chrome DevTools Protocol
+against a self-contained local **Showcase Stack** (portable Jellyfin 12.0.0,
+the freshly published MediaFlick Companion plugin, loopback Sonarr/Radarr/Seerr
+servers, and a local Companion fixture proxy). You need `just stage` (or
+`just build`), `ffmpeg` on `PATH`, and `xvfb-run` + `xdotool` on Linux or Win32
+on Windows.
 
-```powershell
-just build
-just website-capture demo    # Jellyfin's public demo server, empty throwaway profile
-just website-capture home    # copy of your signed-in profile, for Companion features
-just website-encode          # raw captures -> website/public/media
+```bash
+just website-showcase
 just website-check
 ```
 
-Pass scene names to re-capture only those, for example
-`just website-capture demo player tour`. Raw captures and
-`report-<profile>.json` go to `build/website-capture/raw`;
-`build/website-capture/encode-report.json` lists every encoded file with its
-size and dimensions, plus `heroPlayAt`, the second at which the hero recording
-cuts to playback. The last step cuts the `*-mobile.webp` and `living-*.webp`
-crops from the encoded stills; `CROPS` in `encode.mjs` holds their rectangles in
-the full-size still's pixels, so check them against new captures.
+Or run the stages separately (`just website-capture showcase`, then
+`just website-encode`). Pass scene names to re-capture only those, for example
+`just website-capture showcase living-library timeline`. Raw captures,
+`living-spots.json` (measured Living Library reticle coordinates), and
+`report-showcase.json` go to `build/website-capture/raw`;
+`build/website-capture/showcase-media/rights-manifest.json` records per-asset
+source and license provenance; `build/website-capture/encode-report.json` lists
+every encoded file with its size and dimensions. `just website-encode` cuts the
+`*-mobile.webp` and `living-*.webp` crops from the encoded stills (`CROPS` in
+`encode.mjs`) and preserves the existing `player.*` files unless a new
+`player.png` raw capture is present.
 
 How the capture works:
 
-- **Profiles.** Both profiles run under `build/website-capture/profiles` and
-  never write to your real one. The `home` copy leaves out `instance.json`, so
-  it runs beside a normal session. Before any capture, it replaces the account
-  name and server host with neutral stand-ins, forces the default accent, and
-  hides Letterboxd reviews, since those come from real people.
+- **Isolated profiles.** The `showcase` profile runs under
+  `build/website-capture/profiles/showcase` with isolated XDG / AppData paths
+  and never reads, copies, or writes any personal MediaFlick profile.
 - **Window sizing.** CEF tiles screenshots taken under a device-metrics
   override. The script sizes the real window to a 1600×1000 CSS viewport
-  instead, and captures at the display's own scale.
+  instead (`xdotool` on Linux, Win32 on Windows), and captures at the display's
+  own scale.
 - **Built-in player.** libmpv draws the video natively under a transparent
   page, so the player scene captures the page with alpha at the film's exact
   position. `encode.mjs` then composites it over the same seconds of the
   source file. No desktop capture is involved. Audio is muted the moment the
   player appears.
-
-The demo content is public-domain films plus *Caminandes* (Blender Foundation,
-CC BY), which the page credits in its footer.
+- **Provenance & fixture scope.** Showcase titles pair U.S. Public Domain films
+  and pre-1920 silent serials with copyrighted Creative Commons Attribution
+  (`CC BY 2.5`/`3.0`/`4.0`) Blender Open Movies from Wikimedia Commons (not
+  public domain; credited in the page footer). Multi-source ratings, franchise
+  groupings, request states, release dates, ghost seasons, and download queues
+  shown in the captures are synthetic local showcase fixtures for UI
+  demonstration, not factual upstream values or real MDBList/TMDB/Seerr API
+  verification.
 
 ## Deploy with Cloudflare Workers Builds
 
@@ -246,7 +253,7 @@ wires `worker.js` with `run_worker_first` strictly on `/media/*.mp4` and
 ranges and `Accept-Ranges: bytes` (which Safari/WebKit requires for `<video>`
 playback) while all other static files bypass the Worker on the edge. `node
 --test scripts/website/worker.test.mjs` verifies the Range handler against the
-real `hero.mp4` bytes.
+real `player.mp4` bytes.
 
 Use these settings under **Settings > Build**:
 

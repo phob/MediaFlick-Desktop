@@ -458,10 +458,10 @@ h3 { font: 600 1.2rem/1.25 var(--font-display); letter-spacing: -0.01em; text-wr
   transition: opacity 220ms;
 }
 
-.spot-arriving { left: 27.3%; top: 52.9%; width: 29.6%; height: 6.4%; }
-.spot-upgrade { left: 56.7%; top: 52.9%; width: 24.1%; height: 6.4%; }
-.spot-ghost { left: 20.2%; top: 83.4%; width: 23.9%; height: 16.2%; }
-.spot-queue { left: 0.4%; top: 82.6%; width: 19.3%; height: 4.9%; }
+.spot-arriving { left: 22%; top: 34.4%; width: 23.44%; height: 5.2%; }
+.spot-upgrade { left: 45.44%; top: 34.4%; width: 19.19%; height: 5.2%; }
+.spot-ghost { left: 16.13%; top: 61.6%; width: 19.75%; height: 25.1%; }
+.spot-queue { left: 0.25%; top: 86%; width: 15.38%; height: 4%; }
 
 .living[data-spot="arriving"] .spot-arriving,
 .living[data-spot="upgrade"] .spot-upgrade,

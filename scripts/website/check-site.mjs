@@ -244,7 +244,7 @@ try {
     if (metrics.mobile && hero.stageTop > metrics.height * 0.6) fail(name, `hero screen starts at ${hero.stageTop}px on a ${metrics.height}px phone`)
     if (!metrics.mobile && hero.stageWidth < metrics.width * 0.85) fail(name, `hero screen is only ${hero.stageWidth}px wide`)
     const heroImage = metrics.mobile ? "/media/home-full-mobile.webp" : "/media/home-full.webp"
-    if (!hero.imageSource.endsWith(heroImage)) fail(name, `hero shows ${hero.imageSource}, expected ${heroImage}`)
+    if (!new URL(hero.imageSource).pathname.endsWith(heroImage)) fail(name, `hero shows ${hero.imageSource}, expected ${heroImage}`)
     if (hero.occluded.length) fail(name, `hero screenshot is covered by ${hero.occluded.join(", ")}`)
     for (const family of FONT_FAMILIES) if (!hero.fonts.includes(family)) fail(name, `font ${family} did not load (loaded: ${hero.fonts.join(", ")})`)
     if (hero.cta.label !== EXPECTED_CTA.label || hero.cta.href !== EXPECTED_CTA.href || hero.cta.version !== RELEASE_TAG) fail(name, `hero download button did not follow the platform and release: ${JSON.stringify(hero.cta)}, expected ${JSON.stringify(EXPECTED_CTA)}`)

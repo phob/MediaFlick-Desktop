@@ -51,7 +51,7 @@ const inView = new Set()
 const pausedByViewer = new Set()
 
 const TOUR_STOPS = [
-  { id: "living", caption: "Living Library on 1883 — arriving episodes, live upgrade progress, ghost seasons and Downloading · 7." },
+  { id: "living", caption: "Living Library on Les Vampires — arriving episodes, live upgrade progress, ghost seasons and Downloading · 7." },
   { id: "timeline", caption: "Release timeline anchored on today — past 30 days marked on disk or missing, then what's coming." },
   { id: "details", caption: "Twelve rating sources cached once on the server, full cast rail, and video and audio stream specs." },
   { id: "search", caption: "Local SQLite search matches titles, original titles and genres as you type, past 100,000 items." },

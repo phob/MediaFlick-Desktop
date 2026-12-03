@@ -7,10 +7,10 @@ const SEGMENTS = [
 ]
 
 const SPOT_COORDS = {
-  arriving: { x: 27.3, y: 52.9, w: 29.6, h: 6.4 },
-  upgrade: { x: 56.7, y: 52.9, w: 24.1, h: 6.4 },
-  ghost: { x: 20.2, y: 83.4, w: 23.9, h: 16.2 },
-  queue: { x: 0.4, y: 82.6, w: 19.3, h: 4.9 },
+  arriving: { x: 22, y: 34.4, w: 23.44, h: 5.2 },
+  upgrade: { x: 45.44, y: 34.4, w: 19.19, h: 5.2 },
+  ghost: { x: 16.13, y: 61.6, w: 19.75, h: 25.1 },
+  queue: { x: 0.25, y: 86, w: 15.38, h: 4 },
 }
 
 const SERVICES = {

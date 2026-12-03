@@ -1,5 +1,5 @@
-import { initBackdrop } from "./backdrop.js?v=7"
-import { initToys } from "./toys.js?v=7"
+import { initBackdrop } from "./backdrop.js?v=8"
+import { initToys } from "./toys.js?v=8"
 
 const root = document.documentElement
 const chrome = document.querySelector(".chrome")
