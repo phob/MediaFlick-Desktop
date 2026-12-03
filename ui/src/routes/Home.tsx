@@ -19,7 +19,7 @@ import {
 } from "@/lib/api"
 import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { detailNavigationState } from "@/lib/navigation"
-import { firstLibraryOf, libraryPath } from "@/lib/libraries"
+import { EPHEMERAL_LIBRARY_STATE, firstLibraryOf, libraryPath } from "@/lib/libraries"
 import { useBillboard, useHome, useHomeResume, useLibraryShelves } from "@/lib/home-queries"
 import { useReleaseCalendar } from "@/lib/integration-queries"
 import { useLibraries } from "@/lib/library-queries"
@@ -246,7 +246,13 @@ function rowViewAll(row: ShelfRow) {
 function Row({ row, landscape = false }: { row: ShelfRow; landscape?: boolean }) {
   if (!row.items.length) return null
   return (
-    <MediaRail title={row.title} viewAll={rowViewAll(row)} itemCount={row.items.length} resetKey={row.items[0]?.id}>
+    <MediaRail
+      title={row.title}
+      viewAll={rowViewAll(row)}
+      viewAllState={row.kind === "library" ? EPHEMERAL_LIBRARY_STATE : undefined}
+      itemCount={row.items.length}
+      resetKey={row.items[0]?.id}
+    >
       {row.items.map((item) => <MediaCard key={item.id} item={item} landscape={landscape} className="home-media-card shrink-0 snap-start" />)}
     </MediaRail>
   )

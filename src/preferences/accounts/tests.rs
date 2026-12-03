@@ -212,6 +212,39 @@ fn library_browsing_keys_hold_only_their_own_library_route() {
 }
 
 #[test]
+fn per_library_browsing_routes_isolate_accounts_sharing_library_ids_and_clear_on_removal() {
+    let path = test_path("browsing-account-isolation");
+    let alice = key("server", "alice");
+    let bob = key("server", "bob");
+    let page = format!("library:{LIBRARY}");
+    let alice_route = format!("/library/{LIBRARY}?watched=unwatched&sort=year&filters=true");
+    let bob_route = format!("/library/{LIBRARY}?genre=Action&filters=true");
+
+    let service = AccountConfigurationService::open(path.clone()).expect("open");
+    assert!(service.viewing(&alice).remember_filters);
+    assert!(service.viewing(&bob).remember_filters);
+    service
+        .save_browsing(&alice, &page, &alice_route)
+        .expect("alice route");
+    service
+        .save_browsing(&bob, &page, &bob_route)
+        .expect("bob route");
+    drop(service);
+
+    let reopened = AccountConfigurationService::open(path.clone()).expect("reopen");
+    assert_eq!(reopened.browsing(&alice).get(&page), Some(&alice_route));
+    assert_eq!(reopened.browsing(&bob).get(&page), Some(&bob_route));
+    assert!(reopened.remove_account(&alice).expect("remove alice"));
+    drop(reopened);
+
+    let after_delete =
+        AccountConfigurationService::open(path.clone()).expect("reopen after delete");
+    assert!(after_delete.browsing(&alice).is_empty());
+    assert_eq!(after_delete.browsing(&bob).get(&page), Some(&bob_route));
+    cleanup(&path);
+}
+
+#[test]
 fn legacy_browsing_keys_load_unchanged_and_leave_with_the_next_library_save() {
     let path = test_path("browsing-legacy-keys");
     let alice = key("server", "alice");

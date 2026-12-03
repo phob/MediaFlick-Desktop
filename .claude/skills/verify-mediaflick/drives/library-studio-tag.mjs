@@ -124,8 +124,11 @@ export default async function libraryStudioTag(ctx) {
 
   await ctx.press({ role: "link", name: "Settings" })
   await ctx.press({ role: "link", name: "Viewing", within: { role: "navigation", name: "Settings navigation" } })
-  await ctx.press({ role: "switch", name: "Remember library filters" })
-  await ctx.press({ role: "button", name: "Save" })
+  const rememberSwitch = { role: "switch", name: "Remember library filters" }
+  if (!(await ctx.state(rememberSwitch)).checked) {
+    await ctx.press(rememberSwitch)
+    await ctx.press({ role: "button", name: "Save" })
+  }
   await ctx.until(async () => (await ctx.api("/api/settings/viewing")).body?.rememberFilters === true, "Remember library filters to be saved")
 
   await openLibrary(movies)

@@ -2,12 +2,14 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { useT } from "@/lib/i18n"
+import type { LibraryNavigationState } from "@/lib/libraries"
 import { cn } from "@/lib/utils"
 import { Pressable } from "@/components/ui/pressable"
 
 export function MediaRail({
   title,
   viewAll,
+  viewAllState,
   children,
   className,
   itemCount,
@@ -15,6 +17,7 @@ export function MediaRail({
 }: {
   title: string
   viewAll?: string
+  viewAllState?: LibraryNavigationState
   children: ReactNode
   className?: string
   itemCount?: number
@@ -65,6 +68,7 @@ export function MediaRail({
         {viewAll && (
           <Link
             to={viewAll}
+            state={viewAllState}
             className="data-label flex shrink-0 items-center gap-1 rounded-sm text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t("mediaRail.all")}

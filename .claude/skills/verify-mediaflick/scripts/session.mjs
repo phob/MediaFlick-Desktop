@@ -313,6 +313,9 @@ async function relaunch(relaunchOptions = {}) {
   if (relaunchOptions && Object.hasOwn(relaunchOptions, "localeFile")) {
     activeLocaleFile = relaunchOptions.localeFile ? path.resolve(relaunchOptions.localeFile) : null
   }
+  if (typeof relaunchOptions?.beforeLaunch === "function") {
+    await relaunchOptions.beforeLaunch()
+  }
   log(`relaunching on the same profile (exit: ${exit})${activeLocaleFile ? ` with --locale-file ${activeLocaleFile}` : ""}`)
   await doctor(await launch(), "doctor-relaunch.json")
   return app

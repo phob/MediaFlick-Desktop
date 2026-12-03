@@ -54,6 +54,10 @@ describe("local account deletion", () => {
     queryClient.setQueryData(queryKeys.status, authenticated)
     queryClient.setQueryData(queryKeys.settings, settings)
     queryClient.setQueryData(queryKeys.item("shared-id"), { id: "shared-id", name: "Alice's item" })
+    queryClient.setQueryData(queryKeys.viewing("https://jellyfin.example:user-a"), { rememberFilters: true })
+    queryClient.setQueryData(queryKeys.browsing("https://jellyfin.example:user-a"), {
+      "library:f137a2dd21bbc1b99aa5c0f6bf02a805": "/library/f137a2dd21bbc1b99aa5c0f6bf02a805?watched=unwatched&filters=true",
+    })
     vi.spyOn(api, "settings").mockResolvedValue(settings)
     const remove = vi.spyOn(api.collections, "deleteLocalAccount").mockResolvedValue(anonymous)
 
@@ -82,6 +86,8 @@ describe("local account deletion", () => {
 
     expect(await screen.findByText("Signed out")).toBeTruthy()
     await waitFor(() => expect(queryClient.getQueryData(queryKeys.item("shared-id"))).toBeUndefined())
+    expect(queryClient.getQueryData(queryKeys.viewing("https://jellyfin.example:user-a"))).toBeUndefined()
+    expect(queryClient.getQueryData(queryKeys.browsing("https://jellyfin.example:user-a"))).toBeUndefined()
     expect(remove).toHaveBeenCalledTimes(1)
   })
 

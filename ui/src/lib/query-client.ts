@@ -151,6 +151,7 @@ export function optionalIdQuery<Id, Data>(
 const ACCOUNT_QUERY_ROOTS = new Set([
   "billboard",
   BROWSE_ROOT,
+  "browsing",
   "calendar",
   "collections",
   "companion",
@@ -172,6 +173,7 @@ const ACCOUNT_QUERY_ROOTS = new Set([
   "similar",
   "studios",
   "tags",
+  "viewing",
 ])
 
 export function removeAccountQueryData(client: QueryClient) {

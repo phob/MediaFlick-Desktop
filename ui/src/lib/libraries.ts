@@ -20,6 +20,8 @@ import {
 } from "./api/types/catalog.ts"
 import type { BrowsingPage, Library, LibraryKind, LibraryQuery } from "./api/types/libraries.ts"
 import type { StartupDestination } from "./api/types/settings.ts"
+import { isJsonObject, jsonBoolean, type JsonValue } from "./json.ts"
+import { REMEMBERED_LIBRARY_PARAMS } from "./library-filters.ts"
 
 export type BrowseSource =
   | { scope: "titles"; query: ItemQuery }
@@ -88,4 +90,42 @@ export function startupRoute(destination: StartupDestination, last: string | und
 export function facetRoute(facet: "genre" | "studio" | "tag", value: string, item: ItemDetail) {
   const params = new URLSearchParams({ [facet]: value })
   return item.libraryId ? libraryPath(item.libraryId, params) : `/library?${params}`
+}
+
+export interface LibraryNavigationState {
+  ephemeralFilters: true
+}
+
+export const EPHEMERAL_LIBRARY_STATE: LibraryNavigationState = { ephemeralFilters: true }
+
+export function isEphemeralLibraryState(value: JsonValue | undefined): boolean {
+  return isJsonObject(value) && jsonBoolean(value.ephemeralFilters) === true
+}
+
+export function rememberedLibraryParams(remembered: string | undefined): URLSearchParams | null {
+  if (!remembered) return null
+  const queryIndex = remembered.indexOf("?")
+  if (queryIndex === -1) return null
+  const saved = new URLSearchParams(remembered.slice(queryIndex + 1))
+  const params = new URLSearchParams()
+  for (const key of REMEMBERED_LIBRARY_PARAMS) {
+    const value = saved.get(key)
+    if (value !== null) params.set(key, value)
+  }
+  return params.size > 0 ? params : null
+}
+
+export function rememberedLibraryPath(libraryId: string, remembered: string | undefined): string {
+  const params = rememberedLibraryParams(remembered)
+  return params ? libraryPath(libraryId, params) : libraryPath(libraryId)
+}
+
+export function sameRememberedRoute(left: string | undefined, right: string): boolean {
+  if (!left) return false
+  const leftQuery = left.indexOf("?")
+  const rightQuery = right.indexOf("?")
+  const leftPath = leftQuery === -1 ? left : left.slice(0, leftQuery)
+  const rightPath = rightQuery === -1 ? right : right.slice(0, rightQuery)
+  if (leftPath !== rightPath) return false
+  return (rememberedLibraryParams(left)?.toString() ?? "") === (rememberedLibraryParams(right)?.toString() ?? "")
 }

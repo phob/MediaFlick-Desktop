@@ -1,5 +1,6 @@
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, Heart, ListFilter, Shuffle, X } from "lucide-react"
 import { useId, useState, type ComponentProps, type FocusEvent, type ReactNode } from "react"
+import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Label } from "@/components/ui/label"
@@ -119,6 +120,8 @@ function seriesStatus(value: string) {
   return SERIES_STATUSES.find((status) => status === value) ?? ""
 }
 
+type LibraryFilterPersistence = "remembered" | "not-remembered" | "ephemeral"
+
 interface LibraryFiltersProps {
   value: LibraryFilterState
   onChange: (patch: Partial<LibraryFilterState>) => void
@@ -126,6 +129,19 @@ interface LibraryFiltersProps {
   capabilities: BrowseCapabilities
   source: ListingSource
   tvShowsLibrary?: boolean
+  filterPersistence?: LibraryFilterPersistence
+}
+
+const DESKTOP_PERSISTENCE_KEY: Record<LibraryFilterPersistence, TranslationKey> = {
+  remembered: "libraryFilters.persistence.remembered",
+  "not-remembered": "libraryFilters.persistence.notRemembered",
+  ephemeral: "libraryFilters.persistence.ephemeral",
+}
+
+const TOUCH_PERSISTENCE_KEY: Record<LibraryFilterPersistence, TranslationKey> = {
+  remembered: "libraryFilters.persistence.touchRemembered",
+  "not-remembered": "libraryFilters.persistence.notRemembered",
+  ephemeral: "libraryFilters.persistence.touchEphemeral",
 }
 
 function currentValue(value: string, fallback: string) {
@@ -240,10 +256,12 @@ function DesktopFilters({
     ratingsLoading,
     offered,
   },
+  filterPersistence,
 }: {
   value: LibraryFilterState
   onChange: LibraryFiltersProps["onChange"]
   options: FilterOptions
+  filterPersistence?: LibraryFilterPersistence
 }) {
   const i18n = useI18n()
   const { t } = i18n
@@ -255,6 +273,8 @@ function DesktopFilters({
   ]
   const watchedLabel = watchedOptions.find((option) => option.id === (value.watched || ANY))?.label
   const anyLabel = t("libraryFilters.any")
+  const persistenceStatus = filterPersistence ? t(DESKTOP_PERSISTENCE_KEY[filterPersistence]) : null
+  const persistenceAction = t("libraryFilters.persistence.settingsAction")
   const pick = (patch: Partial<LibraryFilterState>) => {
     onChange(patch)
     setOpen(false)
@@ -480,6 +500,24 @@ function DesktopFilters({
         >
           {t("libraryFilters.clearAllFilters")}
         </DropdownMenuItem>
+        {persistenceStatus !== null && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild className="min-h-9 justify-between gap-2 text-xs text-muted-foreground">
+              <Link
+                to="/settings/viewing"
+                aria-label={t("libraryFilters.persistence.desktopAria", {
+                  status: persistenceStatus,
+                  action: persistenceAction,
+                })}
+              >
+                <span>{persistenceStatus}</span>
+                {" "}
+                <span className="text-foreground/80" aria-hidden="true">{persistenceAction}</span>
+              </Link>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -550,10 +588,12 @@ function TouchFilters({
     ratingsLoading,
     offered,
   },
+  filterPersistence,
 }: {
   value: LibraryFilterState
   onChange: LibraryFiltersProps["onChange"]
   options: FilterOptions
+  filterPersistence?: LibraryFilterPersistence
 }) {
   const i18n = useI18n()
   const { t } = i18n
@@ -681,6 +721,19 @@ function TouchFilters({
             </TouchGroup>
           )}
         </div>
+        {filterPersistence !== undefined && (
+          <div className="flex items-center justify-between gap-2 border-t border-hairline px-4 py-2.5 text-xs text-muted-foreground">
+            <span>{t(TOUCH_PERSISTENCE_KEY[filterPersistence])}</span>
+            <SheetClose asChild>
+              <Link
+                to="/settings/viewing"
+                className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {t("libraryFilters.persistence.viewingSettings")}
+              </Link>
+            </SheetClose>
+          </div>
+        )}
         <SheetFooter className="flex-row border-t">
           <Button
             type="button"
@@ -773,6 +826,7 @@ export function LibraryFilters({
   capabilities,
   source,
   tvShowsLibrary = false,
+  filterPersistence,
 }: LibraryFiltersProps) {
   const i18n = useI18n()
   const { locale, t, tPlural } = i18n
@@ -873,9 +927,9 @@ export function LibraryFilters({
         )}
 
         {capabilities.filters.length > 0 && (touchInput ? (
-          <TouchFilters value={value} onChange={onChange} options={options} />
+          <TouchFilters value={value} onChange={onChange} options={options} filterPersistence={filterPersistence} />
         ) : (
-          <DesktopFilters value={value} onChange={onChange} options={options} />
+          <DesktopFilters value={value} onChange={onChange} options={options} filterPersistence={filterPersistence} />
         ))}
 
         {total !== null && (

@@ -160,7 +160,7 @@ impl Default for ViewingSettings {
             poster_size: 168,
             preview_delay_ms: 550,
             startup_destination: StartupDestination::Home,
-            remember_filters: false,
+            remember_filters: true,
             hide_watched: false,
         }
     }
@@ -511,5 +511,17 @@ mod tests {
         assert!(comfort.validate().is_err());
         comfort.stop_key = "SPACE".into();
         assert!(comfort.validate().is_err());
+    }
+
+    #[test]
+    fn remember_filters_defaults_to_true_while_explicit_false_is_preserved()
+    -> Result<(), serde_json::Error> {
+        assert!(ViewingSettings::default().remember_filters);
+        assert!(serde_json::from_str::<ViewingSettings>("{}")?.remember_filters);
+        assert!(
+            !serde_json::from_str::<ViewingSettings>(r#"{"rememberFilters":false}"#)?
+                .remember_filters
+        );
+        Ok(())
     }
 }
