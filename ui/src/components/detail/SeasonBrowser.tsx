@@ -75,16 +75,20 @@ function SeasonRail({
               aria-pressed={selected}
               aria-label={entry.kind === "ghost" ? `${name} (not in your library)` : undefined}
               onClick={() => onSelect(entry.key)}
-              className={cn(
-                "flex w-36 flex-col gap-1.5 rounded-media outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring",
-                selected ? "opacity-100" : "opacity-60 hover:opacity-100 focus-visible:opacity-100",
-              )}
+              className="group flex w-36 flex-col gap-1.5 rounded-media outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {entry.kind === "owned" ? (
-                <SeasonPoster season={entry.season} selected={selected} living={entry.living} />
-              ) : (
-                <GhostSeasonPoster name={name} living={entry.living} selected={selected} />
-              )}
+              <span
+                className={cn(
+                  "block w-full transition-opacity",
+                  selected ? "opacity-100" : "opacity-60 group-hover:opacity-100 group-focus-visible:opacity-100",
+                )}
+              >
+                {entry.kind === "owned" ? (
+                  <SeasonPoster season={entry.season} selected={selected} living={entry.living} />
+                ) : (
+                  <GhostSeasonPoster name={name} living={entry.living} selected={selected} />
+                )}
+              </span>
               <span
                 className={cn(
                   "data-value w-full truncate text-center",

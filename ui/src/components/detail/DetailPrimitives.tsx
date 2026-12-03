@@ -25,7 +25,7 @@ export function DetailBackdrop({ src }: { src: string }) {
   const [failed, setFailed] = useState(false)
   if (failed) return null
   return (
-    <div className="pointer-events-none absolute inset-0 -z-10 overflow-clip" aria-hidden>
+    <div className="detail-backdrop pointer-events-none absolute inset-0 -z-10 overflow-clip" aria-hidden>
       <div className="sticky top-0 h-[100cqh] overflow-hidden">
         <img
           src={src}
@@ -34,9 +34,10 @@ export function DetailBackdrop({ src }: { src: string }) {
           onError={() => setFailed(true)}
           className="media-backdrop-image h-full w-full object-cover"
         />
-        <div className="absolute inset-0 bg-background/30" />
-        <div className="absolute inset-x-0 top-0 h-80 bg-linear-to-b from-background/90 via-background/40 to-transparent" />
+        <div className="absolute inset-0 bg-background/70" />
+        <div className="absolute inset-x-0 top-0 h-80 bg-linear-to-b from-background/60 via-background/35 to-transparent" />
       </div>
+      <div className="detail-backdrop-scrim absolute inset-0" />
     </div>
   )
 }
