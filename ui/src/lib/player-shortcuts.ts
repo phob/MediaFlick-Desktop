@@ -1,12 +1,17 @@
 import type { PlayerComfort } from "./api"
+import { defaultTranslator, type TranslationKey, type Translator } from "./i18n/translate.ts"
 
 export const PLAYER_SHORTCUTS = [
-  ["pauseKey", "Pause key"], ["muteKey", "Mute key"], ["fullscreenKey", "Fullscreen key"],
-  ["seekBackKey", "Seek backward key"], ["seekForwardKey", "Seek forward key"],
-  ["stopKey", "Stop playback key"], ["subtitlesKey", "Toggle subtitles key"],
-  ["seekBackThirtyKey", "Seek backward 30 seconds key"],
-  ["seekForwardThirtyKey", "Seek forward 30 seconds key"],
-] as const satisfies ReadonlyArray<readonly [keyof PlayerComfort, string]>
+  ["pauseKey", "settings.player.shortcuts.pauseKey"],
+  ["muteKey", "settings.player.shortcuts.muteKey"],
+  ["fullscreenKey", "settings.player.shortcuts.fullscreenKey"],
+  ["seekBackKey", "settings.player.shortcuts.seekBackKey"],
+  ["seekForwardKey", "settings.player.shortcuts.seekForwardKey"],
+  ["stopKey", "settings.player.shortcuts.stopKey"],
+  ["subtitlesKey", "settings.player.shortcuts.subtitlesKey"],
+  ["seekBackThirtyKey", "settings.player.shortcuts.seekBackThirtyKey"],
+  ["seekForwardThirtyKey", "settings.player.shortcuts.seekForwardThirtyKey"],
+] as const satisfies ReadonlyArray<readonly [keyof PlayerComfort, TranslationKey]>
 
 const NAMED_KEYS: Record<string, string> = {
   " ": "SPACE", Enter: "ENTER", Tab: "TAB", Escape: "ESC", Backspace: "BS", Delete: "DEL",
@@ -43,16 +48,22 @@ export function shortcutFromEvent(event: Pick<KeyboardEvent, "key" | "ctrlKey" |
   return [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift", event.metaKey && "Meta", key].filter(Boolean).join("+")
 }
 
-export function shortcutError(comfort: PlayerComfort, watchedNext: string | null): string | null {
+export function shortcutError(
+  comfort: PlayerComfort,
+  watchedNext: string | null,
+  i18n: Translator = defaultTranslator,
+): string | null {
   const keys = PLAYER_SHORTCUTS.map(([key]) => normalizeShortcut(comfort[key]))
-  if (keys.some((key) => key === null)) return "Record a supported key combination."
-  if (keys.some((key) => key && (RESERVED_KEYS.has(key) || key.split("+").at(-1) === "F11"))) return "Space and Left/Right arrows are always available. Escape, Tab, F11, and Alt+F4 are reserved for navigation."
+  if (keys.some((key) => key === null)) return i18n.t("settings.player.shortcuts.invalid")
+  if (keys.some((key) => key && (RESERVED_KEYS.has(key) || key.split("+").at(-1) === "F11"))) {
+    return i18n.t("settings.player.shortcuts.reserved")
+  }
   const enabled = keys.filter(Boolean)
-  if (new Set(enabled).size !== enabled.length) return "Assign each key combination to only one action."
+  if (new Set(enabled).size !== enabled.length) return i18n.t("settings.player.shortcuts.conflict")
   const watched = normalizeShortcut(watchedNext ?? "")
-  if (watched === null) return "Record a supported mark watched key in Settings → Client → Player."
+  if (watched === null) return i18n.t("settings.player.shortcuts.invalidWatchedNext")
   if (watched && (enabled.includes(watched) || (RESERVED_KEYS.has(watched) || watched.split("+").at(-1) === "F11"))) {
-    return "This conflicts with the mark watched key. Assign each key combination to only one action."
+    return i18n.t("settings.player.shortcuts.conflictWatchedNext")
   }
   return null
 }

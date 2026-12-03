@@ -1,18 +1,28 @@
 import { ticksToMs, type MediaStream } from "./api"
+import { DEFAULT_LOCALE } from "./i18n/locales.ts"
+import { defaultTranslator, type Translator } from "./i18n/translate.ts"
 
-export function formatRuntime(ticks: number | null | undefined) {
+export function formatRuntime(ticks: number | null | undefined, i18n: Translator = defaultTranslator) {
   const minutes = Math.round(ticksToMs(ticks) / 60_000)
   if (!minutes) return null
   const hours = Math.floor(minutes / 60)
-  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`
+  return hours
+    ? i18n.t("format.runtimeHoursMinutes", { hours, minutes: minutes % 60 })
+    : i18n.t("format.runtimeMinutes", { minutes })
 }
 
-export function formatRemaining(positionTicks: number, runtimeTicks: number | null) {
+export function formatRemaining(
+  positionTicks: number,
+  runtimeTicks: number | null,
+  i18n: Translator = defaultTranslator,
+) {
   if (!runtimeTicks || positionTicks <= 0) return null
   const minutes = Math.round(ticksToMs(runtimeTicks - positionTicks) / 60_000)
   if (minutes <= 0) return null
   const hours = Math.floor(minutes / 60)
-  return hours ? `${hours}h ${minutes % 60}m left` : `${minutes}m left`
+  return hours
+    ? i18n.t("format.remainingHoursMinutes", { hours, minutes: minutes % 60 })
+    : i18n.t("format.remainingMinutes", { minutes })
 }
 
 export function formatCommunityRating(communityRating: number | null | undefined) {
@@ -20,11 +30,11 @@ export function formatCommunityRating(communityRating: number | null | undefined
   return communityRating.toFixed(1)
 }
 
-export function formatDate(value: string | null | undefined) {
+export function formatDate(value: string | null | undefined, locale: string = DEFAULT_LOCALE) {
   if (!value) return null
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return null
-  return date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })
+  return date.toLocaleDateString(locale, { year: "numeric", month: "long", day: "numeric" })
 }
 
 export function formatYearOnly(value: string | null | undefined) {
@@ -33,17 +43,17 @@ export function formatYearOnly(value: string | null | undefined) {
   return Number.isNaN(date.getTime()) ? null : String(date.getFullYear())
 }
 
-export function formatFileSize(bytes: number | null | undefined) {
+export function formatFileSize(bytes: number | null | undefined, i18n: Translator = defaultTranslator) {
   if (!bytes || bytes <= 0) return null
   const gib = bytes / 1024 ** 3
-  if (gib >= 1) return `${gib.toFixed(gib >= 10 ? 1 : 2)} GiB`
-  return `${Math.round(bytes / 1024 ** 2)} MiB`
+  if (gib >= 1) return i18n.t("format.fileSizeGib", { value: gib.toFixed(gib >= 10 ? 1 : 2) })
+  return i18n.t("format.fileSizeMib", { value: Math.round(bytes / 1024 ** 2) })
 }
 
-export function formatBitrate(bitsPerSecond: number | null | undefined) {
+export function formatBitrate(bitsPerSecond: number | null | undefined, i18n: Translator = defaultTranslator) {
   if (!bitsPerSecond || bitsPerSecond <= 0) return null
   const mbps = bitsPerSecond / 1_000_000
-  return mbps >= 10 ? `${Math.round(mbps)} Mbps` : `${mbps.toFixed(1)} Mbps`
+  return i18n.t("format.bitrateMbps", { value: mbps >= 10 ? Math.round(mbps) : mbps.toFixed(1) })
 }
 
 export function formatResolution(stream: Pick<MediaStream, "width" | "height">) {
@@ -60,16 +70,16 @@ export function formatResolution(stream: Pick<MediaStream, "width" | "height">) 
   return height ? `${height}p` : null
 }
 
-function formatChannels(channels: number | null | undefined) {
+function formatChannels(channels: number | null | undefined, i18n: Translator = defaultTranslator) {
   switch (channels) {
     case null:
     case undefined:
     case 0:
       return null
     case 1:
-      return "Mono"
+      return i18n.t("format.channelsMono")
     case 2:
-      return "Stereo"
+      return i18n.t("format.channelsStereo")
     case 6:
       return "5.1"
     case 8:
@@ -79,20 +89,26 @@ function formatChannels(channels: number | null | undefined) {
   }
 }
 
-const languageNames = (() => {
-  try {
-    return new Intl.DisplayNames(undefined, { type: "language" })
-  } catch {
-    return null
-  }
-})()
+const languageNamesCache = new Map<string, Intl.DisplayNames | null>()
 
-export function formatLanguage(code: string | null | undefined) {
+function languageDisplayNames(locale: string): Intl.DisplayNames | null {
+  if (languageNamesCache.has(locale)) return languageNamesCache.get(locale) ?? null
+  let names: Intl.DisplayNames | null = null
+  try {
+    names = new Intl.DisplayNames(locale, { type: "language" })
+  } catch {
+    names = null
+  }
+  languageNamesCache.set(locale, names)
+  return names
+}
+
+export function formatLanguage(code: string | null | undefined, locale: string = DEFAULT_LOCALE) {
   if (!code) return null
   const trimmed = code.trim()
   if (!trimmed || trimmed.toLowerCase() === "und") return null
   try {
-    const resolved = languageNames?.of(trimmed)
+    const resolved = languageDisplayNames(locale)?.of(trimmed)
     if (resolved && resolved.toLowerCase() !== trimmed.toLowerCase()) return resolved
   } catch {
   }
@@ -257,7 +273,10 @@ function bestAudio(streams: MediaStream[]) {
   }, null)
 }
 
-export function summarizeCardMedia(streams: MediaStream[] | null | undefined): CardMediaSummary | null {
+export function summarizeCardMedia(
+  streams: MediaStream[] | null | undefined,
+  i18n: Translator = defaultTranslator,
+): CardMediaSummary | null {
   if (!streams?.length) return null
   const video = bestVideo(streams)
   const audio = bestAudio(streams)
@@ -267,7 +286,7 @@ export function summarizeCardMedia(streams: MediaStream[] | null | undefined): C
   const videoCodec = video ? formatCodec(video.codec) : null
   const spatial = audio ? formatAudioSpatialFormat(audio) : null
   const audioCodec = audio ? formatAudioCodec(audio) : null
-  const channels = audio ? formatChannels(audio.channels) : null
+  const channels = audio ? formatChannels(audio.channels, i18n) : null
 
   const visibleVideo = uniqueLabels([resolution, range ?? videoCodec])
   const visibleAudio = uniqueLabels([audioCodec, spatial ?? channels])
@@ -275,12 +294,12 @@ export function summarizeCardMedia(streams: MediaStream[] | null | undefined): C
     resolution,
     video ? describeVideoRange(video) : null,
     videoCodec,
-    video?.bitDepth ? `${video.bitDepth}-bit` : null,
+    video?.bitDepth ? i18n.t("format.bitDepth", { bits: video.bitDepth }) : null,
   ])
   const fullAudio = uniqueLabels([audioCodec, spatial, channels])
   const description = [
-    fullVideo.length ? `Video: ${fullVideo.join(", ")}` : null,
-    fullAudio.length ? `Audio: ${fullAudio.join(", ")}` : null,
+    fullVideo.length ? i18n.t("format.videoSummary", { details: fullVideo.join(", ") }) : null,
+    fullAudio.length ? i18n.t("format.audioSummary", { details: fullAudio.join(", ") }) : null,
   ]
     .filter(Boolean)
     .join("; ")
@@ -290,27 +309,35 @@ export function summarizeCardMedia(streams: MediaStream[] | null | undefined): C
     : null
 }
 
-export function describeStream(stream: MediaStream, kind: "video" | "audio" | "subtitle") {
+export function describeStream(
+  stream: MediaStream,
+  kind: "video" | "audio" | "subtitle",
+  i18n: Translator = defaultTranslator,
+) {
   const suppliedName = stream.title?.trim() || stream.displayTitle?.trim() || null
   const parts = [
-    kind === "video" ? formatResolution(stream) : formatLanguage(stream.language),
+    kind === "video" ? formatResolution(stream) : formatLanguage(stream.language, i18n.locale),
     suppliedName,
     kind === "audio" ? formatAudioCodec(stream) : formatCodec(stream.codec),
     kind === "video" ? formatVideoRange(stream) : null,
-    kind === "video" && stream.bitDepth ? `${stream.bitDepth}-bit` : null,
+    kind === "video" && stream.bitDepth ? i18n.t("format.bitDepth", { bits: stream.bitDepth }) : null,
     kind === "audio" ? formatAudioSpatialFormat(stream) : null,
-    kind === "audio" ? formatChannels(stream.channels) : null,
-    kind === "subtitle" && stream.isForced ? "Forced" : null,
-    kind === "subtitle" && stream.isHearingImpaired ? "SDH" : null,
-    kind === "subtitle" && stream.isExternal ? "External" : null,
+    kind === "audio" ? formatChannels(stream.channels, i18n) : null,
+    kind === "subtitle" && stream.isForced ? i18n.t("format.streamForced") : null,
+    kind === "subtitle" && stream.isHearingImpaired ? i18n.t("format.streamSdh") : null,
+    kind === "subtitle" && stream.isExternal ? i18n.t("format.streamExternal") : null,
   ].filter((part): part is string => Boolean(part))
   const unique = parts.filter(
     (part, index) => parts.findIndex((candidate) => candidate.toLowerCase() === part.toLowerCase()) === index,
   )
-  return unique.length ? unique.join(" · ") : "Unknown"
+  return unique.length ? unique.join(" · ") : i18n.t("format.streamUnknown")
 }
 
-export function describeTrackChoice(stream: MediaStream, kind: "audio" | "subtitle") {
-  const label = describeStream(stream, kind)
-  return stream.isDefault ? `${label} · Default` : label
+export function describeTrackChoice(
+  stream: MediaStream,
+  kind: "audio" | "subtitle",
+  i18n: Translator = defaultTranslator,
+) {
+  const label = describeStream(stream, kind, i18n)
+  return stream.isDefault ? i18n.t("format.streamDefault", { label }) : label
 }

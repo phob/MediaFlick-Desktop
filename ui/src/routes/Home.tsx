@@ -17,6 +17,7 @@ import {
   type LibraryLatest,
   type LibrarySortId,
 } from "@/lib/api"
+import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { detailNavigationState } from "@/lib/navigation"
 import { firstLibraryOf, libraryPath } from "@/lib/libraries"
 import { useBillboard, useHome, useHomeResume, useLibraryShelves } from "@/lib/home-queries"
@@ -110,8 +111,8 @@ function upcomingEntries(entries: CalendarEntry[], today: string): UpcomingShelf
   return [...past.slice(0, pastCount).reverse(), ...future.slice(0, futureCount)]
 }
 
-function upcomingDate(date: string) {
-  return new Date(`${date}T12:00:00`).toLocaleDateString(undefined, {
+function upcomingDate(date: string, locale: string) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString(locale, {
     month: "short",
     day: "numeric",
   })
@@ -122,20 +123,22 @@ function episodeCode(entry: CalendarEntry) {
   return `S${String(entry.season).padStart(2, "0")}E${String(entry.episode).padStart(2, "0")}`
 }
 
-function movieReleaseLabel(entry: CalendarEntry) {
+function movieReleaseLabel(entry: CalendarEntry, i18n: Translator) {
   switch (entry.dateKind) {
-    case "cinema": return "Cinema release"
-    case "physical": return "Physical release"
-    default: return "Digital release"
+    case "cinema": return i18n.t("home.release.cinema")
+    case "physical": return i18n.t("home.release.physical")
+    default: return i18n.t("home.release.digital")
   }
 }
 
-const STATUS_LABELS: Record<ReleaseStatus, string> = {
-  downloaded: "Downloaded",
-  missing: "Missing",
+const STATUS_LABEL_KEYS: Record<ReleaseStatus, TranslationKey> = {
+  downloaded: "home.release.downloaded",
+  missing: "home.release.missing",
 }
 
 function UpcomingCard({ entry, past, status }: UpcomingShelfEntry) {
+  const i18n = useI18n()
+  const { t, locale } = i18n
   const location = useLocation()
   const viewing = useViewing()
   const newSeason = isSeasonPremiere(entry)
@@ -153,28 +156,29 @@ function UpcomingCard({ entry, past, status }: UpcomingShelfEntry) {
   const code = episodeCode(entry)
   const episodeName = !newSeason && viewing.data?.spoilerProtection === false ? entry.title : null
   const subtitle = entry.kind === "episode"
-    ? [code, episodeName].filter(Boolean).join(" · ") || "Episode"
-    : movieReleaseLabel(entry)
+    ? [code, episodeName].filter(Boolean).join(" · ") || t("living.episodeFallback")
+    : movieReleaseLabel(entry, i18n)
   const destination = itemId ? `/item/${encodeURIComponent(itemId)}` : "/calendar"
-  const statusLabel = status ? STATUS_LABELS[status] : null
+  const statusLabel = status ? t(STATUS_LABEL_KEYS[status]) : null
   const StatusIcon = status === "missing" ? CircleAlert : Check
   const linkName = [title, entry.kind === "episode" && !newSeason ? code : null, statusLabel].filter(Boolean).join(", ")
+  const navState = itemId ? detailNavigationState(location, undefined, i18n) : undefined
 
   return (
     <article className="signal-card home-media-card group flex w-poster-w shrink-0 snap-start flex-col gap-2">
       <div className="media-frame relative h-poster-h w-poster-w overflow-hidden rounded-media bg-card ring-1 ring-hairline">
-        <Link to={destination} state={itemId ? detailNavigationState(location) : undefined} aria-label={`Open ${linkName}`} className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+        <Link to={destination} state={navState} aria-label={t("home.release.openAria", { name: linkName })} className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
           {image ? <img src={image} alt="" decoding="async" onError={() => setImageIndex((current) => current + 1)} className="media-artwork-image h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center px-3 text-center text-xs text-muted-foreground">{title}</span>}
           {statusLabel && (
             <span title={statusLabel} className={cn("absolute top-0 left-0 z-[4] grid size-6 place-items-center", status === "missing" ? "bg-destructive text-white" : "bg-primary text-primary-foreground")}>
               <StatusIcon className="size-3.5" aria-hidden />
             </span>
           )}
-          <span className={cn("data-label absolute top-0 right-0 z-[4] px-1.5 py-1 leading-none", past ? "bg-background/85 text-foreground" : "bg-primary text-primary-foreground")}>{upcomingDate(entry.date)}</span>
-          {newSeason && <span className="data-label absolute inset-x-0 bottom-0 z-[4] bg-primary py-1.5 text-center whitespace-nowrap text-primary-foreground">NEW SEASON</span>}
+          <span className={cn("data-label absolute top-0 right-0 z-[4] px-1.5 py-1 leading-none", past ? "bg-background/85 text-foreground" : "bg-primary text-primary-foreground")}>{upcomingDate(entry.date, locale)}</span>
+          {newSeason && <span className="data-label absolute inset-x-0 bottom-0 z-[4] bg-primary py-1.5 text-center whitespace-nowrap text-primary-foreground">{t("home.release.newSeason")}</span>}
         </Link>
       </div>
-      <Link to={destination} state={itemId ? detailNavigationState(location) : undefined} className="min-w-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <Link to={destination} state={navState} className="min-w-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <div className="truncate text-sm font-medium transition-colors group-hover:text-primary">{title}</div>
         <div className="data-value truncate text-muted-foreground">{subtitle}</div>
       </Link>
@@ -183,20 +187,22 @@ function UpcomingCard({ entry, past, status }: UpcomingShelfEntry) {
 }
 
 function TodayMark() {
+  const { t } = useI18n()
   return (
-    <div role="separator" aria-orientation="vertical" aria-label="Today" className="-mx-[calc(var(--card-gap)/2)] flex h-poster-h w-0 shrink-0 flex-col items-center gap-1.5">
-      <span className="data-label leading-none text-primary [writing-mode:vertical-rl]">Today</span>
+    <div role="separator" aria-orientation="vertical" aria-label={t("home.release.today")} className="-mx-[calc(var(--card-gap)/2)] flex h-poster-h w-0 shrink-0 flex-col items-center gap-1.5">
+      <span className="data-label leading-none text-primary [writing-mode:vertical-rl]">{t("home.release.today")}</span>
       <span className="release-today-rule min-h-0 flex-1" />
     </div>
   )
 }
 
 function UpcomingRow({ entries }: { entries: UpcomingShelfEntry[] }) {
+  const { t } = useI18n()
   if (!entries.length) return null
   const first = entries[0].entry
   const todayIndex = entries.findIndex((item) => !item.past)
   return (
-    <MediaRail title="Releases" viewAll="/calendar" itemCount={entries.length} resetKey={`${first.kind}-${first.date}`}>
+    <MediaRail title={t("home.release.heading")} viewAll="/calendar" itemCount={entries.length} resetKey={`${first.kind}-${first.date}`}>
       {entries.map(({ entry, past, status }, index) => (
         <Fragment key={`${entry.kind}-${entry.dateKind}-${entry.date}-${entry.tmdbId ?? entry.tvdbId ?? entry.title}-${index}`}>
           {index > 0 && index === todayIndex && <TodayMark />}
@@ -260,13 +266,14 @@ function WatchingRows({
   nextUp: ItemSummary[]
   combine: boolean
 }) {
+  const { t } = useI18n()
   if (combine) {
-    return <Row landscape row={{ kind: "watching", title: "Watching", items: [...continueWatching, ...nextUp] }} />
+    return <Row landscape row={{ kind: "watching", title: t("home.row.watching"), items: [...continueWatching, ...nextUp] }} />
   }
   return (
     <>
-      <Row landscape row={{ kind: "watching", title: "Continue Watching", items: continueWatching }} />
-      <Row landscape row={{ kind: "watching", title: "Next Up", items: nextUp }} />
+      <Row landscape row={{ kind: "watching", title: t("home.row.continueWatching"), items: continueWatching }} />
+      <Row landscape row={{ kind: "watching", title: t("home.row.nextUp"), items: nextUp }} />
     </>
   )
 }
@@ -280,14 +287,16 @@ function HomeSkeleton() {
 }
 
 function EmptyHome() {
+  const { t } = useI18n()
   const libraries = useLibraries().data?.libraries ?? []
   const movies = firstLibraryOf(libraries, "movies")
   const shows = firstLibraryOf(libraries, "shows")
-  return <div className="flex min-h-full items-center justify-center px-6 py-16"><div className="flex max-w-lg flex-col items-center gap-5 text-center"><div className="flex size-16 items-center justify-center rounded-full bg-secondary"><Film className="size-7 text-muted-foreground" /></div><div className="space-y-2"><h1 className="text-2xl font-semibold tracking-tight">No titles available</h1><p className="text-sm leading-relaxed text-muted-foreground">The library may still be syncing. You can start browsing now and this page will fill in as your titles arrive.</p></div><div className="flex flex-wrap justify-center gap-2">{movies && <Button asChild><Link to={libraryPath(movies.id)}><Film />Browse movies</Link></Button>}{shows && <Button variant="secondary" asChild><Link to={libraryPath(shows.id)}><Tv />Browse series</Link></Button>}</div></div></div>
+  return <div className="flex min-h-full items-center justify-center px-6 py-16"><div className="flex max-w-lg flex-col items-center gap-5 text-center"><div className="flex size-16 items-center justify-center rounded-full bg-secondary"><Film className="size-7 text-muted-foreground" /></div><div className="space-y-2"><h1 className="text-2xl font-semibold tracking-tight">{t("home.empty.title")}</h1><p className="text-sm leading-relaxed text-muted-foreground">{t("home.empty.description")}</p></div><div className="flex flex-wrap justify-center gap-2">{movies && <Button asChild><Link to={libraryPath(movies.id)}><Film />{t("home.empty.browseMovies")}</Link></Button>}{shows && <Button variant="secondary" asChild><Link to={libraryPath(shows.id)}><Tv />{t("home.empty.browseSeries")}</Link></Button>}</div></div></div>
 }
 
 function DisabledHome() {
-  return <div className="flex min-h-full items-center justify-center px-6 py-16"><div className="flex max-w-lg flex-col items-center gap-5 text-center"><Settings2 className="size-10 text-muted-foreground" /><div className="space-y-2"><h1 className="text-2xl font-semibold tracking-tight">No shelves enabled</h1><p className="text-sm text-muted-foreground">Choose the shelves you want to see in Home settings.</p></div><Button asChild><Link to="/settings/home">Configure Home</Link></Button></div></div>
+  const { t } = useI18n()
+  return <div className="flex min-h-full items-center justify-center px-6 py-16"><div className="flex max-w-lg flex-col items-center gap-5 text-center"><Settings2 className="size-10 text-muted-foreground" /><div className="space-y-2"><h1 className="text-2xl font-semibold tracking-tight">{t("home.disabled.title")}</h1><p className="text-sm text-muted-foreground">{t("home.disabled.description")}</p></div><Button asChild><Link to="/settings/home">{t("home.disabled.configure")}</Link></Button></div></div>
 }
 
 function matches(row: HomeRow, element: HomeElement) {
@@ -295,6 +304,7 @@ function matches(row: HomeRow, element: HomeElement) {
 }
 
 export default function Home() {
+  const { t } = useI18n()
   const home = useHome()
   const configuration = home.data?.configuration
   const shown = configuration?.elements.filter((element) => element.available && element.enabled) ?? []
@@ -310,7 +320,7 @@ export default function Home() {
   const calendar = useReleaseCalendar(releaseWindow.start, releaseWindow.end, Boolean(upcomingElement?.enabled))
   const upcoming = useMemo(() => upcomingEntries(calendar.data?.entries ?? [], releaseWindow.today), [calendar.data?.entries, releaseWindow.today])
 
-  if (home.error && !home.data) return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title="Could not load your home page" description={home.error.message} action={<Button variant="outline" onClick={() => void home.refetch()}>Try again</Button>} /></div>
+  if (home.error && !home.data) return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title={t("home.error.title")} description={home.error.message} action={<Button variant="outline" onClick={() => void home.refetch()}>{t("common.tryAgain")}</Button>} /></div>
   if (home.isPending || !configuration) return <HomeSkeleton />
 
   const configured = configuration.billboard || shown.length > 0

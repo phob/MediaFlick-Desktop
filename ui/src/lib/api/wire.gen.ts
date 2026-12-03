@@ -11,6 +11,7 @@ export type * from "./wire/api.catalog.person.gen.ts"
 export type * from "./wire/api.collections.gen.ts"
 export type * from "./wire/api.collections.browse.gen.ts"
 export type * from "./wire/api.collections.profiles.gen.ts"
+export type * from "./wire/api.i18n.gen.ts"
 export type * from "./wire/api.images.gen.ts"
 export type * from "./wire/api.letterboxd.gen.ts"
 export type * from "./wire/api.libraries.gen.ts"
@@ -55,6 +56,7 @@ export type * from "./wire/preferences.viewing.gen.ts"
 export type * from "./wire/ui_events.gen.ts"
 
 import type { ApiRecoveryRoutes } from "./wire/api.recovery.gen.ts"
+import type { ApiI18nRoutes } from "./wire/api.i18n.gen.ts"
 import type { ApiRoutes } from "./wire/api.gen.ts"
 import type { ApiSettingsRoutes } from "./wire/api.settings.gen.ts"
 import type { ApiRatingsRoutes } from "./wire/api.ratings.gen.ts"
@@ -74,6 +76,7 @@ import type { ApiBooksRoutes } from "./wire/api.books.gen.ts"
 /** Every route the native app serves, by method and path. */
 export type Routes =
   & ApiRecoveryRoutes
+  & ApiI18nRoutes
   & ApiRoutes
   & ApiSettingsRoutes
   & ApiRatingsRoutes

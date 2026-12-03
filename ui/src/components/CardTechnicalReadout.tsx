@@ -1,6 +1,7 @@
 import { AudioLines, ScanLine } from "lucide-react"
 import type { ItemSummary } from "@/lib/api"
 import { summarizeCardMedia } from "@/lib/format"
+import { useI18n } from "@/lib/i18n"
 import { useCardTechnical } from "@/lib/technical-context"
 
 export function CardTechnicalReadout({
@@ -12,8 +13,10 @@ export function CardTechnicalReadout({
   variant?: "card" | "preview"
   active?: boolean
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const streams = useCardTechnical(item.id, active)
-  const technical = summarizeCardMedia(streams)
+  const technical = summarizeCardMedia(streams, i18n)
   if (!technical) return null
 
   return (
@@ -21,12 +24,12 @@ export function CardTechnicalReadout({
       className={variant === "preview"
         ? "card-technical-readout preview-technical-readout"
         : "card-technical-readout"}
-      aria-label={`Technical media information. ${technical.description}`}
+      aria-label={t("technical.ariaLabel", { description: technical.description })}
       title={technical.description}
     >
       {technical.video.length > 0 && (
         <div className="card-technical-row">
-          <dt className="sr-only">Video</dt>
+          <dt className="sr-only">{t("technical.video")}</dt>
           <ScanLine aria-hidden />
           <dd className="card-technical-values">
             {technical.video.map((fact, index) => (
@@ -40,7 +43,7 @@ export function CardTechnicalReadout({
       )}
       {technical.audio.length > 0 && (
         <div className="card-technical-row">
-          <dt className="sr-only">Audio</dt>
+          <dt className="sr-only">{t("technical.audio")}</dt>
           <AudioLines aria-hidden />
           <dd className="card-technical-values">
             {technical.audio.map((fact, index) => (

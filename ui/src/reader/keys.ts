@@ -1,3 +1,4 @@
+import type { TranslationKey } from "../lib/i18n/translate.ts"
 import type { LayerKind, ReaderCommand } from "./model"
 
 type Chord = string
@@ -7,7 +8,7 @@ export type MouseChord = "Click" | "RightClick"
 interface Binding {
   chords: readonly Chord[]
   command: ReaderCommand
-  label: string
+  labelKey: TranslationKey
   repeat?: true
   flow?: "paginated" | "scrolled"
   reflowable?: true
@@ -16,54 +17,54 @@ interface Binding {
 const BACK: Binding = {
   chords: ["Escape", "Backspace", "BrowserBack", "Alt+ArrowLeft"],
   command: { kind: "back" },
-  label: "Close this panel",
+  labelKey: "reader.keys.action.closePanel",
 }
 
 const LIST: readonly Binding[] = [
-  { chords: ["ArrowUp"], command: { kind: "move", to: "previous" }, label: "Previous entry", repeat: true },
-  { chords: ["ArrowDown"], command: { kind: "move", to: "next" }, label: "Next entry", repeat: true },
-  { chords: ["PageUp"], command: { kind: "move", to: "previousTen" }, label: "Ten entries up", repeat: true },
-  { chords: ["PageDown"], command: { kind: "move", to: "nextTen" }, label: "Ten entries down", repeat: true },
-  { chords: ["Home"], command: { kind: "move", to: "first" }, label: "First entry" },
-  { chords: ["End"], command: { kind: "move", to: "last" }, label: "Last entry" },
+  { chords: ["ArrowUp"], command: { kind: "move", to: "previous" }, labelKey: "reader.keys.action.previousEntry", repeat: true },
+  { chords: ["ArrowDown"], command: { kind: "move", to: "next" }, labelKey: "reader.keys.action.nextEntry", repeat: true },
+  { chords: ["PageUp"], command: { kind: "move", to: "previousTen" }, labelKey: "reader.keys.action.tenUp", repeat: true },
+  { chords: ["PageDown"], command: { kind: "move", to: "nextTen" }, labelKey: "reader.keys.action.tenDown", repeat: true },
+  { chords: ["Home"], command: { kind: "move", to: "first" }, labelKey: "reader.keys.action.firstEntry" },
+  { chords: ["End"], command: { kind: "move", to: "last" }, labelKey: "reader.keys.action.lastEntry" },
 ]
 
 const KEYMAP: Readonly<Record<LayerKind, readonly Binding[]>> = {
   reading: [
-    { chords: ["ArrowRight"], command: { kind: "turn", to: "right" }, label: "Page to the right", repeat: true },
-    { chords: ["ArrowLeft"], command: { kind: "turn", to: "left" }, label: "Page to the left", repeat: true },
-    { chords: ["PageDown", "Space", "Click"], command: { kind: "turn", to: "next" }, label: "Next page", repeat: true },
-    { chords: ["PageUp", "Shift+Space", "RightClick"], command: { kind: "turn", to: "prev" }, label: "Previous page", repeat: true },
-    { chords: ["ArrowDown"], command: { kind: "turn", to: "next" }, label: "Next page", repeat: true, flow: "paginated" },
-    { chords: ["ArrowUp"], command: { kind: "turn", to: "prev" }, label: "Previous page", repeat: true, flow: "paginated" },
-    { chords: ["ArrowDown"], command: { kind: "scroll", by: 1 }, label: "Scroll down", repeat: true, flow: "scrolled" },
-    { chords: ["ArrowUp"], command: { kind: "scroll", by: -1 }, label: "Scroll up", repeat: true, flow: "scrolled" },
-    { chords: ["MediaTrackNext", "]", "MediaFastForward"], command: { kind: "section", to: "next" }, label: "Next chapter" },
-    { chords: ["MediaTrackPrevious", "[", "MediaRewind"], command: { kind: "section", to: "prev" }, label: "Previous chapter" },
-    { chords: ["Home"], command: { kind: "edge", to: "start" }, label: "Start of the book" },
-    { chords: ["End"], command: { kind: "edge", to: "end" }, label: "End of the book" },
-    { chords: ["b"], command: { kind: "return" }, label: "Back to where you jumped from" },
-    { chords: ["+", "="], command: { kind: "font", step: 1 }, label: "Larger text", reflowable: true },
-    { chords: ["-"], command: { kind: "font", step: -1 }, label: "Smaller text", reflowable: true },
-    { chords: ["Enter", "ContextMenu", "m"], command: { kind: "open", layer: "menu" }, label: "Menu" },
-    { chords: ["t"], command: { kind: "open", layer: "toc" }, label: "Contents" },
-    { chords: ["g"], command: { kind: "open", layer: "goto" }, label: "Go to a position" },
-    { chords: ["a"], command: { kind: "open", layer: "settings" }, label: "Appearance" },
-    { chords: ["?"], command: { kind: "open", layer: "keys" }, label: "Keys" },
-    { ...BACK, label: "Close the book" },
+    { chords: ["ArrowRight"], command: { kind: "turn", to: "right" }, labelKey: "reader.keys.action.pageRight", repeat: true },
+    { chords: ["ArrowLeft"], command: { kind: "turn", to: "left" }, labelKey: "reader.keys.action.pageLeft", repeat: true },
+    { chords: ["PageDown", "Space", "Click"], command: { kind: "turn", to: "next" }, labelKey: "reader.keys.action.nextPage", repeat: true },
+    { chords: ["PageUp", "Shift+Space", "RightClick"], command: { kind: "turn", to: "prev" }, labelKey: "reader.keys.action.previousPage", repeat: true },
+    { chords: ["ArrowDown"], command: { kind: "turn", to: "next" }, labelKey: "reader.keys.action.nextPage", repeat: true, flow: "paginated" },
+    { chords: ["ArrowUp"], command: { kind: "turn", to: "prev" }, labelKey: "reader.keys.action.previousPage", repeat: true, flow: "paginated" },
+    { chords: ["ArrowDown"], command: { kind: "scroll", by: 1 }, labelKey: "reader.keys.action.scrollDown", repeat: true, flow: "scrolled" },
+    { chords: ["ArrowUp"], command: { kind: "scroll", by: -1 }, labelKey: "reader.keys.action.scrollUp", repeat: true, flow: "scrolled" },
+    { chords: ["MediaTrackNext", "]", "MediaFastForward"], command: { kind: "section", to: "next" }, labelKey: "reader.menu.nextChapter" },
+    { chords: ["MediaTrackPrevious", "[", "MediaRewind"], command: { kind: "section", to: "prev" }, labelKey: "reader.menu.previousChapter" },
+    { chords: ["Home"], command: { kind: "edge", to: "start" }, labelKey: "reader.keys.action.startOfBook" },
+    { chords: ["End"], command: { kind: "edge", to: "end" }, labelKey: "reader.keys.action.endOfBook" },
+    { chords: ["b"], command: { kind: "return" }, labelKey: "reader.menu.returnJump" },
+    { chords: ["+", "="], command: { kind: "font", step: 1 }, labelKey: "reader.keys.action.largerText", reflowable: true },
+    { chords: ["-"], command: { kind: "font", step: -1 }, labelKey: "reader.keys.action.smallerText", reflowable: true },
+    { chords: ["Enter", "ContextMenu", "m"], command: { kind: "open", layer: "menu" }, labelKey: "reader.menu" },
+    { chords: ["t"], command: { kind: "open", layer: "toc" }, labelKey: "reader.menu.contents" },
+    { chords: ["g"], command: { kind: "open", layer: "goto" }, labelKey: "reader.menu.goto" },
+    { chords: ["a"], command: { kind: "open", layer: "settings" }, labelKey: "reader.menu.appearance" },
+    { chords: ["?"], command: { kind: "open", layer: "keys" }, labelKey: "reader.menu.keys" },
+    { ...BACK, labelKey: "reader.menu.closeBook" },
   ],
   menu: [
-    { chords: ["ArrowUp"], command: { kind: "move", to: "previous" }, label: "Previous entry", repeat: true },
-    { chords: ["ArrowDown"], command: { kind: "move", to: "next" }, label: "Next entry", repeat: true },
-    { ...BACK, chords: [...BACK.chords, "ContextMenu"], label: "Back to the book" },
+    { chords: ["ArrowUp"], command: { kind: "move", to: "previous" }, labelKey: "reader.keys.action.previousEntry", repeat: true },
+    { chords: ["ArrowDown"], command: { kind: "move", to: "next" }, labelKey: "reader.keys.action.nextEntry", repeat: true },
+    { ...BACK, chords: [...BACK.chords, "ContextMenu"], labelKey: "reader.keys.action.backToBook" },
   ],
   toc: [...LIST, BACK],
-  goto: [{ chords: ["Enter"], command: { kind: "confirm" }, label: "Go there" }, BACK],
+  goto: [{ chords: ["Enter"], command: { kind: "confirm" }, labelKey: "reader.goto.submit" }, BACK],
   settings: [
-    { chords: ["ArrowUp"], command: { kind: "move", to: "previous" }, label: "Previous setting", repeat: true },
-    { chords: ["ArrowDown"], command: { kind: "move", to: "next" }, label: "Next setting", repeat: true },
-    { chords: ["ArrowLeft"], command: { kind: "adjust", by: -1 }, label: "Smaller, or the previous choice", repeat: true },
-    { chords: ["ArrowRight"], command: { kind: "adjust", by: 1 }, label: "Larger, or the next choice", repeat: true },
+    { chords: ["ArrowUp"], command: { kind: "move", to: "previous" }, labelKey: "reader.keys.action.previousSetting", repeat: true },
+    { chords: ["ArrowDown"], command: { kind: "move", to: "next" }, labelKey: "reader.keys.action.nextSetting", repeat: true },
+    { chords: ["ArrowLeft"], command: { kind: "adjust", by: -1 }, labelKey: "reader.keys.action.smallerOrPrevious", repeat: true },
+    { chords: ["ArrowRight"], command: { kind: "adjust", by: 1 }, labelKey: "reader.keys.action.largerOrNext", repeat: true },
     BACK,
   ],
   keys: [...LIST, BACK],

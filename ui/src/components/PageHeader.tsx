@@ -1,5 +1,6 @@
 import { AlertTriangle } from "lucide-react"
 import type { ReactNode } from "react"
+import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 export function PageHeader({
@@ -57,7 +58,7 @@ export function PageEmptyState({
 }
 
 export function PageErrorState({
-  title = "Could not load this page",
+  title,
   description,
   action,
 }: {
@@ -65,13 +66,15 @@ export function PageErrorState({
   description: string
   action?: ReactNode
 }) {
+  const t = useT()
+  const heading = title ?? t("page.defaultErrorTitle")
   return (
     <div role="alert" className="cinematic-empty-state flex min-h-64 flex-col items-center justify-center gap-4 rounded-2xl border border-destructive/20 bg-card/35 px-6 py-12 text-center">
       <div className="grid size-14 place-items-center rounded-full bg-destructive/10 text-destructive">
         <AlertTriangle className="size-6" aria-hidden />
       </div>
       <div className="max-w-md space-y-1.5">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="text-lg font-semibold">{heading}</h2>
         <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
       </div>
       {action}

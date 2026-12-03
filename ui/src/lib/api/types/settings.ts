@@ -1,4 +1,5 @@
 import type * as Wire from "../wire.gen.ts"
+import { defaultTranslator, type Translator } from "../../i18n/translate.ts"
 import { sameJson } from "../../json.ts"
 
 type SettingsWrite<Patch, View extends Record<keyof Patch, unknown>> = Patch & Pick<View, keyof Patch>
@@ -59,6 +60,8 @@ export const STREAMING_QUALITIES: { id: StreamingQualityId; label: string }[] = 
   { id: "1_5_mbps", label: "1.5 Mbps" },
 ]
 
-export function qualityLabel(id: string | null | undefined) {
+export function qualityLabel(id: string | null | undefined, i18n: Translator = defaultTranslator) {
+  if (id === "original") return i18n.t("quality.original")
+  if (id === "auto") return i18n.t("quality.auto")
   return STREAMING_QUALITIES.find((quality) => quality.id === id)?.label ?? null
 }

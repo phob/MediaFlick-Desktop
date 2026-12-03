@@ -1,5 +1,6 @@
 import { useId, useState } from "react"
 import type { PlayerComfort } from "@/lib/api"
+import { useT, type TranslationKey } from "@/lib/i18n"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 const scenes = {
@@ -8,17 +9,30 @@ const scenes = {
   Night: ["#101b34", "#485574", "#34435d", "#15283b", "#425a70"],
 } as const
 
+const SCENE_LABELS: Record<keyof typeof scenes, TranslationKey> = {
+  Day: "settings.subtitlePreview.sceneDay",
+  Dusk: "settings.subtitlePreview.sceneDusk",
+  Night: "settings.subtitlePreview.sceneNight",
+}
+
 export function SubtitlePreview({ comfort }: { comfort: PlayerComfort }) {
+  const t = useT()
   const [scene, setScene] = useState<keyof typeof scenes>("Day")
   const id = useId()
   const [sky, horizon, mountain, foreground, water] = scenes[scene]
-  return <figure className="space-y-3" aria-label="Subtitle preview">
+  const sampleLines = [
+    t("settings.subtitlePreview.sampleLine1"),
+    t("settings.subtitlePreview.sampleLine2"),
+  ]
+  return <figure className="space-y-3" aria-label={t("settings.subtitlePreview.label")}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-sm font-medium">Subtitle preview</span>
-      <ToggleGroup type="single" value={scene} aria-label="Preview scene" onValueChange={(value) => {
+      <span className="text-sm font-medium">{t("settings.subtitlePreview.label")}</span>
+      <ToggleGroup type="single" value={scene} aria-label={t("settings.subtitlePreview.sceneAria")} onValueChange={(value) => {
         if (value === "Day" || value === "Dusk" || value === "Night") setScene(value)
       }}>
-        {Object.keys(scenes).map((name) => <ToggleGroupItem key={name} value={name}>{name}</ToggleGroupItem>)}
+        {(Object.keys(scenes) as Array<keyof typeof scenes>).map((name) => (
+          <ToggleGroupItem key={name} value={name}>{t(SCENE_LABELS[name])}</ToggleGroupItem>
+        ))}
       </ToggleGroup>
     </div>
     <div className="relative aspect-video overflow-hidden rounded-lg border" style={{ containerType: "inline-size" }}>
@@ -42,7 +56,7 @@ export function SubtitlePreview({ comfort }: { comfort: PlayerComfort }) {
           fontSize: `${3.5 * comfort.subtitleSize / 100}cqw`,
           lineHeight: 1.4,
         }}>
-          {["Somewhere beyond", "the familiar horizon."].map((line) => <div key={line}><span style={{
+          {sampleLines.map((line, index) => <div key={index}><span style={{
             backgroundColor: `rgb(0 0 0 / ${comfort.subtitleBackground}%)`,
             padding: "0.08em 0.25em",
             paintOrder: "stroke fill",
@@ -52,6 +66,6 @@ export function SubtitlePreview({ comfort }: { comfort: PlayerComfort }) {
         </div>
       </div>
     </div>
-    <figcaption className="text-xs text-muted-foreground">Compare readability in bright and dark scenes. Actual appearance can vary by subtitle track.</figcaption>
+    <figcaption className="text-xs text-muted-foreground">{t("settings.subtitlePreview.caption")}</figcaption>
   </figure>
 }

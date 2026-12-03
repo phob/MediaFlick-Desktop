@@ -1,6 +1,7 @@
 import type { FoliateBook, FoliateLocation, FoliateTocItem, View } from "foliate-js/view.js"
 import type { BookFormat, BookManifest, ReaderAppearance, ReadingLocation } from "@/lib/api"
 import { installAppSurfaceGuard } from "@/lib/app-surface"
+import { defaultTranslator, type Translator } from "@/lib/i18n/translate"
 import { basePx, bookStyles, fitAttribute, layoutAttributes, themeColors } from "./appearance"
 import { archiveComic, zipComic } from "./comics"
 import { foliateComics, foliateView } from "./engines"
@@ -46,16 +47,22 @@ export interface BookSession {
 
 export interface OpenOptions {
   signal: AbortSignal
+  i18n?: Translator
   onKey(event: KeyboardEvent): void
   onMouse(chord: MouseChord): void
   onPosition(position: ReadingPosition): void
   onDownload(fraction: number): void
 }
 
-async function loadBook(file: RemoteFile, format: BookFormat, onDownload: (fraction: number) => void): Promise<FoliateBook> {
+async function loadBook(
+  file: RemoteFile,
+  format: BookFormat,
+  onDownload: (fraction: number) => void,
+  i18n: Translator,
+): Promise<FoliateBook> {
   if (COMIC_FORMATS.has(format)) {
     const { makeComicBook } = await foliateComics()
-    const loader = format === "cbz" ? await zipComic(file) : await archiveComic(file, onDownload)
+    const loader = format === "cbz" ? await zipComic(file, i18n.locale) : await archiveComic(file, onDownload, i18n)
     return makeComicBook(loader, file)
   }
   const { makeBook } = await foliateView()
@@ -66,14 +73,19 @@ function flatten(items: readonly FoliateTocItem[], depth = 0): TocEntry[] {
   return items.flatMap((item) => [{ label: item.label.trim(), target: item.href, depth }, ...flatten(item.subitems ?? [], depth + 1)])
 }
 
-function pageEntries(count: number): TocEntry[] {
-  return Array.from({ length: count }, (_, index) => ({ label: `Page ${index + 1}`, target: index, depth: 0 }))
+function pageEntries(count: number, i18n: Translator): TocEntry[] {
+  return Array.from({ length: count }, (_, index) => ({
+    label: i18n.t("reader.toc.pageLabel", { number: index + 1 }),
+    target: index,
+    depth: 0,
+  }))
 }
 
 export async function openBook(host: HTMLElement, itemId: string, manifest: BookManifest, options: OpenOptions): Promise<BookSession> {
+  const i18n = options.i18n ?? defaultTranslator
   const { View } = await foliateView()
   const file = await RemoteFile.open(itemId, `${itemId}.${manifest.format}`, options.signal)
-  const book = await loadBook(file, manifest.format, options.onDownload)
+  const book = await loadBook(file, manifest.format, options.onDownload, i18n)
   const view: View = new View()
   const close = () => {
     view.close()
@@ -149,7 +161,7 @@ export async function openBook(host: HTMLElement, itemId: string, manifest: Book
     const layout = view.isFixedLayout ? "fixed" : "reflowable"
     const sections = book.sections.length
     const realToc = comic ? [] : flatten(book.toc ?? [])
-    const toc = realToc.length || layout === "reflowable" ? realToc : pageEntries(sections)
+    const toc = realToc.length || layout === "reflowable" ? realToc : pageEntries(sections, i18n)
     let chapterPages: Promise<number[]> | null = null
 
     let applied = { appearance: manifest.appearance, base: basePx(host.clientWidth, host.clientHeight) }

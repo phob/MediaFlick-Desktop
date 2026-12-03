@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react"
 import { useQuery } from "@tanstack/react-query"
 import type { ItemSummary, ViewingSettings } from "./api"
+import { defaultTranslator, type Translator } from "./i18n/translate.ts"
 import { accountKey, useStatus } from "./session-queries"
 import { viewingQueryOptions } from "./settings-queries"
 
@@ -16,9 +17,17 @@ export function useViewing() {
   return useQuery({ ...viewingQueryOptions(accountKey(status)), enabled: Boolean(status?.authenticated) })
 }
 
-export function concealEpisode<T extends ItemSummary>(item: T): T {
-  return { ...item, name: "Unwatched episode", originalTitle: null, overview: null, primaryImageTag: null,
-    thumbImageTag: null, backdropImageTag: null, logoImageTag: null }
+export function concealEpisode<T extends ItemSummary>(item: T, i18n: Translator = defaultTranslator): T {
+  return {
+    ...item,
+    name: i18n.t("common.unwatchedEpisode"),
+    originalTitle: null,
+    overview: null,
+    primaryImageTag: null,
+    thumbImageTag: null,
+    backdropImageTag: null,
+    logoImageTag: null,
+  }
 }
 
 export const ViewingContext = createContext<ViewingSettings | null>(DEFAULT_VIEWING)

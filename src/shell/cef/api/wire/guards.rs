@@ -332,6 +332,10 @@ const UNCHECKED_CLAIMS: &[(&str, &str)] = &[
     ("AppearanceSettingsPatch.density", FROM_ID),
     ("ApplicationSettingsPatch.close_behavior", FROM_ID),
     (
+        "ApplicationSettingsPatch.language",
+        "`NullablePatch` takes `T` or `null`, which `T | null` types; `null` clears and a missing key keeps",
+    ),
+    (
         "CollectionSource::TmdbDiscover.parameters",
         "a `serde_json::Value` is any JSON value, which `JsonValue` types",
     ),

@@ -14,6 +14,7 @@ import {
   type ItemSummary,
 } from "@/lib/api"
 import { formatCommunityRating, formatRuntime } from "@/lib/format"
+import { useI18n } from "@/lib/i18n"
 import { useQualityOverride } from "@/lib/playback-quality"
 import { usePreview } from "@/lib/preview"
 import { useSetPlayed } from "@/lib/item-queries"
@@ -61,9 +62,10 @@ function SeasonRail({
   selectedKey: string | null
   onSelect: (key: string) => void
 }) {
+  const { t } = useI18n()
   return (
     <ul
-      aria-label="Seasons"
+      aria-label={t("detail.seasons.ariaLabel")}
       className="media-strip -mx-1 -mt-1 flex gap-4 overflow-x-auto px-1 pt-1 pb-2"
     >
       {entries.map((entry) => {
@@ -73,7 +75,7 @@ function SeasonRail({
           <li key={entry.key} className="shrink-0" data-ghost-season={entry.kind === "ghost" || undefined}>
             <Pressable
               aria-pressed={selected}
-              aria-label={entry.kind === "ghost" ? `${name} (not in your library)` : undefined}
+              aria-label={entry.kind === "ghost" ? t("detail.seasons.notInLibrary", { name }) : undefined}
               onClick={() => onSelect(entry.key)}
               className="group flex w-36 flex-col gap-1.5 rounded-media outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -116,13 +118,15 @@ function EpisodeCard({
   nextUp: boolean
   upgrade: LivingArrival | null
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const protectedEpisode = useSpoilerProtection(originalEpisode)
-  const episode = protectedEpisode ? concealEpisode(originalEpisode) : originalEpisode
+  const episode = protectedEpisode ? concealEpisode(originalEpisode, i18n) : originalEpisode
   const { handlers, expanded, previewsEnabled } = usePreview(episode)
   const [imageIndex, setImageIndex] = useState(0)
   const image = protectedEpisode ? undefined : landscapeImageCandidates(episode, THUMBNAIL_WIDTH)[imageIndex]
   const progress = progressFraction(episode)
-  const runtime = formatRuntime(episode.runtimeTicks)
+  const runtime = formatRuntime(episode.runtimeTicks, i18n)
   const rating = formatCommunityRating(episode.communityRating)
 
   return (
@@ -154,7 +158,7 @@ function EpisodeCard({
             />
           ) : (
             <span className="grid h-full place-items-center px-2 text-center text-xs text-muted-foreground">
-              {episode.indexNumber != null ? `Episode ${episode.indexNumber}` : episode.name}
+              {episode.indexNumber != null ? t("common.episodeNumber", { number: episode.indexNumber }) : episode.name}
             </span>
           )}
         </Link>
@@ -168,7 +172,7 @@ function EpisodeCard({
         {(progress > 0 || episode.played) && (
           <div
             className="pointer-events-none absolute inset-x-0 bottom-0 z-[7] h-[3px] bg-scrim/65"
-            title={progress > 0 ? undefined : "Watched"}
+            title={progress > 0 ? undefined : t("mediaCard.watched")}
           >
             <div className="h-full bg-primary" style={{ width: `${(progress || 1) * 100}%` }} />
           </div>
@@ -186,15 +190,15 @@ function EpisodeCard({
             <span className="mr-2 text-muted-foreground tabular-nums">{episode.indexNumber}.</span>
           )}
           {episode.name}
-          {nextUp && <span className="sr-only"> (Next up)</span>}
+          {nextUp && <span className="sr-only">{t("detail.seasons.nextUpSr")}</span>}
         </Link>
         {(rating || runtime) && (
           <div className="data-value flex items-center gap-3 text-muted-foreground">
             {rating && (
               <span
                 className="flex items-center gap-1 text-foreground"
-                title={`Jellyfin community rating: ${rating} out of 10`}
-                aria-label={`Jellyfin community rating ${rating} out of 10`}
+                title={t("detail.ratings.jellyfinTitle", { rating })}
+                aria-label={t("detail.ratings.jellyfinAria", { rating })}
               >
                 <Star className="size-3 fill-current text-amber-400" aria-hidden />
                 {rating}
@@ -209,6 +213,7 @@ function EpisodeCard({
 }
 
 function EpisodeActions({ episode, parentId }: { episode: ItemSummary; parentId: string }) {
+  const { t } = useI18n()
   const play = usePlay()
   const setPlayed = useSetPlayed()
   const quality = useQualityOverride() ?? undefined
@@ -222,7 +227,7 @@ function EpisodeActions({ episode, parentId }: { episode: ItemSummary; parentId:
         onClick={() => play.mutate({ id: episode.id, resume: resumable, quality })}
       >
         <Play className="size-3 fill-current" />
-        {resumable ? "Resume" : "Play"}
+        {resumable ? t("common.resume") : t("common.play")}
       </Button>
       <Button
         variant="secondary"
@@ -233,7 +238,7 @@ function EpisodeActions({ episode, parentId }: { episode: ItemSummary; parentId:
         }
       >
         <Check className="size-3" />
-        {episode.played ? "Mark unwatched" : "Mark watched"}
+        {episode.played ? t("common.markUnwatched") : t("common.markWatched")}
       </Button>
     </div>
   )
@@ -250,8 +255,9 @@ export function EpisodeGrid({
   parentId: string
   nextUpEpisodeId?: string | null
 }) {
+  const { t } = useI18n()
   if (!entries.length) {
-    return <p className="text-sm text-muted-foreground">This season has no episodes.</p>
+    return <p className="text-sm text-muted-foreground">{t("detail.seasons.empty")}</p>
   }
   return (
     <ul className={GRID_CLASS}>
@@ -306,24 +312,25 @@ export function SeasonBrowser({
   nextUpEpisodeId: string | null
   notice?: ReactNode
 }) {
+  const { t } = useI18n()
   if (!entries.length) return null
   const selected = entries.find((entry) => entry.key === selectedKey)
   return (
     <section className="flex flex-col gap-5 px-6 sm:px-10 lg:px-14">
-      <h2 className="section-title">Episodes</h2>
+      <h2 className="section-title">{t("detail.seasons.episodesHeading")}</h2>
       <SeasonRail entries={entries} selectedKey={selectedKey} onSelect={onSelect} />
       {notice}
       {episodesPending ? (
         <EpisodeGridSkeleton />
       ) : episodesError ? (
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          <span>Could not load this season's episodes.</span>
+          <span>{t("detail.seasons.loadError")}</span>
           <Button variant="outline" size="sm" onClick={onRetry}>
-            Try again
+            {t("common.tryAgain")}
           </Button>
         </div>
       ) : selected?.kind === "ghost" && !episodes.length ? (
-        <p className="text-sm text-muted-foreground">Sonarr is not tracking any episodes of this season yet.</p>
+        <p className="text-sm text-muted-foreground">{t("detail.seasons.sonarrUntracked")}</p>
       ) : (
         <EpisodeGrid
           entries={episodes}

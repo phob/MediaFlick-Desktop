@@ -1,6 +1,6 @@
 import { isRouteErrorResponse } from "react-router-dom"
+import { defaultTranslator, type Translator } from "./i18n/translate.ts"
 
-const FALLBACK_ERROR_SUMMARY = "An unexpected interface error occurred."
 const MAX_SUMMARY_LENGTH = 240
 
 const SECRET_PATTERNS: readonly [RegExp, string][] = [
@@ -13,9 +13,9 @@ const SECRET_PATTERNS: readonly [RegExp, string][] = [
   ],
 ]
 
-function redactSummary(raw: string): string {
+function redactSummary(raw: string, fallback: string): string {
   const singleLine = raw.split(/\r?\n/, 1)[0]?.trim() ?? ""
-  if (!singleLine) return FALLBACK_ERROR_SUMMARY
+  if (!singleLine) return fallback
   let sanitized = singleLine
   for (const [pattern, replacement] of SECRET_PATTERNS) {
     sanitized = sanitized.replace(pattern, replacement)
@@ -26,24 +26,25 @@ function redactSummary(raw: string): string {
   return sanitized
 }
 
-export function formatRootErrorSummary(error: unknown): string {
+export function formatRootErrorSummary(error: unknown, i18n: Translator = defaultTranslator): string {
+  const fallback = i18n.t("rootError.fallbackSummary")
   if (isRouteErrorResponse(error)) {
     const statusLine = [error.status, error.statusText].filter(Boolean).join(" ")
-    return redactSummary(statusLine || FALLBACK_ERROR_SUMMARY)
+    return redactSummary(statusLine || fallback, fallback)
   }
   if (error instanceof Error) {
-    return redactSummary(error.message || error.name)
+    return redactSummary(error.message || error.name, fallback)
   }
   if (typeof error === "string") {
-    return redactSummary(error)
+    return redactSummary(error, fallback)
   }
   if (typeof error === "object" && error !== null && "status" in error && "statusText" in error) {
     const status = typeof error.status === "number" ? String(error.status) : ""
     const statusText = typeof error.statusText === "string" ? error.statusText : ""
     const statusLine = [status, statusText].filter(Boolean).join(" ")
-    if (statusLine) return redactSummary(statusLine)
+    if (statusLine) return redactSummary(statusLine, fallback)
   }
-  return FALLBACK_ERROR_SUMMARY
+  return fallback
 }
 
 export function reloadApp() {

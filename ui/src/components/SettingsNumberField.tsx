@@ -1,6 +1,7 @@
 import { useId } from "react"
 import { Input } from "@/components/ui/input"
 import { Slider } from "@/components/ui/slider"
+import { useT } from "@/lib/i18n"
 import { isSettingsNumberValid } from "@/lib/settings-numbers"
 
 export default function SettingsNumberField({
@@ -28,6 +29,7 @@ export default function SettingsNumberField({
   onValueChange: (value: number) => void
   "aria-describedby"?: string
 }) {
+  const t = useT()
   const generatedId = useId()
   const inputId = id ?? generatedId
   const invalid = validate && !isSettingsNumberValid(value, min, max)
@@ -35,7 +37,7 @@ export default function SettingsNumberField({
   return <div className="w-80 max-w-full space-y-2">
     <div className="flex items-center gap-4">
       <Slider
-        aria-label={`${label} slider`}
+        aria-label={t("settings.numberField.sliderAria", { label })}
         aria-describedby={describedBy}
         aria-invalid={invalid}
         aria-valuetext={unit && Number.isFinite(value) ? `${value} ${unit}` : undefined}
@@ -62,6 +64,6 @@ export default function SettingsNumberField({
         onChange={(event) => onValueChange(event.target.valueAsNumber)}
       />
     </div>
-    {invalid && <p id={`${inputId}-error`} className="text-sm text-destructive" role="alert">Enter a whole number from {min} to {max}.</p>}
+    {invalid && <p id={`${inputId}-error`} className="text-sm text-destructive" role="alert">{t("settings.numberField.rangeError", { min, max })}</p>}
   </div>
 }

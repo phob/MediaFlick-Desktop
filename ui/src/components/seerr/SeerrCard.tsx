@@ -12,12 +12,14 @@ import {
   type SeerrCapabilities,
   type SeerrResult,
 } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 import { canQuickRequest } from "@/lib/seerr-request"
 import { cn } from "@/lib/utils"
-import { titleKindOfSeerr } from "@/lib/kinds"
+import { titleKindLabel, titleKindOfSeerr } from "@/lib/kinds"
 import { Pressable } from "@/components/ui/pressable"
 
 function Poster({ result }: { result: SeerrResult }) {
+  const { t } = useI18n()
   const [failed, setFailed] = useState(false)
   const src = seerrImageUrl(result.posterPath)
 
@@ -40,7 +42,7 @@ function Poster({ result }: { result: SeerrResult }) {
       <RatingOverlay item={{ id: discoveryRatingId(result), name: result.title }} />
       <div className="absolute bottom-14 right-2 flex flex-col items-end gap-1">
         {result.libraryItemId ? (
-          <Badge>In your library</Badge>
+          <Badge>{t("seerr.card.inYourLibrary")}</Badge>
         ) : (
           <SeerrStatusBadge status={result.status} activity={result.activity} />
         )}
@@ -58,13 +60,15 @@ export const SeerrCard = memo(function SeerrCard({
   capabilities?: SeerrCapabilities | null
   className?: string
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const location = useLocation()
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const [requesting, setRequesting] = useState(false)
   const quickRequestable = canQuickRequest(result, capabilities)
   const quickRequestVisible = hovered || focused
-  const subtitle = [result.year, titleKindOfSeerr(result.mediaType)]
+  const subtitle = [result.year, titleKindLabel(titleKindOfSeerr(result.mediaType), i18n)]
     .filter(Boolean)
     .join(" · ")
   const rating =
@@ -82,7 +86,7 @@ export const SeerrCard = memo(function SeerrCard({
         {rating ? (
           <span
             className="inline-flex items-center gap-1 text-primary"
-            title={`TMDB rating: ${rating}/10`}
+            title={t("seerr.card.tmdbRatingTitle", { rating })}
           >
             <Star className="size-3.5 fill-current" aria-hidden />
             {rating}
@@ -92,7 +96,7 @@ export const SeerrCard = memo(function SeerrCard({
         <span>{subtitle}</span>
       </div>
       <div className="data-label mt-1 flex h-4 items-center gap-1 text-foreground/65">
-        <ArrowUpRight className="size-3" /> View details
+        <ArrowUpRight className="size-3" /> {t("seerr.card.viewDetails")}
       </div>
     </div>
   )
@@ -119,7 +123,7 @@ export const SeerrCard = memo(function SeerrCard({
       >
         <Link
           to={destination}
-          state={detailNavigationState(location)}
+          state={detailNavigationState(location, undefined, i18n)}
           className="flex flex-col gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Poster result={result} />
@@ -127,9 +131,9 @@ export const SeerrCard = memo(function SeerrCard({
         </Link>
         {quickRequestable && (
           <Pressable
-            aria-label={`Request ${result.title}`}
+            aria-label={t("seerr.card.requestTitle", { title: result.title })}
             aria-haspopup="dialog"
-            title={`Request ${result.title}`}
+            title={t("seerr.card.requestTitle", { title: result.title })}
             onClick={() => setRequesting(true)}
             className={cn(
               "quick-request-action absolute right-2 z-20 grid size-11 place-items-center rounded-media border border-primary/45 bg-background/90 text-primary shadow-lg shadow-scrim/60 backdrop-blur-sm outline-none transition-[opacity,transform,background-color,border-color] duration-150 hover:border-primary hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",

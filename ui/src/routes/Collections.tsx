@@ -19,6 +19,7 @@ import {
   type JellyfinCollectionSummary,
 } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
+import { useI18n } from "@/lib/i18n"
 import { useLocalDate } from "@/lib/local-date"
 import { queryKeys } from "@/lib/query-client"
 import {
@@ -79,11 +80,12 @@ function CardFrame({
   menu?: React.ReactNode
   onPrefetch?: () => void
 }) {
+  const { t } = useI18n()
   return (
     <article className="catalog-card group relative flex w-poster-w flex-col rounded-lg">
       <Link
         to={to}
-        aria-label={`Open ${name}`}
+        aria-label={t("home.release.openAria", { name })}
         onPointerEnter={onPrefetch}
         onFocus={onPrefetch}
       >
@@ -133,11 +135,12 @@ function CollectionPage({
 }
 
 export default function Collections() {
+  const { t } = useI18n()
   const settings = useCollectionSettings()
   if (settings.error) {
     return (
       <div className="p-6 sm:p-10 lg:p-14">
-        <PageErrorState title="Could not open collections" description={settings.error.message} />
+        <PageErrorState title={t("collections.openErrorTitle")} description={settings.error.message} />
       </div>
     )
   }
@@ -151,6 +154,7 @@ export default function Collections() {
 }
 
 export function FranchiseCollections() {
+  const { t } = useI18n()
   const date = useLocalDate()
   const query = useFranchises(date)
   const cache = useQueryClient()
@@ -159,26 +163,26 @@ export function FranchiseCollections() {
   const rows = query.data?.franchises
   return (
     <CollectionPage
-      eyebrow="Collections"
-      title="Movie Franchises"
+      eyebrow={t("collections.eyebrow")}
+      title={t("collections.franchises.title")}
     >
       {query.error && !rows ? (
-        <PageErrorState title="Could not find movie franchises" description={query.error.message} />
+        <PageErrorState title={t("collections.franchises.errorTitle")} description={query.error.message} />
       ) : query.isPending || query.data?.status === "updating" ? (
         <>
-          <p className="px-6 text-sm text-muted-foreground sm:px-10 lg:px-14">Finding movie franchises...</p>
+          <p className="px-6 text-sm text-muted-foreground sm:px-10 lg:px-14">{t("collections.franchises.finding")}</p>
           <LoadingGrid />
         </>
       ) : query.data?.status === "resultsUnavailable" ? (
         <PageErrorState
-          title="Results unavailable"
-          description="Movie franchises will retry when provider results are available."
+          title={t("collections.franchises.resultsUnavailableTitle")}
+          description={t("collections.franchises.resultsUnavailableDescription")}
         />
       ) : !rows?.length ? (
         <PageEmptyState
           icon={<Layers className="size-6" />}
-          title="No movie franchises found."
-          description="A franchise appears after at least one owned movie and one other visible movie are matched."
+          title={t("collections.franchises.emptyTitle")}
+          description={t("collections.franchises.emptyDescription")}
         />
       ) : (
         <div className="flex flex-wrap gap-[var(--card-gap)] px-6 sm:px-10 lg:px-14">
@@ -189,8 +193,10 @@ export function FranchiseCollections() {
               name={collection.name}
               poster={api.collections.providerArtworkUrl(collection.posterPath, "w342")}
               detail={collection.ownershipAvailable === false
-                ? "Ownership unavailable"
-                : `${collection.ownedCount} owned${collection.missingCount ? ` · ${collection.missingCount} missing` : ""}`}
+                ? t("collections.ownershipUnavailable")
+                : collection.missingCount
+                  ? t("collections.ownedAndMissingCount", { owned: collection.ownedCount, missing: collection.missingCount })
+                  : t("collections.ownedCount", { owned: collection.ownedCount })}
               onPrefetch={() => {
                 if (!status?.authenticated) return
                 void cache.prefetchQuery(
@@ -214,21 +220,22 @@ function ProfileMenu({
   error?: string
   providerAvailable: boolean
 }) {
+  const { t } = useI18n()
   const cache = useQueryClient()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="icon" variant="secondary" aria-label={`Actions for ${profile.title}`}>
+        <Button size="icon" variant="secondary" aria-label={t("collections.profileMenu.ariaLabel", { title: profile.title })}>
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {error ? (
-          <DropdownMenuItem disabled><Pencil /> Edit</DropdownMenuItem>
+          <DropdownMenuItem disabled><Pencil /> {t("collections.profileMenu.edit")}</DropdownMenuItem>
         ) : (
           <DropdownMenuItem asChild>
             <Link to={`/settings/collections?edit=${encodeURIComponent(profile.id)}`}>
-              <Pencil /> Edit
+              <Pencil /> {t("collections.profileMenu.edit")}
             </Link>
           </DropdownMenuItem>
         )}
@@ -238,13 +245,13 @@ function ProfileMenu({
             void api.collections.refreshProfile(profile.id).then(
               () => {
                 void cache.invalidateQueries({ queryKey: queryKeys.root("collections") })
-                toast.success(`${profile.title} updated`)
+                toast.success(t("collections.profileMenu.updatedToast", { title: profile.title }))
               },
               (error: Error) => toastFailure(error),
             )
           }}
         >
-          <RefreshCw /> Check for updates
+          <RefreshCw /> {t("collections.profileMenu.checkUpdates")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -252,6 +259,7 @@ function ProfileMenu({
 }
 
 export function MyCollections() {
+  const { t } = useI18n()
   const query = useMyCollections()
   const settings = useCollectionSettings()
   const cache = useQueryClient()
@@ -260,19 +268,19 @@ export function MyCollections() {
   const profiles = query.data?.profiles
   return (
     <CollectionPage
-      eyebrow="Collections"
-      title="My Collections"
+      eyebrow={t("collections.eyebrow")}
+      title={t("collections.my.title")}
     >
       {query.error && !profiles ? (
-        <PageErrorState title="Could not load your collections" description={query.error.message} />
+        <PageErrorState title={t("collections.my.errorTitle")} description={query.error.message} />
       ) : query.isPending ? (
         <LoadingGrid />
       ) : !profiles?.length ? (
         <PageEmptyState
           icon={<Layers className="size-6" />}
-          title="No collections yet"
-          description="Choose a template, preview its titles, and save it for this account."
-          action={<Button asChild><Link to="/settings/collections">Choose templates</Link></Button>}
+          title={t("collections.my.emptyTitle")}
+          description={t("collections.my.emptyDescription")}
+          action={<Button asChild><Link to="/settings/collections">{t("collections.my.chooseTemplates")}</Link></Button>}
         />
       ) : (
         <div className="flex flex-wrap gap-[var(--card-gap)] px-6 sm:px-10 lg:px-14">
@@ -303,22 +311,23 @@ export function MyCollections() {
 }
 
 export function JellyfinCollections() {
+  const { t, tPlural } = useI18n()
   const query = useJellyfinCollections()
   const rows = query.data?.collections
   return (
     <CollectionPage
-      eyebrow="Collections"
-      title="Jellyfin Collections"
+      eyebrow={t("collections.eyebrow")}
+      title={t("collections.jellyfin.title")}
     >
       {query.error && !rows ? (
-        <PageErrorState title="Could not load Jellyfin collections" description={query.error.message} />
+        <PageErrorState title={t("collections.jellyfin.errorTitle")} description={query.error.message} />
       ) : query.isPending ? (
         <LoadingGrid />
       ) : !rows?.length ? (
         <PageEmptyState
           icon={<Layers className="size-6" />}
-          title="No Jellyfin collections found."
-          description="BoxSets created on your server will appear here."
+          title={t("collections.jellyfin.emptyTitle")}
+          description={t("collections.jellyfin.emptyDescription")}
         />
       ) : (
         <div className="flex flex-wrap gap-[var(--card-gap)] px-6 sm:px-10 lg:px-14">
@@ -328,7 +337,7 @@ export function JellyfinCollections() {
               to={`/collections/jellyfin/${encodeURIComponent(collection.id)}`}
               name={collection.name}
               poster={collection.primaryImageTag ? imageUrl({ id: collection.id, primaryImageTag: collection.primaryImageTag }, "Primary", 342) : null}
-              detail={collection.itemCount == null ? null : `${collection.itemCount} ${collection.itemCount === 1 ? "item" : "items"}`}
+              detail={collection.itemCount == null ? null : tPlural("common.itemCount", collection.itemCount)}
             />
           ))}
         </div>

@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useEffect } from "react"
 import { toast } from "sonner"
 import { toastFailure } from "./failure-toast"
+import { useI18n } from "./i18n"
 import { useViewing } from "./viewing"
 import { accountKey, useStatus } from "./session-queries"
 import { api, type PlayerState } from "./api"
@@ -24,6 +25,7 @@ declare global {
 
 export function usePlaybackEventsBridge() {
   const queryClient = useQueryClient()
+  const i18n = useI18n()
   const viewing = useViewing()
   const { data: status } = useStatus()
   const account = accountKey(status)
@@ -93,17 +95,17 @@ export function usePlaybackEventsBridge() {
         void api.playNext(payload.itemId!).then((result) => {
           continuing = false
           if (disposed || !result.started) return
-          toast.success("Playing the next episode")
+          toast.success(i18n.t("playback.playingNextEpisode"))
           void queryClient.invalidateQueries({ queryKey: queryKeys.playerState })
         }).catch((error: Error) => { continuing = false; if (!disposed) toastFailure(error) })
       }
       if (explicitNext || settings.nextEpisode === "auto") { playNext(); return }
       let remaining = settings.countdownSeconds
       const prompt = () => {
-        toastId = toast(`Next episode in ${remaining} seconds`, {
+        toastId = toast(i18n.tPlural("playback.nextEpisodeCountdown", remaining), {
           id: toastId, duration: Infinity,
-          action: {label:"Play now", onClick:playNext},
-          cancel: {label:"Stop watching", onClick:manualPlay},
+          action: { label: i18n.t("playback.playNow"), onClick: playNext },
+          cancel: { label: i18n.t("playback.stopWatching"), onClick: manualPlay },
           onDismiss: cancel,
         })
       }
@@ -128,5 +130,5 @@ export function usePlaybackEventsBridge() {
       delete window.__mediaFlickDesktopPlaybackStopped
       delete window.__mediaFlickDesktopPlaybackCacheRefreshed
     }
-  }, [account, queryClient, status?.authenticated, viewing.data])
+  }, [account, i18n, queryClient, status?.authenticated, viewing.data])
 }

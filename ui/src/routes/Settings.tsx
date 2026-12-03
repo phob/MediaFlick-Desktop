@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 import { Fragment } from "react"
 import { Link as RouterLink, Navigate, Route, Routes, useLocation } from "react-router-dom"
+import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { accountKey, useStatus } from "@/lib/session-queries"
 import CollectionSettingsPage from "./settings/CollectionSettings"
 import ApplicationSettings from "./settings/ApplicationSettings"
@@ -25,51 +26,52 @@ import ViewingSettings from "./settings/ViewingSettings"
 
 type SettingsPage = {
   to: string
-  title: string
+  titleKey: TranslationKey
   icon: LucideIcon
-  group?: string
+  groupKey?: TranslationKey
   signedIn?: boolean
 }
 
 const NAVIGATION: SettingsPage[] = [
-  { to: "/settings/client/player", title: "Player", icon: Play, group: "Client" },
-  { to: "/settings/client/playback", title: "Playback", icon: SlidersHorizontal, group: "Client" },
-  { to: "/settings/client/application", title: "Application", icon: Monitor, group: "Client" },
-  { to: "/settings/viewing", title: "Viewing", icon: SlidersHorizontal, signedIn: true, group: "Account" },
-  { to: "/settings/home", title: "Home", icon: House, signedIn: true, group: "Account" },
-  { to: "/settings/appearance", title: "Appearance", icon: Palette, signedIn: true, group: "Account" },
-  { to: "/settings/collections", title: "Collections", icon: Layers, signedIn: true, group: "Account" },
+  { to: "/settings/client/player", titleKey: "settings.nav.item.player", icon: Play, groupKey: "settings.nav.group.client" },
+  { to: "/settings/client/playback", titleKey: "settings.nav.item.playback", icon: SlidersHorizontal, groupKey: "settings.nav.group.client" },
+  { to: "/settings/client/application", titleKey: "settings.nav.item.application", icon: Monitor, groupKey: "settings.nav.group.client" },
+  { to: "/settings/viewing", titleKey: "settings.nav.item.viewing", icon: SlidersHorizontal, signedIn: true, groupKey: "settings.nav.group.account" },
+  { to: "/settings/home", titleKey: "settings.nav.item.home", icon: House, signedIn: true, groupKey: "settings.nav.group.account" },
+  { to: "/settings/appearance", titleKey: "settings.nav.item.appearance", icon: Palette, signedIn: true, groupKey: "settings.nav.group.account" },
+  { to: "/settings/collections", titleKey: "settings.nav.item.collections", icon: Layers, signedIn: true, groupKey: "settings.nav.group.account" },
   {
     to: "/settings/integrations/companion",
-    title: "MediaFlick Companion",
+    titleKey: "settings.nav.item.companion",
     icon: Plug,
     signedIn: true,
-    group: "Integrations",
+    groupKey: "settings.nav.group.integrations",
   },
-  { to: "/settings/integrations/letterboxd", title: "Letterboxd", icon: Link, signedIn: true, group: "Integrations" },
+  { to: "/settings/integrations/letterboxd", titleKey: "settings.nav.item.letterboxd", icon: Link, signedIn: true, groupKey: "settings.nav.group.integrations" },
 ]
 
 function SettingsNavigation() {
+  const { t } = useI18n()
   const location = useLocation()
   const { data: status } = useStatus()
   return (
-    <nav className="settings-navigation" aria-label="Settings navigation">
+    <nav className="settings-navigation" aria-label={t("settings.nav.ariaLabel")}>
       {status && !status.authenticated && (
         <RouterLink to="/" className="mb-3">
           <ArrowLeft />
-          <span>Back to sign in</span>
+          <span>{t("settings.nav.backToSignIn")}</span>
         </RouterLink>
       )}
-      <span className="settings-nav-label">Settings</span>
+      <span className="settings-nav-label">{t("settings.nav.heading")}</span>
       {NAVIGATION.map((item, index) => {
         const active = location.pathname.startsWith(item.to)
-        const previousGroup = NAVIGATION[index - 1]?.group
+        const previousGroup = NAVIGATION[index - 1]?.groupKey
         return (
           <Fragment key={item.to}>
-            {item.group && item.group !== previousGroup && <span className="settings-nav-group">{item.group}</span>}
+            {item.groupKey && item.groupKey !== previousGroup && <span className="settings-nav-group">{t(item.groupKey)}</span>}
             <RouterLink to={item.to} data-active={active} aria-disabled={item.signedIn && !status?.authenticated}>
               <item.icon />
-              <span>{item.title}</span>
+              <span>{t(item.titleKey)}</span>
             </RouterLink>
           </Fragment>
         )

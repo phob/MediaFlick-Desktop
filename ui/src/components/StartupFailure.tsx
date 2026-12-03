@@ -16,25 +16,28 @@ import {
 import { Button } from "@/components/ui/button"
 import { api, ApiError, type RefusedLibrary } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
+import { useT } from "@/lib/i18n"
 import { queryKeys } from "@/lib/query-client"
 
 export function StartupFailure({ reason }: { reason: string }) {
+  const t = useT()
   const recovery = useQuery({ queryKey: queryKeys.recovery, queryFn: api.recovery.status })
   const library = recovery.data?.library
 
   return (
-    <CoverCard title="MediaFlick could not start" description={<span className="break-words select-text">{reason}</span>}>
+    <CoverCard title={t("startupFailure.title")} description={<span className="break-words select-text">{reason}</span>}>
       {library ? <LibraryRecovery library={library} /> : null}
     </CoverCard>
   )
 }
 
 function LibraryRecovery({ library }: { library: RefusedLibrary }) {
+  const t = useT()
   const client = useQueryClient()
   const recreate = useMutation({
     mutationFn: api.recovery.recreateLibrary,
     onSuccess: ({ backup }) => {
-      toast.success(`The old library.db was moved to ${backup}.`)
+      toast.success(t("startupFailure.movedToast", { backup }))
       void client.resetQueries()
     },
     onError: (error: Error) => {
@@ -53,51 +56,40 @@ function LibraryRecovery({ library }: { library: RefusedLibrary }) {
         <AlertDialogTrigger asChild>
           <Button variant="destructive" className="h-11 sm:flex-1" disabled={recreate.isPending}>
             <DatabaseBackup />
-            {recreate.isPending ? "Recreating…" : "Recreate library"}
+            {recreate.isPending ? t("startupFailure.recreating") : t("startupFailure.recreateLibrary")}
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Recreate the library?</AlertDialogTitle>
+            <AlertDialogTitle>{t("startupFailure.dialogTitle")}</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="flex flex-col gap-3">
-                <p>MediaFlick starts on a new, empty library.db and fills it again from Jellyfin.</p>
+                <p>{t("startupFailure.dialogIntro")}</p>
                 {library.refusal === "newerSchema" ? (
-                  <p>
-                    This library.db was written by a newer MediaFlick. Recreating replaces that version's library
-                    too: installed again, it opens the new one. To keep using its library instead, cancel and install
-                    that newer MediaFlick again.
-                  </p>
+                  <p>{t("startupFailure.dialogNewerSchema")}</p>
                 ) : null}
                 <div>
-                  <p>You lose what only library.db holds:</p>
+                  <p>{t("startupFailure.dialogLoseHeading")}</p>
                   <ul className="mt-1 list-disc pl-5">
-                    <li>The saved sign-in. You sign in again, and Jellyfin lists MediaFlick as a new device.</li>
-                    <li>
-                      The local copy of your library, which syncs again from Jellyfin. Watched state, resume points and
-                      favorites are kept on Jellyfin and come back with it.
-                    </li>
-                    <li>
-                      Cached ratings and the titles in your collections. Refilling them spends MDBList and TMDB requests
-                      through the Companion, and a collection that refreshes manually stays empty until you refresh it.
-                    </li>
+                    <li>{t("startupFailure.dialogLoseSignIn")}</li>
+                    <li>{t("startupFailure.dialogLoseCatalog")}</li>
+                    <li>{t("startupFailure.dialogLoseCaches")}</li>
                   </ul>
                 </div>
-                <p>
-                  You keep your settings, Letterboxd profiles, collections and their posters, audio and subtitle
-                  choices, and reading positions.
-                </p>
+                <p>{t("startupFailure.dialogKeep")}</p>
                 <p className="break-words select-text">
-                  Nothing is deleted: library.db and its -wal and -shm files are renamed with the date and time, to a
-                  name like {library.backupName}, in {library.folder}.
+                  {t("startupFailure.dialogBackupNote", {
+                    backupName: library.backupName,
+                    folder: library.folder,
+                  })}
                 </p>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={() => recreate.mutate()}>
-              Recreate library
+              {t("startupFailure.recreateLibrary")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -109,7 +101,7 @@ function LibraryRecovery({ library }: { library: RefusedLibrary }) {
         onClick={() => openFolder.mutate()}
       >
         <FolderOpen />
-        Open data folder
+        {t("startupFailure.openDataFolder")}
       </Button>
     </div>
   )

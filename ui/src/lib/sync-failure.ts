@@ -1,16 +1,25 @@
 import type { SyncFailure } from "@/lib/api"
+import { defaultTranslator, type TranslationKey, type Translator } from "./i18n/translate.ts"
 
-export const SYNC_FAILURES: Record<SyncFailure, { title: string; detail: string }> = {
+const SYNC_FAILURE_KEYS: Record<SyncFailure, { title: TranslationKey; detail: TranslationKey }> = {
   unreachable: {
-    title: "Can't reach your Jellyfin server",
-    detail: "You're signed in, but MediaFlick lost the connection while loading your library. Check that the server is running and that this device can reach it.",
+    title: "sync.failure.unreachable.title",
+    detail: "sync.failure.unreachable.detail",
   },
   server: {
-    title: "Your Jellyfin server couldn't send your library",
-    detail: "The server answered, but not with your library. It may be busy or restarting.",
+    title: "sync.failure.server.title",
+    detail: "sync.failure.server.detail",
   },
   storage: {
-    title: "MediaFlick couldn't save your library",
-    detail: "Your library could not be written on this device. Check that the disk has free space.",
+    title: "sync.failure.storage.title",
+    detail: "sync.failure.storage.detail",
   },
+}
+
+export function syncFailureCopy(reason: SyncFailure, i18n: Translator = defaultTranslator) {
+  const keys = SYNC_FAILURE_KEYS[reason]
+  return {
+    title: i18n.t(keys.title),
+    detail: i18n.t(keys.detail),
+  }
 }

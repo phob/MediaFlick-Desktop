@@ -38,6 +38,7 @@ use super::collections::{
     ProfileDeleted, ProfileDraft, ProfileEdit, PublicListSearchBody, PublicListValidateBody,
     ReorderBody, SettingsPatch, UploadedArtwork,
 };
+use super::i18n::LocaleOverride;
 use super::letterboxd::{
     AddProfileBody, EnabledBody, LetterboxdProfileRemoved, LetterboxdProfileSaved,
     LetterboxdProfiles,
@@ -142,6 +143,7 @@ wire_types! {
     LivingLandedResponse,
     LivingMovieResponse,
     LivingSeriesResponse,
+    LocaleOverride,
     LoginBody,
     LogoutBody,
     MediaInfoResponse,

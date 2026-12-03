@@ -6,6 +6,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useLiveSearch } from "@/hooks/use-live-search"
 import { api, type PublicCollectionList } from "@/lib/api"
+import { useT } from "@/lib/i18n"
 import { queryKeys } from "@/lib/query-client"
 import { cn } from "@/lib/utils"
 
@@ -15,6 +16,7 @@ export default function PublicListCombobox({ account, value, disabled, onValueCh
   disabled: boolean
   onValueChange: (value: string) => void
 }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [term, setTerm] = useState("")
   const [search, setSearch] = useLiveSearch(term, setTerm)
@@ -28,34 +30,39 @@ export default function PublicListCombobox({ account, value, disabled, onValueCh
   })
   const lists = settled ? results.data?.lists ?? [] : []
   const current = selected?.id === value ? selected : lists.find((list) => list.id === value)
-  const message = search.trim().length < 2 ? "Type at least two characters to search."
-    : !settled || results.isFetching ? "Searching…"
-    : results.error ? "Could not search public lists."
-    : "No public lists found."
+  const message = search.trim().length < 2 ? t("publicList.typeMore")
+    : !settled || results.isFetching ? t("publicList.searching")
+    : results.error ? t("publicList.error")
+    : t("publicList.empty")
+  const formatListLabel = (list: PublicCollectionList) =>
+    list.owner ? t("publicList.byOwner", { name: list.name, owner: list.owner }) : list.name
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <Button type="button" variant="outline" role="combobox" aria-label="Choose MDBList public list" aria-expanded={open} aria-haspopup="listbox" disabled={disabled} className="h-auto min-h-9 w-full justify-between whitespace-normal text-left">
-        <span className="min-w-0 break-words">{current ? `${current.name}${current.owner ? ` by ${current.owner}` : ""}` : value ? `Public list: ${value}` : "Search public lists"}</span>
+      <Button type="button" variant="outline" role="combobox" aria-label={t("publicList.chooseAria")} aria-expanded={open} aria-haspopup="listbox" disabled={disabled} className="h-auto min-h-9 w-full justify-between whitespace-normal text-left">
+        <span className="min-w-0 break-words">{current ? formatListLabel(current) : value ? t("publicList.valueLabel", { value }) : t("publicList.searchPlaceholder")}</span>
         <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
       </Button>
     </PopoverTrigger>
     <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] p-0">
-      <Command shouldFilter={false} label="Search MDBList public lists">
-        <CommandInput aria-label="Search MDBList public lists" placeholder="Search public lists" value={search} onValueChange={setSearch} disabled={disabled} />
-        <CommandList label="MDBList public lists" aria-busy={results.isFetching}>
+      <Command shouldFilter={false} label={t("publicList.searchAria")}>
+        <CommandInput aria-label={t("publicList.searchAria")} placeholder={t("publicList.searchPlaceholder")} value={search} onValueChange={setSearch} disabled={disabled} />
+        <CommandList label={t("publicList.listLabel")} aria-busy={results.isFetching}>
           <CommandEmpty>{message}</CommandEmpty>
           <CommandGroup>
-            {lists.map((list) => <CommandItem key={list.id} value={list.id} aria-label={`${list.name}${list.owner ? ` by ${list.owner}` : ""}${value === list.id ? " (selected)" : ""}`} disabled={disabled} onSelect={() => {
-              setSelected(list)
-              onValueChange(list.id)
-              setOpen(false)
-            }}>
-              <Check aria-hidden className={cn("size-4", value === list.id ? "opacity-100" : "opacity-0")} />
-              <span className="min-w-0 break-words">{list.name}{list.owner && <span className="ml-2 text-muted-foreground"> by {list.owner}</span>}{value === list.id && <span className="sr-only"> (selected)</span>}</span>
-            </CommandItem>)}
+            {lists.map((list) => {
+              const label = formatListLabel(list)
+              return <CommandItem key={list.id} value={list.id} aria-label={value === list.id ? t("publicList.selectedSuffix", { label }) : label} disabled={disabled} onSelect={() => {
+                setSelected(list)
+                onValueChange(list.id)
+                setOpen(false)
+              }}>
+                <Check aria-hidden className={cn("size-4", value === list.id ? "opacity-100" : "opacity-0")} />
+                <span className="min-w-0 break-words">{list.name}{list.owner && <span className="ml-2 text-muted-foreground"> {t("publicList.byOwnerSuffix", { owner: list.owner })}</span>}{value === list.id && <span className="sr-only"> {t("publicList.selectedSrOnly")}</span>}</span>
+              </CommandItem>
+            })}
           </CommandGroup>
         </CommandList>
-        {results.error && settled && <Button type="button" variant="ghost" disabled={disabled || results.isFetching} onClick={() => void results.refetch()}>Retry search</Button>}
+        {results.error && settled && <Button type="button" variant="ghost" disabled={disabled || results.isFetching} onClick={() => void results.refetch()}>{t("publicList.retry")}</Button>}
       </Command>
     </PopoverContent>
   </Popover>

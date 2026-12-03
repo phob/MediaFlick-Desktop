@@ -7,6 +7,7 @@ import { NavigationHistory } from "./components/NavigationHistory"
 import "./app.css"
 import { Toaster } from "./components/ui/sonner"
 import { installAppSurfaceGuard } from "./lib/app-surface"
+import { I18nProvider, primeLocaleOverride } from "./lib/i18n"
 import { listenForLibrariesChangedBeforeBridge } from "./lib/library-events"
 import { listenForOpenSettingsBeforeBridge } from "./lib/shell-navigation"
 import { primeStartupQueries } from "./lib/startup-queries"
@@ -20,12 +21,17 @@ listenForLibrariesChangedBeforeBridge()
 listenForOpenSettingsBeforeBridge()
 const root = document.getElementById("root")
 if (!root) throw new Error("index.html has no #root element")
-void primeStartupQueries(queryClient, window.location.pathname).finally(() => {
+void Promise.allSettled([
+  primeStartupQueries(queryClient, window.location.pathname),
+  primeLocaleOverride(queryClient),
+]).finally(() => {
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-        <Toaster position="bottom-right" />
+        <I18nProvider>
+          <RouterProvider router={router} />
+          <Toaster position="bottom-right" />
+        </I18nProvider>
       </QueryClientProvider>
     </StrictMode>,
   )

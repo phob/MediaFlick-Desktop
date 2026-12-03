@@ -7,6 +7,7 @@ import type {
   CollectionSettingsPatch,
   ProfileDeleted,
 } from "../../lib/api/types/collections.ts"
+import { defaultTranslator, type Translator } from "../../lib/i18n/translate.ts"
 import { sameJson } from "../../lib/json.ts"
 
 export type CollectionSettingsDraft = {
@@ -187,9 +188,9 @@ export function upsertProfileInIndex(
   }
 }
 
-function assertCurrentAccount(actions: CollectionSaveActions) {
+function assertCurrentAccount(actions: CollectionSaveActions, i18n: Translator) {
   if (actions.isCurrentAccount && !actions.isCurrentAccount()) {
-    throw new ApiError("The signed-in account changed. Save these settings again.", 409, { accountChanged: true })
+    throw new ApiError(i18n.t("settings.accountChanged"), 409, { accountChanged: true })
   }
 }
 
@@ -199,6 +200,7 @@ export async function executeCollectionSave(
   currentSettings: CollectionSettings | undefined,
   currentProfiles: CollectionProfilesIndex | undefined,
   actions: CollectionSaveActions,
+  i18n: Translator = defaultTranslator,
 ): Promise<CollectionSaveResult> {
   const plan = planCollectionSave(value, baseline)
   let nextSettings = currentSettings
@@ -209,29 +211,29 @@ export async function executeCollectionSave(
 
   try {
     if (plan.reorderIds) {
-      assertCurrentAccount(actions)
+      assertCurrentAccount(actions, i18n)
       nextProfiles = await actions.reorderProfiles(plan.reorderIds)
       committedReorder = true
     }
     for (const id of plan.deletions) {
-      assertCurrentAccount(actions)
+      assertCurrentAccount(actions, i18n)
       await actions.deleteProfile(id)
       committedDeletions.push(id)
       if (nextProfiles) nextProfiles = removeProfilesFromIndex(nextProfiles, [id])
     }
     if (plan.settingsPatch) {
-      assertCurrentAccount(actions)
+      assertCurrentAccount(actions, i18n)
       nextSettings = await actions.patchSettings(plan.settingsPatch)
       committedSettings = true
     } else if (committedDeletions.length) {
-      assertCurrentAccount(actions)
+      assertCurrentAccount(actions, i18n)
       nextSettings = await actions.fetchSettings()
     }
     if (committedDeletions.length) {
-      assertCurrentAccount(actions)
+      assertCurrentAccount(actions, i18n)
       nextProfiles = await actions.fetchProfiles()
     }
-    assertCurrentAccount(actions)
+    assertCurrentAccount(actions, i18n)
     return {
       ok: true,
       settings: nextSettings,
@@ -241,7 +243,7 @@ export async function executeCollectionSave(
       committedSettings,
     }
   } catch (caught) {
-    const error = caught instanceof Error ? caught : new Error("Collection settings could not be saved")
+    const error = caught instanceof Error ? caught : new Error(i18n.t("settings.collections.saveFailed"))
     return {
       ok: false,
       error,

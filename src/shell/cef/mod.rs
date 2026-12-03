@@ -78,6 +78,7 @@ pub struct AppConfig {
     pub title: String,
     pub remote_debugging_port: i32,
     pub hidden: bool,
+    pub locale_file: Option<PathBuf>,
 }
 
 pub fn run(config: &AppConfig) -> i32 {
@@ -159,6 +160,7 @@ pub fn run(config: &AppConfig) -> i32 {
         ..Default::default()
     };
 
+    api::i18n::set_cli_locale_file(config.locale_file.clone());
     let service_settings = config.settings.clone();
     if let Err(error) = thread::Builder::new()
         .name("services-init".to_string())

@@ -5,10 +5,12 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 import { useSeerrStatus } from "@/lib/seerr-queries"
 import { useCompanionCapabilities } from "@/lib/companion"
 
 export function SeerrGate({ children }: { children: ReactNode }) {
+  const { t } = useI18n()
   const companion = useCompanionCapabilities()
   const companionManaged = companion.has("seerr")
   const status = useSeerrStatus(companionManaged)
@@ -36,20 +38,20 @@ export function SeerrGate({ children }: { children: ReactNode }) {
             <Compass className="size-6" />
           </div>
           <CardTitle className="text-xl">
-            {mappingMissing ? "Your Seerr account is not mapped" : "Seerr is unavailable"}
+            {mappingMissing ? t("seerr.gate.accountNotMappedTitle") : t("seerr.gate.unavailableTitle")}
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">
             {mappingMissing
-              ? "Ask your Jellyfin administrator to import this account into Seerr."
+              ? t("seerr.gate.accountNotMappedBody")
               : companionManaged
-                ? "Seerr is unavailable for this account."
-                : "This Jellyfin server does not provide Seerr discovery and requests."}
+                ? t("seerr.gate.unavailableForAccount")
+                : t("seerr.gate.notProvidedByServer")}
           </p>
           {status.error && <p className="text-sm text-destructive">{status.error.message}</p>}
           <Button asChild className="self-start">
-            <Link to="/">Back to Home</Link>
+            <Link to="/">{t("seerr.cast.backToHome")}</Link>
           </Button>
         </CardContent>
       </Card>

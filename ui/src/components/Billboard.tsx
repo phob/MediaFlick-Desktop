@@ -11,6 +11,7 @@ import {
   type ItemSummary,
 } from "@/lib/api"
 import { formatCommunityRating, formatRemaining, formatRuntime } from "@/lib/format"
+import { useI18n, useT } from "@/lib/i18n"
 import { isJsonObject, jsonNumber, jsonString, type JsonValue } from "@/lib/json"
 import { useItemSynopsis, useNextUp, useSetFavorite, useTrailer } from "@/lib/item-queries"
 import { usePlay } from "@/lib/playback-queries"
@@ -63,6 +64,7 @@ function episodeLabel(item: ItemSummary) {
 }
 
 export function Billboard({ items }: { items: ItemSummary[] }) {
+  const t = useT()
   const systemReducedMotion = usePrefersReducedMotion()
   const { data: settings } = useSettings()
   const reducedMotion = systemReducedMotion || settings?.appearance.reducedMotion !== false
@@ -177,7 +179,7 @@ export function Billboard({ items }: { items: ItemSummary[] }) {
             {items.map((item, slide) => (
               <Pressable
                 key={item.id}
-                aria-label={`Show ${item.name}`}
+                aria-label={t("billboard.showSlideAria", { name: item.name })}
                 aria-current={slide === index}
                 onClick={() => selectSlide(slide)}
                 data-active={slide === index}
@@ -444,13 +446,15 @@ function BillboardCopy({
   summary: ItemSummary
   playTarget?: ItemSummary | null
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const location = useLocation()
   const play = usePlay()
   const setFavorite = useSetFavorite()
   const [logoFailed, setLogoFailed] = useState(false)
 
   const progress = progressFraction(item)
-  const remaining = formatRemaining(item.positionTicks, item.runtimeTicks)
+  const remaining = formatRemaining(item.positionTicks, item.runtimeTicks, i18n)
   const isEpisode = item.kind === "Episode"
   const target = item.kind === "Series" ? playTarget : summary
   const isPlayable = Boolean(target && (target.kind === "Movie" || target.kind === "Episode"))
@@ -458,8 +462,11 @@ function BillboardCopy({
   const secondaryTitle = episodeLabel(item)
   const communityRating = formatCommunityRating(item.communityRating)
   const logo = logoUrl(item)
-  const kicker =
-    item.positionTicks > 0 ? "Continue watching" : item.played ? "Watch it again" : "Featured"
+  const kicker = item.positionTicks > 0
+    ? t("billboard.kicker.continueWatching")
+    : item.played
+      ? t("billboard.kicker.watchAgain")
+      : t("billboard.kicker.featured")
 
   return (
     <div className="billboard-copy relative z-10 flex max-w-2xl gap-5 px-6 pb-24 sm:px-10 sm:pb-28 lg:px-14">
@@ -491,7 +498,7 @@ function BillboardCopy({
         {communityRating && (
           <span
             className="inline-flex items-center gap-1 font-semibold text-primary"
-            title={`Community rating: ${communityRating}/10`}
+            title={t("billboard.communityRatingTitle", { rating: communityRating })}
           >
             <Star className="size-3.5 fill-current" aria-hidden />
             {communityRating}
@@ -499,7 +506,7 @@ function BillboardCopy({
         )}
         {[
           item.year != null ? String(item.year) : null,
-          formatRuntime(item.runtimeTicks),
+          formatRuntime(item.runtimeTicks, i18n),
         ]
           .filter(Boolean)
           .map((fact) => (
@@ -541,7 +548,7 @@ function BillboardCopy({
             onClick={() => play.mutate({ id: target!.id, resume: target!.positionTicks > 0 })}
           >
             <Play className="size-5 fill-current" />
-            {target!.positionTicks > 0 ? "Resume" : "Play"}
+            {target!.positionTicks > 0 ? t("common.resume") : t("common.play")}
           </Button>
         )}
         <Button
@@ -552,10 +559,10 @@ function BillboardCopy({
         >
           <Link
             to={`/item/${encodeURIComponent(summary.id)}`}
-            state={detailNavigationState(location)}
+            state={detailNavigationState(location, [], i18n)}
           >
             <Info className="size-5" />
-            Details
+            {t("common.details")}
           </Link>
         </Button>
         <Button
@@ -565,7 +572,7 @@ function BillboardCopy({
             "border-foreground/25 bg-background/50 backdrop-blur-sm hover:border-primary/60 hover:bg-background/70 hover:text-primary",
             summary.favorite && "border-primary/70 text-primary",
           )}
-          aria-label={summary.favorite ? "Remove from favorites" : "Add to favorites"}
+          aria-label={summary.favorite ? t("common.removeFromFavorites") : t("common.addToFavorites")}
           aria-pressed={summary.favorite}
           disabled={setFavorite.isPending}
           onClick={() => setFavorite.mutate({ id: summary.id, favorite: !summary.favorite })}

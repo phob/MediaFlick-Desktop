@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import appIcon from "../../../distribution/app-icon.png?inline"
+import { useT } from "@/lib/i18n"
 import { signalWindowReady, windowRevealed } from "@/lib/startup"
 
 const HIDDEN_PAINT_FALLBACK_MS = 100
@@ -26,6 +27,7 @@ export function LoadingScreen({
   ready: boolean
   revealWhileLoading?: boolean
 }) {
+  const t = useT()
   const [mounted, setMounted] = useState(true)
 
   useEffect(() => {
@@ -53,15 +55,15 @@ export function LoadingScreen({
     <div
       className="loading-screen"
       role="status"
-      aria-label="Loading MediaFlick"
+      aria-label={t("loading.ariaLabel")}
     >
       <div className="loading-screen-content">
         <img className="loading-screen-logo" src={appIcon} alt="MediaFlick" />
         <div
           className="loading-screen-progress"
           role="progressbar"
-          aria-label="Loading MediaFlick"
-          aria-valuetext="Loading"
+          aria-label={t("loading.ariaLabel")}
+          aria-valuetext={t("loading.valueText")}
         >
           <span className="loading-screen-progress-fill" />
         </div>

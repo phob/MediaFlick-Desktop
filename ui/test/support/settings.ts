@@ -38,6 +38,7 @@ export function clientSettingsFixture(): ClientSettings {
     closeBehavior: "exit_app" as const,
     showScrollbars: false,
     logLevel: "debug",
+    language: null,
   }
   const appearance = {
     accent: "signal" as const,

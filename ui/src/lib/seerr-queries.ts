@@ -12,6 +12,7 @@ import {
   type SeerrMediaType,
 } from "./api"
 import { discoveryResultSetKey, type DiscoveryAvailability } from "./discovery"
+import { useT } from "./i18n"
 import { reportError } from "./mutation-failure"
 import { invalidateSeerrSurfaces, optionalIdQuery, queryKeys } from "./query-client"
 
@@ -152,6 +153,7 @@ export function useSeerrRequests(filter: string, enabled = true) {
 
 export function useSeerrRequest() {
   const client = useQueryClient()
+  const t = useT()
   return useMutation({
     mutationFn: (body: {
       mediaType: SeerrMediaType
@@ -163,7 +165,7 @@ export function useSeerrRequest() {
     }) => api.seerr.request(body),
     onError: reportError(client),
     onSuccess: (created) => {
-      toast.success(created.status === "approved" ? "Approved" : "Requested")
+      toast.success(created.status === "approved" ? t("seerr.toast.approved") : t("seerr.toast.requested"))
       invalidateSeerrSurfaces(client)
     },
   })
@@ -171,11 +173,12 @@ export function useSeerrRequest() {
 
 export function useSeerrCancelRequest() {
   const client = useQueryClient()
+  const t = useT()
   return useMutation({
     mutationFn: (id: number) => api.seerr.cancelRequest(id),
     onError: reportError(client),
     onSuccess: () => {
-      toast.success("Request cancelled")
+      toast.success(t("seerr.toast.requestCancelled"))
       invalidateSeerrSurfaces(client)
     },
   })

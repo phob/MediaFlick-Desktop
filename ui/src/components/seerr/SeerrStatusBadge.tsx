@@ -1,53 +1,50 @@
 import { Badge } from "@/components/ui/badge"
 import type { SeerrActivity, SeerrRequestStatus, SeerrStatus } from "@/lib/api"
+import { useI18n, type TranslationKey } from "@/lib/i18n"
 
 type StatusBadgeDescription = {
-  label: string
+  labelKey: TranslationKey
   variant: "default" | "secondary" | "outline" | "destructive"
 }
 
 const MEDIA_LABELS = {
   unknown: null,
-  pending: { label: "Requested", variant: "secondary" },
-  processing: { label: "Processing", variant: "secondary" },
-  partial: { label: "Partly available", variant: "outline" },
-  available: { label: "Available", variant: "default" },
-  blacklisted: { label: "Blocked", variant: "destructive" },
+  pending: { labelKey: "seerr.status.pending", variant: "secondary" },
+  processing: { labelKey: "seerr.status.processing", variant: "secondary" },
+  partial: { labelKey: "seerr.status.partial", variant: "outline" },
+  available: { labelKey: "seerr.status.available", variant: "default" },
+  blacklisted: { labelKey: "seerr.status.blacklisted", variant: "destructive" },
 } satisfies Record<SeerrStatus, StatusBadgeDescription | null>
-
-const PROCESSING_DESCRIPTION =
-  "Request approved and handed to the server's download service. It becomes available once imported. " +
-  "Release and download details appear when the MediaFlick Companion is connected to Radarr and Sonarr."
 
 const ACTIVITY_LABELS = {
   downloading: {
-    label: "Downloading",
-    description: "The download service is downloading this now.",
+    labelKey: "seerr.activity.downloading.label",
+    descriptionKey: "seerr.activity.downloading.description",
   },
   searching: {
-    label: "Searching",
-    description: "Released, but not downloaded yet. The download service keeps looking for a copy.",
+    labelKey: "seerr.activity.searching.label",
+    descriptionKey: "seerr.activity.searching.description",
   },
   "in-cinemas": {
-    label: "In cinemas",
-    description: "Only in cinemas so far. It downloads once a digital or physical release is out.",
+    labelKey: "seerr.activity.inCinemas.label",
+    descriptionKey: "seerr.activity.inCinemas.description",
   },
   unreleased: {
-    label: "Unreleased",
-    description: "Not released yet. It downloads once it is out.",
+    labelKey: "seerr.activity.unreleased.label",
+    descriptionKey: "seerr.activity.unreleased.description",
   },
   "awaiting-episodes": {
-    label: "Awaiting episodes",
-    description: "Every aired episode is here. New episodes download as they air.",
+    labelKey: "seerr.activity.awaitingEpisodes.label",
+    descriptionKey: "seerr.activity.awaitingEpisodes.description",
   },
-} satisfies Record<SeerrActivity, { label: string; description: string }>
+} satisfies Record<SeerrActivity, { labelKey: TranslationKey; descriptionKey: TranslationKey }>
 
 const REQUEST_LABELS = {
-  pending: { label: "Awaiting approval", variant: "secondary" },
-  approved: { label: "Approved", variant: "default" },
-  declined: { label: "Declined", variant: "destructive" },
-  failed: { label: "Failed", variant: "destructive" },
-  unknown: { label: "Unknown", variant: "outline" },
+  pending: { labelKey: "seerr.requestStatus.pending", variant: "secondary" },
+  approved: { labelKey: "seerr.requestStatus.approved", variant: "default" },
+  declined: { labelKey: "seerr.requestStatus.declined", variant: "destructive" },
+  failed: { labelKey: "seerr.requestStatus.failed", variant: "destructive" },
+  unknown: { labelKey: "seerr.requestStatus.unknown", variant: "outline" },
 } satisfies Record<SeerrRequestStatus, StatusBadgeDescription>
 
 export function SeerrStatusBadge({
@@ -59,12 +56,13 @@ export function SeerrStatusBadge({
   activity?: SeerrActivity | null
   className?: string
 }) {
+  const { t } = useI18n()
   const entry = MEDIA_LABELS[status]
   if (!entry) return null
   if (status !== "processing") {
     return (
       <Badge variant={entry.variant} className={className}>
-        {entry.label}
+        {t(entry.labelKey)}
       </Badge>
     )
   }
@@ -73,9 +71,9 @@ export function SeerrStatusBadge({
     <Badge
       variant={entry.variant}
       className={className}
-      title={known?.description ?? PROCESSING_DESCRIPTION}
+      title={t(known ? known.descriptionKey : "seerr.status.processingDescription")}
     >
-      {known?.label ?? entry.label}
+      {t(known ? known.labelKey : entry.labelKey)}
     </Badge>
   )
 }
@@ -87,7 +85,8 @@ export function SeerrRequestStatusBadge({
   status: SeerrRequestStatus
   suppressUnknown?: boolean
 }) {
+  const { t } = useI18n()
   if (status === "unknown" && suppressUnknown) return null
   const entry = REQUEST_LABELS[status] ?? REQUEST_LABELS.unknown
-  return <Badge variant={entry.variant}>{entry.label}</Badge>
+  return <Badge variant={entry.variant}>{t(entry.labelKey)}</Badge>
 }

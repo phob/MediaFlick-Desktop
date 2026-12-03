@@ -2,6 +2,7 @@ import { toast } from "sonner"
 import { ItemActionButtons } from "@/components/ItemActionButtons"
 import type { ItemSummary } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
+import { useT } from "@/lib/i18n"
 import { useQualityOverride } from "@/lib/playback-quality"
 import { useNextUp, useSetFavorite, useSetPlayed } from "@/lib/item-queries"
 import { usePlay } from "@/lib/playback-queries"
@@ -13,6 +14,7 @@ function InteractiveCardInlineActions({
   item: ItemSummary
   playedContext?: string | null
 }) {
+  const t = useT()
   const nextUp = useNextUp(item.kind === "Series" ? item.id : undefined, false)
   const play = usePlay()
   const setFavorite = useSetFavorite()
@@ -31,17 +33,17 @@ function InteractiveCardInlineActions({
       target = result.data?.item ?? null
     }
     if (!target || (target.kind !== "Movie" && target.kind !== "Episode")) {
-      toast.error("No playable episode was found.")
+      toast.error(t("card.noPlayableEpisode"))
       return
     }
     play.mutate({ id: target.id, resume: target.positionTicks > 0, quality })
   }
 
   const playLabel = item.kind === "Series"
-    ? "Play next episode"
+    ? t("card.playNextEpisode")
     : item.positionTicks > 0
-      ? "Resume"
-      : "Play"
+      ? t("common.resume")
+      : t("common.play")
   return (
     <div className="card-inline-actions">
       <ItemActionButtons

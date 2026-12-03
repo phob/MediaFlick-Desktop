@@ -1,5 +1,6 @@
 import type { PlayerChapter, PlayerTrack } from "@/lib/api"
 import { formatCodec, formatLanguage } from "@/lib/format"
+import { defaultTranslator, type Translator } from "@/lib/i18n/translate.ts"
 
 export function formatClock(ms: number) {
   const total = Math.max(0, Math.round(ms / 1000))
@@ -10,12 +11,14 @@ export function formatClock(ms: number) {
   return hours ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`
 }
 
-export function trackLabel(track: PlayerTrack, position: number) {
-  const parts = [track.title?.trim(), formatLanguage(track.language), formatCodec(track.codec)]
+export function trackLabel(track: PlayerTrack, position: number, i18n: Translator = defaultTranslator) {
+  const parts = [track.title?.trim(), formatLanguage(track.language, i18n.locale), formatCodec(track.codec)]
     .filter((part): part is string => Boolean(part))
     .filter((part, index, all) => all.indexOf(part) === index)
   if (parts.length) return parts.join(" · ")
-  return `${track.kind === "audio" ? "Audio" : "Subtitle"} ${position + 1}`
+  return track.kind === "audio"
+    ? i18n.t("player.track.audioFallback", { number: position + 1 })
+    : i18n.t("player.track.subtitleFallback", { number: position + 1 })
 }
 
 export type TrickplaySpriteFrame = {

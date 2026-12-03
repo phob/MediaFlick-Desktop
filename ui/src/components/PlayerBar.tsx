@@ -1,3 +1,4 @@
+import { useI18n, type Translator } from "@/lib/i18n"
 import { normalizeShortcut, shortcutFromEvent, shortcutLabel } from "@/lib/player-shortcuts"
 import { useSpoilerProtection } from "@/lib/viewing"
 import {
@@ -85,35 +86,39 @@ function saveTimeDisplay(value: "elapsed" | "remaining") {
   }
 }
 
-function withShortcuts(label: string, fixed: string[], bindings: (string | null | undefined)[] = []) {
+function withShortcuts(label: string, fixed: string[], bindings: (string | null | undefined)[] = [], i18n?: Translator) {
   const keys = [...fixed, ...bindings.filter((binding): binding is string => Boolean(binding)).map(shortcutLabel)]
   const unique = keys.filter((key, index) => keys.indexOf(key) === index)
-  return unique.length ? `${label} (${unique.join(" or ")})` : label
+  if (!unique.length) return label
+  const joiner = i18n ? i18n.t("player.shortcutJoiner") : " or "
+  return i18n
+    ? i18n.t("player.withShortcuts", { label, keys: unique.join(joiner) })
+    : `${label} (${unique.join(joiner)})`
 }
 
-function playMethodLabel(method: string | null | undefined) {
+function playMethodLabel(method: string | null | undefined, i18n: Translator) {
   switch (method) {
     case "DirectPlay":
-      return "Direct play"
+      return i18n.t("player.playMethod.directPlay")
     case "DirectStream":
-      return "Direct stream"
+      return i18n.t("player.playMethod.directStream")
     case "Transcode":
-      return "Transcoding"
+      return i18n.t("player.playMethod.transcoding")
     default:
-      return method ?? "Playback method unavailable"
+      return method ?? i18n.t("player.playMethod.unavailable")
   }
 }
 
-function segmentLabel(segment: PlayerSkipSegment) {
+function segmentLabel(segment: PlayerSkipSegment, i18n: Translator) {
   switch (segment.segmentType) {
     case "intro":
-      return "Intro"
+      return i18n.t("player.segment.intro")
     case "outro":
-      return "Credits"
+      return i18n.t("player.segment.outro")
     case "recap":
-      return "Recap"
+      return i18n.t("player.segment.recap")
     case "commercial":
-      return "Commercial"
+      return i18n.t("player.segment.commercial")
   }
 }
 
@@ -138,6 +143,8 @@ function ActivePlayerBar({
   player: PlayerState
   onMenuOpenChange?: (open: boolean) => void
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const command = usePlayerCommand()
   const pendingPositionMs = usePendingSeekPosition(player)
   const { seekTo, seekBy } = useSeekCommands()
@@ -195,7 +202,7 @@ function ActivePlayerBar({
     item?.kind === "Episode" && item.parentIndexNumber != null && item.indexNumber != null
       ? `S${item.parentIndexNumber}E${item.indexNumber}`
       : null
-  const title = item?.kind === "Episode" ? (item.seriesName ?? item.name) : (item?.name ?? "Playing")
+  const title = item?.kind === "Episode" ? (item.seriesName ?? item.name) : (item?.name ?? t("player.playing"))
   const subtitle = item?.kind === "Episode" ? [episode, item.name].filter(Boolean).join(" · ") : null
   const source =
     media.data?.sources?.find((candidate) => candidate.id === player.mediaSourceId) ??
@@ -223,24 +230,32 @@ function ActivePlayerBar({
   const relativeSeek = (deltaMs: number) => {
     setScrubMs(null)
     seekBy(player, deltaMs)
-    showAction(`${deltaMs < 0 ? "Back" : "Forward"} ${Math.abs(deltaMs) / 1000} seconds`)
+    const seconds = Math.abs(deltaMs) / 1000
+    showAction(
+      deltaMs < 0
+        ? t("player.backSeconds", { seconds })
+        : t("player.forwardSeconds", { seconds }),
+    )
   }
 
   const togglePause = () => {
     patchPlayerState({ paused: !paused })
-    send({ command: paused ? "resume" : "pause" }, paused ? "Playing" : "Paused")
+    send({ command: paused ? "resume" : "pause" }, paused ? t("player.playing") : t("player.paused"))
   }
 
   const toggleMute = () => {
     patchPlayerState({ mute: !muted })
-    send({ command: "set-mute", mute: !muted }, muted ? `Volume ${Math.round(volume)}%` : "Muted")
+    send(
+      { command: "set-mute", mute: !muted },
+      muted ? t("player.volumePercent", { percent: Math.round(volume) }) : t("player.muted"),
+    )
   }
 
   const setVolume = (value: number) => {
     setVolumeDraft(null)
     patchPlayerState({ volume: value, mute: false })
     if (muted) command.mutate({ command: "set-mute", mute: false })
-    send({ command: "set-volume", volume: value }, `Volume ${Math.round(value)}%`)
+    send({ command: "set-volume", volume: value }, t("player.volumePercent", { percent: Math.round(value) }))
   }
 
   const selectTrack = (kind: PlayerTrack["kind"], id: number | null) => {
@@ -249,12 +264,12 @@ function ActivePlayerBar({
     )
     patchPlayerState({ tracks })
     if (kind === "audio" && id != null) {
-      send({ command: "set-audio-track", audioTrack: id }, "Audio track changed")
+      send({ command: "set-audio-track", audioTrack: id }, t("player.audioTrackChanged"))
       return
     }
     send(
       { command: "set-subtitle-track", subtitleTrack: id },
-      id === null ? "Subtitles off" : "Subtitles changed",
+      id === null ? t("player.subtitlesOff") : t("player.subtitlesChanged"),
     )
   }
 
@@ -284,7 +299,7 @@ function ActivePlayerBar({
     if (binding === "SPACE" && target?.closest("button, a")) return
     if (builtIn && matches(settings.data?.client.player.markWatchedNext)) {
       event.preventDefault()
-      send({ command: "mark-watched-next" }, "Marked watched")
+      send({ command: "mark-watched-next" }, t("player.markedWatched"))
     } else if (binding === "SPACE" || matches(comfort?.pauseKey)) {
       event.preventDefault()
       togglePause()
@@ -299,13 +314,13 @@ function ActivePlayerBar({
       toggleMute()
     } else if (matches(comfort?.fullscreenKey)) {
       event.preventDefault()
-      send({ command: "toggle-fullscreen" }, "Fullscreen toggled")
+      send({ command: "toggle-fullscreen" }, t("player.fullscreenToggled"))
     } else if (builtIn && matches(comfort?.stopKey)) {
       event.preventDefault()
-      send({ command: "stop" }, "Playback stopped")
+      send({ command: "stop" }, t("player.playbackStopped"))
     } else if (builtIn && matches(comfort?.subtitlesKey)) {
       event.preventDefault()
-      send({ command: "toggle-subtitles" }, "Subtitles toggled")
+      send({ command: "toggle-subtitles" }, t("player.subtitlesToggled"))
     } else if (builtIn && matches(comfort?.seekBackThirtyKey)) {
       event.preventDefault()
       relativeSeek(-30_000)
@@ -344,7 +359,7 @@ function ActivePlayerBar({
           className="pointer-events-none absolute bottom-full left-1/2 mb-8 flex -translate-x-1/2 items-center gap-2 rounded-md border border-edge bg-scrim/82 px-4 py-2 text-sm font-medium text-white shadow-xl"
         >
           <LoaderCircle className="size-4 animate-spin" />
-          Buffering
+          {t("player.buffering")}
         </div>
       )}
       {feedback && !player.diagnostics?.buffering && (
@@ -376,8 +391,8 @@ function ActivePlayerBar({
       <Button
         variant="ghost"
         size="icon"
-        title={neighbors.data?.previous ? `Previous: ${neighbors.data.previous.name}` : "No previous episode"}
-        aria-label="Previous episode"
+        title={neighbors.data?.previous ? t("player.previousEpisodeTitle", { name: neighbors.data.previous.name }) : t("player.noPreviousEpisode")}
+        aria-label={t("player.previousEpisode")}
         disabled={!neighbors.data?.previous || neighborPlayback.isPending}
         onClick={() => itemId && neighborPlayback.mutate({ itemId, direction: "previous" })}
         className="hidden lg:inline-flex"
@@ -387,8 +402,8 @@ function ActivePlayerBar({
       <Button
         variant="ghost"
         size="icon"
-        title={withShortcuts(`Back ${seekBackSeconds} seconds`, ["←"], [comfort?.seekBackKey])}
-        aria-label={`Back ${seekBackSeconds} seconds`}
+        title={withShortcuts(t("player.backSeconds", { seconds: seekBackSeconds }), ["←"], [comfort?.seekBackKey], i18n)}
+        aria-label={t("player.backSeconds", { seconds: seekBackSeconds })}
         onClick={() => relativeSeek(-seekBackMs)}
         className="hidden sm:inline-flex"
       >
@@ -397,8 +412,8 @@ function ActivePlayerBar({
       <Button
         variant="secondary"
         size="icon"
-        title={withShortcuts(paused ? "Resume" : "Pause", ["Space"], [comfort?.pauseKey])}
-        aria-label={paused ? "Resume" : "Pause"}
+        title={withShortcuts(paused ? t("common.resume") : t("common.pause"), ["Space"], [comfort?.pauseKey], i18n)}
+        aria-label={paused ? t("common.resume") : t("common.pause")}
         onClick={togglePause}
       >
         {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
@@ -406,8 +421,8 @@ function ActivePlayerBar({
       <Button
         variant="ghost"
         size="icon"
-        title={withShortcuts(`Forward ${seekForwardSeconds} seconds`, ["→"], [comfort?.seekForwardKey])}
-        aria-label={`Forward ${seekForwardSeconds} seconds`}
+        title={withShortcuts(t("player.forwardSeconds", { seconds: seekForwardSeconds }), ["→"], [comfort?.seekForwardKey], i18n)}
+        aria-label={t("player.forwardSeconds", { seconds: seekForwardSeconds })}
         onClick={() => relativeSeek(seekForwardMs)}
         className="hidden sm:inline-flex"
       >
@@ -416,8 +431,8 @@ function ActivePlayerBar({
       <Button
         variant="ghost"
         size="icon"
-        title={neighbors.data?.next ? `Next: ${hideNextTitle ? "Unwatched episode" : neighbors.data.next.name}` : "No next episode"}
-        aria-label="Next episode"
+        title={neighbors.data?.next ? t("player.nextEpisodeTitle", { name: hideNextTitle ? t("common.unwatchedEpisode") : neighbors.data.next.name }) : t("player.noNextEpisode")}
+        aria-label={t("player.nextEpisode")}
         disabled={!neighbors.data?.next || neighborPlayback.isPending}
         onClick={() => itemId && neighborPlayback.mutate({ itemId, direction: "next" })}
         className="hidden lg:inline-flex"
@@ -427,8 +442,8 @@ function ActivePlayerBar({
       <Button
         variant="ghost"
         size="icon"
-        title={withShortcuts("Stop", [], builtIn ? [comfort?.stopKey] : [])}
-        aria-label="Stop"
+        title={withShortcuts(t("common.stop"), [], builtIn ? [comfort?.stopKey] : [], i18n)}
+        aria-label={t("common.stop")}
         onClick={() => send({ command: "stop" })}
         className="hidden 2xl:inline-flex"
       >
@@ -460,11 +475,11 @@ function ActivePlayerBar({
           size="sm"
           onClick={() => {
             seek(activeSegment.endTicks / TICKS_PER_MS)
-            showAction(`Skipped ${segmentLabel(activeSegment)}`)
+            showAction(t("player.skippedSegment", { segment: segmentLabel(activeSegment, i18n) }))
           }}
           className="hidden shrink-0 md:inline-flex"
         >
-          Skip {segmentLabel(activeSegment)}
+          {t("player.skipSegment", { segment: segmentLabel(activeSegment, i18n) })}
         </Button>
       )}
 
@@ -472,8 +487,8 @@ function ActivePlayerBar({
         variant="ghost"
         size="sm"
         className="hidden h-auto shrink-0 px-1 text-xs font-normal tabular-nums text-muted-foreground hover:text-foreground md:inline-flex"
-        title="Toggle elapsed and remaining time"
-        aria-label={`${timeText}. Toggle elapsed and remaining time`}
+        title={t("player.timeToggleTitle")}
+        aria-label={t("player.timeToggleAria", { time: timeText })}
         onClick={toggleTimeDisplay}
       >
         {timeText}
@@ -483,7 +498,7 @@ function ActivePlayerBar({
         <VolumeControl
           muted={muted}
           volume={volume}
-          muteTitle={withShortcuts(muted ? "Unmute" : "Mute", [], [comfort?.muteKey])}
+          muteTitle={withShortcuts(muted ? t("player.unmute") : t("player.mute"), [], [comfort?.muteKey], i18n)}
           onToggleMute={toggleMute}
           onVolumeDraft={setVolumeDraft}
           onVolumeCommit={setVolume}
@@ -494,7 +509,7 @@ function ActivePlayerBar({
         <div className="hidden 2xl:block">
           <TrackMenu
             icon={<AudioLines className="size-4" />}
-            label="Audio track"
+            label={t("player.audioTrack")}
             onOpenChange={onMenuOpenChange}
             {...audioChoices}
           />
@@ -504,7 +519,7 @@ function ActivePlayerBar({
         <div className="hidden 2xl:block">
           <TrackMenu
             icon={<Captions className="size-4" />}
-            label="Subtitles"
+            label={t("player.subtitles")}
             onOpenChange={onMenuOpenChange}
             {...subtitleChoices}
           />
@@ -513,14 +528,14 @@ function ActivePlayerBar({
 
       <DropdownMenu onOpenChange={onMenuOpenChange}>
         <DropdownMenuTrigger asChild>
-          <Button variant="secondary" size="icon" title="Playback settings" aria-label="Playback settings">
+          <Button variant="secondary" size="icon" title={t("player.settings")} aria-label={t("player.settings")}>
             <Settings className="size-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" sideOffset={10} className="w-72">
-          <DropdownMenuLabel>Playback settings</DropdownMenuLabel>
+          <DropdownMenuLabel>{t("player.settings")}</DropdownMenuLabel>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Quality</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger>{t("player.quality")}</DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
               <DropdownMenuRadioGroup
                 value={selectedQuality}
@@ -529,12 +544,12 @@ function ActivePlayerBar({
                   const quality = value
                   setQualityOverride(quality)
                   qualityChange.mutate({ itemId, positionMs: position, quality })
-                  showAction(`Quality ${qualityLabel(quality)}`)
+                  showAction(t("player.qualityAction", { quality: qualityLabel(quality, i18n) ?? "" }))
                 }}
               >
                 {STREAMING_QUALITIES.map((quality) => (
                   <DropdownMenuRadioItem key={quality.id} value={quality.id}>
-                    {quality.label}
+                    {qualityLabel(quality.id, i18n) ?? quality.label}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
@@ -543,7 +558,7 @@ function ActivePlayerBar({
           <TuningMenu tuning={tuning} onChange={tune} />
           {chapters.length > 0 && (
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger>Chapters</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger>{t("player.chapters")}</DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
                 {chapters.map((entry, index) => (
                   <DropdownMenuItem key={`${entry.startMs}-${index}`} onSelect={() => seek(entry.startMs)}>
@@ -557,10 +572,10 @@ function ActivePlayerBar({
             </DropdownMenuSub>
           )}
           <DropdownMenuSeparator />
-          <DropdownMenuLabel>Playback information</DropdownMenuLabel>
+          <DropdownMenuLabel>{t("player.information")}</DropdownMenuLabel>
           <div className="space-y-1 px-2 pb-2 text-xs text-muted-foreground">
-            <div>{playMethodLabel(player.playMethod)}</div>
-            <div>{qualityLabel(selectedQuality) ?? "Automatic quality"}</div>
+            <div>{playMethodLabel(player.playMethod, i18n)}</div>
+            <div>{qualityLabel(selectedQuality, i18n) ?? t("player.automaticQuality")}</div>
             {video && (
               <div>
                 {[formatResolution(video), formatVideoRange(video), formatCodec(video.codec)]
@@ -570,19 +585,24 @@ function ActivePlayerBar({
             )}
             {source && (
               <div>
-                {[source.container?.toUpperCase(), formatBitrate(source.bitrate), formatFileSize(source.size)]
+                {[source.container?.toUpperCase(), formatBitrate(source.bitrate, i18n), formatFileSize(source.size, i18n)]
                   .filter(Boolean)
                   .join(" · ")}
               </div>
             )}
-            {selectedAudio && <div>{trackLabel(selectedAudio, audioTracks.indexOf(selectedAudio))}</div>}
+            {selectedAudio && <div>{trackLabel(selectedAudio, audioTracks.indexOf(selectedAudio), i18n)}</div>}
             {(player.diagnostics?.currentVo || player.diagnostics?.gpuContext || player.diagnostics?.hwdecCurrent) && (
               <div>
                 {[
                   [player.diagnostics.currentVo, player.diagnostics.gpuContext].filter(Boolean).join("/"),
                   player.diagnostics.hwdecCurrent && player.diagnostics.hwdecCurrent !== "no"
-                    ? `hwdec: ${player.diagnostics.hwdecCurrent}${player.diagnostics.hwdecInterop ? ` (${player.diagnostics.hwdecInterop})` : ""}`
-                    : "software decode",
+                    ? player.diagnostics.hwdecInterop
+                      ? t("player.diag.hwdecWithInterop", {
+                          codec: player.diagnostics.hwdecCurrent,
+                          interop: player.diagnostics.hwdecInterop,
+                        })
+                      : t("player.diag.hwdec", { codec: player.diagnostics.hwdecCurrent })
+                    : t("player.diag.softwareDecode"),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -597,7 +617,7 @@ function ActivePlayerBar({
                   player.diagnostics.videoPixelFormat,
                   [player.diagnostics.videoPrimaries, player.diagnostics.videoGamma].filter(Boolean).join("/"),
                   player.diagnostics.videoSigPeak != null && player.diagnostics.videoSigPeak > 0
-                    ? `${Math.round(player.diagnostics.videoSigPeak * 203)} nits`
+                    ? t("player.diag.nits", { value: Math.round(player.diagnostics.videoSigPeak * 203) })
                     : null,
                 ]
                   .filter(Boolean)
@@ -609,7 +629,7 @@ function ActivePlayerBar({
                 {[
                   player.diagnostics.audioChannels,
                   player.diagnostics.audioSampleRate != null
-                    ? `${(player.diagnostics.audioSampleRate / 1000).toFixed(1)} kHz`
+                    ? t("player.diag.khz", { value: (player.diagnostics.audioSampleRate / 1000).toFixed(1) })
                     : null,
                   player.diagnostics.audioFormat,
                 ]
@@ -627,28 +647,28 @@ function ActivePlayerBar({
                 {[
                   player.diagnostics.frameRate == null
                     ? null
-                    : `${player.diagnostics.frameRate.toFixed(2)} fps`,
+                    : t("player.diag.fps", { value: player.diagnostics.frameRate.toFixed(2) }),
                   player.diagnostics.droppedFrames == null
                     ? null
-                    : `${player.diagnostics.droppedFrames} dropped frames`,
+                    : t("player.diag.droppedFrames", { count: player.diagnostics.droppedFrames }),
                   player.diagnostics.decoderDroppedFrames
-                    ? `${player.diagnostics.decoderDroppedFrames} dec dropped`
+                    ? t("player.diag.decoderDropped", { count: player.diagnostics.decoderDroppedFrames })
                     : null,
                   player.diagnostics.mistimedFrames
-                    ? `${player.diagnostics.mistimedFrames} mistimed`
+                    ? t("player.diag.mistimed", { count: player.diagnostics.mistimedFrames })
                     : null,
                   player.diagnostics.avsyncMs == null
                     ? null
-                    : `A/V ${player.diagnostics.avsyncMs.toFixed(1)} ms`,
+                    : t("player.diag.avsync", { value: player.diagnostics.avsyncMs.toFixed(1) }),
                   player.diagnostics.vsyncJitter == null
                     ? null
-                    : `jitter ${(player.diagnostics.vsyncJitter * 100).toFixed(2)}%`,
+                    : t("player.diag.jitter", { value: (player.diagnostics.vsyncJitter * 100).toFixed(2) }),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </div>
             )}
-            <div>{chapters.length} chapters · {segments.length} skip regions</div>
+            <div>{t("player.diag.chaptersAndSegments", { chapters: chapters.length, segments: segments.length })}</div>
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -656,9 +676,9 @@ function ActivePlayerBar({
       <Button
         variant="secondary"
         size="icon"
-        title={withShortcuts("Toggle fullscreen", [], [comfort?.fullscreenKey])}
-        aria-label="Toggle fullscreen"
-        onClick={() => send({ command: "toggle-fullscreen" }, "Fullscreen toggled")}
+        title={withShortcuts(t("player.fullscreenToggle"), [], [comfort?.fullscreenKey], i18n)}
+        aria-label={t("player.fullscreenToggle")}
+        onClick={() => send({ command: "toggle-fullscreen" }, t("player.fullscreenToggled"))}
         className="hidden sm:inline-flex"
       >
         <Maximize className="size-4" />
@@ -666,22 +686,22 @@ function ActivePlayerBar({
 
       <DropdownMenu onOpenChange={onMenuOpenChange}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" title="More playback controls" aria-label="More playback controls" className="2xl:hidden">
+          <Button variant="ghost" size="icon" title={t("player.moreControls")} aria-label={t("player.moreControls")} className="2xl:hidden">
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" sideOffset={10} className="w-64">
-          <DropdownMenuItem onSelect={() => relativeSeek(-seekBackMs)}>Back {seekBackSeconds} seconds</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => relativeSeek(seekForwardMs)}>Forward {seekForwardSeconds} seconds</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => relativeSeek(-seekBackMs)}>{t("player.backSeconds", { seconds: seekBackSeconds })}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => relativeSeek(seekForwardMs)}>{t("player.forwardSeconds", { seconds: seekForwardSeconds })}</DropdownMenuItem>
           <DropdownMenuItem disabled={!neighbors.data?.previous} onSelect={() => itemId && neighborPlayback.mutate({ itemId, direction: "previous" })}>
-            Previous episode
+            {t("player.previousEpisode")}
           </DropdownMenuItem>
           <DropdownMenuItem disabled={!neighbors.data?.next} onSelect={() => itemId && neighborPlayback.mutate({ itemId, direction: "next" })}>
-            Next episode
+            {t("player.nextEpisode")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Volume</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger>{t("player.volume")}</DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-56 p-3">
               <div className="flex items-center gap-3">
                 <VolumeControl
@@ -695,11 +715,11 @@ function ActivePlayerBar({
               </div>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-          {audioTracks.length > 1 && <TrackSubmenu label="Audio track" {...audioChoices} />}
-          {subtitleTracks.length > 0 && <TrackSubmenu label="Subtitles" {...subtitleChoices} />}
+          {audioTracks.length > 1 && <TrackSubmenu label={t("player.audioTrack")} {...audioChoices} />}
+          {subtitleTracks.length > 0 && <TrackSubmenu label={t("player.subtitles")} {...subtitleChoices} />}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => send({ command: "stop" })}>
-            Stop playback
+            {t("player.stopPlayback")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

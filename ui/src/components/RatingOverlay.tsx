@@ -1,4 +1,5 @@
 import type { ItemRatings, ItemSummary } from "@/lib/api"
+import { useT } from "@/lib/i18n"
 import { useCardRatings, type DisplayRating } from "@/lib/rating-context"
 import { RatingSourceIcon } from "@/components/RatingSourceIcon"
 
@@ -18,12 +19,13 @@ function RatingReadoutView({
   variant: "card" | "detail"
   topRightOccupied?: boolean
 }) {
+  const t = useT()
   if (!ratingItem || ratings.length === 0) return null
   const originLabel = "MDBList"
   return (
     <dl
       className={variant === "card" ? "card-rating-readout" : "detail-rating-readout"}
-      aria-label={`Ratings for ${itemName}`}
+      aria-label={t("ratings.ariaLabel", { name: itemName })}
       data-rating-origin={ratingItem.origin}
       data-stale={ratingItem.stale || undefined}
       data-ribbon={variant === "card" && topRightOccupied ? true : undefined}
@@ -32,10 +34,12 @@ function RatingReadoutView({
         <div
           key={rating.sourceId}
           className="rating-readout-value"
-          title={`${definition.label}: ${accessibleValue} · via ${originLabel}${ratingItem.stale ? " · cached" : ""}`}
+          title={ratingItem.stale
+            ? t("ratings.viaTitleCached", { label: definition.label, value: accessibleValue, origin: originLabel })
+            : t("ratings.viaTitle", { label: definition.label, value: accessibleValue, origin: originLabel })}
         >
           <dt className="sr-only">{definition.label}</dt>
-          <dd aria-label={`${definition.label} rating ${accessibleValue}`}>
+          <dd aria-label={t("ratings.itemAria", { label: definition.label, value: accessibleValue })}>
             <RatingSourceIcon sourceId={rating.sourceId} />
             <span>{formatted}</span>
           </dd>

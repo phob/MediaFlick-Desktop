@@ -37,13 +37,14 @@ const { values: options, positionals } = parseArgs({
     "log-level": { type: "string", default: "debug" },
     seed: { type: "string" },
     "seed-data": { type: "string" },
+    "locale-file": { type: "string" },
     "keep-profile": { type: "boolean", default: false },
     "services-down": { type: "boolean", default: false },
     "negative-control": { type: "string" },
   },
 })
 const [driveArg] = positionals
-if (!driveArg) throw new Error("usage: just verify <drive> [--run-id ID] [--timeout SECONDS] [--url SERVER | --account SERVER [--signed-out] | --login SERVER] [--log-level FILTER] [--seed DIR] [--seed-data DIR] [--keep-profile] [--services-down] [--negative-control NAME]")
+if (!driveArg) throw new Error("usage: just verify <drive> [--run-id ID] [--timeout SECONDS] [--url SERVER | --account SERVER [--signed-out] | --login SERVER] [--log-level FILTER] [--seed DIR] [--seed-data DIR] [--locale-file PATH] [--keep-profile] [--services-down] [--negative-control NAME]")
 const drivePath = /[\\/]|\.mjs$/.test(driveArg) ? path.resolve(driveArg) : path.join(import.meta.dirname, "..", "drives", `${driveArg}.mjs`)
 if (!existsSync(drivePath)) throw new Error(`no drive at ${drivePath}`)
 const driveName = path.basename(drivePath, ".mjs")
@@ -173,6 +174,7 @@ function within(promise, ms, onTimeout) {
 let child
 let app
 let currentPort
+let activeLocaleFile = options["locale-file"] ? path.resolve(options["locale-file"]) : null
 
 async function launch() {
   const port = await freePort()
@@ -180,6 +182,7 @@ async function launch() {
   const args = ["--remote-debugging-port", String(port), "--log-level", options["log-level"]]
   const url = options.url ?? login ?? (signedOut ? account.serverUrl : null)
   if (url) args.push("--url", url)
+  if (activeLocaleFile) args.push("--locale-file", activeLocaleFile)
   child = spawn(exe, args, { cwd: buildDir, env, stdio: "ignore" })
   const exited = new Promise((resolve) => child.once("exit", (code, signal) => resolve({ code, signal })))
   child.exited = exited
@@ -304,10 +307,13 @@ async function teardown() {
   if (leftovers.length) result.leftovers = leftovers
 }
 
-async function relaunch() {
+async function relaunch(relaunchOptions = {}) {
   const { exit, leftovers } = await closeApp()
   if (exit !== "coordinated" || leftovers.length) throw new Error(`relaunch: the app exited ${exit}${leftovers.length ? ` and left ${JSON.stringify(leftovers)}` : ""}`)
-  log(`relaunching on the same profile (exit: ${exit})`)
+  if (relaunchOptions && Object.hasOwn(relaunchOptions, "localeFile")) {
+    activeLocaleFile = relaunchOptions.localeFile ? path.resolve(relaunchOptions.localeFile) : null
+  }
+  log(`relaunching on the same profile (exit: ${exit})${activeLocaleFile ? ` with --locale-file ${activeLocaleFile}` : ""}`)
   await doctor(await launch(), "doctor-relaunch.json")
   return app
 }

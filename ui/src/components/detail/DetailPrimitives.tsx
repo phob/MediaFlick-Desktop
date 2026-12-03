@@ -4,6 +4,7 @@ import { Link, type To } from "react-router-dom"
 import { BackLink } from "@/components/NavigationHistory"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 export function DetailPageSkeleton() {
@@ -103,9 +104,10 @@ export function DetailPeopleRail({
   heading,
   entries,
 }: {
-  heading: "Cast" | "Crew"
+  heading: string
   entries: DetailPersonEntry[]
 }) {
+  const { t } = useI18n()
   if (!entries.length) return null
   return (
     <section className="flex min-w-0 flex-col gap-4">
@@ -115,7 +117,7 @@ export function DetailPeopleRail({
           <Link
             key={entry.key}
             to={entry.to}
-            aria-label={`Find titles with ${entry.name}`}
+            aria-label={t("detail.findTitlesWith", { name: entry.name })}
             className="flex w-28 shrink-0 flex-col items-center gap-2 rounded-media text-center outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Headshot entry={entry} />

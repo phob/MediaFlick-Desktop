@@ -12,6 +12,7 @@ import {
 } from "@/lib/api"
 import { artworkShape } from "@/lib/artwork"
 import { formatRemaining } from "@/lib/format"
+import { useI18n, type Translator } from "@/lib/i18n"
 import { usePreview } from "@/lib/preview"
 import { isCatalogKind } from "@/lib/libraries"
 import { useDetailNavigationState } from "@/hooks/use-detail-navigation-state"
@@ -37,7 +38,7 @@ function useTechnicalVisibility() {
   return { observe: setElement, visible }
 }
 
-function subtitleFor(item: ItemSummary) {
+function subtitleFor(item: ItemSummary, i18n: Translator) {
   if (item.kind === "Episode") {
     const season = item.parentIndexNumber
     const episode = item.indexNumber
@@ -45,7 +46,7 @@ function subtitleFor(item: ItemSummary) {
     return [item.seriesName, code].filter(Boolean).join(" · ")
   }
   if (item.kind === "Series" && item.childCount) {
-    return `${item.childCount} ${item.childCount === 1 ? "season" : "seasons"}`
+    return i18n.tPlural("mediaCard.seasonCount", item.childCount)
   }
   return item.year ? String(item.year) : ""
 }
@@ -65,15 +66,17 @@ export const MediaCard = memo(function MediaCard({
   preview?: boolean
   interactive?: boolean
 }) {
+  const i18n = useI18n()
+  const { locale, t, tPlural } = i18n
   const protectedEpisode = useSpoilerProtection(originalItem)
-  const item = protectedEpisode ? concealEpisode(originalItem) : originalItem
+  const item = protectedEpisode ? concealEpisode(originalItem, i18n) : originalItem
   const navigationState = useDetailNavigationState()
   const catalogItem = isCatalogKind(item.kind)
   const { handlers, expanded, previewsEnabled } = usePreview(item, preview && catalogItem)
   const { observe: observeTechnical, visible: technicalVisible } = useTechnicalVisibility()
   const progress = progressFraction(item)
-  const subtitle = subtitleFor(item)
-  const remaining = landscape ? formatRemaining(item.positionTicks, item.runtimeTicks) : null
+  const subtitle = subtitleFor(item, i18n)
+  const remaining = landscape ? formatRemaining(item.positionTicks, item.runtimeTicks, i18n) : null
   const [imageIndex, setImageIndex] = useState(0)
   const images = protectedEpisode ? [] : landscape
     ? landscapeImageCandidates(item)
@@ -115,12 +118,12 @@ export const MediaCard = memo(function MediaCard({
             <div
               id={unplayedId}
               data-unplayed-count={unplayed}
-              title={`${unplayed} unwatched ${unplayed === 1 ? "episode" : "episodes"}`}
+              title={tPlural("mediaCard.unwatchedEpisodes", unplayed)}
               className="data-label min-w-6 bg-primary px-1.5 py-1 text-center leading-none text-primary-foreground"
             >
-              <span aria-hidden="true">{unplayed.toLocaleString()}</span>
+              <span aria-hidden="true">{unplayed.toLocaleString(locale)}</span>
               <span className="sr-only">
-                {unplayed} unwatched {unplayed === 1 ? "episode" : "episodes"}
+                {tPlural("mediaCard.unwatchedEpisodes", unplayed)}
               </span>
             </div>
           )}
@@ -130,7 +133,7 @@ export const MediaCard = memo(function MediaCard({
       {(progress > 0 || item.played) && (
         <div
           className="absolute inset-x-0 bottom-0 z-[7] h-[3px] bg-scrim/65"
-          title={progress > 0 ? undefined : "Watched"}
+          title={progress > 0 ? undefined : t("mediaCard.watched")}
         >
           <div className="h-full bg-primary" style={{ width: `${(progress || 1) * 100}%` }} />
         </div>
@@ -178,7 +181,7 @@ export const MediaCard = memo(function MediaCard({
           <Link
             to={detailPath}
             state={navigationState}
-            aria-label={`Open details for ${item.name}`}
+            aria-label={t("mediaCard.openDetailsAria", { name: item.name })}
             aria-describedby={unplayed > 0 ? unplayedId : undefined}
             className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >

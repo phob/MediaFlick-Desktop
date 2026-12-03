@@ -601,8 +601,8 @@ export function createHarness({ app: firstApp, currentChild, evidence, configDir
     return exit
   }
 
-  async function relaunch() {
-    app = await relaunchApp()
+  async function relaunch(options) {
+    app = await relaunchApp(options)
   }
 
   async function reconnect(accept, options) {

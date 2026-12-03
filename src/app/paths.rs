@@ -84,6 +84,10 @@ pub fn trickplay_cache_dir() -> PathBuf {
     app_data_dir().join("trickplay-cache")
 }
 
+pub fn locale_override_path() -> PathBuf {
+    app_data_dir().join("locales").join("override.json")
+}
+
 #[cfg(test)]
 mod tests {
     use super::trusted_root;

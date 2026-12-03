@@ -12,100 +12,102 @@ import {
 } from "@/components/ui/dialog"
 import type { CompanionStatus } from "@/lib/api"
 import { companionMissing, useCompanionCapabilities } from "@/lib/companion"
+import { useT, type TranslationKey } from "@/lib/i18n"
 import { useCompanion } from "@/lib/integration-queries"
 import { useStatus } from "@/lib/session-queries"
 import { useCloseWhatsNew, useWhatsNew } from "@/lib/whats-new"
 
 type Entry = {
-  title: string
-  text: string
-  link?: { to: string; label: string }
+  titleKey: TranslationKey
+  textKey: TranslationKey
+  link?: { to: string; labelKey: TranslationKey }
 }
 
 type CompanionEntry = Entry & { capability: string }
 
 const COMPANION_FEATURES: readonly CompanionEntry[] = [
   {
-    title: "Discover and request",
-    text: "Browse trending, popular and upcoming films and series, filter by genre, decade, studio or network, and request what you don't have through Seerr. Requests follows each one until it reaches your library.",
-    link: { to: "/discover", label: "Discover" },
+    titleKey: "whatsNew.companion.discover.title",
+    textKey: "whatsNew.companion.discover.text",
+    link: { to: "/discover", labelKey: "whatsNew.companion.discover.link" },
     capability: "seerr",
   },
   {
-    title: "Upcoming releases",
-    text: "See what Sonarr and Radarr have coming, by day or by month, and what is already downloaded.",
-    link: { to: "/calendar", label: "Releases" },
+    titleKey: "whatsNew.companion.releases.title",
+    textKey: "whatsNew.companion.releases.text",
+    link: { to: "/calendar", labelKey: "whatsNew.companion.releases.link" },
     capability: "calendar",
   },
   {
-    title: "Ratings on every card",
-    text: "Pick the scores your cards show from MDBList, such as IMDb, Rotten Tomatoes, Metacritic or Letterboxd, in Discover too.",
-    link: { to: "/settings/appearance", label: "Rating sources" },
+    titleKey: "whatsNew.companion.ratings.title",
+    textKey: "whatsNew.companion.ratings.text",
+    link: { to: "/settings/appearance", labelKey: "whatsNew.companion.ratings.link" },
     capability: "ratings-v1",
   },
   {
-    title: "Movie franchises",
-    text: "Every TMDB movie franchise you own a part of, in release order, with the films you're missing.",
-    link: { to: "/collections/franchises", label: "Movie Franchises" },
+    titleKey: "whatsNew.companion.franchises.title",
+    textKey: "whatsNew.companion.franchises.text",
+    link: { to: "/collections/franchises", labelKey: "whatsNew.companion.franchises.link" },
     capability: "franchise-memberships-v1",
   },
   {
-    title: "My Collections",
-    text: "Make your own collections from templates such as trending or streaming services, or from a public MDBList list, with your own poster.",
-    link: { to: "/collections/mine", label: "My Collections" },
+    titleKey: "whatsNew.companion.myCollections.title",
+    textKey: "whatsNew.companion.myCollections.text",
+    link: { to: "/collections/mine", labelKey: "whatsNew.companion.myCollections.link" },
     capability: "collection-experience-v1",
   },
 ]
 
 const MEDIAFLICK_FEATURES: readonly Entry[] = [
   {
-    title: "Instant search",
-    text: "Your library is kept on this device, so search answers as you type, across titles, original titles and genres.",
+    titleKey: "whatsNew.mediaflick.instantSearch.title",
+    textKey: "whatsNew.mediaflick.instantSearch.text",
   },
   {
-    title: "Spoiler protection",
-    text: "Hide the images, names and summaries of episodes you haven't watched.",
-    link: { to: "/settings/viewing", label: "Viewing settings" },
+    titleKey: "whatsNew.mediaflick.spoilers.title",
+    textKey: "whatsNew.mediaflick.spoilers.text",
+    link: { to: "/settings/viewing", labelKey: "whatsNew.mediaflick.spoilers.link" },
   },
   {
-    title: "Letterboxd",
-    text: "Connect Letterboxd profiles to see their ratings and reviews on movie pages.",
-    link: { to: "/settings/integrations/letterboxd", label: "Letterboxd settings" },
+    titleKey: "whatsNew.mediaflick.letterboxd.title",
+    textKey: "whatsNew.mediaflick.letterboxd.text",
+    link: { to: "/settings/integrations/letterboxd", labelKey: "whatsNew.mediaflick.letterboxd.link" },
   },
   {
-    title: "Your Home",
-    text: "Add genre shelves and a Because you watched shelf, and arrange Home the way you like.",
-    link: { to: "/settings/home", label: "Home settings" },
+    titleKey: "whatsNew.mediaflick.home.title",
+    textKey: "whatsNew.mediaflick.home.text",
+    link: { to: "/settings/home", labelKey: "whatsNew.mediaflick.home.link" },
   },
   {
-    title: "Trailers and previews",
-    text: "Home opens on a billboard that plays trailers, and posters show a preview when you hover them.",
-    link: { to: "/settings/appearance", label: "Appearance settings" },
+    titleKey: "whatsNew.mediaflick.trailers.title",
+    textKey: "whatsNew.mediaflick.trailers.text",
+    link: { to: "/settings/appearance", labelKey: "whatsNew.mediaflick.trailers.link" },
   },
 ]
 
 const SINCE_0_1_6: readonly Entry[] = [
   {
-    title: "Signed in again",
-    text: "MediaFlick now signs in to Jellyfin itself, so this device asked you to sign in once more.",
+    titleKey: "whatsNew.since016.signedInAgain.title",
+    textKey: "whatsNew.since016.signedInAgain.text",
   },
   {
-    title: "MPC-HC is gone",
-    text: "If you played with MPC-HC, MediaFlick now uses its built-in player. You can choose External mpv instead.",
-    link: { to: "/settings/client/player", label: "Player settings" },
+    titleKey: "whatsNew.since016.mpchcGone.title",
+    textKey: "whatsNew.since016.mpchcGone.text",
+    link: { to: "/settings/client/player", labelKey: "whatsNew.since016.mpchcGone.link" },
   },
   {
-    title: "Jellyfin versions",
-    text: "MediaFlick needs Jellyfin 10.11.0 or newer. MediaFlick Companion needs Jellyfin 12.0.0 or newer.",
-    link: { to: "/settings/integrations/companion", label: "Companion settings" },
+    titleKey: "whatsNew.since016.jellyfinVersions.title",
+    textKey: "whatsNew.since016.jellyfinVersions.text",
+    link: { to: "/settings/integrations/companion", labelKey: "whatsNew.since016.jellyfinVersions.link" },
   },
   {
-    title: "Music, audiobooks and books",
-    text: "Albums and audiobooks play in the app, books open in its reader, and every Jellyfin library has its own page in the sidebar.",
+    titleKey: "whatsNew.since016.audioBooks.title",
+    textKey: "whatsNew.since016.audioBooks.text",
   },
 ]
 
 export function WhatsNewDialog() {
+  const t = useT()
   const { data: status } = useStatus()
   const signedIn = Boolean(status?.authenticated)
   const whatsNew = useWhatsNew(signedIn)
@@ -127,23 +129,21 @@ export function WhatsNewDialog() {
     <Dialog open={!closed} onOpenChange={(open) => { if (!open) dismiss() }}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>What's new since MediaFlick 0.1.6</DialogTitle>
-          <DialogDescription>
-            MediaFlick now has its own interface instead of Jellyfin Web, with things Jellyfin Web doesn't offer.
-          </DialogDescription>
+          <DialogTitle>{t("whatsNew.title")}</DialogTitle>
+          <DialogDescription>{t("whatsNew.description")}</DialogDescription>
         </DialogHeader>
-        <Section id="whats-new-with-companion" title="With MediaFlick Companion">
+        <Section id="whats-new-with-companion" title={t("whatsNew.section.withCompanion")}>
           <Entries entries={companionFeatures} onFollow={dismiss} />
           <CompanionNote companion={companion} administrator={Boolean(status?.administrator)} />
         </Section>
-        <Section id="whats-new-mediaflick" title="Built into MediaFlick">
+        <Section id="whats-new-mediaflick" title={t("whatsNew.section.mediaflick")}>
           <Entries entries={MEDIAFLICK_FEATURES} onFollow={dismiss} />
         </Section>
-        <Section id="whats-new-since" title="Changed since 0.1.6">
+        <Section id="whats-new-since" title={t("whatsNew.section.since016")}>
           <Entries entries={SINCE_0_1_6} onFollow={dismiss} />
         </Section>
         <DialogFooter>
-          <Button onClick={dismiss}>Got it</Button>
+          <Button onClick={dismiss}>{t("whatsNew.gotIt")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -160,15 +160,16 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 function Entries({ entries, onFollow }: { entries: readonly Entry[]; onFollow: () => void }) {
+  const t = useT()
   return (
     <ul className="grid gap-4">
       {entries.map((entry) => (
-        <li key={entry.title}>
-          <h4 className="font-medium">{entry.title}</h4>
-          <p className="mt-1 text-sm text-muted-foreground">{entry.text}</p>
+        <li key={entry.titleKey}>
+          <h4 className="font-medium">{t(entry.titleKey)}</h4>
+          <p className="mt-1 text-sm text-muted-foreground">{t(entry.textKey)}</p>
           {entry.link && (
             <Button asChild variant="link" className="h-auto p-0">
-              <Link to={entry.link.to} onClick={onFollow}>{entry.link.label}</Link>
+              <Link to={entry.link.to} onClick={onFollow}>{t(entry.link.labelKey)}</Link>
             </Button>
           )}
         </li>
@@ -178,32 +179,23 @@ function Entries({ entries, onFollow }: { entries: readonly Entry[]; onFollow: (
 }
 
 function CompanionNote({ companion, administrator }: { companion: CompanionStatus | undefined; administrator: boolean }) {
+  const t = useT()
   if (companion?.compatible) {
-    return <p className="text-sm text-muted-foreground">Your Jellyfin server has MediaFlick Companion.</p>
+    return <p className="text-sm text-muted-foreground">{t("whatsNew.companionNote.compatible")}</p>
   }
   if (companion?.serverTooOld) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        These come with MediaFlick Companion, which needs Jellyfin 12.0.0 or newer.
-      </p>
-    )
+    return <p className="text-sm text-muted-foreground">{t("whatsNew.companionNote.serverTooOld")}</p>
   }
   if (!companionMissing(companion)) {
-    return <p className="text-sm text-muted-foreground">These come with MediaFlick Companion on your Jellyfin server.</p>
+    return <p className="text-sm text-muted-foreground">{t("whatsNew.companionNote.installed")}</p>
   }
   if (!administrator) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Your server administrator can add MediaFlick Companion to turn these on.
-      </p>
-    )
+    return <p className="text-sm text-muted-foreground">{t("whatsNew.companionNote.nonAdmin")}</p>
   }
   return (
     <section aria-labelledby="whats-new-companion" className="grid gap-2 rounded-md border p-4">
-      <h4 id="whats-new-companion" className="font-medium">Add MediaFlick Companion</h4>
-      <p className="text-sm text-muted-foreground">
-        You administer this Jellyfin server. Install the MediaFlick Companion plugin to turn these on.
-      </p>
+      <h4 id="whats-new-companion" className="font-medium">{t("whatsNew.companionNote.adminTitle")}</h4>
+      <p className="text-sm text-muted-foreground">{t("whatsNew.companionNote.adminDescription")}</p>
       <div>
         <CompanionGuideLink />
       </div>

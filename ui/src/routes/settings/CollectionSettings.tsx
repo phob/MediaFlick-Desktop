@@ -51,6 +51,7 @@ import {
   type Status,
 } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
+import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { jsonString, sameJson } from "@/lib/json"
 import { queryKeys } from "@/lib/query-client"
 import {
@@ -79,29 +80,29 @@ import {
   SignInRequired,
 } from "./shared"
 
-const CATEGORY_LABELS = {
-  trending: "Trending",
-  popular: "Popular",
-  streamingServices: "Streaming services",
-  topRated: "Top rated",
-  inTheaters: "In theaters",
-  upcoming: "Upcoming",
-  onAir: "On air",
-  editorial: "Editorial",
-  custom: "Custom",
-} satisfies Record<CollectionCategory, string>
+const CATEGORY_LABEL_KEYS = {
+  trending: "settings.collections.category.trending",
+  popular: "settings.collections.category.popular",
+  streamingServices: "settings.collections.category.streamingServices",
+  topRated: "settings.collections.category.topRated",
+  inTheaters: "settings.collections.category.inTheaters",
+  upcoming: "settings.collections.category.upcoming",
+  onAir: "settings.collections.category.onAir",
+  editorial: "settings.collections.category.editorial",
+  custom: "settings.collections.category.custom",
+} satisfies Record<CollectionCategory, TranslationKey>
 
-function providerLabel(profile: Pick<CollectionProfileDraft, "source">) {
-  if (profile.source.kind === "mdbListPublicList") return "MDBList"
-  if (profile.source.kind === "tmdbCollection" || profile.source.kind === "tmdbDiscover") return "TMDB"
-  return "Unavailable"
+function providerLabel(profile: Pick<CollectionProfileDraft, "source">, i18n: Translator) {
+  if (profile.source.kind === "mdbListPublicList") return i18n.t("settings.collections.provider.mdblist")
+  if (profile.source.kind === "tmdbCollection" || profile.source.kind === "tmdbDiscover") return i18n.t("settings.collections.provider.tmdb")
+  return i18n.t("settings.collections.provider.unavailable")
 }
 
-function sourceLabel(profile: Pick<CollectionProfileDraft, "source">) {
-  if (profile.source.kind === "tmdbCollection") return "Exact collection"
-  if (profile.source.kind === "mdbListPublicList") return "Public list"
-  if (profile.source.kind === "tmdbDiscover") return "Discover"
-  return "Unsupported source"
+function sourceLabel(profile: Pick<CollectionProfileDraft, "source">, i18n: Translator) {
+  if (profile.source.kind === "tmdbCollection") return i18n.t("settings.collections.source.exactCollection")
+  if (profile.source.kind === "mdbListPublicList") return i18n.t("settings.collections.source.publicList")
+  if (profile.source.kind === "tmdbDiscover") return i18n.t("settings.collections.source.discover")
+  return i18n.t("settings.collections.source.unsupported")
 }
 
 function draftFromTemplate(template: CollectionTemplate): CollectionProfileDraft {
@@ -127,59 +128,60 @@ function resultSignature(profile: CollectionProfileDraft) {
   })
 }
 
-const GENERAL_DESCRIPTION = "Choose which collection experience this account sees."
-
 function GeneralSettings({ draft, onChange }: {
   draft: CollectionSettingsDraft | null
   onChange: (draft: CollectionSettingsDraft) => void
 }) {
+  const { t } = useI18n()
   const query = useCollectionSettings()
   const settings = query.data
+  const description = t("settings.collections.general.description")
   if (query.isError && !settings) {
     return (
-      <Section title="General" description={GENERAL_DESCRIPTION}>
-        <p className="text-sm text-destructive" role="alert">Collection settings could not be loaded.</p>
-        <Button variant="outline" onClick={() => void query.refetch()}>Try again</Button>
+      <Section title={t("settings.collections.general.title")} description={description}>
+        <p className="text-sm text-destructive" role="alert">{t("settings.collections.general.loadError")}</p>
+        <Button variant="outline" onClick={() => void query.refetch()}>{t("common.tryAgain")}</Button>
       </Section>
     )
   }
   const loading = !settings || !draft
   return (
-    <Section title="General" description={GENERAL_DESCRIPTION}>
+    <Section title={t("settings.collections.general.title")} description={description}>
       {settings?.recovery && (
         <RecoveryNotice>
-          Damaged collection settings were moved aside
-          {settings.recovery.restoredBackup ? " and the backup was restored." : ". Defaults are in use."}
+          {settings.recovery.restoredBackup
+            ? t("settings.collections.general.recoveredRestored")
+            : t("settings.collections.general.recoveredDefaults")}
         </RecoveryNotice>
       )}
       <SettingsRow
         controlId="collection-mode"
-        title="Mode"
-        description="MediaFlick adds Movie Franchises and My Collections. Jellyfin shows the collections set up on your Jellyfin server."
+        title={t("settings.collections.general.modeTitle")}
+        description={t("settings.collections.general.modeDescription")}
       >
         <SelectField
           id="collection-mode"
           aria-describedby="collection-mode-help"
-          label="Collection mode"
-          placeholder="Loading…"
+          label={t("settings.collections.general.modeLabel")}
+          placeholder={t("settings.collections.general.loading")}
           disabled={loading}
           value={draft?.modeSelection ?? ""}
           onValueChange={(modeSelection) => { if (draft) onChange({ ...draft, modeSelection }) }}
           options={[
-            { value: "mediaFlick", label: "MediaFlick", disabled: !settings?.mediaFlickAvailable },
-            { value: "jellyfin", label: "Jellyfin" },
+            { value: "mediaFlick", label: t("settings.collections.general.modeMediaFlick"), disabled: !settings?.mediaFlickAvailable },
+            { value: "jellyfin", label: t("settings.collections.general.modeJellyfin") },
           ]}
         />
       </SettingsRow>
       <SettingsRow
         controlId="collection-general-unreleased"
-        title="Include unreleased titles"
-        description="Show future and undated missing movies in Movie Franchises."
+        title={t("settings.collections.general.includeUnreleasedTitle")}
+        description={t("settings.collections.general.includeUnreleasedDescription")}
       >
         <Switch
           id="collection-general-unreleased"
           aria-describedby="collection-general-unreleased-help"
-          aria-label="Include unreleased titles"
+          aria-label={t("settings.collections.general.includeUnreleasedTitle")}
           checked={draft?.includeUnreleased ?? false}
           disabled={loading}
           onCheckedChange={(includeUnreleased) => { if (draft) onChange({ ...draft, includeUnreleased }) }}
@@ -196,6 +198,8 @@ function ConfiguredProfiles({ profileIds, deletedProfileIds, onProfileIdsChange,
   onDeletedProfileIdsChange: (deletedProfileIds: string[]) => void
   onEdit: (profile: CollectionProfile) => void
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const query = useCollectionProfiles()
   const settings = useCollectionSettings()
   const byId = new Map(query.data?.profiles.map((profile) => [profile.id, profile]))
@@ -211,26 +215,26 @@ function ConfiguredProfiles({ profileIds, deletedProfileIds, onProfileIdsChange,
     onProfileIdsChange(next)
   }
   return (
-    <Section title="Configured My Collections" description="Order, edit, or remove the collections saved for this account.">
+    <Section title={t("settings.collections.configured.title")} description={t("settings.collections.configured.description")}>
       {query.isError ? (
         <div className="flex flex-col items-start gap-2">
-          <p className="text-sm text-destructive" role="alert">Configured collections could not be loaded.</p>
-          <Button variant="outline" onClick={() => void query.refetch()}>Try again</Button>
+          <p className="text-sm text-destructive" role="alert">{t("settings.collections.configured.loadError")}</p>
+          <Button variant="outline" onClick={() => void query.refetch()}>{t("common.tryAgain")}</Button>
         </div>
       ) : !profiles.length ? (
-        <p className="text-sm text-muted-foreground">No collections are configured.</p>
+        <p className="text-sm text-muted-foreground">{t("settings.collections.configured.empty")}</p>
       ) : profiles.map((profile) => deletedProfileIds.includes(profile.id) ? (
         <PendingRow
           key={profile.id}
           title={profile.title}
-          note="Will be deleted when you save"
+          note={t("settings.collections.configured.pendingDeleteNote")}
           action={(
             <Button
               variant="outline"
-              aria-label={`Undo deletion of ${profile.title}`}
+              aria-label={t("settings.collections.configured.undoDeleteAria", { title: profile.title })}
               onClick={() => onDeletedProfileIdsChange(deletedProfileIds.filter((id) => id !== profile.id))}
             >
-              Undo
+              {t("settings.collections.undo")}
             </Button>
           )}
         />
@@ -239,17 +243,17 @@ function ConfiguredProfiles({ profileIds, deletedProfileIds, onProfileIdsChange,
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{profile.title}</div>
             <div className="mt-1 flex flex-wrap gap-1">
-              <Badge variant="outline">{providerLabel(profile)}</Badge>
-              <Badge variant="outline">{sourceLabel(profile)}</Badge>
-              <span className="text-xs text-muted-foreground">Template {profile.template.id}</span>
+              <Badge variant="outline">{providerLabel(profile, i18n)}</Badge>
+              <Badge variant="outline">{sourceLabel(profile, i18n)}</Badge>
+              <span className="text-xs text-muted-foreground">{t("settings.collections.configured.templateId", { id: profile.template.id })}</span>
             </div>
             {query.data?.errors?.[profile.id] && <p className="mt-1 text-xs text-destructive">{query.data.errors[profile.id]}</p>}
           </div>
           <div className="flex gap-1">
-            <Button size="icon" variant="ghost" disabled={disabled || kept.indexOf(profile) === 0} aria-label={`Move ${profile.title} up`} onClick={() => reorder(kept.indexOf(profile), kept.indexOf(profile) - 1)}><ArrowUp /></Button>
-            <Button size="icon" variant="ghost" disabled={disabled || kept.indexOf(profile) === kept.length - 1} aria-label={`Move ${profile.title} down`} onClick={() => reorder(kept.indexOf(profile), kept.indexOf(profile) + 1)}><ArrowDown /></Button>
-            <Button size="icon" variant="ghost" disabled={disabled || Boolean(query.data?.errors?.[profile.id])} aria-label={`Edit ${profile.title}`} onClick={() => onEdit(profile)}><Pencil /></Button>
-            <Button size="icon" variant="ghost" disabled={disabled} aria-label={`Delete ${profile.title}`} onClick={() => onDeletedProfileIdsChange([...deletedProfileIds, profile.id])}><Trash2 /></Button>
+            <Button size="icon" variant="ghost" disabled={disabled || kept.indexOf(profile) === 0} aria-label={t("settings.collections.configured.moveUpAria", { title: profile.title })} onClick={() => reorder(kept.indexOf(profile), kept.indexOf(profile) - 1)}><ArrowUp /></Button>
+            <Button size="icon" variant="ghost" disabled={disabled || kept.indexOf(profile) === kept.length - 1} aria-label={t("settings.collections.configured.moveDownAria", { title: profile.title })} onClick={() => reorder(kept.indexOf(profile), kept.indexOf(profile) + 1)}><ArrowDown /></Button>
+            <Button size="icon" variant="ghost" disabled={disabled || Boolean(query.data?.errors?.[profile.id])} aria-label={t("settings.collections.configured.editAria", { title: profile.title })} onClick={() => onEdit(profile)}><Pencil /></Button>
+            <Button size="icon" variant="ghost" disabled={disabled} aria-label={t("settings.collections.configured.deleteAria", { title: profile.title })} onClick={() => onDeletedProfileIdsChange([...deletedProfileIds, profile.id])}><Trash2 /></Button>
           </div>
         </div>
       ))}
@@ -266,46 +270,51 @@ function TemplateCatalog({
   disabled: boolean
   onAdd: (template: CollectionTemplate) => void
 }) {
+  const i18n = useI18n()
+  const { locale, t } = i18n
   const [search, setSearch] = useState("")
-  const normalized = search.trim().toLocaleLowerCase()
+  const normalized = search.trim().toLocaleLowerCase(locale)
   const matching = useMemo(
-    () => catalog.templates.filter(({ template }) => !normalized || `${template.title} ${template.description}`.toLocaleLowerCase().includes(normalized)),
-    [catalog.templates, normalized],
+    () => catalog.templates.filter(({ template }) => !normalized || `${template.title} ${template.description}`.toLocaleLowerCase(locale).includes(normalized)),
+    [catalog.templates, locale, normalized],
   )
   return (
-    <Section title="Template catalog" description="Templates are starting points. Saving one copies its current values into your account.">
+    <Section title={t("settings.collections.templates.title")} description={t("settings.collections.templates.description")}>
       <div className="relative max-w-md">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search templates" aria-label="Search templates" />
+        <Input className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("settings.collections.templates.searchPlaceholder")} aria-label={t("settings.collections.templates.searchPlaceholder")} />
       </div>
       {catalog.categories.map((category) => {
         const rows = matching.filter(({ template }) => template.category === category)
         if (!rows.length) return null
         return (
           <section key={category} className="flex flex-col gap-2">
-            <h3 className="font-medium">{CATEGORY_LABELS[category]}</h3>
+            <h3 className="font-medium">{t(CATEGORY_LABEL_KEYS[category])}</h3>
             <div className="grid gap-2 md:grid-cols-2">
-              {rows.map(({ template, available }) => (
-                <Button
-                  key={template.id}
-                  type="button"
-                  variant="outline"
-                  disabled={disabled || !available}
-                  onClick={() => onAdd(template)}
-                  className="h-auto min-w-0 justify-start rounded-lg p-3 text-left font-normal whitespace-normal"
-                >
-                  <div className="flex w-full min-w-0 gap-3">
-                    <CollectionTemplatePictogram category={template.category} pictogram={template.pictogram} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-medium">{template.title}</span>
-                        <Badge variant={available ? "outline" : "secondary"}>{available ? providerLabel(template) : `${providerLabel(template)} unavailable`}</Badge>
+              {rows.map(({ template, available }) => {
+                const provider = providerLabel(template, i18n)
+                return (
+                  <Button
+                    key={template.id}
+                    type="button"
+                    variant="outline"
+                    disabled={disabled || !available}
+                    onClick={() => onAdd(template)}
+                    className="h-auto min-w-0 justify-start rounded-lg p-3 text-left font-normal whitespace-normal"
+                  >
+                    <div className="flex w-full min-w-0 gap-3">
+                      <CollectionTemplatePictogram category={template.category} pictogram={template.pictogram} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-medium">{template.title}</span>
+                          <Badge variant={available ? "outline" : "secondary"}>{available ? provider : t("settings.collections.providerUnavailableBadge", { provider })}</Badge>
+                        </div>
+                        {template.description && <p className="mt-1 text-sm text-muted-foreground">{template.description}</p>}
                       </div>
-                      {template.description && <p className="mt-1 text-sm text-muted-foreground">{template.description}</p>}
                     </div>
-                  </div>
-                </Button>
-              ))}
+                  </Button>
+                )
+              })}
             </div>
           </section>
         )
@@ -325,6 +334,8 @@ function CollectionWizard({
   open: boolean
   onClose: () => void
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const cache = useQueryClient()
   const { data: status } = useStatus()
   const account = accountKey(status)
@@ -359,7 +370,7 @@ function CollectionWizard({
       void cache.invalidateQueries({ queryKey: queryKeys.homeSettings })
       void cache.invalidateQueries({ queryKey: queryKeys.home })
       if (!mounted.current) return
-      toast.success(profileId ? "Collection saved" : "Collection created")
+      toast.success(profileId ? t("settings.collections.wizard.savedToast") : t("settings.collections.wizard.createdToast"))
       onClose()
     },
     onError: (error: Error) => {
@@ -387,16 +398,16 @@ function CollectionWizard({
 
   const mediaTypeChoices = draft.source.kind === "mdbListPublicList"
     ? [
-        { value: "movie" as const, label: "Movie" },
-        { value: "series" as const, label: "Series" },
-        { value: "mixed" as const, label: "Mixed" },
+        { value: "movie" as const, label: t("kind.movie") },
+        { value: "series" as const, label: t("kind.series") },
+        { value: "mixed" as const, label: t("settings.collections.wizard.mediaType.mixed") },
       ]
     : draft.source.kind === "tmdbDiscover"
       ? [
-          { value: "movie" as const, label: "Movie" },
-          { value: "series" as const, label: "Series" },
+          { value: "movie" as const, label: t("kind.movie") },
+          { value: "series" as const, label: t("kind.series") },
         ]
-      : [{ value: "movie" as const, label: "Movie" }]
+      : [{ value: "movie" as const, label: t("kind.movie") }]
 
   const refreshesResults = !profileId || resultSignature(draft) !== resultSignature(initial ?? draft)
   const readOnly = !settings.data
@@ -460,7 +471,7 @@ function CollectionWizard({
       }
       setPreview(result)
     } catch (error) {
-      const failure = error instanceof Error ? error : new Error("Preview failed")
+      const failure = error instanceof Error ? error : new Error(t("settings.collections.wizard.previewFailed"))
       if (!mounted.current || previewRequest.current.generation !== generation || failure.name === "AbortError") return
       setPreviewError(failure.message)
       toastFailure(failure)
@@ -483,7 +494,7 @@ function CollectionWizard({
     cancelPoster()
     setPosterName(file.name)
     if (file.size === 0 || file.size > 10 * 1024 * 1024) {
-      setPosterError("Choose a PNG, JPEG, or WebP image between 1 byte and 10 MB.")
+      setPosterError(t("settings.collections.wizard.posterSizeError"))
       return
     }
     const controller = new AbortController()
@@ -495,7 +506,7 @@ function CollectionWizard({
       const result = await api.collections.uploadArtwork(bytes, controller.signal)
       if (!controller.signal.aborted) patch({ customPosterId: result.id })
     } catch (error) {
-      if (!controller.signal.aborted) setPosterError(error instanceof Error ? error.message : "Could not upload poster.")
+      if (!controller.signal.aborted) setPosterError(error instanceof Error ? error.message : t("settings.collections.wizard.posterUploadError"))
     } finally {
       if (posterRequest.current === controller) {
         posterRequest.current = null
@@ -562,17 +573,17 @@ function CollectionWizard({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{profileId ? "Edit collection" : "Add collection"}</DialogTitle>
-          <DialogDescription>Saving a new collection previews it first. Changing a result option clears the current preview.</DialogDescription>
+          <DialogTitle>{profileId ? t("settings.collections.wizard.editTitle") : t("settings.collections.wizard.addTitle")}</DialogTitle>
+          <DialogDescription>{t("settings.collections.wizard.description")}</DialogDescription>
         </DialogHeader>
-        {!providerAvailable && <p className="rounded-md border p-3 text-sm text-muted-foreground">{providerLabel(draft)} is not available on your server, so the result options are locked. You can still change and save the title, poster, and refresh schedule. Ask your server administrator to enable {providerLabel(draft)} in MediaFlick Companion.</p>}
+        {!providerAvailable && <p className="rounded-md border p-3 text-sm text-muted-foreground">{t("settings.collections.wizard.providerLocked", { provider: providerLabel(draft, i18n) })}</p>}
         <div className="grid gap-4 md:grid-cols-2">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="collection-title">Title</Label>
+            <Label htmlFor="collection-title">{t("settings.collections.wizard.titleLabel")}</Label>
             <Input id="collection-title" disabled={readOnly} value={draft.title} maxLength={120} onChange={(event) => patch({ title: event.target.value })} />
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="collection-media">Media type</Label>
+            <Label htmlFor="collection-media">{t("settings.collections.wizard.mediaType.label")}</Label>
             <Select
               value={draft.mediaType}
               disabled={readOnly || !providerAvailable || draft.source.kind === "tmdbCollection"}
@@ -591,17 +602,17 @@ function CollectionWizard({
             </Select>
           </div>
           <div className="flex flex-col gap-2 md:col-span-2">
-            <Label htmlFor="collection-description">Description</Label>
+            <Label htmlFor="collection-description">{t("settings.collections.wizard.descriptionLabel")}</Label>
             <Textarea id="collection-description" disabled={readOnly} className="min-h-20" value={draft.description} maxLength={2000} onChange={(event) => patch({ description: event.target.value })} />
           </div>
           {settings.data?.effectiveMode === "mediaFlick" && <div className="flex items-center justify-between gap-4 md:col-span-2">
-            <div><Label htmlFor="collection-home">Available on Home</Label><p id="collection-home-help" className="mt-1 text-sm text-muted-foreground">Allow this collection to be selected as a Home shelf.</p></div>
+            <div><Label htmlFor="collection-home">{t("settings.collections.wizard.availableOnHome")}</Label><p id="collection-home-help" className="mt-1 text-sm text-muted-foreground">{t("settings.collections.wizard.availableOnHomeHelp")}</p></div>
             <Switch id="collection-home" aria-describedby="collection-home-help" checked={draft.availableOnHome} onCheckedChange={(availableOnHome) => patch({ availableOnHome })} disabled={readOnly} />
           </div>}
           {draft.source.kind === "tmdbDiscover" && draft.template.id.endsWith(".custom-discover") && (
             <>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="collection-language">Metadata language (optional)</Label>
+                <Label htmlFor="collection-language">{t("settings.collections.wizard.metadataLanguageLabel")}</Label>
                 <Input
                   id="collection-language"
                   disabled={readOnly || !providerAvailable}
@@ -611,7 +622,7 @@ function CollectionWizard({
                 />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="collection-region">Region (optional)</Label>
+                <Label htmlFor="collection-region">{t("settings.collections.wizard.regionLabel")}</Label>
                 <Input
                   id="collection-region"
                   disabled={readOnly || !providerAvailable}
@@ -624,14 +635,14 @@ function CollectionWizard({
           )}
           {draft.source.kind === "mdbListPublicList" && (
             <div className="flex flex-col gap-2 md:col-span-2">
-              <Label htmlFor="collection-list">MDBList public list ID or canonical URL</Label>
+              <Label htmlFor="collection-list">{t("settings.collections.wizard.listLabel")}</Label>
               <Input id="collection-list" disabled={readOnly || !providerAvailable} value={draft.source.listId} onChange={(event) => patchSource({ kind: "mdbListPublicList", listId: event.target.value })} />
               <PublicListCombobox account={account} value={draft.source.listId} disabled={readOnly || !providerAvailable} onValueChange={(listId) => patchSource({ kind: "mdbListPublicList", listId })} />
             </div>
           )}
           {draft.source.kind === "tmdbCollection" && (
             <div className="flex items-center justify-between gap-4 md:col-span-2">
-              <div><Label htmlFor="collection-unreleased">Include unreleased titles</Label><p id="collection-unreleased-help" className="mt-1 text-sm text-muted-foreground">Applies only to this exact collection.</p></div>
+              <div><Label htmlFor="collection-unreleased">{t("settings.collections.general.includeUnreleasedTitle")}</Label><p id="collection-unreleased-help" className="mt-1 text-sm text-muted-foreground">{t("settings.collections.wizard.includeUnreleasedHelp")}</p></div>
               <Switch id="collection-unreleased" aria-describedby="collection-unreleased-help" checked={draft.source.includeUnreleased} onCheckedChange={(includeUnreleased) => {
                 if (draft.source.kind !== "tmdbCollection") return
                 patchSource({ kind: "tmdbCollection", collectionId: draft.source.collectionId, includeUnreleased })
@@ -639,47 +650,52 @@ function CollectionWizard({
             </div>
           )}
           <div className="flex flex-col gap-2">
-            <Label htmlFor="collection-limit">Result limit</Label>
+            <Label htmlFor="collection-limit">{t("settings.collections.wizard.limit.label")}</Label>
             <Select value={draft.limit.kind} disabled={readOnly || !providerAvailable} onValueChange={(kind) => patch({ limit: kind === "all" ? { kind: "all" } : { kind: "maximum", count: 100 } }, true)}>
               <SelectTrigger id="collection-limit"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="all">All</SelectItem><SelectItem value="maximum">Maximum</SelectItem></SelectContent>
+              <SelectContent><SelectItem value="all">{t("settings.collections.wizard.limit.all")}</SelectItem><SelectItem value="maximum">{t("settings.collections.wizard.limit.maximum")}</SelectItem></SelectContent>
             </Select>
-            {draft.limit.kind === "maximum" && <div className="space-y-2"><Label htmlFor="collection-maximum">Maximum results</Label><SettingsNumberField id="collection-maximum" label="Maximum results" disabled={readOnly || !providerAvailable} min={1} max={500} value={draft.limit.count} onValueChange={(count) => patch({ limit: { kind: "maximum", count } }, true)} /></div>}
+            {draft.limit.kind === "maximum" && <div className="space-y-2"><Label htmlFor="collection-maximum">{t("settings.collections.wizard.limit.maximumResults")}</Label><SettingsNumberField id="collection-maximum" label={t("settings.collections.wizard.limit.maximumResults")} disabled={readOnly || !providerAvailable} min={1} max={500} value={draft.limit.count} onValueChange={(count) => patch({ limit: { kind: "maximum", count } }, true)} /></div>}
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="collection-cadence">Refresh cadence</Label>
+            <Label htmlFor="collection-cadence">{t("settings.collections.wizard.cadence.label")}</Label>
             <Select value={draft.cadence} disabled={readOnly} onValueChange={(cadence) => {
               if (cadence === "manual" || cadence === "daily" || cadence === "weekly" || cadence === "monthly") {
                 patch({ cadence })
               }
             }}>
               <SelectTrigger id="collection-cadence"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="manual">Manual</SelectItem><SelectItem value="daily">Daily</SelectItem><SelectItem value="weekly">Weekly</SelectItem><SelectItem value="monthly">Monthly</SelectItem></SelectContent>
+              <SelectContent>
+                <SelectItem value="manual">{t("settings.collections.wizard.cadence.manual")}</SelectItem>
+                <SelectItem value="daily">{t("settings.collections.wizard.cadence.daily")}</SelectItem>
+                <SelectItem value="weekly">{t("settings.collections.wizard.cadence.weekly")}</SelectItem>
+                <SelectItem value="monthly">{t("settings.collections.wizard.cadence.monthly")}</SelectItem>
+              </SelectContent>
             </Select>
           </div>
           <div className="flex flex-col gap-2 md:col-span-2">
-            <Label htmlFor="collection-poster-button">Custom poster (optional)</Label>
-            <p id="collection-poster-help" className="text-sm text-muted-foreground">PNG, JPEG, or WebP, up to 10 MB. The poster is applied when you save.</p>
+            <Label htmlFor="collection-poster-button">{t("settings.collections.wizard.customPosterLabel")}</Label>
+            <p id="collection-poster-help" className="text-sm text-muted-foreground">{t("settings.collections.wizard.customPosterHelp")}</p>
             <div className="flex flex-wrap items-center gap-2">
-              <Input ref={posterInput} id="collection-poster" className="hidden" disabled={readOnly || busy} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Custom poster file" onChange={(event) => {
+              <Input ref={posterInput} id="collection-poster" className="hidden" disabled={readOnly || busy} type="file" accept="image/png,image/jpeg,image/webp" aria-label={t("settings.collections.wizard.customPosterFileAria")} onChange={(event) => {
                 const file = event.target.files?.[0]
                 if (file) void uploadPoster(file)
               }} />
-              <Button id="collection-poster-button" type="button" variant="outline" aria-describedby="collection-poster-help collection-poster-status" disabled={readOnly || busy} onClick={() => posterInput.current?.click()}><ImagePlus />{draft.customPosterId ? "Replace poster" : "Choose poster"}</Button>
-              {(uploading || posterError) && <Button type="button" variant="outline" onClick={cancelPoster}>{uploading ? "Cancel upload" : "Discard failed upload"}</Button>}
-              {draft.customPosterId && <Button type="button" variant="outline" disabled={readOnly || busy} onClick={() => { cancelPoster(); patch({ customPosterId: null }) }}>Remove poster</Button>}
+              <Button id="collection-poster-button" type="button" variant="outline" aria-describedby="collection-poster-help collection-poster-status" disabled={readOnly || busy} onClick={() => posterInput.current?.click()}><ImagePlus />{draft.customPosterId ? t("settings.collections.wizard.replacePoster") : t("settings.collections.wizard.choosePoster")}</Button>
+              {(uploading || posterError) && <Button type="button" variant="outline" onClick={cancelPoster}>{uploading ? t("settings.collections.wizard.cancelUpload") : t("settings.collections.wizard.discardFailedUpload")}</Button>}
+              {draft.customPosterId && <Button type="button" variant="outline" disabled={readOnly || busy} onClick={() => { cancelPoster(); patch({ customPosterId: null }) }}>{t("settings.collections.wizard.removePoster")}</Button>}
             </div>
-            <p id="collection-poster-status" className="text-sm text-muted-foreground" role="status">{uploading ? `Uploading ${posterName}…` : posterError ? "Poster upload failed." : posterName || (draft.customPosterId ? "Custom poster selected" : "No custom poster selected")}</p>
+            <p id="collection-poster-status" className="text-sm text-muted-foreground" role="status">{uploading ? t("settings.collections.wizard.uploading", { name: posterName }) : posterError ? t("settings.collections.wizard.posterFailed") : posterName || (draft.customPosterId ? t("settings.collections.wizard.posterSelected") : t("settings.collections.wizard.noPosterSelected"))}</p>
             {posterError && <p className="text-sm text-destructive" role="alert">{posterError}</p>}
-            {draft.customPosterId && <img className="h-32 w-22 rounded object-cover" src={api.collections.artworkUrl(draft.customPosterId)} alt="Selected collection poster" />}
+            {draft.customPosterId && <img className="h-32 w-22 rounded object-cover" src={api.collections.artworkUrl(draft.customPosterId)} alt={t("settings.collections.wizard.posterSelectedAlt")} />}
           </div>
         </div>
         <div className="rounded-lg border p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><strong>Preview</strong>{preview && <p className="text-sm text-muted-foreground">{preview.total} total · {preview.movies} movies · {preview.series} series</p>}</div>
-            <Button variant="outline" disabled={readOnly || !providerAvailable || busy || uploading || !validDraft} onClick={() => void runPreview()}>{previewing ? "Previewing…" : preview ? "Preview again" : "Preview"}</Button>
+            <div><strong>{t("settings.collections.wizard.preview")}</strong>{preview && <p className="text-sm text-muted-foreground">{t("settings.collections.wizard.previewStats", { total: preview.total, movies: preview.movies, series: preview.series })}</p>}</div>
+            <Button variant="outline" disabled={readOnly || !providerAvailable || busy || uploading || !validDraft} onClick={() => void runPreview()}>{previewing ? t("settings.collections.wizard.previewing") : preview ? t("settings.collections.wizard.previewAgain") : t("settings.collections.wizard.preview")}</Button>
           </div>
-          {previewError && <p className="mt-3 text-sm text-destructive" role="alert">Preview failed: {previewError}</p>}
+          {previewError && <p className="mt-3 text-sm text-destructive" role="alert">{t("settings.collections.wizard.previewFailedDetail", { message: previewError })}</p>}
           {preview && (
             <ol className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
               {preview.items.slice(0, 24).map((item) => {
@@ -711,7 +727,7 @@ function CollectionWizard({
           onSave={save}
           onDiscard={closeImmediately}
           onReset={reset}
-          resetLabel="Undo changes"
+          resetLabel={t("settings.collections.wizard.undoChanges")}
         />
         <AlertDialog
           open={confirmDiscard}
@@ -721,15 +737,15 @@ function CollectionWizard({
         >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+              <AlertDialogTitle>{t("settings.collections.wizard.discardTitle")}</AlertDialogTitle>
               <AlertDialogDescription>
-                Your unsaved changes to this collection will be discarded.
+                {t("settings.collections.wizard.discardDescription")}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Keep editing</AlertDialogCancel>
+              <AlertDialogCancel>{t("settings.application.deleteAccount.keepEditing")}</AlertDialogCancel>
               <AlertDialogAction variant="destructive" onClick={closeImmediately}>
-                Discard changes
+                {t("settings.collections.wizard.discardAction")}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -740,6 +756,8 @@ function CollectionWizard({
 }
 
 export default function CollectionSettingsPage() {
+  const i18n = useI18n()
+  const { t } = i18n
   const cache = useQueryClient()
   const location = useLocation()
   const statusQuery = useStatus()
@@ -772,7 +790,7 @@ export default function CollectionSettingsPage() {
       fetchSettings: () => api.collections.settings(false, submittedAccount),
       fetchProfiles: () => api.collections.profiles(undefined, submittedAccount),
       isCurrentAccount: () => accountKey(cache.getQueryData<Status>(queryKeys.status)) === submittedAccount,
-    }),
+    }, i18n),
     onSuccess: (result, { value: submitted, account: submittedAccount }) => {
       if (!result.ok) {
         toastFailure(result.error)
@@ -808,7 +826,7 @@ export default function CollectionSettingsPage() {
       }
       void cache.invalidateQueries({ queryKey: queryKeys.homeSettings })
       void cache.invalidateQueries({ queryKey: queryKeys.home })
-      toast.success("Collection settings saved")
+      toast.success(t("settings.collections.saved"))
     },
   })
 
@@ -842,14 +860,14 @@ export default function CollectionSettingsPage() {
   if (statusQuery.error && !status) {
     return (
       <SettingsError
-        title="Collections unavailable"
+        title={t("settings.collections.unavailable")}
         error={statusQuery.error}
         onRetry={() => void statusQuery.refetch()}
       />
     )
   }
   if (statusQuery.isPending) return <SettingsLoading />
-  if (!status?.authenticated) return <SignInRequired name="Collections" />
+  if (!status?.authenticated) return <SignInRequired name={t("settings.nav.item.collections")} />
   const edit = (profile: CollectionProfile) => {
     wizardSessionSeq.current += 1
     setSelection({
@@ -872,7 +890,7 @@ export default function CollectionSettingsPage() {
   }
   return (
     <div className="settings-page">
-      <PageTitle title="Collections" />
+      <PageTitle title={t("settings.nav.item.collections")} />
       <GeneralSettings draft={draft} onChange={setDraft} />
       <ConfiguredProfiles
         profileIds={draft?.profileIds ?? []}
@@ -884,14 +902,14 @@ export default function CollectionSettingsPage() {
       {templates.data ? (
         <TemplateCatalog catalog={templates.data} disabled={!settings.data} onAdd={add} />
       ) : templates.isError ? (
-        <Section title="Template catalog" description="Templates are starting points for My Collections.">
-          <p className="text-sm text-destructive" role="alert">The template catalog could not be loaded.</p>
-          <Button variant="outline" onClick={() => void templates.refetch()}>Try again</Button>
+        <Section title={t("settings.collections.templates.title")} description={t("settings.collections.templates.fallbackDescription")}>
+          <p className="text-sm text-destructive" role="alert">{t("settings.collections.templates.loadError")}</p>
+          <Button variant="outline" onClick={() => void templates.refetch()}>{t("common.tryAgain")}</Button>
         </Section>
       ) : (
-        <Section title="Template catalog" description="Loading available templates…">
+        <Section title={t("settings.collections.templates.title")} description={t("settings.collections.templates.loadingDescription")}>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Layers className="size-4" /> Loading templates…
+            <Layers className="size-4" /> {t("settings.collections.templates.loading")}
           </div>
         </Section>
       )}

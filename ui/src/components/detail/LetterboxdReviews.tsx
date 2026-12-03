@@ -17,6 +17,7 @@ import type {
   LetterboxdReviewsResponse,
   SeerrMediaType,
 } from "@/lib/api"
+import { useI18n, type Translator } from "@/lib/i18n"
 import { useLetterboxdMovieReviews, useLetterboxdReviews } from "@/lib/integration-queries"
 
 const REVIEW_PREVIEW_CHARS = 420
@@ -72,9 +73,13 @@ function nextFocusableAfter(element: HTMLElement) {
 }
 
 function RatingStars({ entry }: { entry: LetterboxdReview }) {
+  const { t } = useI18n()
   if (entry.rating == null) return <div className="h-4" aria-hidden />
 
-  const label = `${ratingLabel(entry.rating)} out of 5 stars from ${entry.displayName}`
+  const label = t("detail.letterboxd.starsAria", {
+    rating: ratingLabel(entry.rating),
+    name: entry.displayName,
+  })
   return (
     <div className="flex h-4 items-center justify-center gap-0.5" role="img" aria-label={label}>
       {Array.from({ length: 5 }, (_, index) => {
@@ -111,14 +116,20 @@ function ProfileIdentity({ entry }: { entry: LetterboxdReview }) {
   )
 }
 
-function tileLabel(entry: LetterboxdReview) {
-  const identity = `${entry.displayName} (@${entry.username})`
-  const rating = entry.rating == null ? "" : `, rated ${ratingLabel(entry.rating)} out of 5 stars`
-  const review = entry.review ? ", written review available" : ""
-  return `${identity}${rating}${review} on Letterboxd. Open on Letterboxd.`
+function tileLabel(entry: LetterboxdReview, i18n: Translator) {
+  const rating = entry.rating == null ? "" : i18n.t("detail.letterboxd.tileRated", { rating: ratingLabel(entry.rating) })
+  const review = entry.review ? i18n.t("detail.letterboxd.tileReviewAvailable") : ""
+  return i18n.t("detail.letterboxd.tileAria", {
+    displayName: entry.displayName,
+    username: entry.username,
+    rating,
+    review,
+  })
 }
 
 function ProfileTile({ entry }: { entry: LetterboxdReview }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const [open, setOpen] = useState(false)
   const descriptionId = useId()
   const triggerRef = useRef<HTMLAnchorElement>(null)
@@ -241,7 +252,7 @@ function ProfileTile({ entry }: { entry: LetterboxdReview }) {
       href={destination}
       rel="noreferrer"
       data-letterboxd-profile={entry.profileId}
-      aria-label={tileLabel(entry)}
+      aria-label={tileLabel(entry, i18n)}
       aria-describedby={preview ? descriptionId : undefined}
       title={entry.displayName}
       onPointerEnter={preview ? scheduleOpen : undefined}
@@ -282,7 +293,7 @@ function ProfileTile({ entry }: { entry: LetterboxdReview }) {
               event.preventDefault()
               closeAndRestoreFocus()
             }}
-            aria-label={`${entry.displayName}'s Letterboxd review`}
+            aria-label={t("detail.letterboxd.reviewPopoverAria", { name: entry.displayName })}
             className="z-50 w-[min(24rem,calc(100vw-2rem))] origin-(--radix-popover-content-transform-origin) animate-in rounded-media border border-border/80 bg-popover/95 p-4 text-popover-foreground shadow-2xl shadow-scrim/40 backdrop-blur-xl fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
           >
             <div className="flex flex-col gap-3">
@@ -290,7 +301,7 @@ function ProfileTile({ entry }: { entry: LetterboxdReview }) {
                 <p className="truncate text-sm font-semibold">{entry.displayName}</p>
                 {entry.watchedDate && (
                   <p className="data-value mt-1 text-[0.65rem] text-muted-foreground">
-                    Reviewed {entry.watchedDate}
+                    {t("detail.letterboxd.reviewedDate", { date: entry.watchedDate })}
                   </p>
                 )}
               </div>
@@ -303,9 +314,9 @@ function ProfileTile({ entry }: { entry: LetterboxdReview }) {
                 rel="noreferrer"
                 onKeyDown={leavePreviewLink}
                 className="flex items-center gap-1 self-start text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                aria-label={`Read ${entry.displayName}'s review on Letterboxd`}
+                aria-label={t("detail.letterboxd.readOnLetterboxdAria", { name: entry.displayName })}
               >
-                Read on Letterboxd
+                {t("detail.letterboxd.readOnLetterboxd")}
                 <ExternalLink className="size-3" aria-hidden />
               </a>
             </div>
@@ -317,12 +328,13 @@ function ProfileTile({ entry }: { entry: LetterboxdReview }) {
 }
 
 export function LetterboxdReviewList({ reviews }: { reviews: LetterboxdReview[] }) {
+  const { t } = useI18n()
   if (!reviews.length) return null
   return (
     <div
       className="media-strip flex gap-6 overflow-x-auto px-6 pb-3 sm:px-10 lg:px-14"
       role="list"
-      aria-label="Connected Letterboxd profiles with activity for this movie"
+      aria-label={t("detail.letterboxd.listAria")}
     >
       {reviews.map((review) => (
         <ProfileTile key={review.profileId} entry={review} />
@@ -332,13 +344,14 @@ export function LetterboxdReviewList({ reviews }: { reviews: LetterboxdReview[] 
 }
 
 function UnavailableProfiles({ unavailable, configured }: { unavailable: number; configured: number }) {
+  const { t, tPlural } = useI18n()
   if (unavailable <= 0) return null
   const allUnavailable = configured > 0 && unavailable === configured
   return (
     <p className="px-6 text-xs text-muted-foreground sm:px-10 lg:px-14" role="status">
       {allUnavailable
-        ? "Connected profiles could not be refreshed."
-        : `${unavailable} connected profile${unavailable === 1 ? " was" : "s were"} unavailable; cached activity remains visible.`}
+        ? t("detail.letterboxd.refreshFailed")
+        : tPlural("detail.letterboxd.profilesUnavailable", unavailable)}
     </p>
   )
 }
@@ -352,16 +365,17 @@ function LetterboxdReviewSection({
     data: LetterboxdReviewsResponse | undefined
   }
 }) {
+  const { t } = useI18n()
   if (lookup.isPending) return null
 
   if (lookup.error) {
     return (
       <section className="flex min-w-0 flex-col gap-4" aria-labelledby="letterboxd-reviews-heading">
         <h2 id="letterboxd-reviews-heading" className="section-title px-6 sm:px-10 lg:px-14">
-          Letterboxd
+          {t("detail.letterboxd.heading")}
         </h2>
         <p className="px-6 text-xs text-muted-foreground sm:px-10 lg:px-14" role="status">
-          Connected profiles could not be refreshed.
+          {t("detail.letterboxd.refreshFailed")}
         </p>
       </section>
     )
@@ -372,7 +386,7 @@ function LetterboxdReviewSection({
   return (
     <section className="flex min-w-0 flex-col gap-4" aria-labelledby="letterboxd-reviews-heading">
       <h2 id="letterboxd-reviews-heading" className="section-title px-6 sm:px-10 lg:px-14">
-        Letterboxd
+        {t("detail.letterboxd.heading")}
       </h2>
       <UnavailableProfiles
         unavailable={result.unavailableProfiles}

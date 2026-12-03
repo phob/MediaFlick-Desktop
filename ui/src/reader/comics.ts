@@ -1,4 +1,6 @@
 import type { ComicLoader } from "foliate-js/comic-book.js"
+import { DEFAULT_LOCALE } from "@/lib/i18n/locales"
+import { defaultTranslator, type Translator } from "@/lib/i18n/translate"
 import { foliateZip, libarchive } from "./engines"
 import type { RemoteFile } from "./remote-file"
 
@@ -23,8 +25,8 @@ interface Page {
   load(): Promise<Blob>
 }
 
-function comicLoader(pages: Page[]): ComicLoader {
-  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })
+function comicLoader(pages: Page[], locale: string = DEFAULT_LOCALE): ComicLoader {
+  const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" })
   const ordered = pages
     .filter(({ original }) => {
       const parts = original.split("/").filter((part) => part !== "" && part !== ".")
@@ -48,7 +50,7 @@ function imageExtension(name: string): string | null {
   return extension in IMAGE_TYPES ? extension : null
 }
 
-export async function zipComic(file: RemoteFile): Promise<ComicLoader> {
+export async function zipComic(file: RemoteFile, locale: string = DEFAULT_LOCALE): Promise<ComicLoader> {
   const { configure, ZipReader, BlobReader, BlobWriter } = await foliateZip()
   configure({ useWebWorkers: false })
   const entries = await new ZipReader(new BlobReader(file)).getEntries()
@@ -64,12 +66,16 @@ export async function zipComic(file: RemoteFile): Promise<ComicLoader> {
       load: () => getData.call(entry, new BlobWriter()),
     })
   }
-  return comicLoader(pages)
+  return comicLoader(pages, locale)
 }
 
-export async function archiveComic(file: RemoteFile, onProgress: (fraction: number) => void): Promise<ComicLoader> {
+export async function archiveComic(
+  file: RemoteFile,
+  onProgress: (fraction: number) => void,
+  i18n: Translator = defaultTranslator,
+): Promise<ComicLoader> {
   if (file.size > ARCHIVE_LIMIT_BYTES) {
-    throw new Error(`This comic is ${Math.round(file.size / 1024 / 1024)} MB; the reader opens RAR, 7z and tar comics up to 1024 MB.`)
+    throw new Error(i18n.t("reader.comic.tooLarge", { megabytes: Math.round(file.size / 1024 / 1024) }))
   }
   const Archive = await libarchive()
   const archive = await Archive.open(await file.download(onProgress))
@@ -92,5 +98,5 @@ export async function archiveComic(file: RemoteFile, onProgress: (fraction: numb
     }
   }
   walk(tree, "")
-  return comicLoader(pages)
+  return comicLoader(pages, i18n.locale)
 }

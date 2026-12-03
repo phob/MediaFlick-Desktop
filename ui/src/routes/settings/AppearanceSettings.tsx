@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch"
 import { useSourceDraft } from "@/hooks/use-source-draft"
 import { api, viewingSettingsWrite, type AppearanceSettings, type RatingSourceDefinition, type Status } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
+import { useI18n } from "@/lib/i18n"
 import { useHome } from "@/lib/home-queries"
 import { useRatingsStatus } from "@/lib/integration-queries"
 import { useItem, useNextUp } from "@/lib/item-queries"
@@ -43,7 +44,7 @@ export function RatingSourceSelector({
   selected,
   enabled,
   onChange,
-  legend = "Rating sources",
+  legend,
 }: {
   sources: RatingSourceDefinition[]
   selected: string[]
@@ -51,39 +52,44 @@ export function RatingSourceSelector({
   onChange: (sources: string[]) => void
   legend?: string
 }) {
+  const { t } = useI18n()
   const chosen = new Set(selected)
   const helpId = useId()
   return (
     <fieldset className="rating-source-selector" disabled={!enabled} aria-describedby={helpId}>
-      <legend className="sr-only">{legend}</legend>
+      <legend className="sr-only">{legend ?? t("settings.appearance.ratingSources.title")}</legend>
       <div className="rating-source-options">
-        {sources.map((source) => (
-          <Label key={source.id} data-selected={chosen.has(source.id)} className="leading-normal">
-            <Checkbox
-              aria-label={source.label}
-              disabled={!enabled}
-              checked={chosen.has(source.id)}
-              onCheckedChange={(checked) => {
-                const next = checked === true
-                  ? [...selected, source.id]
-                  : selected.filter((id) => id !== source.id)
-                onChange([...new Set(next)])
-              }}
-            />
-            <span>
-              <strong>{source.label}</strong>
-              <small>
-                {source.format === "percent" ? "0–100%" : `0–${source.scaleMax}`}
-                {!source.known ? " · newly observed" : ""}
-              </small>
-            </span>
-          </Label>
-        ))}
+        {sources.map((source) => {
+          const range = source.format === "percent" ? "0–100%" : `0–${source.scaleMax}`
+          return (
+            <Label key={source.id} data-selected={chosen.has(source.id)} className="leading-normal">
+              <Checkbox
+                aria-label={source.label}
+                disabled={!enabled}
+                checked={chosen.has(source.id)}
+                onCheckedChange={(checked) => {
+                  const next = checked === true
+                    ? [...selected, source.id]
+                    : selected.filter((id) => id !== source.id)
+                  onChange([...new Set(next)])
+                }}
+              />
+              <span>
+                <strong>{source.label}</strong>
+                <small>
+                  {source.known
+                    ? range
+                    : t("settings.appearance.ratingSources.newlyObserved", { range })}
+                </small>
+              </span>
+            </Label>
+          )
+        })}
       </div>
       <p id={helpId} className="mt-3 text-xs text-muted-foreground">
         {enabled
-          ? "A source that has no rating for a title is simply not shown."
-          : "MDBList rating sources are unavailable for this server."}
+          ? t("settings.appearance.ratingSources.enabledHelp")
+          : t("settings.appearance.ratingSources.unavailableHelp")}
       </p>
     </fieldset>
   )
@@ -107,6 +113,7 @@ const PREVIEW_DEPENDENCIES: PreviewDependencies = {
 const PANEL_HOST = document.createElement("div")
 
 function AppearancePreview({ appearance, previewDelay }: { appearance: AppearanceSettings; previewDelay?: number }) {
+  const { t } = useI18n()
   const systemReducedMotion = usePrefersReducedMotion()
   const reducedMotion = systemReducedMotion || appearance.reducedMotion
   const home = useHome()
@@ -146,10 +153,9 @@ function AppearancePreview({ appearance, previewDelay }: { appearance: Appearanc
       aria-describedby="appearance-preview-description appearance-preview-motion-status"
     >
       <figcaption className="sr-only">
-        <span id="appearance-preview-title">Live appearance preview</span>
+        <span id="appearance-preview-title">{t("settings.appearance.preview.title")}</span>
         <span id="appearance-preview-description">
-          Your own library rendered with the unsaved appearance choices; the rest
-          of MediaFlick changes after Save.
+          {t("settings.appearance.preview.description")}
         </span>
       </figcaption>
       <PreviewProvider
@@ -163,16 +169,16 @@ function AppearancePreview({ appearance, previewDelay }: { appearance: Appearanc
           <header className="appearance-preview-chrome">
             <span className="appearance-preview-brand"><Film /></span>
             <span className="appearance-preview-wordmark">Media<span>Flick</span></span>
-            <span>Home</span>
-            <span>Movies</span>
-            <span>Series</span>
-            <span className="appearance-preview-online">Online</span>
+            <span>{t("sidebar.nav.home")}</span>
+            <span>{t("browse.movies")}</span>
+            <span>{t("browse.series")}</span>
+            <span className="appearance-preview-online">{t("settings.appearance.preview.online")}</span>
           </header>
           <div className="appearance-preview-shelf">
             <RatingsContext.Provider value={draftRatings ?? NO_RATINGS}>
               <div className="flex items-center gap-3">
                 <span className="rail-marker" />
-                <h3 className="text-base font-semibold tracking-tight">Recently added</h3>
+                <h3 className="text-base font-semibold tracking-tight">{t("settings.appearance.preview.recentlyAdded")}</h3>
                 <span className="rail-rule min-w-6 flex-1" />
               </div>
               {home.isPending ? (
@@ -183,7 +189,7 @@ function AppearancePreview({ appearance, previewDelay }: { appearance: Appearanc
                 </div>
               ) : recent.length === 0 ? (
                 <p className="appearance-preview-empty">
-                  Your shelves appear here once your library has loaded.
+                  {t("settings.appearance.preview.empty")}
                 </p>
               ) : (
                 <div className="flex gap-[var(--card-gap)] overflow-hidden pt-1 pb-1">
@@ -198,7 +204,7 @@ function AppearancePreview({ appearance, previewDelay }: { appearance: Appearanc
         </div>
       </PreviewProvider>
       <div className="appearance-preview-motion">
-        <span className="appearance-preview-motion-label">Motion</span>
+        <span className="appearance-preview-motion-label">{t("settings.appearance.preview.motionLabel")}</span>
         <span
           key={String(reducedMotion)}
           className="appearance-preview-motion-track"
@@ -208,8 +214,10 @@ function AppearancePreview({ appearance, previewDelay }: { appearance: Appearanc
         </span>
         <span id="appearance-preview-motion-status">
           {reducedMotion
-            ? `Reduced${systemReducedMotion ? " by your operating system" : ""}`
-            : "One gentle transition"}
+            ? systemReducedMotion
+              ? t("settings.appearance.preview.motionReducedSystem")
+              : t("settings.appearance.preview.motionReduced")
+            : t("settings.appearance.preview.motionGentle")}
         </span>
       </div>
     </figure>
@@ -217,6 +225,7 @@ function AppearancePreview({ appearance, previewDelay }: { appearance: Appearanc
 }
 
 export function Appearance() {
+  const { t } = useI18n()
   const statusQuery = useStatus()
   const { data: status } = statusQuery
   const settingsQuery = useSettings()
@@ -232,7 +241,7 @@ export function Appearance() {
     mutationFn: async (submitted: { appearance: AppearanceSettings; previewDelay: number | undefined }) => {
       const checkAccount = () => {
         if (accountKey(cache.getQueryData<Status>(queryKeys.status)) !== account) {
-          throw new Error("The signed-in account changed. Save these settings again.")
+          throw new Error(t("settings.accountChanged"))
         }
       }
       checkAccount()
@@ -251,24 +260,24 @@ export function Appearance() {
         acceptDelay(saved.previewDelayMs, submitted.previewDelay)
       }
     },
-    onSuccess: () => toast.success("Appearance settings saved"),
+    onSuccess: () => toast.success(t("settings.appearance.saved")),
     onError: (error: Error) => toastFailure(error),
   })
   if (statusQuery.error && !status) {
     return (
       <SettingsError
-        title="Appearance unavailable"
+        title={t("settings.appearance.unavailable")}
         error={statusQuery.error}
         onRetry={() => void statusQuery.refetch()}
       />
     )
   }
   if (statusQuery.isPending) return <SettingsLoading />
-  if (!status?.authenticated) return <SignInRequired name="Appearance" />
+  if (!status?.authenticated) return <SignInRequired name={t("settings.nav.item.appearance")} />
   if (settingsQuery.error && !settings) {
     return (
       <SettingsError
-        title="Appearance settings unavailable"
+        title={t("settings.appearance.settingsUnavailable")}
         error={settingsQuery.error}
         onRetry={() => void settingsQuery.refetch()}
       />
@@ -293,74 +302,74 @@ export function Appearance() {
 
   return (
     <div className="settings-page">
-      <PageTitle title="Appearance" />
+      <PageTitle title={t("settings.nav.item.appearance")} />
       <Section
-        title="Live preview"
-        description="Your own shelves with your unsaved choices applied here only; the rest of MediaFlick changes after Save."
+        title={t("settings.appearance.preview.sectionTitle")}
+        description={t("settings.appearance.preview.sectionDescription")}
       >
         <AppearancePreview appearance={previewAppearance} previewDelay={effectiveDelay} />
       </Section>
-      <Section title="Style" description="Customize MediaFlick's dark appearance.">
+      <Section title={t("settings.appearance.style.title")} description={t("settings.appearance.style.description")}>
         <SettingsRow
           controlId="settings-accent"
-          title="Accent"
-          description="The signal color used for active controls and focus rings."
+          title={t("settings.appearance.accent.title")}
+          description={t("settings.appearance.accent.description")}
         >
           <SelectField
             id="settings-accent"
             aria-describedby="settings-accent-help"
-            label="Accent"
+            label={t("settings.appearance.accent.title")}
             value={draft.accent}
             onValueChange={(accent) => update("accent", accent)}
             options={[
-              { value: "signal", label: "Signal" },
-              { value: "cobalt", label: "Cobalt" },
-              { value: "amber", label: "Amber" },
-              { value: "violet", label: "Violet" },
+              { value: "signal", label: t("settings.appearance.accent.signal") },
+              { value: "cobalt", label: t("settings.appearance.accent.cobalt") },
+              { value: "amber", label: t("settings.appearance.accent.amber") },
+              { value: "violet", label: t("settings.appearance.accent.violet") },
             ]}
           />
         </SettingsRow>
         <SettingsRow
           controlId="settings-density"
-          title="Density"
-          description="Compact reduces the spacing used by browsing and settings surfaces."
+          title={t("settings.appearance.density.title")}
+          description={t("settings.appearance.density.description")}
         >
           <SelectField
             id="settings-density"
             aria-describedby="settings-density-help"
-            label="Density"
+            label={t("settings.appearance.density.title")}
             value={draft.density}
             onValueChange={(density) => update("density", density)}
             options={[
-              { value: "comfortable", label: "Comfortable" },
-              { value: "compact", label: "Compact" },
+              { value: "comfortable", label: t("settings.appearance.density.comfortable") },
+              { value: "compact", label: t("settings.appearance.density.compact") },
             ]}
           />
         </SettingsRow>
       </Section>
-      <Section title="Cards" description="Choose how library cards behave and what they show.">
+      <Section title={t("settings.appearance.cards.title")} description={t("settings.appearance.cards.description")}>
         <SettingsRow
           controlId="settings-card-previews"
-          title="Card previews"
-          description="Open a larger panel after resting the pointer on a card. When off, Play, favorites, and watched buttons stay on the card."
+          title={t("settings.appearance.cardPreviews.title")}
+          description={t("settings.appearance.cardPreviews.description")}
         >
           <Switch
             id="settings-card-previews"
             aria-describedby="settings-card-previews-help"
-            aria-label="Show pop-out previews on cards"
+            aria-label={t("settings.appearance.cardPreviews.ariaLabel")}
             checked={draft.cardPreviews}
             onCheckedChange={(cardPreviews) => update("cardPreviews", cardPreviews)}
           />
         </SettingsRow>
         <SettingsRow
           controlId="card-preview-delay"
-          title="Card preview delay"
-          description="Milliseconds before a card preview opens."
+          title={t("settings.appearance.cardPreviewDelay.title")}
+          description={t("settings.appearance.cardPreviewDelay.description")}
         >
           <SettingsNumberField
             id="card-preview-delay"
             aria-describedby="card-preview-delay-help"
-            label="Card preview delay"
+            label={t("settings.appearance.cardPreviewDelay.title")}
             min={PREVIEW_DELAY_RANGE[0]}
             max={PREVIEW_DELAY_RANGE[1]}
             sliderStep={50}
@@ -370,31 +379,31 @@ export function Appearance() {
             onValueChange={setPreviewDelay}
           />
           {viewing.error && (
-            <Button variant="ghost" onClick={() => void viewing.refetch()}>Retry loading delay</Button>
+            <Button variant="ghost" onClick={() => void viewing.refetch()}>{t("settings.appearance.cardPreviewDelay.retry")}</Button>
           )}
         </SettingsRow>
         <SettingsRow
           controlId="settings-media-info"
-          title="Media info"
-          description="Show video resolution, dynamic range, and audio format on library cards."
+          title={t("settings.appearance.mediaInfo.title")}
+          description={t("settings.appearance.mediaInfo.description")}
         >
           <Switch
             id="settings-media-info"
             aria-describedby="settings-media-info-help"
-            aria-label="Show media info on cards"
+            aria-label={t("settings.appearance.mediaInfo.ariaLabel")}
             checked={draft.showMediaInfo}
             onCheckedChange={(showMediaInfo) => update("showMediaInfo", showMediaInfo)}
           />
         </SettingsRow>
         <div className="border-t border-border pt-5">
-          <h3 className="font-medium">Rating sources</h3>
+          <h3 className="font-medium">{t("settings.appearance.ratingSources.title")}</h3>
           <p className="mt-1 mb-4 text-sm text-muted-foreground">
-            Choose any combination of MDBList sources for compact top-left card overlays.
+            {t("settings.appearance.ratingSources.description")}
           </p>
           {ratingsQuery.error && !ratings ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm">
-              <span>Rating source status could not be loaded.</span>
-              <Button size="sm" variant="outline" onClick={() => void ratingsQuery.refetch()}>Try again</Button>
+              <span>{t("settings.appearance.ratingSources.loadFailed")}</span>
+              <Button size="sm" variant="outline" onClick={() => void ratingsQuery.refetch()}>{t("common.tryAgain")}</Button>
             </div>
           ) : (
             <RatingSourceSelector
@@ -406,15 +415,15 @@ export function Appearance() {
           )}
         </div>
       </Section>
-      <Section title="Artwork and motion" description="Lower artwork intensity for a quieter browsing surface.">
+      <Section title={t("settings.appearance.artworkMotion.title")} description={t("settings.appearance.artworkMotion.description")}>
         <SettingsRow
           controlId="artwork-intensity"
-          title="Artwork intensity"
-          description="Brightness of posters, episode stills, and cover art, as a percent of the original."
+          title={t("settings.appearance.artworkIntensity.title")}
+          description={t("settings.appearance.artworkIntensity.description")}
         >
           <SettingsNumberField
             id="artwork-intensity"
-            label="Artwork intensity"
+            label={t("settings.appearance.artworkIntensity.title")}
             unit="percent"
             aria-describedby="artwork-intensity-help"
             min={0}
@@ -425,12 +434,12 @@ export function Appearance() {
         </SettingsRow>
         <SettingsRow
           controlId="backdrop-intensity"
-          title="Backdrop intensity"
-          description="Brightness of the wide background images behind the Home billboard and detail pages, as a percent of the original."
+          title={t("settings.appearance.backdropIntensity.title")}
+          description={t("settings.appearance.backdropIntensity.description")}
         >
           <SettingsNumberField
             id="backdrop-intensity"
-            label="Backdrop intensity"
+            label={t("settings.appearance.backdropIntensity.title")}
             unit="percent"
             aria-describedby="backdrop-intensity-help"
             min={0}
@@ -441,13 +450,13 @@ export function Appearance() {
         </SettingsRow>
         <SettingsRow
           controlId="settings-reduce-motion"
-          title="Reduce motion"
-          description="Disable decorative transitions and automatic movement."
+          title={t("settings.appearance.reduceMotion.title")}
+          description={t("settings.appearance.reduceMotion.description")}
         >
           <Switch
             id="settings-reduce-motion"
             aria-describedby="settings-reduce-motion-help"
-            aria-label="Reduce motion"
+            aria-label={t("settings.appearance.reduceMotion.title")}
             checked={draft.reducedMotion}
             onCheckedChange={(reducedMotion) => update("reducedMotion", reducedMotion)}
           />

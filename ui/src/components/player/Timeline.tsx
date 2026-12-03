@@ -8,6 +8,7 @@ import {
   type TrickplayInfo,
 } from "@/lib/api"
 import { currentChapter, formatClock, trickplayFrameAt } from "@/components/player/format"
+import { useI18n } from "@/lib/i18n"
 
 type TimelineTrickplay = {
   itemId: string
@@ -34,6 +35,7 @@ export function Timeline({
   onScrub: (value: number | null) => void
   onSeek: (value: number) => void
 }) {
+  const { t } = useI18n()
   const [hoverMs, setHoverMs] = useState<number | null>(null)
   const [failedTileUrl, setFailedTileUrl] = useState<string | null>(null)
   const previewChapter = hoverMs === null ? null : currentChapter(chapters, hoverMs)
@@ -132,7 +134,7 @@ export function Timeline({
         max={duration || 1}
         step={1000}
         disabled={!duration}
-        aria-label="Playback position"
+        aria-label={t("player.positionLabel")}
         onValueChange={([value]) => onScrub(value)}
         onValueCommit={([value]) => onSeek(value)}
         className="player-seek-target h-10 cursor-pointer"

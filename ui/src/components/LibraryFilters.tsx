@@ -40,22 +40,59 @@ import type { ListingSource } from "@/lib/libraries"
 import {
   activeLibraryFilterCount,
   CLEARED_LIBRARY_FILTERS,
+  decadeLabel,
   librarySortLabel,
   newShuffleSeed,
   offersFilter,
   RELEASE_DECADES,
   SERIES_STATUSES,
+  seriesStatusLabel,
   sortsFor,
   WATCH_FILTERS,
   type LibraryFilterState,
 } from "@/lib/library-filters"
+import { useI18n, useT, type TranslationKey } from "@/lib/i18n"
 import { useGenres, useStudios, useTags } from "@/lib/facet-queries"
 import { useLibraryOptions, useOfficialRatings } from "@/lib/library-queries"
 import { cn } from "@/lib/utils"
 
 const ANY = "__any__"
 
-const WATCHED = [{ id: ANY, label: "Any watch status" }, ...WATCH_FILTERS]
+type FacetKind = "studio" | "network" | "tag"
+
+const FACET_KEYS: Record<FacetKind, {
+  search: TranslationKey
+  listLabel: TranslationKey
+  any: TranslationKey
+  error: TranslationKey
+  loading: TranslationKey
+  empty: TranslationKey
+}> = {
+  studio: {
+    search: "libraryFilters.facet.studio.search",
+    listLabel: "libraryFilters.facet.studio.listLabel",
+    any: "libraryFilters.facet.studio.any",
+    error: "libraryFilters.facet.studio.error",
+    loading: "libraryFilters.facet.studio.loading",
+    empty: "libraryFilters.facet.studio.empty",
+  },
+  network: {
+    search: "libraryFilters.facet.network.search",
+    listLabel: "libraryFilters.facet.network.listLabel",
+    any: "libraryFilters.facet.network.any",
+    error: "libraryFilters.facet.network.error",
+    loading: "libraryFilters.facet.network.loading",
+    empty: "libraryFilters.facet.network.empty",
+  },
+  tag: {
+    search: "libraryFilters.facet.tag.search",
+    listLabel: "libraryFilters.facet.tag.listLabel",
+    any: "libraryFilters.facet.tag.any",
+    error: "libraryFilters.facet.tag.error",
+    loading: "libraryFilters.facet.tag.loading",
+    empty: "libraryFilters.facet.tag.empty",
+  },
+}
 
 interface FacetList {
   values: readonly string[] | undefined
@@ -66,6 +103,7 @@ interface FilterOptions {
   genres: string[]
   genresLoading: boolean
   studios: FacetList
+  studioFacet: "studio" | "network"
   studioLabel: string
   tags: FacetList
   ratings: string[]
@@ -99,48 +137,50 @@ const NO_VALUES: readonly string[] = []
 const FACET_MATCH_LIMIT = 100
 
 function FacetPicker({
-  noun,
+  facet,
   list,
   value,
   onChange,
 }: {
-  noun: string
+  facet: FacetKind
   list: FacetList
   value: string
   onChange: (value: string) => void
 }) {
+  const { locale, t } = useI18n()
+  const keys = FACET_KEYS[facet]
   const [term, setTerm] = useState("")
-  const needle = term.trim().toLocaleLowerCase()
+  const needle = term.trim().toLocaleLowerCase(locale)
   const values = list.values ?? NO_VALUES
-  const matches = needle ? values.filter((option) => option.toLocaleLowerCase().includes(needle)) : values
+  const matches = needle ? values.filter((option) => option.toLocaleLowerCase(locale).includes(needle)) : values
   const shown = matches.slice(0, FACET_MATCH_LIMIT)
   const choice = (option: string, label: string) => (
     <CommandItem key={option || ANY} value={option || ANY} className="min-h-9" onSelect={() => onChange(option)}>
       <Check aria-hidden className={cn("size-4", value === option ? "opacity-100" : "opacity-0")} />
       <span className="min-w-0 break-words">
         {label}
-        {value === option && <span className="sr-only"> (selected)</span>}
+        {value === option && <span className="sr-only"> {t("libraryFilters.facet.selectedSrOnly")}</span>}
       </span>
     </CommandItem>
   )
 
   return (
-    <Command shouldFilter={false} label={`Search ${noun}s`} onKeyDown={(event) => event.stopPropagation()}>
-      <CommandInput placeholder={`Search ${noun}s`} value={term} onValueChange={setTerm} />
-      <CommandList label={`${noun[0].toUpperCase()}${noun.slice(1)}s`} className="max-h-72">
+    <Command shouldFilter={false} label={t(keys.search)} onKeyDown={(event) => event.stopPropagation()}>
+      <CommandInput placeholder={t(keys.search)} value={term} onValueChange={setTerm} />
+      <CommandList label={t(keys.listLabel)} className="max-h-72">
         <CommandGroup>
-          {!needle && choice("", `Any ${noun}`)}
+          {!needle && choice("", t(keys.any))}
           {shown.map((option) => choice(option, option))}
         </CommandGroup>
         {list.error && !list.values ? (
-          <p className="px-3 py-2 text-sm text-destructive">Could not load {noun}s.</p>
+          <p className="px-3 py-2 text-sm text-destructive">{t(keys.error)}</p>
         ) : !list.values ? (
-          <p className="px-3 py-2 text-sm text-muted-foreground">Loading {noun}s…</p>
+          <p className="px-3 py-2 text-sm text-muted-foreground">{t(keys.loading)}</p>
         ) : needle && !matches.length ? (
-          <p className="px-3 py-2 text-sm text-muted-foreground">No {noun}s found.</p>
+          <p className="px-3 py-2 text-sm text-muted-foreground">{t(keys.empty)}</p>
         ) : matches.length > shown.length ? (
           <p className="px-3 py-2 text-xs text-muted-foreground">
-            {(matches.length - shown.length).toLocaleString()} more. Type to narrow the list.
+            {t("libraryFilters.facet.more", { count: (matches.length - shown.length).toLocaleString(locale) })}
           </p>
         ) : null}
       </CommandList>
@@ -158,13 +198,14 @@ function FiltersButton({
   className,
   ...props
 }: { count: number; touch?: boolean } & Omit<ComponentProps<typeof Button>, "children">) {
+  const t = useT()
   return (
     <Button
       {...props}
       type="button"
       variant="outline"
       size={touch ? "default" : "sm"}
-      aria-label={`Filters${count ? `, ${count} active` : ""}`}
+      aria-label={count ? t("libraryFilters.buttonActiveAria", { count }) : t("libraryFilters.button")}
       className={cn(
         "border-edge bg-field shadow-none hover:bg-field-hover",
         touch && "min-h-11",
@@ -172,7 +213,7 @@ function FiltersButton({
       )}
     >
       <ListFilter aria-hidden="true" />
-      Filters
+      {t("libraryFilters.button")}
       {count > 0 && (
         <span
           aria-hidden="true"
@@ -192,6 +233,7 @@ function DesktopFilters({
     genres,
     genresLoading,
     studios,
+    studioFacet,
     studioLabel,
     tags,
     ratings,
@@ -203,9 +245,16 @@ function DesktopFilters({
   onChange: LibraryFiltersProps["onChange"]
   options: FilterOptions
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const [open, setOpen] = useState(false)
   const count = activeLibraryFilterCount(value)
-  const watchedLabel = WATCHED.find((option) => option.id === (value.watched || ANY))?.label
+  const watchedOptions = [
+    { id: ANY, label: t("libraryFilters.anyWatchStatus") },
+    ...WATCH_FILTERS.map((option) => ({ id: option.id, label: t(option.labelKey) })),
+  ]
+  const watchedLabel = watchedOptions.find((option) => option.id === (value.watched || ANY))?.label
+  const anyLabel = t("libraryFilters.any")
   const pick = (patch: Partial<LibraryFilterState>) => {
     onChange(patch)
     setOpen(false)
@@ -216,16 +265,16 @@ function DesktopFilters({
       <DropdownMenuTrigger asChild>
         <FiltersButton count={count} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64" aria-label="Library filters">
-        <DropdownMenuLabel>Filter library</DropdownMenuLabel>
+      <DropdownMenuContent align="start" className="w-64" aria-label={t("libraryFilters.menuAria")}>
+        <DropdownMenuLabel>{t("libraryFilters.filterLibrary")}</DropdownMenuLabel>
         <DropdownMenuSeparator />
 
         {offered("genre") && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger className="min-h-9">
-              <span>Genre</span>
+              <span>{t("libraryFilters.genre")}</span>
               <span className="ml-auto max-w-28 truncate text-xs text-muted-foreground">
-                {currentValue(value.genre, "Any")}
+                {currentValue(value.genre, anyLabel)}
               </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="max-h-80 w-56 overflow-y-auto">
@@ -234,7 +283,7 @@ function DesktopFilters({
                 onValueChange={(genre) => onChange({ genre: genre === ANY ? "" : genre })}
               >
                 <DropdownMenuRadioItem value={ANY} className="min-h-9">
-                  Any genre
+                  {t("libraryFilters.anyGenre")}
                 </DropdownMenuRadioItem>
                 {genres.map((genre) => (
                   <DropdownMenuRadioItem key={genre} value={genre} className="min-h-9">
@@ -244,7 +293,7 @@ function DesktopFilters({
               </DropdownMenuRadioGroup>
               {genresLoading && (
                 <DropdownMenuItem disabled className="min-h-9">
-                  Loading genres…
+                  {t("libraryFilters.loadingGenres")}
                 </DropdownMenuItem>
               )}
             </DropdownMenuSubContent>
@@ -256,12 +305,12 @@ function DesktopFilters({
             <DropdownMenuSubTrigger className="min-h-9">
               <span>{studioLabel}</span>
               <span className="ml-auto max-w-28 truncate text-xs text-muted-foreground">
-                {currentValue(value.studio, "Any")}
+                {currentValue(value.studio, anyLabel)}
               </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-64 p-0" onFocus={focusSearch}>
               <FacetPicker
-                noun={studioLabel.toLowerCase()}
+                facet={studioFacet}
                 list={studios}
                 value={value.studio}
                 onChange={(studio) => pick({ studio })}
@@ -273,14 +322,14 @@ function DesktopFilters({
         {offered("tag") && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger className="min-h-9">
-              <span>Tag</span>
+              <span>{t("libraryFilters.facet.tag.label")}</span>
               <span className="ml-auto max-w-28 truncate text-xs text-muted-foreground">
-                {currentValue(value.tag, "Any")}
+                {currentValue(value.tag, anyLabel)}
               </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-64 p-0" onFocus={focusSearch}>
               <FacetPicker
-                noun="tag"
+                facet="tag"
                 list={tags}
                 value={value.tag}
                 onChange={(tag) => pick({ tag })}
@@ -292,9 +341,9 @@ function DesktopFilters({
         {offered("decade") && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger className="min-h-9">
-              <span>Release decade</span>
+              <span>{t("libraryFilters.releaseDecade")}</span>
               <span className="ml-auto text-xs text-muted-foreground">
-                {currentValue(value.decade, "Any")}
+                {currentValue(value.decade, anyLabel)}
               </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="max-h-80 w-44 overflow-y-auto">
@@ -303,7 +352,7 @@ function DesktopFilters({
                 onValueChange={(decade) => onChange({ decade: decade === ANY ? "" : decade })}
               >
                 <DropdownMenuRadioItem value={ANY} className="min-h-9">
-                  Any decade
+                  {t("libraryFilters.anyDecade")}
                 </DropdownMenuRadioItem>
                 {RELEASE_DECADES.map((decade) => (
                   <DropdownMenuRadioItem
@@ -311,7 +360,7 @@ function DesktopFilters({
                     value={String(decade.value)}
                     className="min-h-9"
                   >
-                    {decade.label}
+                    {decadeLabel(decade.value, i18n)}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
@@ -322,7 +371,7 @@ function DesktopFilters({
         {offered("watched") && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger className="min-h-9">
-              <span>Watch status</span>
+              <span>{t("libraryFilters.watchStatus")}</span>
               <span className="ml-auto max-w-28 truncate text-xs text-muted-foreground">
                 {watchedLabel}
               </span>
@@ -332,7 +381,7 @@ function DesktopFilters({
                 value={value.watched || ANY}
                 onValueChange={(watched) => onChange({ watched: watchFilter(watched) })}
               >
-                {WATCHED.map((option) => (
+                {watchedOptions.map((option) => (
                   <DropdownMenuRadioItem key={option.id} value={option.id} className="min-h-9">
                     {option.label}
                   </DropdownMenuRadioItem>
@@ -345,9 +394,9 @@ function DesktopFilters({
         {offered("parental") && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger className="min-h-9">
-              <span>Parental rating</span>
+              <span>{t("libraryFilters.parentalRating")}</span>
               <span className="ml-auto max-w-28 truncate text-xs text-muted-foreground">
-                {currentValue(value.parental, "Any")}
+                {currentValue(value.parental, anyLabel)}
               </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="max-h-80 w-48 overflow-y-auto">
@@ -356,7 +405,7 @@ function DesktopFilters({
                 onValueChange={(parental) => onChange({ parental: parental === ANY ? "" : parental })}
               >
                 <DropdownMenuRadioItem value={ANY} className="min-h-9">
-                  Any rating
+                  {t("libraryFilters.anyRating")}
                 </DropdownMenuRadioItem>
                 {ratings.map((rating) => (
                   <DropdownMenuRadioItem key={rating} value={rating} className="min-h-9">
@@ -366,7 +415,7 @@ function DesktopFilters({
               </DropdownMenuRadioGroup>
               {ratingsLoading && (
                 <DropdownMenuItem disabled className="min-h-9">
-                  Loading ratings…
+                  {t("libraryFilters.loadingRatings")}
                 </DropdownMenuItem>
               )}
             </DropdownMenuSubContent>
@@ -376,9 +425,9 @@ function DesktopFilters({
         {offered("seriesStatus") && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger className="min-h-9">
-              <span>Series status</span>
+              <span>{t("libraryFilters.seriesStatus")}</span>
               <span className="ml-auto text-xs text-muted-foreground">
-                {currentValue(value.seriesStatus, "Any")}
+                {value.seriesStatus ? seriesStatusLabel(value.seriesStatus, i18n) : anyLabel}
               </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-48">
@@ -387,11 +436,11 @@ function DesktopFilters({
                 onValueChange={(status) => onChange({ seriesStatus: seriesStatus(status) })}
               >
                 <DropdownMenuRadioItem value={ANY} className="min-h-9">
-                  Any status
+                  {t("libraryFilters.anyStatus")}
                 </DropdownMenuRadioItem>
                 {SERIES_STATUSES.map((status) => (
                   <DropdownMenuRadioItem key={status} value={status} className="min-h-9">
-                    {status}
+                    {seriesStatusLabel(status, i18n)}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
@@ -402,9 +451,9 @@ function DesktopFilters({
         {offered("favorite") && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger className="min-h-9">
-              <span>Favorites</span>
+              <span>{t("libraryFilters.favorites")}</span>
               <span className="ml-auto text-xs text-muted-foreground">
-                {value.favorite ? "Only" : "Any"}
+                {value.favorite ? t("libraryFilters.only") : anyLabel}
               </span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-52">
@@ -413,10 +462,10 @@ function DesktopFilters({
                 onValueChange={(favorite) => onChange({ favorite: favorite === "favorite" })}
               >
                 <DropdownMenuRadioItem value={ANY} className="min-h-9">
-                  All titles
+                  {t("libraryFilters.allTitles")}
                 </DropdownMenuRadioItem>
                 <DropdownMenuRadioItem value="favorite" className="min-h-9">
-                  <Heart aria-hidden="true" /> Favorites only
+                  <Heart aria-hidden="true" /> {t("libraryFilters.favoritesOnly")}
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
             </DropdownMenuSubContent>
@@ -429,7 +478,7 @@ function DesktopFilters({
           className="min-h-9"
           onSelect={() => onChange(CLEARED_LIBRARY_FILTERS)}
         >
-          Clear all filters
+          {t("libraryFilters.clearAllFilters")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -494,6 +543,7 @@ function TouchFilters({
     genres,
     genresLoading,
     studios,
+    studioFacet,
     studioLabel,
     tags,
     ratings,
@@ -505,7 +555,13 @@ function TouchFilters({
   onChange: LibraryFiltersProps["onChange"]
   options: FilterOptions
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const count = activeLibraryFilterCount(value)
+  const watchedOptions = [
+    { id: ANY, label: t("libraryFilters.anyWatchStatus") },
+    ...WATCH_FILTERS.map((option) => ({ id: option.id, label: t(option.labelKey) })),
+  ]
 
   return (
     <Sheet>
@@ -514,24 +570,24 @@ function TouchFilters({
       </SheetTrigger>
       <SheetContent side="bottom" className="max-h-[88dvh] gap-0 rounded-t-xl">
         <SheetHeader className="border-b">
-          <SheetTitle>Filter library</SheetTitle>
+          <SheetTitle>{t("libraryFilters.filterLibrary")}</SheetTitle>
           <SheetDescription>
-            Choose one value in each category. Selections apply to the complete library.
+            {t("libraryFilters.sheetDescription")}
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-6 overflow-y-auto px-4 py-5">
           {offered("genre") && (
             <TouchGroup
-              label="Genre"
+              label={t("libraryFilters.genre")}
               value={value.genre || ANY}
               onValueChange={(genre) => onChange({ genre: genre === ANY ? "" : genre })}
             >
-              <TouchChoice value={ANY}>Any genre</TouchChoice>
+              <TouchChoice value={ANY}>{t("libraryFilters.anyGenre")}</TouchChoice>
               {genres.map((genre) => (
                 <TouchChoice key={genre} value={genre}>{genre}</TouchChoice>
               ))}
               {genresLoading && (
-                <p className="px-3 py-2 text-sm text-muted-foreground">Loading genres…</p>
+                <p className="px-3 py-2 text-sm text-muted-foreground">{t("libraryFilters.loadingGenres")}</p>
               )}
             </TouchGroup>
           )}
@@ -539,7 +595,7 @@ function TouchFilters({
           {offered("studio") && (
             <TouchFacet label={studioLabel}>
               <FacetPicker
-                noun={studioLabel.toLowerCase()}
+                facet={studioFacet}
                 list={studios}
                 value={value.studio}
                 onChange={(studio) => onChange({ studio })}
@@ -548,9 +604,9 @@ function TouchFilters({
           )}
 
           {offered("tag") && (
-            <TouchFacet label="Tag">
+            <TouchFacet label={t("libraryFilters.facet.tag.label")}>
               <FacetPicker
-                noun="tag"
+                facet="tag"
                 list={tags}
                 value={value.tag}
                 onChange={(tag) => onChange({ tag })}
@@ -560,24 +616,26 @@ function TouchFilters({
 
           {offered("decade") && (
             <TouchGroup
-              label="Release decade"
+              label={t("libraryFilters.releaseDecade")}
               value={value.decade || ANY}
               onValueChange={(decade) => onChange({ decade: decade === ANY ? "" : decade })}
             >
-              <TouchChoice value={ANY}>Any decade</TouchChoice>
+              <TouchChoice value={ANY}>{t("libraryFilters.anyDecade")}</TouchChoice>
               {RELEASE_DECADES.map((decade) => (
-                <TouchChoice key={decade.value} value={String(decade.value)}>{decade.label}</TouchChoice>
+                <TouchChoice key={decade.value} value={String(decade.value)}>
+                  {decadeLabel(decade.value, i18n)}
+                </TouchChoice>
               ))}
             </TouchGroup>
           )}
 
           {offered("watched") && (
             <TouchGroup
-              label="Watch status"
+              label={t("libraryFilters.watchStatus")}
               value={value.watched || ANY}
               onValueChange={(watched) => onChange({ watched: watchFilter(watched) })}
             >
-              {WATCHED.map((option) => (
+              {watchedOptions.map((option) => (
                 <TouchChoice key={option.id} value={option.id}>{option.label}</TouchChoice>
               ))}
             </TouchGroup>
@@ -585,41 +643,41 @@ function TouchFilters({
 
           {offered("parental") && (
             <TouchGroup
-              label="Parental rating"
+              label={t("libraryFilters.parentalRating")}
               value={value.parental || ANY}
               onValueChange={(parental) => onChange({ parental: parental === ANY ? "" : parental })}
             >
-              <TouchChoice value={ANY}>Any rating</TouchChoice>
+              <TouchChoice value={ANY}>{t("libraryFilters.anyRating")}</TouchChoice>
               {ratings.map((rating) => (
                 <TouchChoice key={rating} value={rating}>{rating}</TouchChoice>
               ))}
               {ratingsLoading && (
-                <p className="px-3 py-2 text-sm text-muted-foreground">Loading ratings…</p>
+                <p className="px-3 py-2 text-sm text-muted-foreground">{t("libraryFilters.loadingRatings")}</p>
               )}
             </TouchGroup>
           )}
 
           {offered("seriesStatus") && (
             <TouchGroup
-              label="Series status"
+              label={t("libraryFilters.seriesStatus")}
               value={value.seriesStatus || ANY}
               onValueChange={(status) => onChange({ seriesStatus: seriesStatus(status) })}
             >
-              <TouchChoice value={ANY}>Any status</TouchChoice>
+              <TouchChoice value={ANY}>{t("libraryFilters.anyStatus")}</TouchChoice>
               {SERIES_STATUSES.map((status) => (
-                <TouchChoice key={status} value={status}>{status}</TouchChoice>
+                <TouchChoice key={status} value={status}>{seriesStatusLabel(status, i18n)}</TouchChoice>
               ))}
             </TouchGroup>
           )}
 
           {offered("favorite") && (
             <TouchGroup
-              label="Favorites"
+              label={t("libraryFilters.favorites")}
               value={value.favorite ? "favorite" : ANY}
               onValueChange={(favorite) => onChange({ favorite: favorite === "favorite" })}
             >
-              <TouchChoice value={ANY}>All titles</TouchChoice>
-              <TouchChoice value="favorite">Favorites only</TouchChoice>
+              <TouchChoice value={ANY}>{t("libraryFilters.allTitles")}</TouchChoice>
+              <TouchChoice value="favorite">{t("libraryFilters.favoritesOnly")}</TouchChoice>
             </TouchGroup>
           )}
         </div>
@@ -631,10 +689,10 @@ function TouchFilters({
             disabled={count === 0}
             onClick={() => onChange(CLEARED_LIBRARY_FILTERS)}
           >
-            Clear all
+            {t("libraryFilters.clearAll")}
           </Button>
           <SheetClose asChild>
-            <Button type="button" className="min-h-11 flex-1">Done</Button>
+            <Button type="button" className="min-h-11 flex-1">{t("libraryFilters.done")}</Button>
           </SheetClose>
         </SheetFooter>
       </SheetContent>
@@ -653,31 +711,34 @@ function ActiveFilters({
   touch: boolean
   studioLabel: string
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
+  const watchedMatch = WATCH_FILTERS.find((option) => option.id === value.watched)
   type FilterChip = { key: string; label: string; patch: Partial<LibraryFilterState> }
   const candidates: Array<FilterChip | null> = [
-    value.genre ? { key: "genre", label: `Genre: ${value.genre}`, patch: { genre: "" } } : null,
-    value.studio ? { key: "studio", label: `${studioLabel}: ${value.studio}`, patch: { studio: "" } } : null,
-    value.tag ? { key: "tag", label: `Tag: ${value.tag}`, patch: { tag: "" } } : null,
-    value.decade ? { key: "decade", label: `Released: ${value.decade}s`, patch: { decade: "" } } : null,
+    value.genre ? { key: "genre", label: t("libraryFilters.chip.genre", { value: value.genre }), patch: { genre: "" } } : null,
+    value.studio ? { key: "studio", label: t("libraryFilters.chip.studio", { label: studioLabel, value: value.studio }), patch: { studio: "" } } : null,
+    value.tag ? { key: "tag", label: t("libraryFilters.chip.tag", { value: value.tag }), patch: { tag: "" } } : null,
+    value.decade ? { key: "decade", label: t("libraryFilters.chip.decade", { decade: value.decade }), patch: { decade: "" } } : null,
     value.watched ? {
       key: "watched",
-      label: WATCH_FILTERS.find((option) => option.id === value.watched)?.label ?? value.watched,
+      label: watchedMatch ? t(watchedMatch.labelKey) : value.watched,
       patch: { watched: "" },
     } : null,
     value.parental
-      ? { key: "parental", label: `Rated: ${value.parental}`, patch: { parental: "" } }
+      ? { key: "parental", label: t("libraryFilters.chip.parental", { value: value.parental }), patch: { parental: "" } }
       : null,
     value.seriesStatus
-      ? { key: "seriesStatus", label: value.seriesStatus, patch: { seriesStatus: "" } }
+      ? { key: "seriesStatus", label: seriesStatusLabel(value.seriesStatus, i18n), patch: { seriesStatus: "" } }
       : null,
-    value.favorite ? { key: "favorite", label: "Favorites", patch: { favorite: false } } : null,
+    value.favorite ? { key: "favorite", label: t("libraryFilters.chip.favorites"), patch: { favorite: false } } : null,
   ]
   const chips = candidates.filter((chip) => chip !== null)
 
   if (!chips.length) return null
 
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Active filters">
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("libraryFilters.activeFiltersAria")}>
       {chips.map((chip) => (
         <Button
           key={chip.key}
@@ -685,7 +746,7 @@ function ActiveFilters({
           variant="secondary"
           size="default"
           className={cn("h-9 rounded-full px-3 text-xs", touch && "min-h-11")}
-          aria-label={`Remove ${chip.label} filter`}
+          aria-label={t("libraryFilters.chip.removeAria", { label: chip.label })}
           onClick={() => onChange(chip.patch)}
         >
           {chip.label}
@@ -699,7 +760,7 @@ function ActiveFilters({
         className={cn("h-9 px-3 text-xs text-muted-foreground", touch && "min-h-11")}
         onClick={() => onChange(CLEARED_LIBRARY_FILTERS)}
       >
-        Clear all
+        {t("libraryFilters.clearAll")}
       </Button>
     </div>
   )
@@ -713,6 +774,8 @@ export function LibraryFilters({
   source,
   tvShowsLibrary = false,
 }: LibraryFiltersProps) {
+  const i18n = useI18n()
+  const { locale, t, tPlural } = i18n
   const offered = (filter: LibraryFilterId) => offersFilter(capabilities, filter)
   const libraryId = source.scope === "library" ? source.libraryId : null
   const listsOptions = offered("genre") || offered("studio") || offered("tag") || offered("parental")
@@ -721,7 +784,10 @@ export function LibraryFilters({
   const genres = useGenres(titleViewOptions)
   const studios = useStudios(titleViewOptions && offered("studio"))
   const tags = useTags(titleViewOptions && offered("tag"))
-  const studioLabel = tvShowsLibrary ? "Network" : "Studio"
+  const studioFacet = tvShowsLibrary ? "network" : "studio"
+  const studioLabel = tvShowsLibrary
+    ? t("libraryFilters.facet.network.label")
+    : t("libraryFilters.facet.studio.label")
   const ratings = useOfficialRatings(source.scope === "titles" ? source.query.kind ?? [] : [], titleViewOptions)
   const touchInput = useTouchInput()
   const options: FilterOptions = libraryId === null
@@ -729,6 +795,7 @@ export function LibraryFilters({
         genres: genres.data?.genres ?? [],
         genresLoading: genres.isPending,
         studios: { values: studios.data?.studios, error: studios.error },
+        studioFacet,
         studioLabel,
         tags: { values: tags.data?.tags, error: tags.error },
         ratings: ratings.data?.officialRatings ?? [],
@@ -739,6 +806,7 @@ export function LibraryFilters({
         genres: libraryOptions.data?.genres ?? [],
         genresLoading: libraryOptions.isPending,
         studios: { values: libraryOptions.data?.studios, error: libraryOptions.error },
+        studioFacet,
         studioLabel,
         tags: { values: libraryOptions.data?.tags, error: libraryOptions.error },
         ratings: libraryOptions.data?.officialRatings ?? [],
@@ -764,7 +832,7 @@ export function LibraryFilters({
         <Select value={value.sort} onValueChange={chooseSort}>
           <SelectTrigger
             size={touchInput ? "default" : "sm"}
-            aria-label="Sort by"
+            aria-label={t("libraryFilters.sortByAria")}
             className={fieldClass}
           >
             <SelectValue />
@@ -772,7 +840,7 @@ export function LibraryFilters({
           <SelectContent>
             {sorts.map((sort) => (
               <SelectItem key={sort.id} value={sort.id}>
-                Sort: {librarySortLabel(sort, tvShowsLibrary)}
+                {t("libraryFilters.sortPrefix", { label: librarySortLabel(sort, tvShowsLibrary, i18n) })}
               </SelectItem>
             ))}
           </SelectContent>
@@ -783,8 +851,8 @@ export function LibraryFilters({
             type="button"
             variant="outline"
             size={iconSize}
-            aria-label="Shuffle again"
-            title="Shuffle again"
+            aria-label={t("libraryFilters.shuffleAgain")}
+            title={t("libraryFilters.shuffleAgain")}
             className={cn(fieldClass, touchInput && "min-w-11")}
             onClick={() => onChange({ seed: newShuffleSeed() })}
           >
@@ -795,8 +863,8 @@ export function LibraryFilters({
             type="button"
             variant="outline"
             size={iconSize}
-            aria-label={ascending ? "Sort descending" : "Sort ascending"}
-            title={ascending ? "Ascending. Sort descending" : "Descending. Sort ascending"}
+            aria-label={ascending ? t("libraryFilters.sortDescending") : t("libraryFilters.sortAscending")}
+            title={ascending ? t("libraryFilters.sortDescendingTitle") : t("libraryFilters.sortAscendingTitle")}
             className={cn(fieldClass, touchInput && "min-w-11")}
             onClick={() => onChange({ order: ascending ? "desc" : "asc" })}
           >
@@ -812,7 +880,7 @@ export function LibraryFilters({
 
         {total !== null && (
           <span className="ml-auto text-sm text-muted-foreground" aria-live="polite">
-            {total.toLocaleString()} {total === 1 ? "item" : "items"}
+            {tPlural("common.itemCount", total, { count: total.toLocaleString(locale) })}
           </span>
         )}
       </div>

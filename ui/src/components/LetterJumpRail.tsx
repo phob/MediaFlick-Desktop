@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button"
 import { useTouchInput } from "@/hooks/use-touch-input"
 import type { LetterIndex, LibraryLetter } from "@/lib/api"
+import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 const LETTERS: readonly LibraryLetter[] = [
@@ -15,10 +16,11 @@ export function LetterJumpRail({
   letters: LetterIndex
   onJump: (index: number) => void
 }) {
+  const t = useT()
   const touchInput = useTouchInput()
   return (
     <nav
-      aria-label="Jump to letter"
+      aria-label={t("letterJump.navAria")}
       className="flex shrink-0 flex-col items-center justify-center-safe overflow-y-auto py-5 pr-1"
     >
       {LETTERS.map((letter) => {
@@ -29,7 +31,7 @@ export function LetterJumpRail({
             type="button"
             variant="ghost"
             size="xs"
-            aria-label={`Jump to ${letter}`}
+            aria-label={t("letterJump.letterAria", { letter })}
             disabled={index === undefined}
             onClick={() => {
               if (index !== undefined) onJump(index)

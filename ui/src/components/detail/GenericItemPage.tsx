@@ -13,6 +13,7 @@ import {
   type ItemAbout,
 } from "@/lib/api"
 import { formatRuntime, formatYearOnly } from "@/lib/format"
+import { useI18n } from "@/lib/i18n"
 import type { DetailNavigationState } from "@/lib/navigation"
 import { useRouteScroller } from "@/lib/route-scroll"
 
@@ -30,12 +31,14 @@ export function GenericItemPage({
   facts?: string[]
   children?: ReactNode
 }) {
+  const i18n = useI18n()
+  const { t, tPlural } = i18n
   const scroller = useRouteScroller()
   const backdrop = backdropUrl(item)
   const facts = [
     item.year != null ? String(item.year) : formatYearOnly(item.premiereDate),
-    formatRuntime(item.runtimeTicks),
-    item.isFolder && item.childCount ? `${item.childCount} ${item.childCount === 1 ? "item" : "items"}` : null,
+    formatRuntime(item.runtimeTicks, i18n),
+    item.isFolder && item.childCount ? tPlural("common.itemCount", item.childCount) : null,
     ...extraFacts,
   ].filter((fact): fact is string => Boolean(fact))
 
@@ -59,11 +62,11 @@ export function GenericItemPage({
 
       {item.isFolder && (
         <section className="flex flex-col gap-4 px-6 sm:px-10 lg:px-14">
-          <h2 className="section-title">Contents</h2>
+          <h2 className="section-title">{t("detail.contents")}</h2>
           <ItemGrid
             source={{ scope: "children", itemId: item.id }}
             scroller={scroller}
-            empty="There is nothing in here."
+            empty={t("detail.emptyFolder")}
           />
         </section>
       )}

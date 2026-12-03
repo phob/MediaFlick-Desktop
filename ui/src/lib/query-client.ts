@@ -54,6 +54,7 @@ export const queryKeys = {
   seerrScope: (scope: "requests" | "search" | "person" | "discover" | "media") => key("seerr", scope),
   collectionsOf: (account: string) => key("collections", account),
   status: key("status"),
+  i18nOverride: key("i18n", "override"),
   recovery: key("recovery"),
   companion: key("companion"),
   calendar: (start: string, end: string) => key("calendar", start, end),

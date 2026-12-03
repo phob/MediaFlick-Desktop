@@ -1,6 +1,7 @@
 import { Check, Heart, Play } from "lucide-react"
 import type { MouseEvent } from "react"
 import type { ItemSummary } from "@/lib/api"
+import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { Pressable } from "@/components/ui/pressable"
 
@@ -56,6 +57,7 @@ type ItemActionButtonsProps =
     }
 
 export function ItemActionButtons(props: ItemActionButtonsProps) {
+  const t = useT()
   const { item, variant } = props
   const interactive = props.interactive !== false
   const styles = VARIANTS[variant]
@@ -101,8 +103,8 @@ export function ItemActionButtons(props: ItemActionButtonsProps) {
     if (variant === "panel") event.stopPropagation()
     action()
   }
-  const favoriteLabel = item.favorite ? "Remove from favorites" : "Add to favorites"
-  const playedLabel = item.played ? "Mark unwatched" : "Mark watched"
+  const favoriteLabel = item.favorite ? t("common.removeFromFavorites") : t("common.addToFavorites")
+  const playedLabel = item.played ? t("common.markUnwatched") : t("common.markWatched")
   return (
     <>
       {play && (

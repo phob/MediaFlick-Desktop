@@ -1,11 +1,12 @@
 import type { ViewingSettings } from "../../lib/api/types/settings.ts"
+import { defaultTranslator, type Translator } from "../../lib/i18n/translate.ts"
 import { isSettingsNumberValid } from "../../lib/settings-numbers.ts"
 
 const LANGUAGE_CODE_PATTERN = /^[a-z-]{2,12}$/
 const RESUME_REWIND_VALUES = new Set([0, 5, 10, 30])
 
-export const LANGUAGE_LIST_ERROR = "Use up to eight language codes, such as en, eng, or de."
-export const CONDITIONAL_SUBTITLES_ERROR = "Choose a preferred audio language for conditional subtitles."
+export const LANGUAGE_LIST_ERROR = defaultTranslator.t("settings.viewing.validation.languageList")
+export const CONDITIONAL_SUBTITLES_ERROR = defaultTranslator.t("settings.viewing.validation.conditionalSubtitles")
 
 export type ViewingValidation = {
   audioLanguagesError: string | null
@@ -22,9 +23,12 @@ export function parseLanguageList(text: string | undefined): string[] {
     .filter(Boolean)
 }
 
-export function validateLanguageList(languages: readonly string[]): string | null {
+export function validateLanguageList(
+  languages: readonly string[],
+  i18n: Translator = defaultTranslator,
+): string | null {
   if (languages.length > 8 || languages.some((language) => !LANGUAGE_CODE_PATTERN.test(language))) {
-    return LANGUAGE_LIST_ERROR
+    return i18n.t("settings.viewing.validation.languageList")
   }
   return null
 }
@@ -33,13 +37,14 @@ export function validateViewingDraft(
   draft: ViewingSettings,
   audioText: string | undefined,
   subtitleText: string | undefined,
+  i18n: Translator = defaultTranslator,
 ): ViewingValidation {
   const audioLanguages = parseLanguageList(audioText)
   const subtitleLanguages = parseLanguageList(subtitleText)
-  const audioLanguagesError = validateLanguageList(audioLanguages)
-  const subtitleLanguagesError = validateLanguageList(subtitleLanguages)
+  const audioLanguagesError = validateLanguageList(audioLanguages, i18n)
+  const subtitleLanguagesError = validateLanguageList(subtitleLanguages, i18n)
   const subtitleModeError = draft.subtitleMode === "foreignAudio" && audioLanguages.length === 0
-    ? CONDITIONAL_SUBTITLES_ERROR
+    ? i18n.t("settings.viewing.validation.conditionalSubtitles")
     : null
   const numbersValid = isSettingsNumberValid(draft.countdownSeconds, 3, 60)
     && isSettingsNumberValid(draft.episodeLimit, 0, 20)

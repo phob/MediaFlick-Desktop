@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch"
 import { useSourceDraft } from "@/hooks/use-source-draft"
 import { api, ApiError, type LetterboxdProfile, type Status } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
+import { useI18n } from "@/lib/i18n"
 import { letterboxdProfilesQueryOptions } from "@/lib/integration-queries"
 import { accountKey, useStatus } from "@/lib/session-queries"
 import { queryKeys } from "@/lib/query-client"
@@ -31,6 +32,7 @@ function ProfileCard({
   onOpen: () => void
   onRemove: () => void
 }) {
+  const { t } = useI18n()
   const switchId = `letterboxd-enabled-${profile.id}`
   return (
     <div className="settings-profile-card">
@@ -47,19 +49,20 @@ function ProfileCard({
       <div className="flex flex-wrap items-center justify-end gap-1">
         <Switch
           id={switchId}
-          aria-label={`Enable ${profile.displayName}`}
+          aria-label={t("settings.letterboxd.profile.enableAria", { name: profile.displayName })}
           checked={profile.enabled}
           onCheckedChange={onEnabled}
         />
-        <Button size="icon-sm" variant="ghost" aria-label="Refresh profile" onClick={onRefresh}><RefreshCw /></Button>
-        <Button size="icon-sm" variant="ghost" aria-label="Open profile" onClick={onOpen}><ExternalLink /></Button>
-        <Button size="icon-sm" variant="ghost" aria-label="Remove profile" onClick={onRemove}><Trash2 /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label={t("settings.letterboxd.profile.refreshAria")} onClick={onRefresh}><RefreshCw /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label={t("settings.letterboxd.profile.openAria")} onClick={onOpen}><ExternalLink /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label={t("settings.letterboxd.profile.removeAria")} onClick={onRemove}><Trash2 /></Button>
       </div>
     </div>
   )
 }
 
 export default function LetterboxdSettings() {
+  const { t } = useI18n()
   const cache = useQueryClient()
   const statusQuery = useStatus()
   const { data: status } = statusQuery
@@ -75,7 +78,7 @@ export default function LetterboxdSettings() {
   const profilesKey = letterboxdProfilesQueryOptions().queryKey
   const isCurrentAccount = () => accountKey(cache.getQueryData<Status>(queryKeys.status)) === account
   const checkAccount = () => {
-    if (!isCurrentAccount()) throw new Error("The signed-in account changed. Remaining profile changes were not saved.")
+    if (!isCurrentAccount()) throw new Error(t("settings.letterboxd.accountChanged"))
   }
   const refresh = () => {
     if (isCurrentAccount()) void cache.invalidateQueries({ queryKey: queryKeys.root("letterboxd") })
@@ -117,7 +120,7 @@ export default function LetterboxdSettings() {
         setAdditions((current) => current.filter((added) => added !== input))
       }
     },
-    onSuccess: () => toast.success("Letterboxd settings saved"),
+    onSuccess: () => toast.success(t("settings.letterboxd.saved")),
     onError: (error: Error) => toastFailure(error),
     onSettled: refresh,
   })
@@ -145,14 +148,14 @@ export default function LetterboxdSettings() {
   if (statusQuery.error && !status) {
     return (
       <SettingsError
-        title="Letterboxd unavailable"
+        title={t("settings.letterboxd.unavailable")}
         error={statusQuery.error}
         onRetry={() => void statusQuery.refetch()}
       />
     )
   }
   if (statusQuery.isPending) return <SettingsLoading />
-  if (!status?.authenticated) return <SignInRequired name="Letterboxd" />
+  if (!status?.authenticated) return <SignInRequired name={t("settings.nav.item.letterboxd")} />
   const dirty = Boolean(
     entry.trim() || additions.length || removals.length ||
     enabledDraft && savedEnabled && !same(enabledDraft, savedEnabled),
@@ -160,12 +163,12 @@ export default function LetterboxdSettings() {
 
   let connected
   if (profiles.isPending) {
-    connected = <p className="text-sm text-muted-foreground">Loading profiles…</p>
+    connected = <p className="text-sm text-muted-foreground">{t("settings.letterboxd.connected.loading")}</p>
   } else if (profiles.error && !profiles.data) {
     connected = (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm">
         <span>{profiles.error.message}</span>
-        <Button size="sm" variant="outline" onClick={() => void profiles.refetch()}>Try again</Button>
+        <Button size="sm" variant="outline" onClick={() => void profiles.refetch()}>{t("common.tryAgain")}</Button>
       </div>
     )
   } else if (profiles.data?.profiles.length) {
@@ -175,14 +178,14 @@ export default function LetterboxdSettings() {
           <PendingRow
             key={profile.id}
             title={profile.displayName}
-            note="Will be removed when you save"
+            note={t("settings.letterboxd.profile.pendingRemovalNote")}
             action={(
               <Button
                 variant="outline"
-                aria-label={`Undo removal of ${profile.displayName}`}
+                aria-label={t("settings.letterboxd.profile.undoRemovalAria", { name: profile.displayName })}
                 onClick={() => setRemovals((current) => current.filter((id) => id !== profile.id))}
               >
-                Undo
+                {t("settings.collections.undo")}
               </Button>
             )}
           />
@@ -201,15 +204,15 @@ export default function LetterboxdSettings() {
       </div>
     )
   } else {
-    connected = <p className="text-sm text-muted-foreground">No Letterboxd profiles connected yet.</p>
+    connected = <p className="text-sm text-muted-foreground">{t("settings.letterboxd.connected.empty")}</p>
   }
 
   return (
     <div className="settings-page">
-      <PageTitle title="Letterboxd" />
+      <PageTitle title={t("settings.nav.item.letterboxd")} />
       <fieldset disabled={save.isPending} className="min-w-0 space-y-5">
-        <legend className="sr-only">Letterboxd profiles</legend>
-        <Section title="Add profile" description="Profiles are verified and connected when you save.">
+        <legend className="sr-only">{t("settings.letterboxd.legend")}</legend>
+        <Section title={t("settings.letterboxd.add.title")} description={t("settings.letterboxd.add.description")}>
           <form
             className="max-w-xl space-y-2"
             onSubmit={(event) => {
@@ -218,9 +221,9 @@ export default function LetterboxdSettings() {
               setEntry("")
             }}
           >
-            <Label htmlFor="letterboxd-profile">Letterboxd username or profile URL</Label>
+            <Label htmlFor="letterboxd-profile">{t("settings.letterboxd.add.label")}</Label>
             <p id="letterboxd-profile-help" className="text-sm text-muted-foreground">
-              Enter a username or a profile URL such as https://letterboxd.com/username/.
+              {t("settings.letterboxd.add.help")}
             </p>
             <div className="flex gap-2">
               <Input
@@ -228,35 +231,35 @@ export default function LetterboxdSettings() {
                 aria-describedby="letterboxd-profile-help"
                 value={entry}
                 onChange={(event) => setEntry(event.target.value)}
-                placeholder="Username or profile URL"
+                placeholder={t("settings.letterboxd.add.placeholder")}
               />
-              <Button disabled={!entry.trim() || !profiles.data}>Add profile</Button>
+              <Button disabled={!entry.trim() || !profiles.data}>{t("settings.letterboxd.add.button")}</Button>
             </div>
           </form>
           {additions.map((input) => (
             <PendingRow
               key={input}
               title={input}
-              note="Will be added when you save"
+              note={t("settings.letterboxd.add.pendingNote")}
               action={(
                 <Button
                   variant="ghost"
                   onClick={() => setAdditions((current) => current.filter((added) => added !== input))}
-                  aria-label={`Cancel adding ${input}`}
+                  aria-label={t("settings.letterboxd.add.cancelAria", { input })}
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </Button>
               )}
             />
           ))}
         </Section>
-        <Section title="Connected profiles" description="Changes apply after Save. Discard restores the saved profiles.">
+        <Section title={t("settings.letterboxd.connected.title")} description={t("settings.letterboxd.connected.description")}>
           {connected}
         </Section>
       </fieldset>
       {save.error && (
         <p role="alert" className="text-sm text-destructive">
-          Could not save all changes. Your remaining edits are kept. {save.error.message}
+          {t("settings.letterboxd.savePartialError", { message: save.error.message })}
         </p>
       )}
       <SaveBar
