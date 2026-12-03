@@ -2,11 +2,13 @@ import { DetailPeopleRail } from "@/components/detail/DetailPrimitives"
 import { personImageUrl, type Person } from "@/lib/api"
 import { castSearchPath } from "@/lib/cast-search"
 import { castOf, crewOf } from "@/lib/credits"
+import { useI18n } from "@/lib/i18n"
 
 export function CastRow({ people }: { people: Person[] }) {
+  const { t } = useI18n()
   const cast = castOf(people)
   const entries = cast.map((person, index) => {
-    const name = person.name ?? "Cast member"
+    const name = person.name ?? t("detail.castMemberFallback")
     return {
       key: `${person.id ?? person.name}-${index}`,
       name,
@@ -15,12 +17,13 @@ export function CastRow({ people }: { people: Person[] }) {
       to: castSearchPath({ jellyfinId: person.id, name }),
     }
   })
-  return <DetailPeopleRail heading="Cast" entries={entries} />
+  return <DetailPeopleRail heading={t("detail.cast")} entries={entries} />
 }
 
 export function CrewRow({ people }: { people: Person[] }) {
+  const { t } = useI18n()
   const entries = crewOf(people).map(({ person, jobs }, index) => {
-    const name = person.name ?? "Crew member"
+    const name = person.name ?? t("detail.crewMemberFallback")
     return {
       key: `${person.id ?? person.name}-${index}`,
       name,
@@ -29,5 +32,5 @@ export function CrewRow({ people }: { people: Person[] }) {
       to: castSearchPath({ jellyfinId: person.id, name }),
     }
   })
-  return <DetailPeopleRail heading="Crew" entries={entries} />
+  return <DetailPeopleRail heading={t("detail.crew")} entries={entries} />
 }

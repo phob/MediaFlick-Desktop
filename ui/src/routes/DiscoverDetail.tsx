@@ -37,13 +37,15 @@ import {
 import { castSearchPath } from "@/lib/cast-search"
 import { discoverCompanyPath } from "@/lib/discovery"
 import { formatDate, formatLanguage } from "@/lib/format"
+import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { detailNavigationState, readDetailNavigationState } from "@/lib/navigation"
 import { useCollectionTitle } from "@/lib/collection-queries"
 import { useSeerrMedia, useSeerrStatus } from "@/lib/seerr-queries"
 import { useLivingTitle } from "@/lib/living-queries"
-import { titleKindOfCollection } from "@/lib/kinds"
+import { titleKindLabel, titleKindOfCollection } from "@/lib/kinds"
 
 function CompanyLinks({ companies, filter }: { companies: SeerrCompany[]; filter: "studio" | "network" }) {
+  const { t } = useI18n()
   return (
     <span>
       {companies.map((company, index) => (
@@ -51,7 +53,11 @@ function CompanyLinks({ companies, filter }: { companies: SeerrCompany[]; filter
           {index > 0 && ", "}
           <Link
             to={discoverCompanyPath(filter === "studio" ? { studio: company } : { network: company })}
-            aria-label={`Discover ${filter === "studio" ? "films from" : "series on"} ${company.name}`}
+            aria-label={
+              filter === "studio"
+                ? t("discoverDetail.discoverFilmsFrom", { name: company.name })
+                : t("discoverDetail.discoverSeriesOn", { name: company.name })
+            }
             className="text-primary hover:underline"
           >
             {company.name}
@@ -63,8 +69,10 @@ function CompanyLinks({ companies, filter }: { companies: SeerrCompany[]; filter
 }
 
 function CollectionSnapshotDetail({ item }: { item: NormalizedCollectionTitle }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const location = useLocation()
-  const back = readDetailNavigationState(location.state) ?? { from: "/collections", label: "Back to Collections" }
+  const back = readDetailNavigationState(location.state) ?? { from: "/collections", label: t("discoverDetail.backToCollections") }
   const poster = api.collections.providerArtworkUrl(item.posterPath, "w500")
   const backdrop = api.collections.providerArtworkUrl(item.backdropPath, "w1280")
   return (
@@ -77,24 +85,26 @@ function CollectionSnapshotDetail({ item }: { item: NormalizedCollectionTitle })
         <div className="max-w-3xl self-end pb-2">
           <DetailBackLink to={back.from} label={back.label} />
           <h1 className="text-3xl font-semibold tracking-tight">{item.title}</h1>
-          <div className="mt-2 flex gap-2"><Badge variant="secondary">{titleKindOfCollection(item.mediaType)}</Badge>{item.year && <Badge variant="outline">{item.year}</Badge>}</div>
+          <div className="mt-2 flex gap-2"><Badge variant="secondary">{titleKindLabel(titleKindOfCollection(item.mediaType), i18n)}</Badge>{item.year && <Badge variant="outline">{item.year}</Badge>}</div>
           {item.overview && <p className="mt-5 text-sm leading-relaxed text-foreground/85">{item.overview}</p>}
-          <p className="mt-5 text-sm text-muted-foreground">Seerr is unavailable for this title. Request actions are not available.</p>
+          <p className="mt-5 text-sm text-muted-foreground">{t("discoverDetail.seerrUnavailableForTitle")}</p>
         </div>
       </div>
     </div>
   )
 }
 
-function runtimeLabel(minutes: number | null) {
+function runtimeLabel(minutes: number | null, i18n: Translator) {
   if (!minutes || minutes <= 0) return null
   const hours = Math.floor(minutes / 60)
-  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`
+  return hours
+    ? i18n.t("format.runtimeHoursMinutes", { hours, minutes: minutes % 60 })
+    : i18n.t("format.runtimeMinutes", { minutes })
 }
 
-function moneyLabel(value: number | null) {
+function moneyLabel(value: number | null, locale: string) {
   if (!value || value <= 0) return null
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(locale, {
     style: "currency",
     currency: "USD",
     maximumFractionDigits: 0,
@@ -112,7 +122,12 @@ function safeHttpUrl(value: string | null) {
   }
 }
 
-function preferredRegion() {
+function preferredRegion(locale: string) {
+  try {
+    const activeRegion = new Intl.Locale(locale).region
+    if (activeRegion) return activeRegion
+  } catch {
+  }
   try {
     return new Intl.Locale(navigator.language).region ?? "US"
   } catch {
@@ -120,8 +135,8 @@ function preferredRegion() {
   }
 }
 
-function regionalReleaseDates(detail: SeerrMediaDetail) {
-  const preferred = preferredRegion()
+function regionalReleaseDates(detail: SeerrMediaDetail, locale: string) {
+  const preferred = preferredRegion(locale)
   const local = detail.releaseDates.filter((release) => release.region === preferred)
   const us = detail.releaseDates.filter((release) => release.region === "US")
   const releases = local.length ? local : us.length ? us : detail.releaseDates
@@ -132,17 +147,17 @@ function regionalReleaseDates(detail: SeerrMediaDetail) {
   return [...unique.values()].sort((left, right) => left.date.localeCompare(right.date))
 }
 
-const RELEASE_LABELS = {
-  premiere: "Premiere",
-  "limited-cinema": "Limited cinema",
-  cinema: "In cinemas",
-  digital: "Digital",
-  physical: "Physical",
-  tv: "Television",
-} satisfies Record<SeerrReleaseDate["type"], string>
+const RELEASE_LABEL_KEYS = {
+  premiere: "discoverDetail.release.premiere",
+  "limited-cinema": "discoverDetail.release.limitedCinema",
+  cinema: "discoverDetail.release.cinema",
+  digital: "discoverDetail.release.digital",
+  physical: "discoverDetail.release.physical",
+  tv: "discoverDetail.release.tv",
+} satisfies Record<SeerrReleaseDate["type"], TranslationKey>
 
-function contentRating(detail: SeerrMediaDetail, releases: SeerrReleaseDate[]) {
-  const preferred = preferredRegion()
+function contentRating(detail: SeerrMediaDetail, releases: SeerrReleaseDate[], locale: string) {
+  const preferred = preferredRegion(locale)
   return (
     detail.contentRatings.find((rating) => rating.region === preferred)?.rating ??
     detail.contentRatings.find((rating) => rating.region === "US")?.rating ??
@@ -152,7 +167,8 @@ function contentRating(detail: SeerrMediaDetail, releases: SeerrReleaseDate[]) {
 }
 
 export function Cast({ detail }: { detail: Pick<SeerrMediaDetail, "cast"> }) {
-  return <DetailPeopleRail heading="Cast" entries={detail.cast.map((person) => ({
+  const { t } = useI18n()
+  return <DetailPeopleRail heading={t("detail.cast")} entries={detail.cast.map((person) => ({
     key: `${person.id}-${person.name}`,
     name: person.name,
     role: person.character,
@@ -162,7 +178,8 @@ export function Cast({ detail }: { detail: Pick<SeerrMediaDetail, "cast"> }) {
 }
 
 function Crew({ detail }: { detail: Pick<SeerrMediaDetail, "crew"> }) {
-  return <DetailPeopleRail heading="Crew" entries={(detail.crew ?? []).map((person) => ({
+  const { t } = useI18n()
+  return <DetailPeopleRail heading={t("detail.crew")} entries={(detail.crew ?? []).map((person) => ({
     key: String(person.id),
     name: person.name,
     role: person.jobs.join(", "),
@@ -172,38 +189,42 @@ function Crew({ detail }: { detail: Pick<SeerrMediaDetail, "crew"> }) {
 }
 
 function Seasons({ detail }: { detail: SeerrMediaDetail }) {
+  const { locale, t, tPlural } = useI18n()
   if (!detail.seasons.length) return null
   return (
     <section className="flex flex-col gap-4 px-6 sm:px-10 lg:px-14">
-      <h2 className="section-title">Seasons</h2>
+      <h2 className="section-title">{t("discoverDetail.seasonsHeading")}</h2>
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {detail.seasons.map((season) => (
-          <div
-            key={season.seasonNumber}
-            className="flex min-w-0 items-center justify-between gap-4 rounded-xl border border-border/60 bg-card px-4 py-3 shadow-lg shadow-scrim/40"
-          >
-            <div className="min-w-0">
-              <div className="truncate text-sm font-medium">
-                {season.name || `Season ${season.seasonNumber}`}
+        {detail.seasons.map((season) => {
+          const airDate = formatDate(season.airDate, locale)
+          return (
+            <div
+              key={season.seasonNumber}
+              className="flex min-w-0 items-center justify-between gap-4 rounded-xl border border-border/60 bg-card px-4 py-3 shadow-lg shadow-scrim/40"
+            >
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium">
+                  {season.name || t("living.seasonNumber", { number: season.seasonNumber })}
+                </div>
+                <div className="data-value mt-1 text-muted-foreground">
+                  {season.episodeCount
+                    ? tPlural("detail.episodeCount", season.episodeCount)
+                    : t("discoverDetail.episodeCountUnknown")}
+                  {airDate ? ` / ${airDate}` : ""}
+                </div>
               </div>
-              <div className="data-value mt-1 text-muted-foreground">
-                {season.episodeCount
-                  ? `${season.episodeCount} ${season.episodeCount === 1 ? "episode" : "episodes"}`
-                  : "Episode count unknown"}
-                {formatDate(season.airDate) ? ` / ${formatDate(season.airDate)}` : ""}
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <SeerrStatusBadge status={season.status} activity={season.activity} />
+                {season.status4k !== "unknown" && (
+                  <span className="flex items-center gap-1">
+                    <span className="data-label text-muted-foreground">4K</span>
+                    <SeerrStatusBadge status={season.status4k} activity={season.activity4k} />
+                  </span>
+                )}
               </div>
             </div>
-            <div className="flex shrink-0 flex-col items-end gap-1">
-              <SeerrStatusBadge status={season.status} activity={season.activity} />
-              {season.status4k !== "unknown" && (
-                <span className="flex items-center gap-1">
-                  <span className="data-label text-muted-foreground">4K</span>
-                  <SeerrStatusBadge status={season.status4k} activity={season.activity4k} />
-                </span>
-              )}
-            </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </section>
   )
@@ -226,8 +247,10 @@ function requestable(detail: SeerrMediaDetail, capabilities: SeerrCapabilities |
 }
 
 export default function DiscoverDetail() {
+  const i18n = useI18n()
+  const { locale, t, tPlural } = i18n
   const location = useLocation()
-  const back = readDetailNavigationState(location.state) ?? { from: `/discover${location.search}`, label: "Back to discovery" }
+  const back = readDetailNavigationState(location.state) ?? { from: `/discover${location.search}`, label: t("navigation.backToDiscovery") }
   const { mediaType, tmdbId } = useParams<{ mediaType: string; tmdbId: string }>()
   const validMediaType = mediaType === "movie" || mediaType === "tv" ? mediaType : undefined
   const parsedId = Number(tmdbId)
@@ -243,7 +266,7 @@ export default function DiscoverDetail() {
   const [requesting, setRequesting] = useState(false)
 
   if (!validMediaType || !validId) {
-    return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title="Invalid discovery title" description="That address does not identify a valid Seerr title." /></div>
+    return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title={t("discoverDetail.invalidTitle")} description={t("discoverDetail.invalidDescription")} /></div>
   }
   if (detail.isPending) return <DetailPageSkeleton />
   if (detail.error && !detail.data && collectionTitle.isPending) return <DetailPageSkeleton />
@@ -253,58 +276,63 @@ export default function DiscoverDetail() {
   if (detail.error && !detail.data) return (
     <div className="p-6 sm:p-10 lg:p-14">
       <PageErrorState
-        title="Could not load title details"
-        description="Seerr is unavailable for this title."
-        action={<Button variant="outline" onClick={() => void detail.refetch()}>Try again</Button>}
+        title={t("discoverDetail.loadErrorTitle")}
+        description={t("discoverDetail.loadErrorDescription")}
+        action={<Button variant="outline" onClick={() => void detail.refetch()}>{t("common.tryAgain")}</Button>}
       />
     </div>
   )
-  if (!detail.data) return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title="Title unavailable" description="Seerr did not return details for this title." /></div>
+  if (!detail.data) return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title={t("discoverDetail.unavailableTitle")} description={t("discoverDetail.unavailableDescription")} /></div>
 
   const item = detail.data
   const libraryItemId = item.libraryItemId ?? living.libraryItemId
   const poster = seerrImageUrl(item.posterPath, "w500")
   const backdrop = seerrImageUrl(item.backdropPath, "w1280")
-  const releases = regionalReleaseDates(item)
-  const rating = contentRating(item, releases)
+  const releases = regionalReleaseDates(item, locale)
+  const rating = contentRating(item, releases, locale)
   const facts = [
-    item.mediaType === "movie" ? "Movie" : item.seriesType || "Series",
+    item.mediaType === "movie" ? t("kind.movie") : item.seriesType || t("kind.series"),
     item.year ? String(item.year) : null,
-    runtimeLabel(item.runtimeMinutes),
-    item.numberOfSeasons
-      ? `${item.numberOfSeasons} ${item.numberOfSeasons === 1 ? "season" : "seasons"}`
-      : null,
-    item.numberOfEpisodes ? `${item.numberOfEpisodes} episodes` : null,
+    runtimeLabel(item.runtimeMinutes, i18n),
+    item.numberOfSeasons ? tPlural("detail.seasonCount", item.numberOfSeasons) : null,
+    item.numberOfEpisodes ? t("discoverDetail.episodesCount", { count: item.numberOfEpisodes }) : null,
   ].filter(Boolean)
   const nextEpisode = item.nextEpisode
   const nextEpisodeCode =
     nextEpisode?.seasonNumber != null && nextEpisode.episodeNumber != null
       ? `S${nextEpisode.seasonNumber}E${nextEpisode.episodeNumber}`
       : null
-  const releaseFallback = releases.length ? null : formatDate(item.releaseDate)
-  const language = formatLanguage(item.originalLanguage)
+  const releaseFallback = releases.length ? null : formatDate(item.releaseDate, locale)
+  const lastAirDate = formatDate(item.lastAirDate, locale)
+  const nextEpisodeAirDate = formatDate(nextEpisode?.airDate, locale)
+  const language = formatLanguage(item.originalLanguage, locale)
   const homepage = safeHttpUrl(item.homepage)
-  const details: { label: string; value: ReactNode }[] = [
+  const budget = moneyLabel(item.budget, locale)
+  const revenue = moneyLabel(item.revenue, locale)
+  const details: { key: string; label: string; value: ReactNode }[] = [
     item.originalTitle && item.originalTitle !== item.title
-      ? { label: "Original title", value: item.originalTitle }
+      ? { key: "originalTitle", label: t("discoverDetail.fact.originalTitle"), value: item.originalTitle }
       : null,
-    item.productionStatus ? { label: "Status", value: item.productionStatus } : null,
-    language ? { label: "Original language", value: language } : null,
+    item.productionStatus ? { key: "status", label: t("discoverDetail.fact.status"), value: item.productionStatus } : null,
+    language ? { key: "originalLanguage", label: t("discoverDetail.fact.originalLanguage"), value: language } : null,
     item.productionCountries.length
       ? {
-          label: "Produced in",
+          key: "producedIn",
+          label: t("discoverDetail.fact.producedIn"),
           value: item.productionCountries.map((country) => country.name || country.code).join(", "),
         }
       : null,
     item.spokenLanguages.length
       ? {
-          label: "Languages",
+          key: "languages",
+          label: t("discoverDetail.fact.languages"),
           value: item.spokenLanguages.map((spoken) => spoken.name || spoken.code).join(", "),
         }
       : null,
     item.studios.length
       ? {
-          label: "Studios",
+          key: "studios",
+          label: t("discoverDetail.fact.studios"),
           value:
             item.mediaType === "movie" && item.studioRefs?.length ? (
               <CompanyLinks companies={item.studioRefs} filter="studio" />
@@ -315,7 +343,8 @@ export default function DiscoverDetail() {
       : null,
     item.networks.length
       ? {
-          label: "Networks",
+          key: "networks",
+          label: t("discoverDetail.fact.networks"),
           value:
             item.mediaType === "tv" && item.networkRefs?.length ? (
               <CompanyLinks companies={item.networkRefs} filter="network" />
@@ -324,11 +353,12 @@ export default function DiscoverDetail() {
             ),
         }
       : null,
-    moneyLabel(item.budget) ? { label: "Budget", value: moneyLabel(item.budget) } : null,
-    moneyLabel(item.revenue) ? { label: "Revenue", value: moneyLabel(item.revenue) } : null,
+    budget ? { key: "budget", label: t("discoverDetail.fact.budget"), value: budget } : null,
+    revenue ? { key: "revenue", label: t("discoverDetail.fact.revenue"), value: revenue } : null,
     homepage
       ? {
-          label: "Official site",
+          key: "officialSite",
+          label: t("discoverDetail.fact.officialSite"),
           value: (
             <a
               href={homepage}
@@ -336,7 +366,7 @@ export default function DiscoverDetail() {
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-primary hover:underline"
             >
-              Open website
+              {t("discoverDetail.openWebsite")}
               <ExternalLink className="size-3.5" />
             </a>
           ),
@@ -375,7 +405,7 @@ export default function DiscoverDetail() {
                 {item.voteAverage.toFixed(1)}
                 {item.voteCount ? (
                   <span className="text-muted-foreground">
-                    ({item.voteCount.toLocaleString()})
+                    ({item.voteCount.toLocaleString(locale)})
                   </span>
                 ) : null}
               </span>
@@ -385,7 +415,7 @@ export default function DiscoverDetail() {
         genres={item.genres.map((genre) => ({ label: genre }))}
         status={
           <>
-            {libraryItemId ? <Badge>In your library</Badge> : <SeerrStatusBadge status={item.status} activity={item.activity} />}
+            {libraryItemId ? <Badge>{t("seerr.card.inYourLibrary")}</Badge> : <SeerrStatusBadge status={item.status} activity={item.activity} />}
             {item.status4k !== "unknown" && (
               <span className="flex items-center gap-1">
                 <span className="data-label text-muted-foreground">4K</span>
@@ -412,7 +442,7 @@ export default function DiscoverDetail() {
                 rel="noreferrer"
               >
                 <Play />
-                Watch trailer
+                {t("discoverDetail.watchTrailer")}
               </a>
             </Button>
           )}
@@ -420,10 +450,10 @@ export default function DiscoverDetail() {
             <Button size="lg" variant={living.landed ? "secondary" : "default"} asChild>
               <Link
                 to={`/item/${encodeURIComponent(libraryItemId)}`}
-                state={detailNavigationState(location)}
+                state={detailNavigationState(location, undefined, i18n)}
               >
                 <Library />
-                Open in library
+                {t("discoverDetail.openInLibrary")}
               </Link>
             </Button>
           )}
@@ -434,7 +464,7 @@ export default function DiscoverDetail() {
               onClick={() => setRequesting(true)}
             >
               <Plus />
-              Request options
+              {t("calendar.requestOptions")}
             </Button>
           )}
           <ExternalLinksMenu links={item.externalLinks} />
@@ -449,53 +479,53 @@ export default function DiscoverDetail() {
 
       <div className="grid max-w-7xl gap-8 px-6 sm:px-10 lg:grid-cols-2 lg:px-14">
         <section className="flex flex-col gap-3">
-          <h2 className="section-title">Release schedule</h2>
+          <h2 className="section-title">{t("discoverDetail.releaseSchedule")}</h2>
           <DetailFactPanel>
             {releases.map((release) => (
-              <DetailFact key={`${release.type}-${release.date}`} label={RELEASE_LABELS[release.type]}>
+              <DetailFact key={`${release.type}-${release.date}`} label={t(RELEASE_LABEL_KEYS[release.type])}>
                 <span className="flex flex-wrap items-center gap-2">
                   <CalendarDays className="size-4 text-primary" />
                   <span className="data-label text-muted-foreground">{release.region}</span>
-                  {formatDate(release.date)}
+                  {formatDate(release.date, locale)}
                   {release.certification && <Badge variant="outline">{release.certification}</Badge>}
                 </span>
               </DetailFact>
             ))}
             {releaseFallback && (
-              <DetailFact label={item.mediaType === "movie" ? "Release" : "First aired"}>
+              <DetailFact label={item.mediaType === "movie" ? t("discoverDetail.releaseLabel") : t("discoverDetail.firstAired")}>
                 <span className="flex items-center gap-2">
                   <CalendarDays className="size-4 text-primary" />
                   {releaseFallback}
                 </span>
               </DetailFact>
             )}
-            {formatDate(item.lastAirDate) && (
-              <DetailFact label="Last aired">{formatDate(item.lastAirDate)}</DetailFact>
+            {lastAirDate && (
+              <DetailFact label={t("discoverDetail.lastAired")}>{lastAirDate}</DetailFact>
             )}
             {nextEpisode && (
-              <DetailFact label="Next episode">
+              <DetailFact label={t("player.nextEpisode")}>
                 <span className="flex flex-col">
                   <span>{[nextEpisodeCode, nextEpisode.name].filter(Boolean).join(" · ")}</span>
-                  {formatDate(nextEpisode.airDate) && (
+                  {nextEpisodeAirDate && (
                     <span className="data-value text-muted-foreground">
-                      {formatDate(nextEpisode.airDate)}
+                      {nextEpisodeAirDate}
                     </span>
                   )}
                 </span>
               </DetailFact>
             )}
             {!releases.length && !releaseFallback && !nextEpisode && (
-              <DetailFact label="Release">No release date has been announced.</DetailFact>
+              <DetailFact label={t("discoverDetail.releaseLabel")}>{t("discoverDetail.noReleaseDate")}</DetailFact>
             )}
           </DetailFactPanel>
         </section>
 
         {details.length > 0 && (
           <section className="flex flex-col gap-3">
-            <h2 className="section-title">Details</h2>
+            <h2 className="section-title">{t("common.details")}</h2>
             <DetailFactPanel>
               {details.map((fact) => (
-                <DetailFact key={fact.label} label={fact.label}>
+                <DetailFact key={fact.key} label={fact.label}>
                   {fact.value}
                 </DetailFact>
               ))}

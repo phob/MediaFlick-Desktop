@@ -176,6 +176,7 @@ struct ApplicationView {
     close_behavior: crate::preferences::CloseBehavior,
     show_scrollbars: bool,
     log_level: String,
+    language: Option<String>,
 }
 
 #[derive(Serialize, ts_rs::TS)]
@@ -222,6 +223,7 @@ fn application_view(settings: &AppSettings) -> ApplicationView {
         close_behavior: settings.close_behavior,
         show_scrollbars: settings.show_scrollbars,
         log_level: settings.log_level.clone(),
+        language: settings.language.clone(),
     }
 }
 
@@ -588,6 +590,7 @@ mod tests {
                 "closeBehavior": canonical.close_behavior,
                 "showScrollbars": canonical.show_scrollbars,
                 "logLevel": canonical.log_level,
+                "language": canonical.language,
             })
         );
         assert_eq!(

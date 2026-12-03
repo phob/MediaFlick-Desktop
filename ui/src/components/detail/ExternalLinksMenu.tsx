@@ -7,6 +7,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { ExternalLink, ExternalProvider } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 
 export function ExternalLinksMenu({
   links,
@@ -15,6 +16,7 @@ export function ExternalLinksMenu({
   links: readonly ExternalLink[]
   onSelect?: (provider: ExternalProvider) => void
 }) {
+  const { t } = useI18n()
   if (!links.length) return null
 
   return (
@@ -22,7 +24,7 @@ export function ExternalLinksMenu({
       <DropdownMenuTrigger asChild>
         <Button variant="secondary" size="lg">
           <ExternalLinkIcon className="size-4" />
-          More info
+          {t("detail.externalLinks.moreInfo")}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
@@ -31,13 +33,13 @@ export function ExternalLinksMenu({
             <DropdownMenuItem key={link.id} asChild>
               <a href={link.href} target="_blank" rel="noreferrer">
                 <ExternalLinkIcon className="size-4" />
-                {link.actionLabel ?? `View on ${link.label}`}
+                {link.actionLabel ?? t("detail.externalLinks.viewOn", { label: link.label })}
               </a>
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem key={link.id} onSelect={() => onSelect?.(link.id)}>
               <ExternalLinkIcon className="size-4" />
-              View on {link.label}
+              {t("detail.externalLinks.viewOn", { label: link.label })}
             </DropdownMenuItem>
           ),
         )}

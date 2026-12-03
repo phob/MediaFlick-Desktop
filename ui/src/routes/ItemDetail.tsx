@@ -20,6 +20,7 @@ import { RequestDialog } from "@/components/seerr/RequestDialog"
 import { PageErrorState } from "@/components/PageHeader"
 import { Button } from "@/components/ui/button"
 import { backdropUrl, type ItemAbout, type ItemDetail as Item, type ItemSummary } from "@/lib/api"
+import { useI18n, type Translator } from "@/lib/i18n"
 import {
   defaultDetailNavigationState,
   readDetailNavigationState,
@@ -40,6 +41,7 @@ function episodeCode(episode: ItemSummary) {
 }
 
 function CollectionChip({ tmdbId }: { tmdbId: number }) {
+  const { t } = useI18n()
   const settings = useCollectionSettings()
   const { data } = useMovieCollection(tmdbId, settings.data?.effectiveMode === "mediaFlick")
   const collection = data?.collection
@@ -50,21 +52,24 @@ function CollectionChip({ tmdbId }: { tmdbId: number }) {
       className="inline-flex w-fit items-center gap-1.5 rounded-full border border-edge bg-card px-3 py-1 text-xs text-muted-foreground shadow-lg shadow-scrim/40 transition hover:border-white/25 hover:text-foreground"
     >
       <Layers className="size-3" aria-hidden />
-      Part of&nbsp;<span className="font-medium text-foreground">{collection.name}</span>
+      {t("itemDetail.partOfPrefix")}&nbsp;<span className="font-medium text-foreground">{collection.name}</span>
     </Link>
   )
 }
 
 function NextUpNote({ episode }: { episode: ItemSummary }) {
+  const { t } = useI18n()
   const hidden = useSpoilerProtection(episode)
   return (
     <p className="text-sm text-muted-foreground">
-      Next up: {[episodeCode(episode), hidden ? null : episode.name].filter(Boolean).join(" · ")}
+      {t("itemDetail.nextUpNote", { summary: [episodeCode(episode), hidden ? null : episode.name].filter(Boolean).join(" · ") })}
     </p>
   )
 }
 
 export default function ItemDetail() {
+  const i18n = useI18n()
+  const { t } = i18n
   const { id } = useParams<{ id: string }>()
   const location = useLocation()
   const itemQuery = useItem(id)
@@ -76,18 +81,18 @@ export default function ItemDetail() {
   if (error && !item) return (
     <div className="p-6 sm:p-10 lg:p-14">
       <PageErrorState
-        title="Could not load details"
+        title={t("itemDetail.errorTitle")}
         description={error.message}
-        action={<Button variant="outline" onClick={() => void itemQuery.refetch()}>Try again</Button>}
+        action={<Button variant="outline" onClick={() => void itemQuery.refetch()}>{t("common.tryAgain")}</Button>}
       />
     </div>
   )
   if (isPending) return <DetailPageSkeleton />
-  if (!item) return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title="Not available" description="This is no longer available on your server." /></div>
+  if (!item) return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title={t("itemDetail.unavailableTitle")} description={t("itemDetail.unavailableDescription")} /></div>
 
   const navigationState: DetailNavigationState =
     readDetailNavigationState(location.state)
-    ?? defaultDetailNavigationState(item, libraries.data?.libraries ?? [])
+    ?? defaultDetailNavigationState(item, libraries.data?.libraries ?? [], i18n)
   switch (item.layout) {
     case "generic":
       return <GenericItemPage key={item.id} item={item} about={about.data} navigationState={navigationState} />
@@ -127,11 +132,13 @@ function TitleItemPage({
   childItems: ItemSummary[]
   navigationState: DetailNavigationState
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const id = originalItem.id
   const [searchParams, setSearchParams] = useSearchParams()
   const [revealed, setRevealed] = useState(false)
   const hidden = useSpoilerProtection(originalItem) && !revealed
-  const item = hidden ? concealEpisode(originalItem) : originalItem
+  const item = hidden ? concealEpisode(originalItem, i18n) : originalItem
   const isSeries = item.kind === "Series"
   const isContainer = isSeries || item.kind === "Season"
   const media = useMediaInfo(id, !isContainer)
@@ -145,8 +152,8 @@ function TitleItemPage({
   const requests = useSeriesRequests(isSeries ? tmdbId : null)
   const [requestSeasons, setRequestSeasons] = useState<number[] | null>(null)
   const rail = livingSeries
-    ? mergeSeasonsWithLiving(seasons, livingSeries.seasons, requests.media?.seasons)
-    : mergeSeasonsWithLiving(seasons, null, null)
+    ? mergeSeasonsWithLiving(seasons, livingSeries.seasons, requests.media?.seasons, i18n)
+    : mergeSeasonsWithLiving(seasons, null, null, i18n)
   const ghostSeason = rail.find((entry) => entry.kind === "ghost" && entry.key === searchParams.get("season"))
   const selectedSeason = !isSeries || ghostSeason
     ? null
@@ -190,7 +197,7 @@ function TitleItemPage({
   return (
     <div className="detail-page relative isolate flex min-h-full min-w-0 flex-col gap-12 pb-16">
       {!hidden && backdrop && <DetailBackdrop src={backdrop} />}
-      {hidden && <Button className="relative z-10" variant="outline" onClick={() => setRevealed(true)}>Reveal episode spoilers</Button>}
+      {hidden && <Button className="relative z-10" variant="outline" onClick={() => setRevealed(true)}>{t("itemDetail.revealSpoilers")}</Button>}
       <DetailHero
         item={item}
         about={hidden ? undefined : about}
@@ -207,7 +214,7 @@ function TitleItemPage({
         <DetailActions
           item={item}
           playTarget={playTarget}
-          playLabel={playLabelFor(item, playTarget ?? null)}
+          playLabel={playLabelFor(item, playTarget ?? null, i18n)}
         />
       </DetailHero>
 
@@ -260,9 +267,12 @@ function TitleItemPage({
   )
 }
 
-function playLabelFor(item: Item, target: ItemSummary | null) {
+function playLabelFor(item: Item, target: ItemSummary | null, i18n: Translator) {
   if (item.kind !== "Series" || !target) return undefined
-  const verb = target.positionTicks > 0 ? "Resume" : "Play"
+  const resumable = target.positionTicks > 0
   const code = episodeCode(target)
-  return code ? `${verb} ${code}` : verb
+  if (!code) return resumable ? i18n.t("common.resume") : i18n.t("common.play")
+  return resumable
+    ? i18n.t("itemDetail.resumeEpisode", { code })
+    : i18n.t("itemDetail.playEpisode", { code })
 }

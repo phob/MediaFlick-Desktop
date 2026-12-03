@@ -8,6 +8,7 @@ import type {
   LivingSeriesResponse,
   SeerrSeason,
 } from "./api"
+import { defaultTranslator, type Translator } from "./i18n/translate.ts"
 import { seerrMediaType, titleKindOfArrival } from "./kinds.ts"
 
 export type SeasonRailEntry =
@@ -70,6 +71,7 @@ export function mergeSeasonsWithLiving(
   owned: readonly ItemSummary[],
   living: readonly LivingSeason[] | null | undefined,
   seerr: readonly SeerrSeason[] | null | undefined,
+  i18n: Translator = defaultTranslator,
 ): SeasonRailEntry[] {
   const livingByNumber = new Map((living ?? []).map((season) => [season.seasonNumber, season]))
   const seerrByNumber = new Map((seerr ?? []).map((season) => [season.seasonNumber, season]))
@@ -89,7 +91,7 @@ export function mergeSeasonsWithLiving(
       kind: "ghost",
       key: ghostSeasonKey(seasonNumber),
       seasonNumber,
-      name: seerrSeason?.name?.trim() || `Season ${seasonNumber}`,
+      name: seerrSeason?.name?.trim() || i18n.t("living.seasonNumber", { number: seasonNumber }),
       living: livingByNumber.get(seasonNumber) ?? null,
       seerr: seerrSeason,
     })
@@ -217,31 +219,40 @@ export function detectCompletedArrivals(
   return { completed, watching: next }
 }
 
-export function formatEta(seconds: number | null | undefined) {
+export function formatEta(seconds: number | null | undefined, i18n: Translator = defaultTranslator) {
   if (seconds == null || seconds < 0) return null
-  if (seconds < 60) return "<1m"
+  if (seconds < 60) return i18n.t("living.etaLessThanMinute")
   const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m`
+  if (minutes < 60) return i18n.t("living.etaMinutes", { minutes })
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`
+  if (hours < 24) {
+    return minutes % 60
+      ? i18n.t("living.etaHoursMinutes", { hours, minutes: minutes % 60 })
+      : i18n.t("living.etaHours", { hours })
+  }
   const days = Math.floor(hours / 24)
-  return hours % 24 ? `${days}d ${hours % 24}h` : `${days}d`
+  return hours % 24
+    ? i18n.t("living.etaDaysHours", { days, hours: hours % 24 })
+    : i18n.t("living.etaDays", { days })
 }
 
-export function arrivalSummary(arrival: LivingArrival) {
+export function arrivalSummary(arrival: LivingArrival, i18n: Translator = defaultTranslator) {
   switch (arrival.status) {
     case "downloading": {
-      const eta = formatEta(arrival.etaSeconds)
-      return `Downloading ${Math.round(arrival.progress * 100)}%${eta ? ` · ${eta} left` : ""}`
+      const eta = formatEta(arrival.etaSeconds, i18n)
+      const percent = Math.round(arrival.progress * 100)
+      return eta
+        ? i18n.t("living.statusDownloadingWithEta", { percent, eta })
+        : i18n.t("living.statusDownloading", { percent })
     }
     case "importing":
-      return "Importing…"
+      return i18n.t("living.statusImporting")
     case "stalled":
-      return arrival.statusHint ?? "Download stalled"
+      return arrival.statusHint ?? i18n.t("living.statusStalled")
     case "queued":
-      return "Queued"
+      return i18n.t("living.statusQueued")
     case "warning":
-      return arrival.statusHint ?? "Needs attention"
+      return arrival.statusHint ?? i18n.t("living.statusWarning")
     default:
       return arrival.status satisfies never
   }
@@ -258,12 +269,12 @@ export function arrivalPath(arrival: LivingArrival, discover: boolean) {
   return `/discover/${seerrMediaType(titleKindOfArrival(arrival.kind))}/${arrival.tmdbId}`
 }
 
-export function arrivalTitle(arrival: LivingArrival) {
+export function arrivalTitle(arrival: LivingArrival, i18n: Translator = defaultTranslator) {
   if (arrival.kind === "movie") return arrival.title
   const code = arrival.seasonNumber != null && arrival.episodeNumber != null
     ? `S${arrival.seasonNumber}E${arrival.episodeNumber}`
     : null
-  return [arrival.seriesTitle, code].filter(Boolean).join(" ") || "Episode"
+  return [arrival.seriesTitle, code].filter(Boolean).join(" ") || i18n.t("living.episodeFallback")
 }
 
 export const arrivalNeedsAttention = (arrival: LivingArrival) =>
@@ -280,7 +291,10 @@ export interface ArrivalAnnouncement {
   openId: string
 }
 
-export function arrivalAnnouncements(completed: readonly CompletedArrival[]): ArrivalAnnouncement[] {
+export function arrivalAnnouncements(
+  completed: readonly CompletedArrival[],
+  i18n: Translator = defaultTranslator,
+): ArrivalAnnouncement[] {
   const bySeries = new Map<string, CompletedArrival[]>()
   for (const entry of completed) {
     if (entry.arrival.kind !== "episode" || !entry.seriesLibraryItemId) continue
@@ -294,11 +308,19 @@ export function arrivalAnnouncements(completed: readonly CompletedArrival[]): Ar
     if (seriesId && group && group.length > 1) {
       if (announced.has(seriesId)) continue
       announced.add(seriesId)
-      const title = entry.arrival.seriesTitle ?? "this series"
-      announcements.push({ message: `${group.length} episodes of ${title} are ready to play`, playId: null, openId: seriesId })
+      const title = entry.arrival.seriesTitle ?? i18n.t("living.thisSeries")
+      announcements.push({
+        message: i18n.tPlural("living.episodesReady", group.length, { title }),
+        playId: null,
+        openId: seriesId,
+      })
       continue
     }
-    announcements.push({ message: `${arrivalTitle(entry.arrival)} is ready to play`, playId: entry.libraryItemId, openId: entry.libraryItemId })
+    announcements.push({
+      message: i18n.t("living.titleReady", { title: arrivalTitle(entry.arrival, i18n) }),
+      playId: entry.libraryItemId,
+      openId: entry.libraryItemId,
+    })
   }
   return announcements
 }

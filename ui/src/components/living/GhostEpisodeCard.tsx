@@ -2,28 +2,29 @@ import { CalendarClock, CircleSlash, Download, Ghost, SearchX } from "lucide-rea
 import { ArrivalProgress } from "@/components/living/ArrivalProgress"
 import type { LivingArrival, LivingEpisode, LivingEpisodeState, LivingSeason } from "@/lib/api"
 import { formatDate } from "@/lib/format"
+import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { arrivalNeedsAttention, arrivalSummary, isActiveEpisodeState } from "@/lib/living-library"
 import { cn } from "@/lib/utils"
 import { useUnwatchedSpoilerProtection } from "@/lib/viewing"
 
-const STATE_LABELS: Record<LivingEpisodeState, string> = {
-  available: "Arriving in your library",
-  downloading: "Downloading",
-  importing: "Importing…",
-  stalled: "Download stalled",
-  queued: "Queued",
-  upcoming: "Upcoming",
-  missing: "Missing",
-  unmonitored: "Not monitored",
+const STATE_LABEL_KEYS: Record<LivingEpisodeState, TranslationKey> = {
+  available: "living.ghost.state.available",
+  downloading: "living.ghost.state.downloading",
+  importing: "living.ghost.state.importing",
+  stalled: "living.ghost.state.stalled",
+  queued: "living.ghost.state.queued",
+  upcoming: "living.ghost.state.upcoming",
+  missing: "living.ghost.state.missing",
+  unmonitored: "living.ghost.state.unmonitored",
 }
 
-function episodeStatus(episode: LivingEpisode) {
-  if (episode.arrival && isActiveEpisodeState(episode.state)) return arrivalSummary(episode.arrival)
+function episodeStatus(episode: LivingEpisode, i18n: Translator) {
+  if (episode.arrival && isActiveEpisodeState(episode.state)) return arrivalSummary(episode.arrival, i18n)
   if (episode.state === "upcoming") {
-    const date = formatDate(episode.airDateUtc ?? episode.airDate)
-    return date ? `Airs ${date}` : "Air date to be announced"
+    const date = formatDate(episode.airDateUtc ?? episode.airDate, i18n.locale)
+    return date ? i18n.t("living.ghost.airsDate", { date }) : i18n.t("living.ghost.airDateTba")
   }
-  return STATE_LABELS[episode.state]
+  return i18n.t(STATE_LABEL_KEYS[episode.state])
 }
 
 function StateIcon({ state }: { state: LivingEpisodeState }) {
@@ -35,15 +36,17 @@ function StateIcon({ state }: { state: LivingEpisodeState }) {
 }
 
 export function GhostEpisodeCard({ episode }: { episode: LivingEpisode }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const protecting = useUnwatchedSpoilerProtection()
-  const status = episodeStatus(episode)
-  const title = protecting || !episode.title ? `Episode ${episode.episodeNumber}` : episode.title
+  const status = episodeStatus(episode, i18n)
+  const title = protecting || !episode.title ? t("common.episodeNumber", { number: episode.episodeNumber }) : episode.title
   const active = isActiveEpisodeState(episode.state)
   const attention = episode.state === "stalled"
   return (
     <li
       data-ghost-episode={episode.state}
-      aria-label={`Episode ${episode.episodeNumber}, ${status}`}
+      aria-label={t("living.ghost.episodeAria", { number: episode.episodeNumber, status })}
       className="flex flex-col gap-2"
     >
       <div
@@ -60,7 +63,7 @@ export function GhostEpisodeCard({ episode }: { episode: LivingEpisode }) {
           <ArrivalProgress
             className="absolute inset-x-0 bottom-0 rounded-none"
             progress={episode.state === "importing" ? null : episode.arrival.progress}
-            label={`Episode ${episode.episodeNumber}: ${status}`}
+            label={t("living.ghost.episodeProgressAria", { number: episode.episodeNumber, status })}
             attention={attention}
           />
         )}
@@ -74,11 +77,12 @@ export function GhostEpisodeCard({ episode }: { episode: LivingEpisode }) {
 }
 
 export function UpgradeBadge({ arrival }: { arrival: LivingArrival }) {
-  const summary = arrivalSummary(arrival)
+  const i18n = useI18n()
+  const summary = arrivalSummary(arrival, i18n)
   return (
     <span
       role="group"
-      aria-label={`Upgrade: ${summary}`}
+      aria-label={i18n.t("living.ghost.upgradeAria", { summary })}
       className={cn(
         "pointer-events-none absolute top-2 left-2 z-[3] inline-flex items-center gap-1 rounded-md border bg-scrim/75 px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground",
         arrivalNeedsAttention(arrival) ? "border-warning/50" : "border-primary/50",
@@ -90,17 +94,22 @@ export function UpgradeBadge({ arrival }: { arrival: LivingArrival }) {
   )
 }
 
-function ghostSeasonPill(living: LivingSeason | null) {
-  if (!living) return "Not in Sonarr"
-  if (living.downloadingCount) return `${living.downloadingCount} downloading`
-  if (living.missingCount) return `${living.missingCount} missing`
-  if (living.upcomingCount) return living.upcomingCount === living.episodeCount ? "Upcoming" : `${living.upcomingCount} upcoming`
-  if (living.availableCount) return "Arriving"
-  return "Not monitored"
+function ghostSeasonPill(living: LivingSeason | null, i18n: Translator) {
+  if (!living) return i18n.t("living.ghost.notInSonarr")
+  if (living.downloadingCount) return i18n.t("living.ghost.downloadingCount", { count: living.downloadingCount })
+  if (living.missingCount) return i18n.t("living.ghost.missingCount", { count: living.missingCount })
+  if (living.upcomingCount) {
+    return living.upcomingCount === living.episodeCount
+      ? i18n.t("living.ghost.state.upcoming")
+      : i18n.t("living.ghost.upcomingCount", { count: living.upcomingCount })
+  }
+  if (living.availableCount) return i18n.t("living.ghost.arriving")
+  return i18n.t("living.ghost.state.unmonitored")
 }
 
 export function GhostSeasonPoster({ name, living, selected }: { name: string; living: LivingSeason | null; selected: boolean }) {
-  const pill = ghostSeasonPill(living)
+  const i18n = useI18n()
+  const pill = ghostSeasonPill(living, i18n)
   return (
     <span
       className={cn(

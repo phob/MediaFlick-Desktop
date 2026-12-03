@@ -65,6 +65,8 @@ pub struct AppSettings {
     pub audio_passthrough: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub whats_new_seen: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -479,6 +481,7 @@ impl Default for AppSettings {
             appearance: AppearanceSettings::default(),
             audio_passthrough: false,
             whats_new_seen: false,
+            language: None,
         }
     }
 }
@@ -541,6 +544,7 @@ impl AppSettings {
             self.comfort = super::PlayerComfort::default();
         }
         self.mark_watched_next = clean_binding(self.mark_watched_next.as_deref());
+        self.language = self.language.as_deref().and_then(normalize_language);
         self.webui_window.sanitize();
         self.appearance.sanitize();
     }
@@ -637,6 +641,16 @@ fn default_webui_window_width() -> i32 {
 
 fn default_webui_window_height() -> i32 {
     DEFAULT_WEBUI_WINDOW_HEIGHT
+}
+
+const SUPPORTED_LANGUAGES: &[&str] = &["en"];
+
+pub fn normalize_language(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    SUPPORTED_LANGUAGES
+        .iter()
+        .find(|candidate| candidate.eq_ignore_ascii_case(trimmed))
+        .map(|candidate| (*candidate).to_string())
 }
 
 pub fn normalize_server_url(input: &str) -> Option<String> {
@@ -780,5 +794,31 @@ mod tests {
         assert_eq!(window.size(), (1440, 900));
         assert_eq!(window.position(), Some((80, 120)));
         assert!(window.maximized);
+    }
+
+    #[test]
+    fn default_settings_omit_language_and_sanitize_normalizes_or_clears_it() {
+        let serialized = serde_json::to_value(AppSettings::default()).expect("serialize");
+        assert!(serialized.get("language").is_none());
+
+        assert_eq!(super::normalize_language("en"), Some("en".to_string()));
+        assert_eq!(super::normalize_language(" EN "), Some("en".to_string()));
+        for invalid in ["", "   ", "fr", "xx", "../en", "zh-CN"] {
+            assert_eq!(super::normalize_language(invalid), None, "{invalid:?}");
+        }
+
+        let mut valid = AppSettings {
+            language: Some(" EN ".to_string()),
+            ..AppSettings::default()
+        };
+        valid.sanitize();
+        assert_eq!(valid.language.as_deref(), Some("en"));
+
+        let mut unsupported = AppSettings {
+            language: Some("fr".to_string()),
+            ..AppSettings::default()
+        };
+        unsupported.sanitize();
+        assert_eq!(unsupported.language, None);
     }
 }

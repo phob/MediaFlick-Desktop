@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch"
 import { useSourceDraft } from "@/hooks/use-source-draft"
 import { api, viewingSettingsWrite, type Library, type StartupDestination, type ViewingSettings as ViewingDraft } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
+import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { useLibraries } from "@/lib/library-queries"
 import { accountKey, useStatus } from "@/lib/session-queries"
 import { queryKeys } from "@/lib/query-client"
@@ -25,18 +26,21 @@ import {
 } from "./shared"
 
 const POSTER_WIDTHS = [
-  [120, "Small"],
-  [144, "Medium"],
-  [168, "Default"],
-  [200, "Large"],
-  [240, "Extra large"],
-] as const
+  [120, "settings.viewing.posterWidth.small"],
+  [144, "settings.viewing.posterWidth.medium"],
+  [168, "settings.viewing.posterWidth.default"],
+  [200, "settings.viewing.posterWidth.large"],
+  [240, "settings.viewing.posterWidth.extraLarge"],
+] as const satisfies ReadonlyArray<readonly [number, TranslationKey]>
 
-function posterWidthOptions(current: number) {
+function posterWidthOptions(current: number, i18n: Translator) {
   const known = POSTER_WIDTHS.some(([width]) => width === current)
   return [
-    ...(known ? [] : [{ value: String(current), label: `Current — ${current} px`, disabled: true }]),
-    ...POSTER_WIDTHS.map(([width, name]) => ({ value: String(width), label: `${name} — ${width} px` })),
+    ...(known ? [] : [{ value: String(current), label: i18n.t("settings.viewing.posterWidth.currentPx", { width: current }), disabled: true }]),
+    ...POSTER_WIDTHS.map(([width, key]) => ({
+      value: String(width),
+      label: i18n.t("settings.viewing.posterWidth.namedPx", { name: i18n.t(key), width }),
+    })),
   ]
 }
 
@@ -51,18 +55,24 @@ function startupDestination(option: StartupOption): StartupDestination {
   return { library: option.slice("library:".length) }
 }
 
-function startupOptions(destination: StartupDestination, libraries: readonly Library[]): SelectOption<StartupOption>[] {
+function startupOptions(
+  destination: StartupDestination,
+  libraries: readonly Library[],
+  i18n: Translator,
+): SelectOption<StartupOption>[] {
   const unlisted = typeof destination === "object" && !libraries.some((library) => library.id === destination.library)
   return [
-    { value: "home", label: "Home" },
-    ...(unlisted ? [{ value: startupOption(destination), label: "Saved library" }] : []),
+    { value: "home", label: i18n.t("sidebar.nav.home") },
+    ...(unlisted ? [{ value: startupOption(destination), label: i18n.t("settings.viewing.startup.savedLibrary") }] : []),
     ...libraries.map((library) => ({ value: startupOption({ library: library.id }), label: library.name })),
-    { value: "calendar", label: "Releases" },
-    { value: "last", label: "Last browsing page" },
+    { value: "calendar", label: i18n.t("home.release.heading") },
+    { value: "last", label: i18n.t("settings.viewing.startup.lastPage") },
   ]
 }
 
 export default function ViewingSettings() {
+  const i18n = useI18n()
+  const { t } = i18n
   const cache = useQueryClient()
   const query = useViewing()
   const libraries = useLibraries()
@@ -79,16 +89,16 @@ export default function ViewingSettings() {
       acceptSaved(saved, submitted)
       acceptAudio(saved.audioLanguages.join(", "), submitted.audioLanguages.join(", "))
       acceptSubtitles(saved.subtitleLanguages.join(", "), submitted.subtitleLanguages.join(", "))
-      toast.success("Viewing settings saved")
+      toast.success(t("settings.viewing.saved"))
     },
     onError: (error: Error) => toastFailure(error),
   })
-  if (!status?.authenticated) return <SignInRequired name="Viewing" />
+  if (!status?.authenticated) return <SignInRequired name={t("settings.nav.item.viewing")} />
   if (query.error && !draft) return <SettingsError error={query.error} onRetry={() => void query.refetch()} />
   if (!draft) return <SettingsLoading />
   const update = <Key extends keyof ViewingDraft>(key: Key, value: ViewingDraft[Key]) =>
     setDraft({ ...draft, [key]: value })
-  const validation = validateViewingDraft(draft, audioText, subtitleText)
+  const validation = validateViewingDraft(draft, audioText, subtitleText, i18n)
   const dirty = !same(draft, query.data) ||
     audioText !== query.data?.audioLanguages.join(", ") ||
     subtitleText !== query.data?.subtitleLanguages.join(", ")
@@ -107,43 +117,43 @@ export default function ViewingSettings() {
 
   return (
     <div className="settings-page">
-      <PageTitle title="Viewing" />
-      <Section title="Episodes">
+      <PageTitle title={t("settings.nav.item.viewing")} />
+      <Section title={t("settings.viewing.episodes.title")}>
         <SettingsRow
           controlId="settings-spoiler-protection"
-          title="Spoiler protection"
-          description="Hide unwatched episode titles, artwork, and summaries. Reveal them on the episode details page."
+          title={t("settings.viewing.spoilerProtection.title")}
+          description={t("settings.viewing.spoilerProtection.description")}
         >
           <Switch
             id="settings-spoiler-protection"
             aria-describedby="settings-spoiler-protection-help"
-            aria-label="Spoiler protection"
+            aria-label={t("settings.viewing.spoilerProtection.title")}
             checked={draft.spoilerProtection}
             onCheckedChange={(value) => update("spoilerProtection", value)}
           />
         </SettingsRow>
-        <SettingsRow controlId="settings-next-episode" title="Next episode">
+        <SettingsRow controlId="settings-next-episode" title={t("settings.viewing.nextEpisode.title")}>
           <SelectField
             id="settings-next-episode"
-            label="Next episode"
+            label={t("settings.viewing.nextEpisode.title")}
             value={draft.nextEpisode}
             onValueChange={(value) => update("nextEpisode", value)}
             options={[
-              { value: "off", label: "Off" },
-              { value: "ask", label: "Ask with countdown" },
-              { value: "auto", label: "Automatically play" },
+              { value: "off", label: t("settings.viewing.nextEpisode.off") },
+              { value: "ask", label: t("settings.viewing.nextEpisode.ask") },
+              { value: "auto", label: t("settings.viewing.nextEpisode.auto") },
             ]}
           />
         </SettingsRow>
         <SettingsRow
           controlId="settings-countdown-seconds"
-          title="Countdown seconds"
-          description="Used when Next episode is set to Ask with countdown."
+          title={t("settings.viewing.countdownSeconds.title")}
+          description={t("settings.viewing.countdownSeconds.description")}
         >
           <SettingsNumberField
             id="settings-countdown-seconds"
             aria-describedby="settings-countdown-seconds-help"
-            label="Countdown seconds"
+            label={t("settings.viewing.countdownSeconds.title")}
             disabled={draft.nextEpisode !== "ask"}
             min={3}
             max={60}
@@ -153,38 +163,41 @@ export default function ViewingSettings() {
         </SettingsRow>
         <SettingsRow
           controlId="settings-episode-limit"
-          title="Episode limit"
-          description="Stop continuous playback after this many episodes. Zero means unlimited; starting a title manually begins a new session."
+          title={t("settings.viewing.episodeLimit.title")}
+          description={t("settings.viewing.episodeLimit.description")}
         >
           <SettingsNumberField
             id="settings-episode-limit"
             aria-describedby="settings-episode-limit-help"
-            label="Episode limit"
+            label={t("settings.viewing.episodeLimit.title")}
             min={0}
             max={20}
             value={draft.episodeLimit}
             onValueChange={(value) => update("episodeLimit", value)}
           />
         </SettingsRow>
-        <SettingsRow controlId="settings-resume-rewind" title="Resume rewind">
+        <SettingsRow controlId="settings-resume-rewind" title={t("settings.viewing.resumeRewind.title")}>
           <SelectField
             id="settings-resume-rewind"
-            label="Resume rewind"
+            label={t("settings.viewing.resumeRewind.title")}
             value={String(draft.resumeRewindSeconds)}
             onValueChange={(value) => update("resumeRewindSeconds", Number(value))}
-            options={[0, 5, 10, 30].map((value) => ({ value: String(value), label: `${value} seconds` }))}
+            options={[0, 5, 10, 30].map((value) => ({
+              value: String(value),
+              label: t("settings.viewing.resumeRewind.seconds", { seconds: value }),
+            }))}
           />
         </SettingsRow>
       </Section>
       <Section
-        title="Languages"
-        description="Use language codes in preference order, separated by commas (for example en, de, ja). Individual title choices take priority."
+        title={t("settings.viewing.languages.title")}
+        description={t("settings.viewing.languages.description")}
       >
-        <SettingsRow controlId="settings-audio-languages" title="Audio languages">
+        <SettingsRow controlId="settings-audio-languages" title={t("settings.viewing.audioLanguages")}>
           <div className="w-80 max-w-full space-y-2">
             <Input
               id="settings-audio-languages"
-              aria-label="Audio languages"
+              aria-label={t("settings.viewing.audioLanguages")}
               aria-invalid={Boolean(validation.audioLanguagesError)}
               aria-describedby={validation.audioLanguagesError ? "settings-audio-languages-error" : undefined}
               value={audioText ?? ""}
@@ -199,22 +212,22 @@ export default function ViewingSettings() {
         </SettingsRow>
         <SettingsRow
           controlId="settings-prefer-original-audio"
-          title="Prefer original audio"
-          description="Prefer a track explicitly labeled original when available."
+          title={t("settings.viewing.preferOriginalAudio.title")}
+          description={t("settings.viewing.preferOriginalAudio.description")}
         >
           <Switch
             id="settings-prefer-original-audio"
             aria-describedby="settings-prefer-original-audio-help"
-            aria-label="Prefer original audio"
+            aria-label={t("settings.viewing.preferOriginalAudio.title")}
             checked={draft.preferOriginalAudio}
             onCheckedChange={(value) => update("preferOriginalAudio", value)}
           />
         </SettingsRow>
-        <SettingsRow controlId="settings-subtitle-languages" title="Subtitle languages">
+        <SettingsRow controlId="settings-subtitle-languages" title={t("settings.viewing.subtitleLanguages")}>
           <div className="w-80 max-w-full space-y-2">
             <Input
               id="settings-subtitle-languages"
-              aria-label="Subtitle languages"
+              aria-label={t("settings.viewing.subtitleLanguages")}
               aria-invalid={Boolean(validation.subtitleLanguagesError)}
               aria-describedby={validation.subtitleLanguagesError ? "settings-subtitle-languages-error" : undefined}
               value={subtitleText ?? ""}
@@ -227,21 +240,21 @@ export default function ViewingSettings() {
             )}
           </div>
         </SettingsRow>
-        <SettingsRow controlId="settings-subtitles" title="Subtitles">
+        <SettingsRow controlId="settings-subtitles" title={t("player.subtitles")}>
           <div className="w-80 max-w-full space-y-2">
             <SelectField
               id="settings-subtitles"
-              label="Subtitles"
+              label={t("player.subtitles")}
               aria-invalid={Boolean(validation.subtitleModeError)}
               aria-describedby={validation.subtitleModeError ? "settings-subtitles-error" : undefined}
               value={draft.subtitleMode}
               onValueChange={(value) => update("subtitleMode", value)}
               options={[
-                { value: "server", label: "Jellyfin default" },
-                { value: "off", label: "Off" },
-                { value: "forced", label: "Forced only" },
-                { value: "always", label: "Always" },
-                { value: "foreignAudio", label: "When audio differs from preferred languages" },
+                { value: "server", label: t("settings.viewing.subtitleMode.server") },
+                { value: "off", label: t("settings.viewing.subtitleMode.off") },
+                { value: "forced", label: t("settings.viewing.subtitleMode.forced") },
+                { value: "always", label: t("settings.viewing.subtitleMode.always") },
+                { value: "foreignAudio", label: t("settings.viewing.subtitleMode.foreignAudio") },
               ]}
             />
             {validation.subtitleModeError && (
@@ -252,57 +265,57 @@ export default function ViewingSettings() {
           </div>
         </SettingsRow>
       </Section>
-      <Section title="Browsing">
-        <SettingsRow controlId="settings-text-size" title="Text size">
+      <Section title={t("settings.viewing.browsing.title")}>
+        <SettingsRow controlId="settings-text-size" title={t("settings.viewing.textSize.title")}>
           <SettingsNumberField
             id="settings-text-size"
-            label="Text size percent"
+            label={t("settings.viewing.textSize.ariaLabel")}
             min={80}
             max={150}
             value={draft.textScale}
             onValueChange={(value) => update("textScale", value)}
           />
         </SettingsRow>
-        <SettingsRow controlId="settings-poster-width" title="Poster width">
+        <SettingsRow controlId="settings-poster-width" title={t("settings.viewing.posterWidth.title")}>
           <SelectField
             id="settings-poster-width"
-            label="Poster width"
+            label={t("settings.viewing.posterWidth.title")}
             value={String(draft.posterSize)}
             onValueChange={(value) => update("posterSize", Number(value))}
-            options={posterWidthOptions(draft.posterSize)}
+            options={posterWidthOptions(draft.posterSize, i18n)}
           />
         </SettingsRow>
-        <SettingsRow controlId="settings-startup-destination" title="Startup destination">
+        <SettingsRow controlId="settings-startup-destination" title={t("settings.viewing.startup.title")}>
           <SelectField
             id="settings-startup-destination"
-            label="Startup destination"
+            label={t("settings.viewing.startup.title")}
             value={startupOption(draft.startupDestination)}
             onValueChange={(value) => update("startupDestination", startupDestination(value))}
-            options={startupOptions(draft.startupDestination, libraries.data?.libraries ?? [])}
+            options={startupOptions(draft.startupDestination, libraries.data?.libraries ?? [], i18n)}
           />
         </SettingsRow>
         <SettingsRow
           controlId="settings-remember-library-filters"
-          title="Remember library filters"
-          description="Each library reopens with the sort and filters you last used there. Search results and Favorites are not affected."
+          title={t("settings.viewing.rememberFilters.title")}
+          description={t("settings.viewing.rememberFilters.description")}
         >
           <Switch
             id="settings-remember-library-filters"
             aria-describedby="settings-remember-library-filters-help"
-            aria-label="Remember library filters"
+            aria-label={t("settings.viewing.rememberFilters.title")}
             checked={draft.rememberFilters}
             onCheckedChange={(value) => update("rememberFilters", value)}
           />
         </SettingsRow>
         <SettingsRow
           controlId="settings-hide-watched-by-default"
-          title="Hide watched by default"
-          description="Movies and TV shows libraries open showing only unwatched titles. Change the Watch status filter to see the rest. Remembered library filters take priority."
+          title={t("settings.viewing.hideWatched.title")}
+          description={t("settings.viewing.hideWatched.description")}
         >
           <Switch
             id="settings-hide-watched-by-default"
             aria-describedby="settings-hide-watched-by-default-help"
-            aria-label="Hide watched by default"
+            aria-label={t("settings.viewing.hideWatched.title")}
             checked={draft.hideWatched}
             onCheckedChange={(value) => update("hideWatched", value)}
           />

@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
 import { toast } from "sonner"
 import { api, ApiError } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 import { queryKeys } from "@/lib/query-client"
 import type { ReadingPosition } from "./open-book"
 
@@ -16,6 +17,7 @@ interface Writer {
   saving: Promise<void> | null
   stopped: boolean
   saved(): void
+  onError(): void
 }
 
 const writers = new Map<string, Writer>()
@@ -33,7 +35,7 @@ async function save(key: string, writer: Writer): Promise<void> {
       () => writer.saved(),
       (error: unknown) => {
         writer.stopped = error instanceof ApiError && (error.accountChanged || error.expired)
-        if (!writer.stopped) toast.error("Could not keep your place in this book", { id: `book-place-${writer.itemId}` })
+        if (!writer.stopped) writer.onError()
       },
     )
     await writer.saving
@@ -54,6 +56,7 @@ export async function settled(account: string, itemId: string): Promise<void> {
 }
 
 export function useProgress(account: string, itemId: string): (position: ReadingPosition) => void {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const session = useRef(0)
 
@@ -61,7 +64,17 @@ export function useProgress(account: string, itemId: string): (position: Reading
     const key = writerKey(account, itemId)
     let writer = writers.get(key)
     if (!writer) {
-      writer = { itemId, session: 0, open: false, pending: null, timer: undefined, saving: null, stopped: false, saved: () => undefined }
+      writer = {
+        itemId,
+        session: 0,
+        open: false,
+        pending: null,
+        timer: undefined,
+        saving: null,
+        stopped: false,
+        saved: () => undefined,
+        onError: () => undefined,
+      }
       writers.set(key, writer)
     }
     const mine = ++sessions
@@ -69,6 +82,9 @@ export function useProgress(account: string, itemId: string): (position: Reading
     writer.open = true
     writer.stopped = false
     writer.saved = () => void queryClient.invalidateQueries({ queryKey: queryKeys.item(itemId) })
+    writer.onError = () => {
+      toast.error(t("reader.positionSaveFailed"), { id: `book-place-${itemId}` })
+    }
     session.current = mine
     const flush = () => void save(key, writer)
     window.addEventListener("pagehide", flush)
@@ -77,7 +93,7 @@ export function useProgress(account: string, itemId: string): (position: Reading
       if (writer.session === mine) writer.open = false
       flush()
     }
-  }, [account, itemId, queryClient])
+  }, [account, itemId, queryClient, t])
 
   return (position) => {
     const key = writerKey(account, itemId)

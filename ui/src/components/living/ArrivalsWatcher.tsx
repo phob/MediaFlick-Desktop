@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef } from "react"
 import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
 import { api, type LivingArrival, type LivingLanded } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 import { MAX_LANDED_IDS } from "@/lib/living-queries"
 import {
   arrivalAnnouncements,
@@ -20,6 +21,7 @@ import { readShellEvent } from "@/lib/shell-events"
 const LIBRARY_EVENTS = new Set(["library-changed", "catalog-changed", "live-changed"])
 
 export function ArrivalsWatcher() {
+  const i18n = useI18n()
   const arrivals = useLivingArrivals()
   const { data: status } = useStatus()
   const account = accountKey(status)
@@ -35,11 +37,11 @@ export function ArrivalsWatcher() {
       invalidateMediaSurfaces(queryClient, libraryItemId, seriesLibraryItemId)
     }
     if (completed.length) invalidateSeerrSurfaces(queryClient)
-    for (const { message, playId, openId } of arrivalAnnouncements(completed)) {
+    for (const { message, playId, openId } of arrivalAnnouncements(completed, i18n)) {
       toast.success(message, {
         duration: 15_000,
-        action: playId ? { label: "Play", onClick: () => play.mutate({ id: playId, resume: false }) } : undefined,
-        cancel: { label: "Open", onClick: () => void navigate(`/item/${encodeURIComponent(openId)}`) },
+        action: playId ? { label: i18n.t("common.play"), onClick: () => play.mutate({ id: playId, resume: false }) } : undefined,
+        cancel: { label: i18n.t("common.open"), onClick: () => void navigate(`/item/${encodeURIComponent(openId)}`) },
       })
     }
   })

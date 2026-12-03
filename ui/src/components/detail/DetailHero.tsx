@@ -14,10 +14,12 @@ import {
   type ItemDetail,
 } from "@/lib/api"
 import { formatCommunityRating, formatRuntime, formatYearOnly } from "@/lib/format"
+import { useI18n } from "@/lib/i18n"
 import { facetRoute } from "@/lib/libraries"
 import type { DetailNavigationState } from "@/lib/navigation"
 
 function Breadcrumb({ item, navigationState }: { item: ItemDetail; navigationState: DetailNavigationState }) {
+  const { t } = useI18n()
   const links: { to: string; label: string }[] = []
   if (item.seriesId && item.seriesName && item.kind !== "Series") {
     links.push({ to: `/item/${encodeURIComponent(item.seriesId)}`, label: item.seriesName })
@@ -25,7 +27,7 @@ function Breadcrumb({ item, navigationState }: { item: ItemDetail; navigationSta
   if (item.kind === "Episode" && item.seasonId && item.parentIndexNumber != null) {
     links.push({
       to: `/item/${encodeURIComponent(item.seasonId)}`,
-      label: `Season ${item.parentIndexNumber}`,
+      label: t("living.seasonNumber", { number: item.parentIndexNumber }),
     })
   }
   if (!links.length) return null
@@ -49,21 +51,24 @@ function Breadcrumb({ item, navigationState }: { item: ItemDetail; navigationSta
 }
 
 function JellyfinRatings({ item, about }: { item: ItemDetail; about?: ItemAbout }) {
+  const { t } = useI18n()
   const communityRating = formatCommunityRating(item.communityRating)
   return (
     <>
       {communityRating && (
         <span
           className="flex items-center gap-1 text-foreground"
-          title={`Jellyfin community rating: ${communityRating} out of 10`}
-          aria-label={`Jellyfin community rating ${communityRating} out of 10`}
+          title={t("detail.ratings.jellyfinTitle", { rating: communityRating })}
+          aria-label={t("detail.ratings.jellyfinAria", { rating: communityRating })}
         >
           <Star className="size-3.5 fill-current text-amber-400" aria-hidden />
           {communityRating}
         </span>
       )}
       {about?.criticRating != null && (
-        <span title="Critic score">{Math.round(about.criticRating)}% critics</span>
+        <span title={t("detail.ratings.criticScoreTitle")}>
+          {t("detail.ratings.criticScore", { percent: Math.round(about.criticRating) })}
+        </span>
       )}
     </>
   )
@@ -86,6 +91,8 @@ export function DetailHero({
   navigationState: DetailNavigationState
   children?: ReactNode
 }) {
+  const i18n = useI18n()
+  const { t, tPlural } = i18n
   const episodeCode =
     item.kind === "Episode" && item.parentIndexNumber != null && item.indexNumber != null
       ? `S${item.parentIndexNumber}E${item.indexNumber}`
@@ -94,9 +101,9 @@ export function DetailHero({
   const facts = [
     episodeCode,
     item.year != null ? String(item.year) : formatYearOnly(item.premiereDate),
-    formatRuntime(item.runtimeTicks),
-    seasons ? `${seasons} ${seasons === 1 ? "season" : "seasons"}` : null,
-    episodeCount ? `${episodeCount} ${episodeCount === 1 ? "episode" : "episodes"}` : null,
+    formatRuntime(item.runtimeTicks, i18n),
+    seasons ? tPlural("detail.seasonCount", seasons) : null,
+    episodeCount ? tPlural("detail.episodeCount", episodeCount) : null,
   ].filter((fact): fact is string => Boolean(fact))
   const poster = item.primaryImageTag
     ? {
@@ -146,7 +153,7 @@ export function DetailHero({
           </p>
         ) : aboutFailed ? (
           <p className="max-w-3xl text-sm text-muted-foreground">
-            Details are unavailable while the server cannot be reached.
+            {t("detail.overviewUnavailable")}
           </p>
         ) : undefined
       }

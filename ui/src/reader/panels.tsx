@@ -5,6 +5,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Slider } from "@/components/ui/slider"
 import type { ReaderAppearance } from "@/lib/api"
+import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { FONT_SIZE } from "./appearance"
 import { bindingsFor, type KeyContext } from "./keys"
@@ -58,15 +59,16 @@ interface PanelsProps {
   leave(): void
 }
 
-const TITLES: Record<Exclude<ReaderLayer["kind"], "reading">, string> = {
-  menu: "Menu",
-  toc: "Contents",
-  goto: "Go to",
-  settings: "Appearance",
-  keys: "Keys",
+const TITLE_KEYS: Record<Exclude<ReaderLayer["kind"], "reading">, TranslationKey> = {
+  menu: "reader.panel.menu",
+  toc: "reader.panel.toc",
+  goto: "reader.panel.goto",
+  settings: "reader.panel.settings",
+  keys: "reader.panel.keys",
 }
 
 export function ReaderPanels(props: PanelsProps) {
+  const { t } = useI18n()
   const { layer } = props
   const body = useRef<HTMLDivElement>(null)
   const goTo = useRef<{ confirm(): void } | null>(null)
@@ -91,8 +93,8 @@ export function ReaderPanels(props: PanelsProps) {
       >
         {layer.kind !== "reading" && (
           <SheetHeader>
-            <SheetTitle>{TITLES[layer.kind]}</SheetTitle>
-            <SheetDescription className="sr-only">Up and Down move, Enter chooses, Back closes.</SheetDescription>
+            <SheetTitle>{t(TITLE_KEYS[layer.kind])}</SheetTitle>
+            <SheetDescription className="sr-only">{t("reader.panel.description")}</SheetDescription>
           </SheetHeader>
         )}
         <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
@@ -147,6 +149,7 @@ function Row({ entry, children, className, onSelect }: { entry: string; children
 }
 
 function Menu({ focus, run, position, layout, leave }: PanelsProps & { focus: MenuEntry }) {
+  const { t } = useI18n()
   const list = useInitialFocus<HTMLElement>(focus)
   const open = (panel: Exclude<MenuEntry, "close">) => run({ kind: "open", layer: panel })
   const back = (command: ReaderCommand) => {
@@ -154,25 +157,26 @@ function Menu({ focus, run, position, layout, leave }: PanelsProps & { focus: Me
     run(command)
   }
   return (
-    <nav ref={list} className="flex flex-col gap-1" aria-label="Reader menu">
-      <Row entry="toc" onSelect={() => open("toc")}>{layout === "fixed" ? "Contents and pages" : "Contents"}</Row>
-      <Row entry="goto" onSelect={() => open("goto")}>Go to a position</Row>
-      <Row entry="settings" onSelect={() => open("settings")}>Appearance</Row>
-      <Row entry="previous" onSelect={() => back({ kind: "section", to: "prev" })}>Previous chapter</Row>
-      <Row entry="next" onSelect={() => back({ kind: "section", to: "next" })}>Next chapter</Row>
+    <nav ref={list} className="flex flex-col gap-1" aria-label={t("reader.menu.ariaLabel")}>
+      <Row entry="toc" onSelect={() => open("toc")}>{layout === "fixed" ? t("reader.menu.contentsAndPages") : t("reader.menu.contents")}</Row>
+      <Row entry="goto" onSelect={() => open("goto")}>{t("reader.menu.goto")}</Row>
+      <Row entry="settings" onSelect={() => open("settings")}>{t("reader.menu.appearance")}</Row>
+      <Row entry="previous" onSelect={() => back({ kind: "section", to: "prev" })}>{t("reader.menu.previousChapter")}</Row>
+      <Row entry="next" onSelect={() => back({ kind: "section", to: "next" })}>{t("reader.menu.nextChapter")}</Row>
       {position?.canReturn && (
-        <Row entry="return" onSelect={() => back({ kind: "return" })}>Back to where you jumped from</Row>
+        <Row entry="return" onSelect={() => back({ kind: "return" })}>{t("reader.menu.returnJump")}</Row>
       )}
-      <Row entry="keys" onSelect={() => open("keys")}>Keys</Row>
-      <Row entry="close" onSelect={leave}>Close the book</Row>
+      <Row entry="keys" onSelect={() => open("keys")}>{t("reader.menu.keys")}</Row>
+      <Row entry="close" onSelect={leave}>{t("reader.menu.closeBook")}</Row>
     </nav>
   )
 }
 
 function Contents({ toc, position, jump }: PanelsProps) {
+  const { t } = useI18n()
   const current = position?.tocTarget ?? null
   const list = useInitialFocus(current === null ? null : String(current))
-  if (!toc.length) return <p className="py-4 text-sm text-muted-foreground">This book has no contents.</p>
+  if (!toc.length) return <p className="py-4 text-sm text-muted-foreground">{t("reader.toc.empty")}</p>
   return (
     <div ref={list} className="flex flex-col gap-0.5">
       {toc.map((entry, index) => (
@@ -182,7 +186,7 @@ function Contents({ toc, position, jump }: PanelsProps) {
           className={cn(String(entry.target) === String(current) && "text-primary")}
           onSelect={() => jump({ kind: "toc", target: entry.target })}
         >
-          <span style={{ paddingInlineStart: `${entry.depth * 1.25}rem` }}>{entry.label || `Entry ${index + 1}`}</span>
+          <span style={{ paddingInlineStart: `${entry.depth * 1.25}rem` }}>{entry.label || t("reader.toc.entryFallback", { number: index + 1 })}</span>
         </Row>
       ))}
     </div>
@@ -190,11 +194,12 @@ function Contents({ toc, position, jump }: PanelsProps) {
 }
 
 function GoTo({ layout, position, jump, control }: Omit<PanelsProps, "control"> & { control: Ref<{ confirm(): void } | null> }) {
+  const { t } = useI18n()
   const pages = position?.page?.total ?? null
   const fixed = layout === "fixed" && pages !== null
   const [value, setValue] = useState(() => (fixed ? (position?.page?.current ?? 0) + 1 : Math.round((position?.fraction ?? 0) * 1000) / 10))
   const list = useInitialFocus("position")
-  const label = fixed ? `Page ${value} of ${pages}` : `${value.toFixed(1)}%`
+  const label = fixed ? t("reader.pageOfTotal", { current: value, total: pages }) : `${value.toFixed(1)}%`
   const go = () => jump(fixed ? { kind: "page", page: value - 1 } : { kind: "fraction", fraction: value / 100 })
   useImperativeHandle(control, () => ({ confirm: go }))
   return (
@@ -202,7 +207,7 @@ function GoTo({ layout, position, jump, control }: Omit<PanelsProps, "control"> 
       <div data-reader-row data-reader-entry="position" className="flex flex-col gap-4">
         <p className="text-3xl font-semibold tabular-nums" aria-live="polite">{label}</p>
         <Slider
-          aria-label="Position in the book"
+          aria-label={t("reader.goto.positionAria")}
           aria-valuetext={label}
           min={fixed ? 1 : 0}
           max={fixed ? pages : 100}
@@ -211,23 +216,25 @@ function GoTo({ layout, position, jump, control }: Omit<PanelsProps, "control"> 
           onValueChange={([next]) => setValue(next ?? value)}
         />
       </div>
-      <p className="text-sm text-muted-foreground">Left and Right move, Page Up and Page Down move further, Enter goes there.</p>
-      <Button onClick={go}>Go there</Button>
+      <p className="text-sm text-muted-foreground">{t("reader.goto.instructions")}</p>
+      <Button onClick={go}>{t("reader.goto.submit")}</Button>
     </div>
   )
 }
 
 type Setting =
-  | { kind: "slider"; label: string; text: string; value: number; min: number; max: number; step: number; change(value: number): void }
-  | { kind: "choice"; label: string; value: string; options: readonly (readonly [string, string])[]; change(value: string): void }
+  | { kind: "slider"; key: string; label: string; text: string; value: number; min: number; max: number; step: number; change(value: number): void }
+  | { kind: "choice"; key: string; label: string; value: string; options: readonly (readonly [string, string])[]; change(value: string): void }
 
-function settingRows(layout: "reflowable" | "fixed", appearance: ReaderAppearance, change: (next: ReaderAppearance) => void): Setting[] {
+function settingRows(layout: "reflowable" | "fixed", appearance: ReaderAppearance, change: (next: ReaderAppearance) => void, i18n: Translator): Setting[] {
+  const { t } = i18n
   const choice = <K extends "theme" | "fit" | "lineSpacing" | "margins" | "flow">(
     key: K,
     label: string,
     options: readonly (readonly [ReaderAppearance[K], string])[],
   ): Setting => ({
     kind: "choice",
+    key,
     label,
     value: appearance[key],
     options,
@@ -236,12 +243,26 @@ function settingRows(layout: "reflowable" | "fixed", appearance: ReaderAppearanc
       if (option) change({ ...appearance, [key]: option[0] })
     },
   })
-  const theme = choice("theme", "Theme", [["app", "App"], ["light", "Light"], ["sepia", "Sepia"], ["dark", "Dark"]])
-  if (layout === "fixed") return [choice("fit", "Fit", [["page", "Whole page"], ["width", "Page width"]]), theme]
+  const theme = choice("theme", t("reader.settings.theme"), [
+    ["app", t("reader.settings.theme.app")],
+    ["light", t("reader.settings.theme.light")],
+    ["sepia", t("reader.settings.theme.sepia")],
+    ["dark", t("reader.settings.theme.dark")],
+  ])
+  if (layout === "fixed") {
+    return [
+      choice("fit", t("reader.settings.fit"), [
+        ["page", t("reader.settings.fit.page")],
+        ["width", t("reader.settings.fit.width")],
+      ]),
+      theme,
+    ]
+  }
   return [
     {
       kind: "slider",
-      label: "Text size",
+      key: "fontSize",
+      label: t("reader.settings.textSize"),
       text: `${appearance.fontSize}%`,
       value: appearance.fontSize,
       min: FONT_SIZE.min,
@@ -250,15 +271,28 @@ function settingRows(layout: "reflowable" | "fixed", appearance: ReaderAppearanc
       change: (fontSize) => change({ ...appearance, fontSize }),
     },
     theme,
-    choice("lineSpacing", "Line spacing", [["compact", "Compact"], ["normal", "Normal"], ["relaxed", "Relaxed"]]),
-    choice("margins", "Margins", [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]]),
-    choice("flow", "Layout", [["paginated", "Pages"], ["scrolled", "Scrolling"]]),
+    choice("lineSpacing", t("reader.settings.lineSpacing"), [
+      ["compact", t("reader.settings.lineSpacing.compact")],
+      ["normal", t("reader.settings.lineSpacing.normal")],
+      ["relaxed", t("reader.settings.lineSpacing.relaxed")],
+    ]),
+    choice("margins", t("reader.settings.margins"), [
+      ["narrow", t("reader.settings.margins.narrow")],
+      ["normal", t("reader.settings.margins.normal")],
+      ["wide", t("reader.settings.margins.wide")],
+    ]),
+    choice("flow", t("reader.settings.layout"), [
+      ["paginated", t("reader.settings.layout.paginated")],
+      ["scrolled", t("reader.settings.layout.scrolled")],
+    ]),
   ]
 }
 
 function Settings({ layout, appearance, changeAppearance, control }: Omit<PanelsProps, "control"> & { control: Ref<{ adjust(by: -1 | 1): void } | null> }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const list = useInitialFocus(null)
-  const rows = settingRows(layout, appearance, changeAppearance)
+  const rows = settingRows(layout, appearance, changeAppearance, i18n)
   const changed = useRef<number | null>(null)
   const rowElements = () => [...(list.current?.querySelectorAll<HTMLElement>(ROW) ?? [])]
   useLayoutEffect(() => {
@@ -284,8 +318,12 @@ function Settings({ layout, appearance, changeAppearance, control }: Omit<Panels
   return (
     <div ref={list} className="flex flex-col gap-4 py-2">
       {rows.map((row) => (
-        <div key={row.label} data-reader-row className="flex flex-col gap-3 rounded-md p-2 focus-within:bg-accent">
-          <p className="text-sm font-medium">{row.kind === "slider" ? `${row.label}: ${row.text}` : row.label}</p>
+        <div key={row.key} data-reader-row className="flex flex-col gap-3 rounded-md p-2 focus-within:bg-accent">
+          <p className="text-sm font-medium">
+            {row.kind === "slider"
+              ? t("reader.settings.sliderHeading", { label: row.label, value: row.text })
+              : row.label}
+          </p>
           {row.kind === "slider" ? (
             <Slider
               aria-label={row.label}
@@ -312,32 +350,58 @@ function Settings({ layout, appearance, changeAppearance, control }: Omit<Panels
   )
 }
 
-const KEY_NAMES: Readonly<Record<string, string>> = {
-  ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓",
-  PageUp: "Page Up", PageDown: "Page Down", Escape: "Esc", Backspace: "Backspace",
-  BrowserBack: "Remote Back", ContextMenu: "Menu key", Enter: "Enter / OK", Space: "Space",
-  "Shift+Space": "Shift+Space", "Alt+ArrowLeft": "Alt+←", Click: "Left click", RightClick: "Right click",
-  MediaTrackNext: "Next track", MediaTrackPrevious: "Previous track", MediaFastForward: "Fast forward", MediaRewind: "Rewind",
+const KEY_SYMBOL_NAMES: Readonly<Record<string, string>> = {
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+}
+
+const KEY_TRANSLATION_KEYS: Readonly<Record<string, TranslationKey>> = {
+  PageUp: "reader.keys.chord.pageUp",
+  PageDown: "reader.keys.chord.pageDown",
+  Escape: "reader.keys.chord.escape",
+  Backspace: "reader.keys.chord.backspace",
+  BrowserBack: "reader.keys.chord.browserBack",
+  ContextMenu: "reader.keys.chord.contextMenu",
+  Enter: "reader.keys.chord.enter",
+  Space: "reader.keys.chord.space",
+  "Shift+Space": "reader.keys.chord.shiftSpace",
+  "Alt+ArrowLeft": "reader.keys.chord.altLeft",
+  Click: "reader.keys.chord.click",
+  RightClick: "reader.keys.chord.rightClick",
+  MediaTrackNext: "reader.keys.chord.mediaNext",
+  MediaTrackPrevious: "reader.keys.chord.mediaPrevious",
+  MediaFastForward: "reader.keys.chord.mediaFastForward",
+  MediaRewind: "reader.keys.chord.mediaRewind",
+}
+
+function chordLabel(chord: string, i18n: Translator) {
+  if (Object.hasOwn(KEY_SYMBOL_NAMES, chord)) return KEY_SYMBOL_NAMES[chord]
+  if (Object.hasOwn(KEY_TRANSLATION_KEYS, chord)) return i18n.t(KEY_TRANSLATION_KEYS[chord])
+  return chord
 }
 
 function Keys({ keyContext }: PanelsProps) {
+  const i18n = useI18n()
+  const { t } = i18n
   const list = useInitialFocus(null)
   const sections = [
-    ["While reading", bindingsFor("reading", keyContext)],
-    ["In the menu", bindingsFor("menu", keyContext)],
-    ["In Contents", bindingsFor("toc", keyContext)],
-    ["In Go to", bindingsFor("goto", keyContext)],
-    ["In Appearance", bindingsFor("settings", keyContext)],
+    ["reading", t("reader.keys.section.reading"), bindingsFor("reading", keyContext)],
+    ["menu", t("reader.keys.section.menu"), bindingsFor("menu", keyContext)],
+    ["toc", t("reader.keys.section.toc"), bindingsFor("toc", keyContext)],
+    ["goto", t("reader.keys.section.goto"), bindingsFor("goto", keyContext)],
+    ["settings", t("reader.keys.section.settings"), bindingsFor("settings", keyContext)],
   ] as const
   return (
     <div ref={list} className="flex flex-col gap-5 py-2">
-      {sections.map(([title, bindings]) => (
-        <section key={title} className="flex flex-col gap-1">
+      {sections.map(([sectionKey, title, bindings]) => (
+        <section key={sectionKey} className="flex flex-col gap-1">
           <h3 className="text-sm font-semibold">{title}</h3>
           {bindings.map((binding) => (
-            <div key={binding.label + binding.chords.join()} data-reader-row tabIndex={-1} className="flex justify-between gap-4 rounded-sm px-2 py-1 text-sm outline-none focus-visible:bg-accent">
-              <span>{binding.label}</span>
-              <span className="text-right text-muted-foreground">{binding.chords.map((chord) => KEY_NAMES[chord] ?? chord).join(", ")}</span>
+            <div key={binding.labelKey + binding.chords.join()} data-reader-row tabIndex={-1} className="flex justify-between gap-4 rounded-sm px-2 py-1 text-sm outline-none focus-visible:bg-accent">
+              <span>{t(binding.labelKey)}</span>
+              <span className="text-right text-muted-foreground">{binding.chords.map((chord) => chordLabel(chord, i18n)).join(", ")}</span>
             </div>
           ))}
         </section>

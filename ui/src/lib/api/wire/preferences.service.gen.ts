@@ -18,6 +18,7 @@ export type ApplicationSettingsPatch = {
   closeBehavior: CloseBehavior | null,
   showScrollbars: boolean | null,
   logLevel: string | null,
+  language: string | null,
 };
 
 export type PlaybackSettingsPatch = {

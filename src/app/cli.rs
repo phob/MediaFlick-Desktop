@@ -12,6 +12,7 @@ pub struct Cli {
     pub hidden: bool,
     pub log_level: Option<String>,
     pub log_file: Option<PathBuf>,
+    pub locale_file: Option<PathBuf>,
     pub library_sync_once: bool,
     pub library_stats: bool,
 }
@@ -22,6 +23,7 @@ const REMOTE_DEBUGGING_PORT: &str = "remote-debugging-port";
 const HIDDEN: &str = "hidden";
 const LOG_LEVEL: &str = "log-level";
 const LOG_FILE: &str = "log-file";
+const LOCALE_FILE: &str = "locale-file";
 const LIBRARY_SYNC_ONCE: &str = "library-sync-once";
 const LIBRARY_STATS: &str = "library-stats";
 
@@ -76,6 +78,14 @@ fn command() -> Command {
                 .value_parser(value_parser!(PathBuf))
                 .help("Rust app log file. Defaults to the app config directory"),
         )
+        .arg(
+            Arg::new(LOCALE_FILE)
+                .long(LOCALE_FILE)
+                .env("MEDIAFLICK_DESKTOP_LOCALE_FILE")
+                .value_name("LOCALE_FILE")
+                .value_parser(value_parser!(PathBuf))
+                .help("Read-only JSON translation file to preview in the UI"),
+        )
         .arg(flag(
             LIBRARY_SYNC_ONCE,
             "Run one library sync cycle, print the result, and exit",
@@ -102,6 +112,10 @@ impl Cli {
             hidden: matches.get_flag(HIDDEN),
             log_level: matches.get_one::<String>(LOG_LEVEL).cloned(),
             log_file: matches.get_one::<PathBuf>(LOG_FILE).cloned(),
+            locale_file: matches
+                .get_one::<PathBuf>(LOCALE_FILE)
+                .filter(|path| !path.as_os_str().is_empty())
+                .cloned(),
             library_sync_once: matches.get_flag(LIBRARY_SYNC_ONCE),
             library_stats: matches.get_flag(LIBRARY_STATS),
         }

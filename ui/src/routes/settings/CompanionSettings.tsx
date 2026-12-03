@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2 } from "lucide-react"
 import { CompanionGuideLink } from "@/components/CompanionGuideLink"
 import { ApiError, type CompanionService } from "@/lib/api"
 import { companionMissing } from "@/lib/companion"
+import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { useCompanion } from "@/lib/integration-queries"
 import { useSeerrStatus } from "@/lib/seerr-queries"
 import { useStatus } from "@/lib/session-queries"
@@ -9,67 +10,57 @@ import { PageTitle, Section, SettingsError, SettingsLoading, SettingsRow, SignIn
 
 const COMPANION_SERVICES: ReadonlyArray<{
   id: CompanionService
-  name: string
-  description: string
+  nameKey: TranslationKey
+  descriptionKey: TranslationKey
 }> = [
-  { id: "seerr", name: "Seerr", description: "Discovery and requests for mapped Jellyfin users." },
-  {
-    id: "sonarr",
-    name: "Sonarr",
-    description:
-      "Upcoming episodes, and why a requested series is not available yet. Requests work without it; their status then reads Processing.",
-  },
-  {
-    id: "radarr",
-    name: "Radarr",
-    description:
-      "Upcoming films, and whether a requested film is in cinemas, unreleased, or being searched for. Requests work without it; their status then reads Processing.",
-  },
-  { id: "mdblist", name: "MDBList", description: "Shared ratings and public list sources." },
-  { id: "tmdb", name: "TMDB", description: "Movie franchises and collection metadata." },
+  { id: "seerr", nameKey: "settings.companion.service.seerr.name", descriptionKey: "settings.companion.service.seerr.description" },
+  { id: "sonarr", nameKey: "settings.companion.service.sonarr.name", descriptionKey: "settings.companion.service.sonarr.description" },
+  { id: "radarr", nameKey: "settings.companion.service.radarr.name", descriptionKey: "settings.companion.service.radarr.description" },
+  { id: "mdblist", nameKey: "settings.companion.service.mdblist.name", descriptionKey: "settings.companion.service.mdblist.description" },
+  { id: "tmdb", nameKey: "settings.companion.service.tmdb.name", descriptionKey: "settings.companion.service.tmdb.description" },
 ]
 
 const COMPANION_FEATURES: ReadonlyArray<{
   capability: string
   requires: string
-  name: string
-  description: string
+  nameKey: TranslationKey
+  descriptionKey: TranslationKey
 }> = [
   {
     capability: "franchise-memberships-v1",
     requires: "collection-experience-v1",
-    name: "Movie franchises",
-    description: "The server plugin cannot supply the franchise membership data this Desktop build needs.",
+    nameKey: "settings.companion.feature.franchises.name",
+    descriptionKey: "settings.companion.feature.franchises.description",
   },
   {
     capability: "seerr-person-discovery",
     requires: "seerr",
-    name: "Cast discovery",
-    description: "Cast pages cannot load a person's Seerr credits with this server plugin.",
+    nameKey: "settings.companion.feature.castDiscovery.name",
+    descriptionKey: "settings.companion.feature.castDiscovery.description",
   },
   {
     capability: "seerr-discovery-v4",
     requires: "seerr",
-    name: "Release-decade filters",
-    description: "Discover cannot send release-decade filters to this server plugin.",
+    nameKey: "settings.companion.feature.decades.name",
+    descriptionKey: "settings.companion.feature.decades.description",
   },
   {
     capability: "seerr-discovery-v5",
     requires: "seerr",
-    name: "Studio and network filters",
-    description: "Discover cannot filter films by studio or series by network with this server plugin.",
+    nameKey: "settings.companion.feature.studioNetwork.name",
+    descriptionKey: "settings.companion.feature.studioNetwork.description",
   },
   {
     capability: "living-library-v1",
     requires: "calendar",
-    name: "Living library",
-    description: "Live downloads, upcoming episodes and arrival alerts need a newer server plugin.",
+    nameKey: "settings.companion.feature.livingLibrary.name",
+    descriptionKey: "settings.companion.feature.livingLibrary.description",
   },
   {
     capability: "seerr-request-profiles",
     requires: "seerr",
-    name: "Request profile selection",
-    description: "Requests cannot select a Sonarr or Radarr quality profile with this server plugin.",
+    nameKey: "settings.companion.feature.requestProfiles.name",
+    descriptionKey: "settings.companion.feature.requestProfiles.description",
   },
 ]
 
@@ -83,14 +74,27 @@ function StatusBadge({ ok, label }: { ok: boolean; label: string }) {
 }
 
 function Availability({ available }: { available: boolean }) {
-  return <StatusBadge ok={available} label={available ? "available" : "unavailable"} />
+  const { t } = useI18n()
+  return (
+    <StatusBadge
+      ok={available}
+      label={available ? t("settings.companion.availability.available") : t("settings.companion.availability.unavailable")}
+    />
+  )
 }
 
 function FeatureCompatibility({ compatible }: { compatible: boolean }) {
-  return <StatusBadge ok={compatible} label={compatible ? "compatible" : "missing"} />
+  const { t } = useI18n()
+  return (
+    <StatusBadge
+      ok={compatible}
+      label={compatible ? t("settings.companion.compatibility.compatible") : t("settings.companion.compatibility.missing")}
+    />
+  )
 }
 
 export function CompanionIntegration() {
+  const { t } = useI18n()
   const statusQuery = useStatus()
   const companionQuery = useCompanion()
   const { data: status } = statusQuery
@@ -100,18 +104,18 @@ export function CompanionIntegration() {
   if (statusQuery.error && !status) {
     return (
       <SettingsError
-        title="Companion status unavailable"
+        title={t("settings.companion.unavailable")}
         error={statusQuery.error}
         onRetry={() => void statusQuery.refetch()}
       />
     )
   }
   if (statusQuery.isPending) return <SettingsLoading />
-  if (!status?.authenticated) return <SignInRequired name="MediaFlick Companion" />
+  if (!status?.authenticated) return <SignInRequired name={t("settings.nav.item.companion")} />
   if (companionQuery.error && !companion) {
     return (
       <SettingsError
-        title="Companion status unavailable"
+        title={t("settings.companion.unavailable")}
         error={companionQuery.error}
         onRetry={() => void companionQuery.refetch()}
       />
@@ -120,10 +124,13 @@ export function CompanionIntegration() {
   if (!companion) return <SettingsLoading />
 
   const pluginDescription = companion.available
-    ? "MediaFlick Companion is installed on this Jellyfin server and responding."
+    ? t("settings.companion.plugin.responding")
     : companion.serverTooOld
-      ? `MediaFlick Companion needs Jellyfin ${companion.serverTooOld.minimum} or newer. This server runs Jellyfin ${companion.serverTooOld.version}.`
-      : companion.error ?? "MediaFlick Companion was not found on this Jellyfin server."
+      ? t("settings.companion.plugin.serverTooOld", {
+          minimum: companion.serverTooOld.minimum,
+          version: companion.serverTooOld.version,
+        })
+      : companion.error ?? t("settings.companion.plugin.notFound")
   const pluginAvailable = companion.available && companion.compatible
   const capabilities = companion.info?.capabilities ?? []
   const missingFeatures = pluginAvailable
@@ -134,31 +141,33 @@ export function CompanionIntegration() {
     : []
   const seerrMapping = () => {
     if (seerrQuery.data?.mapped) {
-      return ` This account is mapped${seerrQuery.data.user?.name ? ` as ${seerrQuery.data.user.name}` : ""}.`
+      return seerrQuery.data.user?.name
+        ? t("settings.companion.seerrMapping.mappedAs", { name: seerrQuery.data.user.name })
+        : t("settings.companion.seerrMapping.mapped")
     }
     if (seerrQuery.error instanceof ApiError && seerrQuery.error.status === 409 && !seerrQuery.error.accountChanged) {
-      return " This Jellyfin account has not been imported into Seerr."
+      return t("settings.companion.seerrMapping.notImported")
     }
-    if (seerrQuery.error) return " The account mapping could not be checked."
-    return " Checking this account's mapping."
+    if (seerrQuery.error) return t("settings.companion.seerrMapping.error")
+    return t("settings.companion.seerrMapping.checking")
   }
 
   return (
     <div className="settings-page">
-      <PageTitle title="MediaFlick Companion" />
+      <PageTitle title={t("settings.nav.item.companion")} />
       <Section
-        title="Plugin"
-        description="Administrators configure these services in Jellyfin's MediaFlick Companion dashboard."
+        title={t("settings.companion.plugin.title")}
+        description={t("settings.companion.plugin.description")}
       >
-        <SettingsRow title="Connection" description={pluginDescription}>
+        <SettingsRow title={t("settings.companion.plugin.connectionTitle")} description={pluginDescription}>
           <Availability available={companion.available} />
         </SettingsRow>
         {companionMissing(companion) && (
           <SettingsRow
-            title="Install"
+            title={t("settings.companion.install.title")}
             description={status.administrator
-              ? "The guide shows how to add the plugin repository to Jellyfin, restart it and install MediaFlick Companion."
-              : "Your server administrator can add MediaFlick Companion. The guide shows how."}
+              ? t("settings.companion.install.adminDescription")
+              : t("settings.companion.install.userDescription")}
           >
             <CompanionGuideLink />
           </SettingsRow>
@@ -166,26 +175,26 @@ export function CompanionIntegration() {
       </Section>
       {companion.available && (
         <Section
-          title="Feature compatibility"
-          description="Server features this app needs from MediaFlick Companion. If one is missing, ask your server administrator to update MediaFlick Companion."
+          title={t("settings.companion.featureCompat.title")}
+          description={t("settings.companion.featureCompat.description")}
         >
           {!companion.compatible && (
             <SettingsRow
-              title="Companion version"
-              description="This version of MediaFlick Companion does not work with this app, so none of the services below are available. Ask your server administrator to update MediaFlick Companion."
+              title={t("settings.companion.incompatibleVersion.title")}
+              description={t("settings.companion.incompatibleVersion.description")}
             >
               <FeatureCompatibility compatible={false} />
             </SettingsRow>
           )}
           {missingFeatures.map((feature) => (
-            <SettingsRow key={feature.capability} title={feature.name} description={feature.description}>
+            <SettingsRow key={feature.capability} title={t(feature.nameKey)} description={t(feature.descriptionKey)}>
               <FeatureCompatibility compatible={false} />
             </SettingsRow>
           ))}
           {companion.compatible && missingFeatures.length === 0 && (
             <SettingsRow
-              title="Desktop features"
-              description="This Companion provides every server feature used by this Desktop build."
+              title={t("settings.companion.desktopFeatures.title")}
+              description={t("settings.companion.desktopFeatures.description")}
             >
               <FeatureCompatibility compatible />
             </SettingsRow>
@@ -193,16 +202,17 @@ export function CompanionIntegration() {
         </Section>
       )}
       <Section
-        title="Services"
-        description="Desktop reads these connections through Companion and never receives their addresses or credentials."
+        title={t("settings.companion.services.title")}
+        description={t("settings.companion.services.description")}
       >
         {COMPANION_SERVICES.map((service) => {
           const available = Boolean(pluginAvailable && companion.info?.services[service.id])
+          const baseDescription = t(service.descriptionKey)
           const description = service.id === "seerr" && available
-            ? service.description + seerrMapping()
-            : service.description
+            ? baseDescription + seerrMapping()
+            : baseDescription
           return (
-            <SettingsRow key={service.id} title={service.name} description={description}>
+            <SettingsRow key={service.id} title={t(service.nameKey)} description={description}>
               <Availability available={available} />
             </SettingsRow>
           )

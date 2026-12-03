@@ -8,40 +8,46 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { seerrImageUrl, type SeerrRequest } from "@/lib/api"
+import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { useSeerrCancelRequest, useSeerrMedia, useSeerrRequests } from "@/lib/seerr-queries"
 import { detailNavigationState } from "@/lib/navigation"
-import { titleKindOfSeerr } from "@/lib/kinds"
+import { titleKindLabel, titleKindOfSeerr } from "@/lib/kinds"
 
 const FILTERS = [
-  { id: "all", label: "All" },
-  { id: "pending", label: "Awaiting approval" },
-  { id: "processing", label: "In progress" },
-  { id: "available", label: "In your library" },
-] as const
+  { id: "all", labelKey: "requests.filter.all" },
+  { id: "pending", labelKey: "requests.filter.pending" },
+  { id: "processing", labelKey: "requests.filter.processing" },
+  { id: "available", labelKey: "requests.filter.available" },
+] as const satisfies ReadonlyArray<{ id: string; labelKey: TranslationKey }>
 
-function requestedSeasons(request: SeerrRequest) {
+function requestedSeasons(request: SeerrRequest, i18n: Translator) {
   if (request.mediaType !== "tv" || !request.seasons.length) return null
   const numbers = [...request.seasons].sort((a, b) => a - b)
   return numbers.length === 1
-    ? `Season ${numbers[0]}`
-    : `Seasons ${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}`
+    ? i18n.t("living.seasonNumber", { number: numbers[0] })
+    : i18n.t("requests.seasonsList", {
+        leading: numbers.slice(0, -1).join(", "),
+        last: numbers[numbers.length - 1],
+      })
 }
 
-function requestedOn(request: SeerrRequest) {
+function requestedOn(request: SeerrRequest, locale: string) {
   if (!request.createdAt) return null
   const date = new Date(request.createdAt)
-  return Number.isNaN(date.valueOf()) ? null : date.toLocaleDateString()
+  return Number.isNaN(date.valueOf()) ? null : date.toLocaleDateString(locale)
 }
 
 function RequestCard({ request }: { request: SeerrRequest }) {
+  const i18n = useI18n()
+  const { locale, t } = i18n
   const location = useLocation()
   const [failedPoster, setFailedPoster] = useState<string | null>(null)
   const media = useSeerrMedia(request.mediaType, request.tmdbId)
   const cancel = useSeerrCancelRequest()
   const poster = seerrImageUrl(media.data?.posterPath, "w154")
   const backdrop = seerrImageUrl(media.data?.backdropPath, "w780")
-  const seasons = requestedSeasons(request)
-  const date = requestedOn(request)
+  const seasons = requestedSeasons(request, i18n)
+  const date = requestedOn(request, locale)
 
   return (
     <li className="group relative flex min-h-32 items-center gap-4 overflow-hidden rounded-xl border border-hairline bg-card/55 p-4 shadow-lg shadow-scrim/10 transition hover:border-edge hover:bg-card/75">
@@ -71,7 +77,7 @@ function RequestCard({ request }: { request: SeerrRequest }) {
       <div className="relative z-10 flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex items-center gap-2">
           <span className="truncate text-base font-semibold">
-            {media.data?.title ?? (media.isPending ? "…" : `TMDB ${request.tmdbId}`)}
+            {media.data?.title ?? (media.isPending ? "…" : t("requests.tmdbFallback", { id: request.tmdbId ?? "" }))}
           </span>
           {media.data?.year && (
             <span className="text-sm text-muted-foreground">{media.data.year}</span>
@@ -79,7 +85,7 @@ function RequestCard({ request }: { request: SeerrRequest }) {
           {request.is4k && <Badge variant="outline">4K</Badge>}
         </div>
         <div className="truncate text-xs text-muted-foreground">
-          {[titleKindOfSeerr(request.mediaType), seasons, date && `requested ${date}`]
+          {[titleKindLabel(titleKindOfSeerr(request.mediaType), i18n), seasons, date && t("requests.requestedOn", { date })]
             .filter(Boolean)
             .join(" · ")}
         </div>
@@ -88,7 +94,7 @@ function RequestCard({ request }: { request: SeerrRequest }) {
             status={request.status}
             suppressUnknown={Boolean(request.libraryItemId) || request.mediaStatus !== "unknown"}
           />
-          {request.libraryItemId ? <Badge>In your library</Badge> : <SeerrStatusBadge status={request.mediaStatus} activity={request.mediaActivity} />}
+          {request.libraryItemId ? <Badge>{t("seerr.card.inYourLibrary")}</Badge> : <SeerrStatusBadge status={request.mediaStatus} activity={request.mediaActivity} />}
         </div>
       </div>
 
@@ -97,9 +103,9 @@ function RequestCard({ request }: { request: SeerrRequest }) {
           <Button asChild variant="secondary" size="sm">
             <Link
               to={`/item/${encodeURIComponent(request.libraryItemId)}`}
-              state={detailNavigationState(location)}
+              state={detailNavigationState(location, undefined, i18n)}
             >
-              Open in library
+              {t("discoverDetail.openInLibrary")}
             </Link>
           </Button>
         )}
@@ -111,7 +117,7 @@ function RequestCard({ request }: { request: SeerrRequest }) {
             onClick={() => cancel.mutate(request.id)}
           >
             <X className="size-4" />
-            Cancel
+            {t("common.cancel")}
           </Button>
         )}
       </div>
@@ -120,14 +126,15 @@ function RequestCard({ request }: { request: SeerrRequest }) {
 }
 
 export default function Requests() {
+  const { t } = useI18n()
   const [filter, setFilter] = useState<string>("all")
   const requests = useSeerrRequests(filter)
 
   return (
     <div className="flex min-h-full min-w-0 flex-col">
       <PageHeader
-        eyebrow="Seerr"
-        title="Requests"
+        eyebrow={t("discover.eyebrow")}
+        title={t("requests.title")}
         contentClassName="max-w-6xl"
         actions={
           <Tabs value={filter} onValueChange={setFilter}>
@@ -138,7 +145,7 @@ export default function Requests() {
                   value={entry.id}
                   className="h-full rounded-media px-4 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                 >
-                  {entry.label}
+                  {t(entry.labelKey)}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -150,9 +157,9 @@ export default function Requests() {
         <div className="max-w-6xl">
           {requests.error && !requests.data ? (
             <PageErrorState
-              title="Could not load your requests"
+              title={t("requests.errorTitle")}
               description={requests.error.message}
-              action={<Button variant="outline" onClick={() => void requests.refetch()}>Try again</Button>}
+              action={<Button variant="outline" onClick={() => void requests.refetch()}>{t("common.tryAgain")}</Button>}
             />
           ) : requests.isPending ? (
             <ul className="flex flex-col gap-3">
@@ -169,8 +176,8 @@ export default function Requests() {
           ) : (
             <PageEmptyState
               icon={<Inbox className="size-6" />}
-              title="No requests here yet"
-              description="Discover something outside your library and request it. Its approval and download progress will appear here."
+              title={t("requests.emptyTitle")}
+              description={t("requests.emptyDescription")}
             />
           )}
         </div>

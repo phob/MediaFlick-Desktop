@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
+import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { Pressable } from "@/components/ui/pressable"
 
@@ -19,6 +20,7 @@ export function MediaRail({
   itemCount?: number
   resetKey?: string
 }) {
+  const t = useT()
   const rail = useRef<HTMLDivElement>(null)
   const headingId = useId()
   const [edges, setEdges] = useState({ start: true, end: true })
@@ -65,7 +67,7 @@ export function MediaRail({
             to={viewAll}
             className="data-label flex shrink-0 items-center gap-1 rounded-sm text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            All
+            {t("mediaRail.all")}
             <ChevronRight className="size-3.5" />
           </Link>
         )}
@@ -110,10 +112,11 @@ function RailArrow({
   hidden: boolean
   onClick: () => void
 }) {
+  const t = useT()
   const Icon = side === "start" ? ChevronLeft : ChevronRight
   return (
     <Pressable
-      aria-label={side === "start" ? `Previous ${title}` : `Next ${title}`}
+      aria-label={side === "start" ? t("mediaRail.previousAria", { title }) : t("mediaRail.nextAria", { title })}
       disabled={hidden}
       onClick={onClick}
       className={cn(

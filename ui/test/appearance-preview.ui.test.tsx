@@ -40,7 +40,7 @@ const settings = (cardPreviews: boolean): ClientSettings => {
         skipRecap: "disabled",
         skipCommercial: "disabled",
       },
-      application: { closeBehavior: "exit_app", showScrollbars: false, logLevel: "info" },
+      application: { closeBehavior: "exit_app", showScrollbars: false, logLevel: "info", language: null },
     },
     appearance: appearance(cardPreviews),
     capabilities: { ...base.capabilities, mpvInstaller: false },

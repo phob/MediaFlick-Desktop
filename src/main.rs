@@ -49,6 +49,7 @@ fn run() -> i32 {
             title: "MediaFlick Desktop".to_string(),
             remote_debugging_port: 0,
             hidden: false,
+            locale_file: None,
         });
     }
 
@@ -118,6 +119,7 @@ fn run() -> i32 {
         title: "MediaFlick Desktop".to_string(),
         remote_debugging_port: cli.remote_debugging_port,
         hidden: cli.hidden,
+        locale_file: cli.locale_file,
     })
 }
 

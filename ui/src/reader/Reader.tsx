@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { Menu } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api, type BookManifest, type ReaderAppearance } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 import { accountKey, useStatus } from "@/lib/session-queries"
 import { queryKeys } from "@/lib/query-client"
 import { FONT_SIZE } from "./appearance"
@@ -47,6 +48,8 @@ export default function Reader() {
 }
 
 function BookReader({ account, itemId, manifest, failure }: { account: string; itemId: string; manifest: BookManifest | undefined; failure: string | null }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const host = useRef<HTMLDivElement>(null)
   const leave = useLeaveReader(itemId)
   const report = useProgress(account, itemId)
@@ -65,7 +68,7 @@ function BookReader({ account, itemId, manifest, failure }: { account: string; i
     saving.current = saving.current.then(() =>
       api.saveReaderAppearance(next).then(
         () => undefined,
-        () => void toast.error("Could not keep the reader's appearance", { id: "reader-appearance" }),
+        () => void toast.error(t("reader.appearanceSaveFailed"), { id: "reader-appearance" }),
       ),
     )
   }
@@ -132,6 +135,7 @@ function BookReader({ account, itemId, manifest, failure }: { account: string; i
     report(next)
   })
   const onDownload = useEffectEvent((downloaded: number) => setPhase({ kind: "opening", downloaded }))
+  const currentI18n = useEffectEvent(() => i18n)
 
   useEffect(() => {
     const element = host.current
@@ -140,6 +144,7 @@ function BookReader({ account, itemId, manifest, failure }: { account: string; i
     let opened: BookSession | null = null
     openBook(element, itemId, manifest, {
       signal: controller.signal,
+      i18n: currentI18n(),
       onKey: (event) => onKey(event),
       onMouse: (chord) => onMouse(chord),
       onPosition: (next) => onPosition(next),
@@ -166,11 +171,14 @@ function BookReader({ account, itemId, manifest, failure }: { account: string; i
   const shownFailure = failure ?? (phase.kind === "failed" ? phase.message : null)
   return (
     <div className="relative flex h-full flex-col" data-reader-book={itemId} data-reader-phase={shownFailure ? "failed" : phase.kind} data-reader-layer={layer.kind}>
-      <div ref={host} tabIndex={-1} aria-label={manifest?.title ?? "Book"} className="min-h-0 flex-1 outline-none" />
+      <div ref={host} tabIndex={-1} aria-label={manifest?.title ?? t("reader.bookAriaFallback")} className="min-h-0 flex-1 outline-none" />
       {shownFailure ? (
-        <ReaderMessage title="This book could not be opened" detail={shownFailure} onLeave={leave} />
+        <ReaderMessage title={t("reader.openFailedTitle")} detail={shownFailure} onLeave={leave} />
       ) : phase.kind === "opening" ? (
-        <ReaderMessage title="Opening the book" detail={phase.downloaded === null ? null : `Downloaded ${Math.round(phase.downloaded * 100)}%`} />
+        <ReaderMessage
+          title={t("reader.openingTitle")}
+          detail={phase.downloaded === null ? null : t("reader.downloadedPercent", { percent: Math.round(phase.downloaded * 100) })}
+        />
       ) : null}
       <ReaderFooter position={position} onMenu={session ? () => run({ kind: "open", layer: "menu" }) : undefined} />
       {session && shownAppearance && (
@@ -193,13 +201,14 @@ function BookReader({ account, itemId, manifest, failure }: { account: string; i
 }
 
 function ReaderMessage({ title, detail, onLeave }: { title: string; detail: string | null; onLeave?: () => void }) {
+  const { t } = useI18n()
   return (
     <div role={onLeave ? "alert" : "status"} className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background p-8 text-center">
       <p className="text-lg font-semibold">{title}</p>
       {detail && <p className="max-w-xl text-sm text-muted-foreground">{detail}</p>}
       {onLeave && (
         <Button autoFocus variant="outline" onClick={onLeave}>
-          Back
+          {t("reader.back")}
         </Button>
       )}
     </div>
@@ -207,17 +216,18 @@ function ReaderMessage({ title, detail, onLeave }: { title: string; detail: stri
 }
 
 function ReaderFooter({ position, onMenu }: { position: ReadingPosition | null; onMenu: (() => void) | undefined }) {
+  const { t } = useI18n()
   const count = position?.page
-    ? `Page ${position.page.current + 1} of ${position.page.total}`
+    ? t("reader.pageOfTotal", { current: position.page.current + 1, total: position.page.total })
     : position?.textLocation
-      ? `Location ${position.textLocation.current + 1} of ${position.textLocation.total}`
+      ? t("reader.locationOfTotal", { current: position.textLocation.current + 1, total: position.textLocation.total })
       : null
   return (
     <div className="flex h-8 shrink-0 items-center gap-3 px-2 text-xs text-muted-foreground" data-reader-footer>
       {onMenu && (
         <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" tabIndex={-1} onClick={onMenu}>
           <Menu aria-hidden />
-          Menu
+          {t("reader.menu")}
         </Button>
       )}
       <span className="min-w-0 flex-1 truncate">{position?.chapter}</span>

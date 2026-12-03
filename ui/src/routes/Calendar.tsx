@@ -22,6 +22,7 @@ import {
   type CalendarSource,
   type SeerrResult,
 } from "@/lib/api"
+import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { useReleaseCalendar } from "@/lib/integration-queries"
 import { usePlay } from "@/lib/playback-queries"
 import { useSeerrStatus } from "@/lib/seerr-queries"
@@ -30,13 +31,27 @@ import { detailNavigationState } from "@/lib/navigation"
 import { cn } from "@/lib/utils"
 import { seerrMediaType, titleKindOfCalendar } from "@/lib/kinds"
 
-const DATE_KINDS: { id: CalendarDateKind; label: string }[] = [
-  { id: "air", label: "Episodes" },
-  { id: "digital", label: "Digital" },
-  { id: "cinema", label: "Cinema" },
-  { id: "physical", label: "Physical" },
+const DATE_KINDS: { id: CalendarDateKind; labelKey: TranslationKey }[] = [
+  { id: "air", labelKey: "calendar.kind.air" },
+  { id: "digital", labelKey: "calendar.kind.digital" },
+  { id: "cinema", labelKey: "calendar.kind.cinema" },
+  { id: "physical", labelKey: "calendar.kind.physical" },
 ]
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+const DATE_KIND_LABELS: Record<CalendarDateKind, TranslationKey> = {
+  air: "calendar.dateKind.air",
+  digital: "calendar.dateKind.digital",
+  cinema: "calendar.dateKind.cinema",
+  physical: "calendar.dateKind.physical",
+}
+const WEEKDAY_KEYS: readonly TranslationKey[] = [
+  "calendar.weekday.mon",
+  "calendar.weekday.tue",
+  "calendar.weekday.wed",
+  "calendar.weekday.thu",
+  "calendar.weekday.fri",
+  "calendar.weekday.sat",
+  "calendar.weekday.sun",
+]
 
 function addMonths(date: Date, amount: number) {
   return new Date(date.getFullYear(), date.getMonth() + amount, 1)
@@ -51,10 +66,10 @@ function calendarWindow(month: Date) {
   return { start: localDate(gridStart), end: localDate(gridEnd), gridStart }
 }
 
-function episodeLabel(entry: CalendarEntry) {
+function episodeLabel(entry: CalendarEntry, i18n: Translator) {
   if (entry.kind !== "episode") return null
   if (entry.season == null || entry.episode == null) return entry.seriesTitle
-  return `${entry.seriesTitle ?? "Episode"} · S${String(entry.season).padStart(2, "0")}E${String(entry.episode).padStart(2, "0")}`
+  return `${entry.seriesTitle ?? i18n.t("living.episodeFallback")} · S${String(entry.season).padStart(2, "0")}E${String(entry.episode).padStart(2, "0")}`
 }
 
 function entriesByDate(entries: CalendarEntry[]) {
@@ -68,8 +83,10 @@ function entriesByDate(entries: CalendarEntry[]) {
 }
 
 function EntryActions({ entry }: { entry: CalendarEntry }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const location = useLocation()
-  const navigationState = detailNavigationState(location)
+  const navigationState = detailNavigationState(location, undefined, i18n)
   const play = usePlay()
   const seerr = useSeerrStatus()
   const [requesting, setRequesting] = useState(false)
@@ -80,14 +97,14 @@ function EntryActions({ entry }: { entry: CalendarEntry }) {
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label={`Play ${entry.title}`}
+          aria-label={t("detail.audio.playTrackAria", { title: entry.title })}
           disabled={play.isPending}
           onClick={() => play.mutate({ id: entry.libraryItemId!, resume: false })}
         >
           <Play className="size-3.5" />
         </Button>
         <Button asChild size="sm" variant="ghost">
-          <Link to={`/item/${encodeURIComponent(entry.libraryItemId)}`} state={navigationState}>Details</Link>
+          <Link to={`/item/${encodeURIComponent(entry.libraryItemId)}`} state={navigationState}>{t("common.details")}</Link>
         </Button>
       </div>
     )
@@ -96,7 +113,7 @@ function EntryActions({ entry }: { entry: CalendarEntry }) {
   if (entry.seriesLibraryItemId) {
     return (
       <Button asChild size="sm" variant="ghost">
-        <Link to={`/item/${encodeURIComponent(entry.seriesLibraryItemId)}`} state={navigationState}>Series details</Link>
+        <Link to={`/item/${encodeURIComponent(entry.seriesLibraryItemId)}`} state={navigationState}>{t("calendar.seriesDetails")}</Link>
       </Button>
     )
   }
@@ -121,7 +138,7 @@ function EntryActions({ entry }: { entry: CalendarEntry }) {
       <>
         <Button size="sm" variant="ghost" onClick={() => setRequesting(true)}>
           <Ticket className="size-3.5" />
-          Request options
+          {t("calendar.requestOptions")}
         </Button>
         {requesting && <RequestDialog result={result} onClose={() => setRequesting(false)} />}
       </>
@@ -131,8 +148,12 @@ function EntryActions({ entry }: { entry: CalendarEntry }) {
 }
 
 function Entry({ entry: originalEntry, compact = false }: { entry: CalendarEntry; compact?: boolean }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const viewing = useViewing()
-  const entry = originalEntry.kind === "episode" && viewing.data?.spoilerProtection !== false ? {...originalEntry, title: originalEntry.seriesTitle ?? "Upcoming episode"} : originalEntry
+  const entry = originalEntry.kind === "episode" && viewing.data?.spoilerProtection !== false
+    ? { ...originalEntry, title: originalEntry.seriesTitle ?? t("calendar.upcomingEpisode") }
+    : originalEntry
   return (
     <article
       className={cn(
@@ -155,12 +176,14 @@ function Entry({ entry: originalEntry, compact = false }: { entry: CalendarEntry
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{entry.title}</div>
         <div className="truncate font-mono text-[0.66rem] tracking-wide text-muted-foreground uppercase">
-          {episodeLabel(entry) ?? entry.dateKind}
+          {episodeLabel(entry, i18n) ?? t(DATE_KIND_LABELS[entry.dateKind])}
         </div>
       </div>
       {!compact && (
         <>
-          <Badge variant="outline">{entry.hasFile ? "Ready" : entry.monitored ? "Tracked" : "Untracked"}</Badge>
+          <Badge variant="outline">
+            {entry.hasFile ? t("calendar.status.ready") : entry.monitored ? t("calendar.status.tracked") : t("calendar.status.untracked")}
+          </Badge>
           <EntryActions entry={entry} />
         </>
       )}
@@ -169,6 +192,7 @@ function Entry({ entry: originalEntry, compact = false }: { entry: CalendarEntry
 }
 
 function Agenda({ entries, today }: { entries: CalendarEntry[]; today: string }) {
+  const { locale, tPlural } = useI18n()
   const groups = [...entriesByDate(entries)].sort(([left], [right]) => left.localeCompare(right))
   const todayIndex = groups.findIndex(([date]) => date >= today)
   return (
@@ -179,14 +203,14 @@ function Agenda({ entries, today }: { entries: CalendarEntry[]; today: string })
           <section className="grid gap-3 md:grid-cols-[9rem_1fr]">
             <div>
               <div className="font-mono text-sm font-semibold tracking-wide text-primary">
-                {new Date(`${date}T12:00:00`).toLocaleDateString(undefined, {
+                {new Date(`${date}T12:00:00`).toLocaleDateString(locale, {
                   weekday: "short",
                   month: "short",
                   day: "numeric",
                 })}
               </div>
               <div className="mt-1 text-xs text-muted-foreground">
-                {dayEntries.length} {dayEntries.length === 1 ? "release" : "releases"}
+                {tPlural("calendar.releaseCount", dayEntries.length)}
               </div>
             </div>
             <div className="flex flex-col gap-2">
@@ -214,6 +238,7 @@ function MonthGrid({
   gridStart: Date
   entries: CalendarEntry[]
 }) {
+  const { t } = useI18n()
   const byDate = entriesByDate(entries)
   const days = Array.from({ length: 42 }, (_, index) => {
     const day = new Date(gridStart)
@@ -223,9 +248,9 @@ function MonthGrid({
   return (
     <div className="overflow-hidden rounded-media border border-white/7 bg-card/30">
       <div className="grid grid-cols-7 border-b border-white/7 bg-white/3">
-        {WEEKDAYS.map((weekday) => (
-          <div key={weekday} className="px-2 py-2 font-mono text-[0.65rem] tracking-widest text-muted-foreground uppercase">
-            {weekday}
+        {WEEKDAY_KEYS.map((weekdayKey) => (
+          <div key={weekdayKey} className="px-2 py-2 font-mono text-[0.65rem] tracking-widest text-muted-foreground uppercase">
+            {t(weekdayKey)}
           </div>
         ))}
       </div>
@@ -253,7 +278,7 @@ function MonthGrid({
                 ))}
                 {items.length > 3 && (
                   <span className="px-1 font-mono text-[0.65rem] text-muted-foreground">
-                    +{items.length - 3} more
+                    {t("calendar.moreEntries", { count: items.length - 3 })}
                   </span>
                 )}
               </div>
@@ -266,19 +291,21 @@ function MonthGrid({
 }
 
 function SourceWarning({ sources }: { sources: Record<string, CalendarSource> }) {
+  const { t } = useI18n()
   const stale = Object.entries(sources).filter(([, source]) => source.stale || (source.enabled && !source.available))
   if (!stale.length) return null
   return (
     <div className="flex items-start gap-2 rounded-media border border-amber-400/20 bg-amber-400/7 px-3 py-2 text-sm text-amber-100">
       <CircleAlert className="mt-0.5 size-4 shrink-0" />
       <span>
-        {stale.map(([name]) => name).join(" and ")} unavailable. Showing the last cached releases.
+        {t("calendar.sourcesUnavailable", { names: stale.map(([name]) => name).join(t("calendar.sourceJoiner")) })}
       </span>
     </div>
   )
 }
 
 export default function Calendar() {
+  const { locale, t } = useI18n()
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [view, setView] = useState("agenda")
   const [kinds, setKinds] = useState<Set<CalendarDateKind>>(() => new Set(DATE_KINDS.map((kind) => kind.id)))
@@ -313,18 +340,18 @@ export default function Calendar() {
   return (
     <div ref={calendarRoot} className="flex min-h-full min-w-0 flex-col">
       <PageHeader
-        eyebrow="Releases"
-        title={month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+        eyebrow={t("home.release.heading")}
+        title={month.toLocaleDateString(locale, { month: "long", year: "numeric" })}
         contentClassName={view === "agenda" ? "max-w-6xl" : undefined}
         actions={
           <div className="flex items-center gap-2">
-            <Button aria-label="Previous month" variant="outline" size="icon" onClick={() => setMonth(addMonths(month, -1))}>
+            <Button aria-label={t("calendar.previousMonth")} variant="outline" size="icon" onClick={() => setMonth(addMonths(month, -1))}>
               <ChevronLeft />
             </Button>
             <Button variant="outline" onClick={jumpToToday}>
-              Today
+              {t("home.release.today")}
             </Button>
-            <Button aria-label="Next month" variant="outline" size="icon" onClick={() => setMonth(addMonths(month, 1))}>
+            <Button aria-label={t("calendar.nextMonth")} variant="outline" size="icon" onClick={() => setMonth(addMonths(month, 1))}>
               <ChevronRight />
             </Button>
           </div>
@@ -348,14 +375,14 @@ export default function Calendar() {
                   })
                 }
               >
-                {kind.label}
+                {t(kind.labelKey)}
               </Button>
             ))}
           </div>
           <Tabs value={view} onValueChange={setView}>
             <TabsList>
-              <TabsTrigger value="agenda">Agenda</TabsTrigger>
-              <TabsTrigger value="month">Month</TabsTrigger>
+              <TabsTrigger value="agenda">{t("calendar.view.agenda")}</TabsTrigger>
+              <TabsTrigger value="month">{t("calendar.view.month")}</TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
@@ -368,9 +395,9 @@ export default function Calendar() {
         {calendar.error && !calendar.data ? (
           <div className={cn(view === "agenda" && "max-w-6xl")}>
             <PageErrorState
-              title="Could not load releases"
+              title={t("calendar.errorTitle")}
               description={calendar.error.message}
-              action={<Button variant="outline" onClick={() => void calendar.refetch()}>Try again</Button>}
+              action={<Button variant="outline" onClick={() => void calendar.refetch()}>{t("common.tryAgain")}</Button>}
             />
           </div>
         ) : calendar.isPending ? (
@@ -387,8 +414,8 @@ export default function Calendar() {
           <div data-calendar-date={today} className={cn("scroll-mt-4", view === "agenda" && "max-w-6xl")}>
             <PageEmptyState
               icon={<CalendarDays className="size-6" />}
-              title="No releases in this window"
-              description="Try another month or enable more release types."
+              title={t("calendar.emptyTitle")}
+              description={t("calendar.emptyDescription")}
             />
           </div>
         )}

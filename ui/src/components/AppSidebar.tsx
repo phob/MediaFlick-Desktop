@@ -45,6 +45,7 @@ import { useLiveSearch } from "@/hooks/use-live-search"
 import { useCompanionCapabilities } from "@/lib/companion"
 import { api } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
+import { useI18n, useT, type TranslationKey } from "@/lib/i18n"
 import { libraryIcon, libraryIdFromPath, libraryPath } from "@/lib/libraries"
 import { useLocalDate } from "@/lib/local-date"
 import { isSidebarRouteActive, librarySearchFromLocation, readDetailNavigationState } from "@/lib/navigation"
@@ -57,20 +58,20 @@ import { useItem } from "@/lib/item-queries"
 import { useLibraries } from "@/lib/library-queries"
 import { accountKey, useLogout, useStatus, useSyncProgress } from "@/lib/session-queries"
 import { useGuardedAction, type GuardedActionCopy } from "@/lib/settings-drafts"
-import { SYNC_FAILURES } from "@/lib/sync-failure"
+import { syncFailureCopy } from "@/lib/sync-failure"
 
-const NAV = [
-  { title: "Home", to: "/", icon: House },
-  { title: "Favorites", to: "/library?favorite=true", icon: Heart },
+const NAV: ReadonlyArray<{ key: "home" | "favorites"; titleKey: TranslationKey; to: string; icon: typeof House }> = [
+  { key: "home", titleKey: "sidebar.nav.home", to: "/", icon: House },
+  { key: "favorites", titleKey: "sidebar.nav.favorites", to: "/library?favorite=true", icon: Heart },
 ]
 
-const SEERR_NAV = [
-  { title: "Discover", to: "/discover", icon: Compass },
-  { title: "Requests", to: "/requests", icon: Inbox },
+const SEERR_NAV: ReadonlyArray<{ titleKey: TranslationKey; to: string; icon: typeof Compass }> = [
+  { titleKey: "sidebar.nav.discover", to: "/discover", icon: Compass },
+  { titleKey: "sidebar.nav.requests", to: "/requests", icon: Inbox },
 ]
 
-function serverLabel(url: string | null | undefined) {
-  if (!url) return "Not connected"
+function serverLabel(url: string | null | undefined, notConnected: string) {
+  if (!url) return notConnected
   try {
     return new URL(url).host
   } catch {
@@ -80,6 +81,7 @@ function serverLabel(url: string | null | undefined) {
 
 export function SearchBox() {
   const { state } = useSidebar()
+  const t = useT()
   const location = useLocation()
   const navigate = useNavigate()
   const locationSearch = librarySearchFromLocation(location.pathname, location.search)
@@ -96,10 +98,10 @@ export function SearchBox() {
     return (
       <SidebarMenu>
         <SidebarMenuItem>
-          <SidebarMenuButton asChild tooltip="Search">
+          <SidebarMenuButton asChild tooltip={t("sidebar.search.label")}>
             <Link to="/library">
               <Search />
-              <span>Search</span>
+              <span>{t("sidebar.search.label")}</span>
             </Link>
           </SidebarMenuButton>
         </SidebarMenuItem>
@@ -119,8 +121,8 @@ export function SearchBox() {
       <SidebarInput
         value={search}
         onChange={(event) => setSearch(event.target.value)}
-        placeholder="Search…"
-        aria-label="Search the library"
+        placeholder={t("sidebar.search.placeholder")}
+        aria-label={t("sidebar.search.ariaLabel")}
         minLength={2}
         className="pl-8"
       />
@@ -130,25 +132,31 @@ export function SearchBox() {
 
 export function LibrarySyncProgress() {
   const { data: progress } = useSyncProgress()
+  const i18n = useI18n()
   if (!progress) return null
 
   const catalog = progress.catalog
   const retry = progress.retry
   const isRetrying = retry !== null
   const phase = isRetrying
-    ? "Synchronization paused"
+    ? i18n.t("sidebar.sync.paused")
     : progress.phase === "catalog"
-      ? "Loading library"
-      : "Refreshing library"
+      ? i18n.t("sidebar.sync.loading")
+      : i18n.t("sidebar.sync.refreshing")
   const current = catalog.processed
   const total = catalog.total
   const determinate = !isRetrying && progress.phase === "catalog"
-  const error = retry ? SYNC_FAILURES[retry.reason].title : null
+  const error = retry ? syncFailureCopy(retry.reason, i18n).title : null
   const detail = retry
-    ? `Retry scheduled for ${new Date(retry.retryAt * 1_000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+    ? i18n.t("sidebar.sync.retryScheduled", {
+        time: new Date(retry.retryAt * 1_000).toLocaleTimeString(i18n.locale, { hour: "2-digit", minute: "2-digit" }),
+      })
     : determinate && total != null && total > 0
-      ? `${Math.min(current, total).toLocaleString()} of ${total.toLocaleString()}`
-      : "Working in the background"
+      ? i18n.t("sidebar.sync.progressCount", {
+          current: Math.min(current, total).toLocaleString(i18n.locale),
+          total: total.toLocaleString(i18n.locale),
+        })
+      : i18n.t("sidebar.sync.background")
 
   return (
     <div
@@ -188,19 +196,20 @@ export function LibrarySyncProgress() {
   )
 }
 
-const SIGN_OUT_GUARD: GuardedActionCopy = {
-  dirtyTitle: "Sign out without saving?",
-  cleanTitle: "Sign out?",
-  savingDescription: "Wait for the save to finish before signing out.",
-  discardLabel: "Discard and sign out",
-  proceedLabel: "Sign out",
-}
-
 function UserMenu({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
+  const t = useT()
   const { data: status } = useStatus()
   const logout = useLogout()
   const guardAction = useGuardedAction()
-  const name = status?.userName ?? "Signed in"
+  const name = status?.userName ?? t("sidebar.user.signedIn")
+  const server = serverLabel(status?.serverUrl, t("sidebar.user.notConnected"))
+  const signOutGuard: GuardedActionCopy = {
+    dirtyTitle: t("sidebar.signOutGuard.dirtyTitle"),
+    cleanTitle: t("sidebar.signOutGuard.cleanTitle"),
+    savingDescription: t("sidebar.signOutGuard.savingDescription"),
+    discardLabel: t("sidebar.signOutGuard.discardLabel"),
+    proceedLabel: t("sidebar.signOutGuard.proceedLabel"),
+  }
 
   return (
     <SidebarMenu>
@@ -218,7 +227,7 @@ function UserMenu({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) 
               <div className="grid flex-1 text-left leading-tight">
                 <span className="truncate font-medium">{name}</span>
                 <span className="truncate text-xs text-muted-foreground">
-                  {serverLabel(status?.serverUrl)}
+                  {server}
                 </span>
               </div>
               <ChevronsUpDown className="ml-auto size-4" />
@@ -229,7 +238,7 @@ function UserMenu({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) 
               <div className="grid leading-tight">
                 <span className="truncate font-medium">{name}</span>
                 <span className="truncate text-xs text-muted-foreground">
-                  {serverLabel(status?.serverUrl)}
+                  {server}
                 </span>
               </div>
             </DropdownMenuLabel>
@@ -239,19 +248,19 @@ function UserMenu({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) 
               onSelect={() => {
                 void api
                   .sync()
-                  .then(() => toast.success("Sync requested"))
+                  .then(() => toast.success(t("sidebar.sync.requested")))
                   .catch((error: Error) => toastFailure(error))
               }}
             >
               <RefreshCw />
-              {status?.syncing ? "Syncing…" : "Sync library"}
+              {status?.syncing ? t("sidebar.sync.syncing") : t("sidebar.sync.syncLibrary")}
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={logout.isPending}
-              onSelect={() => guardAction(() => logout.mutate(), SIGN_OUT_GUARD)}
+              onSelect={() => guardAction(() => logout.mutate(), signOutGuard)}
             >
               <LogOut />
-              Sign out
+              {t("sidebar.user.signOut")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -265,6 +274,7 @@ type AppSidebarProps = Pick<ComponentProps<typeof Sidebar>, "onPointerEnter" | "
 }
 
 export function AppSidebar({ onUserMenuOpenChange, ...props }: AppSidebarProps = {}) {
+  const t = useT()
   const location = useLocation()
   const cache = useQueryClient()
   const { data: status } = useStatus()
@@ -301,10 +311,10 @@ export function AppSidebar({ onUserMenuOpenChange, ...props }: AppSidebarProps =
   const { data: collectionSettings } = useCollectionSettings()
   const collectionNavigation = collectionSettings?.effectiveMode === "mediaFlick"
     ? [
-        { title: "Movie Franchises", to: "/collections/franchises" },
-        { title: "My Collections", to: "/collections/mine" },
+        { title: t("sidebar.nav.movieFranchises"), to: "/collections/franchises" },
+        { title: t("sidebar.nav.myCollections"), to: "/collections/mine" },
       ]
-    : [{ title: "Jellyfin Collections", to: "/collections/jellyfin" }]
+    : [{ title: t("sidebar.nav.jellyfinCollections"), to: "/collections/jellyfin" }]
   const prefetchCollection = useCallback((path: string) => {
     if (!status?.authenticated) return
     if (path === "/collections/franchises") {
@@ -352,32 +362,35 @@ export function AppSidebar({ onUserMenuOpenChange, ...props }: AppSidebarProps =
         </SidebarGroup>
 
         <SidebarGroup>
-          <SidebarGroupLabel>Library</SidebarGroupLabel>
+          <SidebarGroupLabel>{t("sidebar.group.library")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {NAV.map((item) => (
-                <SidebarMenuItem key={item.to}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={item.title === "Home" ? location.pathname === "/" : favoritesActive}
-                    tooltip={item.title}
-                  >
-                    <Link to={item.to}>
-                      <item.icon />
-                      <span>{item.title}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
+              {NAV.map((item) => {
+                const title = t(item.titleKey)
+                return (
+                  <SidebarMenuItem key={item.to}>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={item.key === "home" ? location.pathname === "/" : favoritesActive}
+                      tooltip={title}
+                    >
+                      <Link to={item.to}>
+                        <item.icon />
+                        <span>{title}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )
+              })}
               <SidebarMenuItem>
                 <SidebarMenuButton
                   asChild
                   isActive={location.pathname === "/calendar"}
-                  tooltip="Releases"
+                  tooltip={t("sidebar.nav.releases")}
                 >
                   <Link to="/calendar">
                     <CalendarDays />
-                    <span>Releases</span>
+                    <span>{t("sidebar.nav.releases")}</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -404,7 +417,7 @@ export function AppSidebar({ onUserMenuOpenChange, ...props }: AppSidebarProps =
         </SidebarGroup>
 
         <SidebarGroup>
-          <SidebarGroupLabel>Libraries</SidebarGroupLabel>
+          <SidebarGroupLabel>{t("sidebar.group.libraries")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {libraries.data?.known
@@ -436,23 +449,26 @@ export function AppSidebar({ onUserMenuOpenChange, ...props }: AppSidebarProps =
 
         {companionSeerr && (
           <SidebarGroup>
-            <SidebarGroupLabel>Seerr</SidebarGroupLabel>
+            <SidebarGroupLabel>{t("sidebar.group.seerr")}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {SEERR_NAV.map((item) => (
-                  <SidebarMenuItem key={item.to}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={isSidebarRouteActive(item.to, location.pathname)}
-                      tooltip={item.title}
-                    >
-                      <Link to={item.to}>
-                        <item.icon />
-                        <span>{item.title}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
+                {SEERR_NAV.map((item) => {
+                  const title = t(item.titleKey)
+                  return (
+                    <SidebarMenuItem key={item.to}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={isSidebarRouteActive(item.to, location.pathname)}
+                        tooltip={title}
+                      >
+                        <Link to={item.to}>
+                          <item.icon />
+                          <span>{title}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )
+                })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -464,10 +480,14 @@ export function AppSidebar({ onUserMenuOpenChange, ...props }: AppSidebarProps =
         <LibrarySyncProgress />
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild isActive={location.pathname.startsWith("/settings")} tooltip="Settings">
+            <SidebarMenuButton
+              asChild
+              isActive={location.pathname.startsWith("/settings")}
+              tooltip={t("sidebar.nav.settings")}
+            >
               <Link to="/settings">
                 <Settings />
-                <span>Settings</span>
+                <span>{t("sidebar.nav.settings")}</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>

@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch"
 import { useSourceDraft } from "@/hooks/use-source-draft"
 import { api, playerSettingsWrite, type ClientSettings, type PlayerComfort } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
+import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { PLAYER_SHORTCUTS, shortcutError } from "@/lib/player-shortcuts"
 import { useSettings } from "@/lib/settings-queries"
 import { queryKeys } from "@/lib/query-client"
@@ -23,13 +24,13 @@ import { PageTitle, Section, SelectField, SettingsError, SettingsLoading, Settin
 type PlayerDraft = ClientSettings["client"]["player"]
 
 const COMFORT_NUMBERS = [
-  ["subtitleSize", "Subtitle size (%)", 50, 200],
-  ["subtitleOutline", "Subtitle outline", 0, 8],
-  ["subtitleBackground", "Subtitle background (%)", 0, 100],
-  ["subtitlePosition", "Subtitle vertical position", 0, 100],
-  ["seekBackSeconds", "Seek backward seconds", 1, 120],
-  ["seekForwardSeconds", "Seek forward seconds", 1, 120],
-] as const
+  ["subtitleSize", "settings.player.comfort.subtitleSize", 50, 200],
+  ["subtitleOutline", "settings.player.comfort.subtitleOutline", 0, 8],
+  ["subtitleBackground", "settings.player.comfort.subtitleBackground", 0, 100],
+  ["subtitlePosition", "settings.player.comfort.subtitlePosition", 0, 100],
+  ["seekBackSeconds", "settings.player.comfort.seekBackSeconds", 1, 120],
+  ["seekForwardSeconds", "settings.player.comfort.seekForwardSeconds", 1, 120],
+] as const satisfies ReadonlyArray<readonly [keyof PlayerComfort, TranslationKey, number, number]>
 
 type InstallState = { state: string; message?: string; downloaded?: number; total?: number | null }
 
@@ -41,12 +42,14 @@ function previewComfort(comfort: PlayerComfort, defaults: PlayerComfort): Player
   return { ...comfort, ...Object.fromEntries(valid) }
 }
 
-function installDetail(install: InstallState) {
+function installDetail(install: InstallState, i18n: Translator) {
   if (install.state === "downloading" && install.total) {
-    return `Downloading mpv (${Math.round((install.downloaded ?? 0) / install.total * 100)}%)`
+    return i18n.t("settings.player.install.downloading", {
+      percent: Math.round((install.downloaded ?? 0) / install.total * 100),
+    })
   }
-  if (install.state === "extracting") return "Extracting mpv…"
-  if (install.state === "completed") return "mpv installed. Save to keep any other player changes."
+  if (install.state === "extracting") return i18n.t("settings.player.install.extracting")
+  if (install.state === "completed") return i18n.t("settings.player.install.completed")
   if (install.state === "failed") return install.message
   return undefined
 }
@@ -56,6 +59,8 @@ function openMpvHelp() {
 }
 
 export default function PlayerSettings() {
+  const i18n = useI18n()
+  const { t } = i18n
   const cache = useQueryClient()
   const settingsQuery = useSettings()
   const { data: settings } = settingsQuery
@@ -74,8 +79,8 @@ export default function PlayerSettings() {
         cache,
         saved,
         needsRestart
-          ? "Player saved. Restart MediaFlick to apply the built-in player configuration."
-          : "Player settings saved",
+          ? t("settings.player.savedRestartBuiltIn")
+          : t("settings.player.saved"),
       )
     },
     onError: (error: Error) => toastFailure(error),
@@ -116,7 +121,7 @@ export default function PlayerSettings() {
   if (settingsQuery.error && !settings) {
     return (
       <SettingsError
-        title="Player settings unavailable"
+        title={t("settings.player.unavailable")}
         error={settingsQuery.error}
         onRetry={() => void settingsQuery.refetch()}
       />
@@ -128,7 +133,7 @@ export default function PlayerSettings() {
   const playerDefaults = settings.defaults.client.player
   const dirty = !same(draft, saved)
   const comfort = draft.comfort ?? playerDefaults.comfort
-  const keysError = draft.playerBackend === "libmpv" ? shortcutError(comfort, draft.markWatchedNext) : null
+  const keysError = draft.playerBackend === "libmpv" ? shortcutError(comfort, draft.markWatchedNext, i18n) : null
   const validNumbers = draft.playerBackend !== "libmpv"
     || COMFORT_NUMBERS.every(([key, , min, max]) => isSettingsNumberValid(comfort[key], min, max))
   const backendChanged = draft.playerBackend !== saved.playerBackend
@@ -136,8 +141,8 @@ export default function PlayerSettings() {
     (draft.playerBackend === "libmpv" || saved.playerBackend === "libmpv")
   const restartMessage = settings.restartRequired.playerBackend || backendChangeNeedsRestart
     ? draft.playerBackend === "libmpv"
-      ? "Restart MediaFlick to enable the built-in player."
-      : "Restart MediaFlick to switch player backends."
+      ? t("settings.player.restartEnableBuiltIn")
+      : t("settings.player.restartSwitchBackend")
     : undefined
   const installing = ["queued", "downloading", "extracting"].includes(install.state)
   const update = <Key extends keyof PlayerDraft>(key: Key, value: PlayerDraft[Key]) =>
@@ -158,7 +163,7 @@ export default function PlayerSettings() {
     void api.shell.filePicker(id).then((response) => {
       if (response.requestId === id) return
       settle()
-      toast.error("The file picker returned an unexpected request identifier.")
+      toast.error(t("settings.player.filePickerUnexpectedId"))
     }).catch((error: Error) => {
       settle()
       toastFailure(error)
@@ -172,7 +177,7 @@ export default function PlayerSettings() {
     void api.shell.installMpv(id).then((response) => {
       if (response.requestId === id) return
       if (pendingInstall.current === id) pendingInstall.current = null
-      const message = "The mpv installer returned an unexpected request identifier."
+      const message = t("settings.player.install.unexpectedId")
       setInstall({ state: "failed", message })
       toast.error(message)
     }).catch((error: Error) => {
@@ -184,65 +189,65 @@ export default function PlayerSettings() {
 
   return (
     <div className="settings-page">
-      <PageTitle title="Player" />
+      <PageTitle title={t("settings.nav.item.player")} />
       <Section
-        title="Playback backend"
-        description="The built-in player uses bundled libmpv in Windows and Linux packages, with system libmpv fallback on Linux."
+        title={t("settings.player.backend.title")}
+        description={t("settings.player.backend.description")}
       >
         <SettingsRow
           controlId="settings-player"
-          title="Player"
-          description="External mpv keeps its own config, scripts, shaders, and SVP setup."
+          title={t("settings.nav.item.player")}
+          description={t("settings.player.backend.rowDescription")}
         >
           <SelectField
             id="settings-player"
             aria-describedby="settings-player-help"
-            label="Player backend"
+            label={t("settings.player.backend.label")}
             value={draft.playerBackend}
             onValueChange={(playerBackend) => update("playerBackend", playerBackend)}
             options={[
-              { value: "libmpv", label: "Built-in player", disabled: !settings.capabilities.libmpv },
-              { value: "mpv", label: "External mpv" },
+              { value: "libmpv", label: t("settings.player.backend.builtIn"), disabled: !settings.capabilities.libmpv },
+              { value: "mpv", label: t("settings.player.backend.external") },
             ]}
           />
         </SettingsRow>
         <SettingsRow
           controlId="settings-start-fullscreen"
-          title="Start fullscreen"
-          description="Use a full-screen player window by default."
+          title={t("settings.player.fullscreen.title")}
+          description={t("settings.player.fullscreen.description")}
         >
           <SelectField
             id="settings-start-fullscreen"
             aria-describedby="settings-start-fullscreen-help"
-            label="Default fullscreen"
+            label={t("settings.player.fullscreen.label")}
             value={draft.defaultFullscreen}
             onValueChange={(defaultFullscreen) => update("defaultFullscreen", defaultFullscreen)}
             options={[
-              { value: "fullscreen", label: "Fullscreen" },
-              { value: "windowed", label: "Windowed" },
+              { value: "fullscreen", label: t("settings.player.fullscreen.fullscreen") },
+              { value: "windowed", label: t("settings.player.fullscreen.windowed") },
             ]}
           />
         </SettingsRow>
         <SettingsRow
           controlId="settings-audio-passthrough"
-          title="Audio passthrough"
-          description="Send AC3, EAC3, DTS, and TrueHD bitstreams directly to your receiver in the built-in player and prefer compatible streams on server transcodes. External mpv keeps your mpv.conf audio-spdif setting."
+          title={t("settings.player.audioPassthrough.title")}
+          description={t("settings.player.audioPassthrough.description")}
         >
           <Switch
             id="settings-audio-passthrough"
             aria-describedby="settings-audio-passthrough-help"
-            aria-label="Audio passthrough"
+            aria-label={t("settings.player.audioPassthrough.title")}
             checked={draft.audioPassthrough}
             onCheckedChange={(audioPassthrough) => update("audioPassthrough", audioPassthrough)}
           />
         </SettingsRow>
       </Section>
       {draft.playerBackend === "mpv" && (
-        <Section title="Executables" description="Paths are saved locally and are never sent to your Jellyfin server.">
+        <Section title={t("settings.player.executables.title")} description={t("settings.player.executables.description")}>
           <SettingsRow
             controlId="mpv-path"
-            title="mpv executable"
-            description="Select mpv.exe or use the installer on supported Windows builds."
+            title={t("settings.player.executables.mpvTitle")}
+            description={t("settings.player.executables.mpvDescription")}
           >
             <div className="flex w-full max-w-md gap-2">
               <Input
@@ -250,12 +255,12 @@ export default function PlayerSettings() {
                 aria-describedby="mpv-path-help"
                 value={draft.mpvPath ?? ""}
                 onChange={(event) => update("mpvPath", event.target.value || null)}
-                placeholder="Path to mpv"
+                placeholder={t("settings.player.executables.mpvPlaceholder")}
               />
               <Button
                 variant="outline"
                 size="icon"
-                aria-label="Choose mpv executable"
+                aria-label={t("settings.player.executables.chooseAria")}
                 aria-busy={picking}
                 disabled={picking}
                 onClick={pickMpv}
@@ -266,71 +271,77 @@ export default function PlayerSettings() {
           </SettingsRow>
           {settings.capabilities.mpvInstaller ? (
             <SettingsRow
-              title="Install mpv"
-              description={installDetail(install) ?? "Download and install the supported mpv build beside MediaFlick."}
+              title={t("settings.player.install.button")}
+              description={installDetail(install, i18n) ?? t("settings.player.install.defaultDescription")}
             >
               <div className="flex gap-2">
                 <Button variant="outline" onClick={installMpv} disabled={installing}>
-                  <Download /> {install.state === "idle" || install.state === "failed" ? "Install mpv" : "Installing…"}
+                  <Download /> {install.state === "idle" || install.state === "failed" ? t("settings.player.install.button") : t("settings.player.install.installing")}
                 </Button>
-                <Button variant="ghost" onClick={openMpvHelp}>Installation help</Button>
+                <Button variant="ghost" onClick={openMpvHelp}>{t("settings.player.install.help")}</Button>
               </div>
             </SettingsRow>
           ) : (
-            <SettingsRow title="Install mpv" description="See mpv’s installation guide for your operating system.">
-              <Button variant="ghost" onClick={openMpvHelp}>Installation help</Button>
+            <SettingsRow title={t("settings.player.install.button")} description={t("settings.player.install.guideDescription")}>
+              <Button variant="ghost" onClick={openMpvHelp}>{t("settings.player.install.help")}</Button>
             </SettingsRow>
           )}
         </Section>
       )}
       {draft.playerBackend === "libmpv" && (
         <Section
-          title="Built-in player comfort"
-          description="Subtitle changes apply to the next playback. Styled bitmap subtitles may keep their own appearance."
+          title={t("settings.player.comfort.title")}
+          description={t("settings.player.comfort.description")}
         >
           <SubtitlePreview comfort={previewComfort(comfort, playerDefaults.comfort)} />
-          {COMFORT_NUMBERS.map(([key, label, min, max]) => (
-            <SettingsRow key={key} controlId={`comfort-${key}`} title={label}>
-              <SettingsNumberField
-                id={`comfort-${key}`}
-                label={label}
-                min={min}
-                max={max}
-                value={comfort[key]}
-                onValueChange={(value) => updateComfort(key, value)}
-              />
-            </SettingsRow>
-          ))}
+          {COMFORT_NUMBERS.map(([key, labelKey, min, max]) => {
+            const label = t(labelKey)
+            return (
+              <SettingsRow key={key} controlId={`comfort-${key}`} title={label}>
+                <SettingsNumberField
+                  id={`comfort-${key}`}
+                  label={label}
+                  min={min}
+                  max={max}
+                  value={comfort[key]}
+                  onValueChange={(value) => updateComfort(key, value)}
+                />
+              </SettingsRow>
+            )
+          })}
         </Section>
       )}
       <Section
-        title="Keyboard shortcuts"
+        title={t("settings.player.shortcuts.title")}
         description={draft.playerBackend === "libmpv"
-          ? "Record a key combination, or clear it to disable the binding. Space always pauses; Left and Right use the seek intervals above."
-          : "MediaFlick provides the watched/next shortcut. Configure other shortcuts in mpv. Command and Option combinations work on macOS."}
+          ? t("settings.player.shortcuts.descriptionBuiltIn")
+          : t("settings.player.shortcuts.descriptionExternal")}
       >
         <SettingsRow
           controlId="mark-watched-key"
-          title="Mark watched key"
-          description="Marks a movie watched, or marks an episode watched and plays the next available item. Works in the built-in player and external mpv. Record a key combination, or clear it to disable."
+          title={t("settings.player.shortcuts.markWatchedTitle")}
+          description={t("settings.player.shortcuts.markWatchedDescription")}
         >
           <ShortcutRecorder
             id="mark-watched-key"
-            label="Mark watched key"
+            label={t("settings.player.shortcuts.markWatchedTitle")}
             value={draft.markWatchedNext ?? ""}
             onChange={(value) => update("markWatchedNext", value || null)}
           />
         </SettingsRow>
-        {draft.playerBackend === "libmpv" && PLAYER_SHORTCUTS.map(([key, label]) => (
-          <SettingsRow key={key} controlId={`shortcut-${key}`} title={label}>
-            <ShortcutRecorder
-              id={`shortcut-${key}`}
-              label={label}
-              value={comfort[key]}
-              onChange={(value) => updateComfort(key, value)}
-            />
-          </SettingsRow>
-        ))}
+        {draft.playerBackend === "libmpv" && PLAYER_SHORTCUTS.map(([key, labelKey]) => {
+          const label = t(labelKey)
+          return (
+            <SettingsRow key={key} controlId={`shortcut-${key}`} title={label}>
+              <ShortcutRecorder
+                id={`shortcut-${key}`}
+                label={label}
+                value={comfort[key]}
+                onChange={(value) => updateComfort(key, value)}
+              />
+            </SettingsRow>
+          )
+        })}
       </Section>
       {keysError && <p role="alert" className="text-sm text-destructive">{keysError}</p>}
       <SaveBar

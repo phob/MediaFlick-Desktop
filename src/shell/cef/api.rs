@@ -206,6 +206,7 @@ mod auth;
 mod books;
 mod catalog;
 mod collections;
+pub(in crate::shell::cef) mod i18n;
 pub(super) mod images;
 mod letterboxd;
 mod libraries;
@@ -226,6 +227,7 @@ pub(super) use wire::Wire;
 
 const MODULES: &[&routes::Routes] = &[
     &recovery::ROUTES,
+    &i18n::ROUTES,
     &ROUTES,
     &settings::ROUTES,
     &ratings::ROUTES,

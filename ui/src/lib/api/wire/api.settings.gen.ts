@@ -20,6 +20,7 @@ export type ApplicationView = {
   closeBehavior: CloseBehavior,
   showScrollbars: boolean,
   logLevel: string,
+  language: string | null,
 };
 
 export type BrowsingBody = {

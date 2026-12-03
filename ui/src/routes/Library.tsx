@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { PersonIdentity } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
+import { useI18n } from "@/lib/i18n"
 import {
   castSearchPath,
   readCastSearch,
@@ -47,6 +48,7 @@ interface LibraryProps {
 }
 
 export function SearchPersonSection({ term }: { term: string }) {
+  const { t } = useI18n()
   const resolution = usePersonResolution({ name: term }, Boolean(term.trim()))
   const person = resolution.data?.person ?? null
   const titles = useItems(
@@ -56,9 +58,9 @@ export function SearchPersonSection({ term }: { term: string }) {
   if (!person || !titles.data?.items.length) return null
 
   return (
-    <section className="flex flex-col gap-4 pt-8" aria-label={`Titles with ${person.name}`}>
+    <section className="flex flex-col gap-4 pt-8" aria-label={t("library.person.sectionAria", { name: person.name })}>
       <div className="flex items-baseline justify-between gap-4">
-        <h2 className="section-title">With {person.name}</h2>
+        <h2 className="section-title">{t("library.person.withHeading", { name: person.name })}</h2>
         <Link
           to={castSearchPath({
             jellyfinId: person.jellyfinId,
@@ -67,7 +69,7 @@ export function SearchPersonSection({ term }: { term: string }) {
           })}
           className="text-sm text-muted-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
         >
-          See all
+          {t("library.person.seeAll")}
         </Link>
       </div>
       <div className="flex flex-wrap gap-[var(--card-gap)]">
@@ -86,19 +88,20 @@ function CastCandidates({
   candidates: PersonIdentity[]
   personName: string
 }) {
+  const { t } = useI18n()
   if (!candidates.length) {
     return (
       <p className="py-4 text-sm text-muted-foreground">
-        Jellyfin could not identify an exact person named {personName}. No name-only results are shown, so different people are never mixed together.
+        {t("library.person.ambiguousNone", { name: personName })}
       </p>
     )
   }
   return (
     <div className="flex flex-col gap-3 py-4">
       <p className="text-sm text-muted-foreground">
-        More than one Jellyfin person has this name. Choose the exact person:
+        {t("library.person.ambiguousMultiple")}
       </p>
-      <div className="flex flex-wrap gap-2" role="list" aria-label="Matching people">
+      <div className="flex flex-wrap gap-2" role="list" aria-label={t("library.person.matchingPeopleAria")}>
         {candidates.map((candidate) => (
           <Link
             key={candidate.jellyfinId}
@@ -112,8 +115,8 @@ function CastCandidates({
           >
             {candidate.name}
             {candidate.tmdbId
-              ? ` · TMDB ${candidate.tmdbId}`
-              : ` · Jellyfin ${candidate.jellyfinId.slice(0, 8)}`}
+              ? t("library.person.tmdbId", { id: candidate.tmdbId })
+              : t("library.person.jellyfinId", { id: candidate.jellyfinId.slice(0, 8) })}
           </Link>
         ))}
       </div>
@@ -122,6 +125,7 @@ function CastCandidates({
 }
 
 export default function Library({ components }: LibraryProps = {}) {
+  const { t } = useI18n()
   const scope = useBrowseScope()
   switch (scope.status) {
     case "loading":
@@ -136,9 +140,9 @@ export default function Library({ components }: LibraryProps = {}) {
       return (
         <div className="p-6 sm:p-10 lg:p-14">
           <PageErrorState
-            title="Could not load your libraries"
+            title={t("library.error.loadLibraries")}
             description={scope.error.message}
-            action={<Button variant="outline" onClick={scope.retry}>Try again</Button>}
+            action={<Button variant="outline" onClick={scope.retry}>{t("common.tryAgain")}</Button>}
           />
         </div>
       )
@@ -146,9 +150,9 @@ export default function Library({ components }: LibraryProps = {}) {
       return (
         <div className="p-6 sm:p-10 lg:p-14">
           <PageErrorState
-            title="Library not available"
-            description="This library is no longer on your server, or your account cannot see it."
-            action={<Button variant="outline" asChild><Link to="/">Go home</Link></Button>}
+            title={t("library.missing.title")}
+            description={t("library.missing.description")}
+            action={<Button variant="outline" asChild><Link to="/">{t("library.missing.goHome")}</Link></Button>}
           />
         </div>
       )
@@ -164,6 +168,7 @@ function BrowsePage({
   scope: Extract<BrowseScope, { status: "ready" }>
   components?: Partial<LibraryComponents>
 }) {
+  const { t } = useI18n()
   const [castScroller, setCastScroller] = useState<HTMLDivElement | null>(null)
   useScrollRestoration(castScroller, "cast-search")
   const [gridScroller, setGridScroller] = useState<HTMLDivElement | null>(null)
@@ -202,7 +207,7 @@ function BrowsePage({
   const resolved = resolution.data?.person ?? null
   const jellyfinPersonId = castPerson?.jellyfinId ?? resolved?.jellyfinId ?? null
   const tmdbPersonId = castPerson?.tmdbId ?? resolved?.tmdbId ?? null
-  const personName = resolved?.name ?? castPerson?.name ?? "Cast member"
+  const personName = resolved?.name ?? castPerson?.name ?? t("detail.castMemberFallback")
 
   useEffect(() => {
     if (!castPerson || !resolved) return
@@ -224,7 +229,7 @@ function BrowsePage({
     if (library && rememberKey && preferences.rememberFilters) {
       saveBrowsingOrdered(account, rememberKey, libraryPath(library.id, next), {
         onSettled: () => { void history.refetch() },
-        onError: (error) => toastFailure(error, `Could not remember library filters: ${error.message}`),
+        onError: (error) => toastFailure(error, t("library.rememberFiltersFailed", { message: error.message })),
       })
     }
   }
@@ -255,7 +260,7 @@ function BrowsePage({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        eyebrow={castPerson ? "Person" : scope.eyebrow}
+        eyebrow={castPerson ? t("library.person.eyebrow") : scope.eyebrow}
         title={title}
       />
       {!castPerson && (
@@ -269,7 +274,7 @@ function BrowsePage({
         />
       )}
       {castPerson && (
-        <h2 className="section-title px-6 pt-4 sm:px-10 lg:px-14">On your Jellyfin server</h2>
+        <h2 className="section-title px-6 pt-4 sm:px-10 lg:px-14">{t("library.person.onServerHeading")}</h2>
       )}
       <div className="min-h-0 flex-1">
         {castPerson && !jellyfinPersonId ? (
@@ -277,7 +282,7 @@ function BrowsePage({
             {resolution.isPending ? (
               <div
                 className="flex flex-wrap gap-[var(--card-gap)]"
-                aria-label="Loading server titles for this person"
+                aria-label={t("library.person.loadingAria")}
               >
                 {Array.from({ length: 4 }, (_, index) => (
                   <Skeleton key={index} className="h-poster-h w-poster-w rounded-lg" />
@@ -285,9 +290,9 @@ function BrowsePage({
               </div>
             ) : resolution.error ? (
               <PageErrorState
-                title="Could not resolve this person"
+                title={t("library.person.resolveErrorTitle")}
                 description={resolution.error.message}
-                action={<Button variant="outline" onClick={() => void resolution.refetch()}>Try again</Button>}
+                action={<Button variant="outline" onClick={() => void resolution.refetch()}>{t("common.tryAgain")}</Button>}
               />
             ) : (
               <CastCandidates
@@ -314,10 +319,10 @@ function BrowsePage({
                 emptyIsPending={Boolean(library?.membershipPending) && !castPerson}
                 empty={
                   castPerson
-                    ? `No Jellyfin titles credit ${personName}.`
+                    ? t("library.person.empty", { name: personName })
                     : search
-                      ? `Nothing matches “${search}”.`
-                      : "No items match that query."
+                      ? t("library.searchEmpty", { term: search })
+                      : t("itemGrid.defaultEmpty")
                 }
               />
               {castPerson ? (

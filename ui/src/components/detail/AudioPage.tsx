@@ -12,6 +12,7 @@ import {
   type AudioItemDetail,
 } from "@/lib/api"
 import { formatRuntime, formatYearOnly } from "@/lib/format"
+import { useI18n } from "@/lib/i18n"
 import type { DetailNavigationState } from "@/lib/navigation"
 import { usePlay, usePlayerState, usePlayQueue } from "@/lib/playback-queries"
 import { cn } from "@/lib/utils"
@@ -24,6 +25,8 @@ export function AudioPage({
   item: AudioItemDetail
   navigationState: DetailNavigationState
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const playQueue = usePlayQueue()
   const play = usePlay()
   const { data: player } = usePlayerState()
@@ -38,8 +41,8 @@ export function AudioPage({
     : [...new Set(tracks.flatMap((track) => track.artists))]
   const facts = [
     item.year != null ? String(item.year) : formatYearOnly(item.premiereDate),
-    tracks.length > 1 ? `${tracks.length} tracks` : null,
-    formatRuntime(totalTicks || item.runtimeTicks),
+    tracks.length > 1 ? t("detail.audio.tracksCount", { count: tracks.length }) : null,
+    formatRuntime(totalTicks || item.runtimeTicks, i18n),
   ].filter((fact): fact is string => Boolean(fact))
   const backdrop = backdropUrl(item)
 
@@ -70,7 +73,7 @@ export function AudioPage({
                 onClick={() => play.mutate({ id: item.id, resume: resumable })}
               >
                 <Play className="size-4 fill-current" />
-                {resumable ? `Continue at ${formatClock(item.positionTicks / TICKS_PER_MS)}` : "Play"}
+                {resumable ? t("detail.audio.continueAt", { time: formatClock(item.positionTicks / TICKS_PER_MS) }) : t("common.play")}
               </Button>
               {resumable && (
                 <Button
@@ -81,7 +84,7 @@ export function AudioPage({
                   onClick={() => play.mutate({ id: item.id, resume: false })}
                 >
                   <RotateCcw className="size-4" />
-                  From start
+                  {t("detail.fromStart")}
                 </Button>
               )}
             </>
@@ -94,7 +97,7 @@ export function AudioPage({
                 onClick={() => playQueue.mutate({ parentId: item.id })}
               >
                 <Play className="size-4 fill-current" />
-                Play
+                {t("common.play")}
               </Button>
               {tracks.length > 1 && (
                 <Button
@@ -105,7 +108,7 @@ export function AudioPage({
                   onClick={() => playQueue.mutate({ parentId: item.id, shuffle: true })}
                 >
                   <Shuffle className="size-4" />
-                  Shuffle
+                  {t("detail.audio.shuffle")}
                 </Button>
               )}
             </>
@@ -114,11 +117,11 @@ export function AudioPage({
       </DetailHeroLayout>
 
       {tracks.length > 0 && (
-        <section aria-label="Tracks" className="flex max-w-5xl flex-col gap-6 px-6 sm:px-10 lg:px-14">
+        <section aria-label={t("detail.audio.tracksSection")} className="flex max-w-5xl flex-col gap-6 px-6 sm:px-10 lg:px-14">
           {item.discs.map((disc) => (
             <div key={disc.number} className="flex flex-col gap-1">
-              {item.discs.length > 1 && <h2 className="section-title mb-2">Disc {disc.number}</h2>}
-              <ol aria-label={item.discs.length > 1 ? `Disc ${disc.number}` : undefined} className="flex flex-col">
+              {item.discs.length > 1 && <h2 className="section-title mb-2">{t("detail.audio.discNumber", { number: disc.number })}</h2>}
+              <ol aria-label={item.discs.length > 1 ? t("detail.audio.discNumber", { number: disc.number }) : undefined} className="flex flex-col">
                 {disc.tracks.map((track, index) => (
                   <li key={track.itemId}>
                     <TrackRow
@@ -157,11 +160,12 @@ function TrackRow({
   disabled: boolean
   onPlay: () => void
 }) {
+  const { t } = useI18n()
   const ownArtists = track.artists.join(", ")
   const showArtists = ownArtists !== "" && ownArtists !== albumArtists.join(", ")
   return (
     <Pressable
-      aria-label={`Play ${track.title}`}
+      aria-label={t("detail.audio.playTrackAria", { title: track.title })}
       aria-current={current || undefined}
       disabled={disabled}
       onClick={onPlay}

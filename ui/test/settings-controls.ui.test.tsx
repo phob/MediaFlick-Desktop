@@ -243,6 +243,7 @@ test("Application Reset loads server-provided defaults rather than hardcoded con
           closeBehavior: "minimize_window",
           showScrollbars: true,
           logLevel: "warn",
+          language: null,
         },
       },
     },
@@ -259,6 +260,7 @@ test("Application Reset loads server-provided defaults rather than hardcoded con
     closeBehavior: "minimize_window",
     showScrollbars: true,
     logLevel: "warn",
+    language: null,
   }))
 })
 

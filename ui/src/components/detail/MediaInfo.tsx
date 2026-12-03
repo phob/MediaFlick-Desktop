@@ -26,6 +26,7 @@ import {
   formatResolution,
   formatVideoRange,
 } from "@/lib/format"
+import { useI18n, type Translator } from "@/lib/i18n"
 import { useSetPlaybackPreference } from "@/lib/item-queries"
 
 const VISIBLE_STREAMS = 6
@@ -41,6 +42,8 @@ function StreamGroup({
   streams: MediaStream[]
   kind: "video" | "audio" | "subtitle"
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const [expanded, setExpanded] = useState(false)
   if (!streams.length) return null
 
@@ -57,10 +60,10 @@ function StreamGroup({
       <ul className="flex flex-col gap-1">
         {shown.map((stream) => (
           <li key={stream.index} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            <span className="min-w-0">{describeStream(stream, kind)}</span>
+            <span className="min-w-0">{describeStream(stream, kind, i18n)}</span>
             {stream.isDefault && (
               <Badge variant="outline" className="border-border font-normal">
-                Default
+                {t("detail.media.defaultBadge")}
               </Badge>
             )}
           </li>
@@ -73,7 +76,7 @@ function StreamGroup({
           className="self-start px-0"
           onClick={() => setExpanded(true)}
         >
-          Show {hidden} more
+          {t("detail.media.showMore", { count: hidden })}
         </Button>
       )}
     </div>
@@ -81,14 +84,16 @@ function StreamGroup({
 }
 
 function SourceCard({ source, selected }: { source: MediaSource; selected: boolean }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const video = source.video[0]
   const headline = [
     video ? formatResolution(video) : null,
     video ? formatVideoRange(video) : null,
     video ? formatCodec(video.codec) : null,
     source.container?.toUpperCase(),
-    formatFileSize(source.size),
-    formatBitrate(source.bitrate),
+    formatFileSize(source.size, i18n),
+    formatBitrate(source.bitrate, i18n),
   ].filter(Boolean)
   const label = source.fileName ?? source.name
 
@@ -116,19 +121,19 @@ function SourceCard({ source, selected }: { source: MediaSource; selected: boole
       <div className="grid gap-4 sm:grid-cols-3">
         <StreamGroup
           icon={<Film className="size-3.5" aria-hidden />}
-          title="Video"
+          title={t("detail.media.video")}
           streams={source.video}
           kind="video"
         />
         <StreamGroup
           icon={<AudioLines className="size-3.5" aria-hidden />}
-          title="Audio"
+          title={t("detail.media.audio")}
           streams={source.audio}
           kind="audio"
         />
         <StreamGroup
           icon={<Captions className="size-3.5" aria-hidden />}
-          title="Subtitles"
+          title={t("detail.media.subtitles")}
           streams={source.subtitles}
           kind="subtitle"
         />
@@ -139,8 +144,8 @@ function SourceCard({ source, selected }: { source: MediaSource; selected: boole
 
 const SUBTITLES_OFF = "__off__"
 
-function mediaSourceLabel(source: MediaSource, index: number) {
-  return source.fileName?.trim() || source.name.trim() || `Source ${index + 1}`
+function mediaSourceLabel(source: MediaSource, index: number, i18n: Translator) {
+  return source.fileName?.trim() || source.name.trim() || i18n.t("detail.media.sourceFallback", { number: index + 1 })
 }
 
 function defaultAudioIndex(source: MediaSource) {
@@ -168,6 +173,8 @@ function PlaybackTrackControls({
   preference: PlaybackTrackPreference | null
   save: PlaybackPreferenceWriter
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const sourceIndex = Math.min(preference?.mediaSourceIndex ?? 0, sources.length - 1)
   const source = sources[sourceIndex]
   if (!source) return null
@@ -194,7 +201,7 @@ function PlaybackTrackControls({
     <div className="grid gap-3 rounded-xl border border-primary/15 bg-card p-4 shadow-lg shadow-scrim/40 sm:grid-cols-3">
       {sources.length > 1 && (
         <div className="flex min-w-0 flex-col gap-1.5">
-          <Label htmlFor="media-source-select">Media source</Label>
+          <Label htmlFor="media-source-select">{t("detail.media.mediaSource")}</Label>
           <Select
             value={String(sourceIndex)}
             disabled={save.isPending}
@@ -205,13 +212,13 @@ function PlaybackTrackControls({
               write(nextIndex, defaultAudioIndex(next), defaultSubtitleIndex(next))
             }}
           >
-            <SelectTrigger id="media-source-select" className="w-full" aria-label="Media source">
+            <SelectTrigger id="media-source-select" className="w-full" aria-label={t("detail.media.mediaSource")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {sources.map((candidate, index) => (
                 <SelectItem key={candidate.id ?? index} value={String(index)}>
-                  {mediaSourceLabel(candidate, index)}
+                  {mediaSourceLabel(candidate, index, i18n)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -221,7 +228,7 @@ function PlaybackTrackControls({
 
       {source.audio.length > 1 && (
         <div className="flex min-w-0 flex-col gap-1.5">
-          <Label htmlFor="audio-track-select">Audio</Label>
+          <Label htmlFor="audio-track-select">{t("detail.media.audio")}</Label>
           <Select
             value={String(preference?.audioStreamIndex ?? defaultAudioIndex(source))}
             disabled={save.isPending}
@@ -229,13 +236,13 @@ function PlaybackTrackControls({
               write(sourceIndex, Number(value), preference?.subtitleStreamIndex ?? null)
             }
           >
-            <SelectTrigger id="audio-track-select" className="w-full" aria-label="Audio track">
+            <SelectTrigger id="audio-track-select" className="w-full" aria-label={t("player.audioTrack")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {source.audio.map((track) => (
                 <SelectItem key={track.index} value={String(track.index)}>
-                  {describeTrackChoice(track, "audio")}
+                  {describeTrackChoice(track, "audio", i18n)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -245,7 +252,7 @@ function PlaybackTrackControls({
 
       {source.subtitles.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1.5">
-          <Label htmlFor="subtitle-track-select">Subtitles</Label>
+          <Label htmlFor="subtitle-track-select">{t("detail.media.subtitles")}</Label>
           <Select
             value={
               preference?.subtitleStreamIndex == null
@@ -264,15 +271,15 @@ function PlaybackTrackControls({
             <SelectTrigger
               id="subtitle-track-select"
               className="w-full"
-              aria-label="Subtitle track"
+              aria-label={t("detail.media.subtitleTrackAria")}
             >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={SUBTITLES_OFF}>Subtitles off</SelectItem>
+              <SelectItem value={SUBTITLES_OFF}>{t("player.subtitlesOff")}</SelectItem>
               {source.subtitles.map((track) => (
                 <SelectItem key={track.index} value={String(track.index)}>
-                  {describeTrackChoice(track, "subtitle")}
+                  {describeTrackChoice(track, "subtitle", i18n)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -321,10 +328,11 @@ export function MediaInfoView({
   isPending: boolean
   save: PlaybackPreferenceWriter
 }) {
+  const { t } = useI18n()
   if (isPending) {
     return (
       <section className="flex flex-col gap-3">
-        <h2 className="section-title">Media</h2>
+        <h2 className="section-title">{t("detail.media.heading")}</h2>
         <Skeleton className="h-40 rounded-lg" />
       </section>
     )
@@ -333,7 +341,7 @@ export function MediaInfoView({
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="section-title">Media</h2>
+      <h2 className="section-title">{t("detail.media.heading")}</h2>
       <div className="flex flex-col gap-3">
         <PlaybackTrackControls
           sources={sources}

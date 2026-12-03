@@ -5,6 +5,7 @@ import type {
   SeerrResult,
   SeerrReleaseDecade,
 } from "./api"
+import { defaultTranslator, type Translator } from "./i18n/translate.ts"
 
 export type DiscoveryAvailability = "all" | "outside" | "library"
 
@@ -100,11 +101,18 @@ function positiveInteger(value: string | null) {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 
-function readCompany(params: URLSearchParams, key: "studio" | "network"): SeerrCompany | undefined {
+function readCompany(
+  params: URLSearchParams,
+  key: "studio" | "network",
+  i18n: Translator = defaultTranslator,
+): SeerrCompany | undefined {
   const id = positiveInteger(params.get(key))
   if (!id) return undefined
   const name = params.get(`${key}Name`)?.trim()
-  return { id, name: name || `${key === "studio" ? "Studio" : "Network"} ${id}` }
+  return {
+    id,
+    name: name || (key === "studio" ? i18n.t("common.studioNumber", { id }) : i18n.t("common.networkNumber", { id })),
+  }
 }
 
 export function readDiscoveryFilters(

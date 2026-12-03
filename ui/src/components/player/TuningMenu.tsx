@@ -7,6 +7,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { PlayerCommand } from "@/lib/api"
+import { useI18n, type TranslationKey } from "@/lib/i18n"
 
 export interface PlaybackTuning {
   audioDelay: string
@@ -41,6 +42,7 @@ function DelaySubmenu({ label, value, onValueChange }: {
   value: string
   onValueChange: (value: string) => void
 }) {
+  const { t } = useI18n()
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>{label}</DropdownMenuSubTrigger>
@@ -48,7 +50,7 @@ function DelaySubmenu({ label, value, onValueChange }: {
         <DropdownMenuRadioGroup value={value} onValueChange={onValueChange}>
           {DELAYS.map((delay) => (
             <DropdownMenuRadioItem key={delay} value={delay}>
-              {Number(delay) === 0 ? "No delay" : signedSeconds(delay)}
+              {Number(delay) === 0 ? t("player.tuning.noDelay") : signedSeconds(delay)}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -57,6 +59,22 @@ function DelaySubmenu({ label, value, onValueChange }: {
   )
 }
 
+const SUBTITLE_SCALES: ReadonlyArray<readonly [string, TranslationKey]> = [
+  ["0.75", "player.tuning.sizeSmall"],
+  ["1", "player.tuning.sizeNormal"],
+  ["1.25", "player.tuning.sizeLarge"],
+  ["1.5", "player.tuning.sizeExtraLarge"],
+]
+
+const TONE_MAPPINGS: ReadonlyArray<readonly [PlaybackTuning["toneMapping"], TranslationKey]> = [
+  ["auto", "player.tuning.toneAuto"],
+  ["bt.2390", "player.tuning.toneBt2390"],
+  ["mobius", "player.tuning.toneMobius"],
+  ["reinhard", "player.tuning.toneReinhard"],
+  ["hable", "player.tuning.toneHable"],
+  ["clip", "player.tuning.toneClip"],
+]
+
 export function TuningMenu({
   tuning,
   onChange,
@@ -64,28 +82,29 @@ export function TuningMenu({
   tuning: PlaybackTuning
   onChange: (patch: Partial<PlaybackTuning>, command: PlayerCommand, feedback: string) => void
 }) {
+  const { t } = useI18n()
   return (
     <>
       <DelaySubmenu
-        label="Audio delay"
+        label={t("player.tuning.audioDelay")}
         value={tuning.audioDelay}
         onValueChange={(value) => onChange(
           { audioDelay: value },
           { command: "set-audio-delay", delaySeconds: Number(value) },
-          `Audio delay ${signedSeconds(value)}`,
+          t("player.tuning.audioDelayFeedback", { delay: signedSeconds(value) }),
         )}
       />
       <DelaySubmenu
-        label="Subtitle delay"
+        label={t("player.tuning.subtitleDelay")}
         value={tuning.subtitleDelay}
         onValueChange={(value) => onChange(
           { subtitleDelay: value },
           { command: "set-subtitle-delay", delaySeconds: Number(value) },
-          `Subtitle delay ${signedSeconds(value)}`,
+          t("player.tuning.subtitleDelayFeedback", { delay: signedSeconds(value) }),
         )}
       />
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger>Subtitle size</DropdownMenuSubTrigger>
+        <DropdownMenuSubTrigger>{t("player.tuning.subtitleSize")}</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
           <DropdownMenuRadioGroup
             value={tuning.subtitleScale}
@@ -93,25 +112,20 @@ export function TuningMenu({
               onChange(
                 { subtitleScale: value },
                 { command: "set-subtitle-scale", scale: Number(value) },
-                `Subtitle size ${Math.round(Number(value) * 100)}%`,
+                t("player.tuning.subtitleSizeFeedback", { percent: Math.round(Number(value) * 100) }),
               )
             }
           >
-            {[
-              ["0.75", "Small"],
-              ["1", "Normal"],
-              ["1.25", "Large"],
-              ["1.5", "Extra large"],
-            ].map(([value, label]) => (
+            {SUBTITLE_SCALES.map(([value, key]) => (
               <DropdownMenuRadioItem key={value} value={value}>
-                {label}
+                {t(key)}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
         </DropdownMenuSubContent>
       </DropdownMenuSub>
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger>Video fit</DropdownMenuSubTrigger>
+        <DropdownMenuSubTrigger>{t("player.tuning.videoFit")}</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
           <DropdownMenuRadioGroup
             value={tuning.videoFit}
@@ -120,17 +134,17 @@ export function TuningMenu({
               onChange(
                 { videoFit: value },
                 { command: "set-video-fit", fit: value },
-                value === "fill" ? "Video fills the window" : "Video fits the window",
+                value === "fill" ? t("player.tuning.videoFitFillFeedback") : t("player.tuning.videoFitFitFeedback"),
               )
             }}
           >
-            <DropdownMenuRadioItem value="fit">Fit</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="fill">Fill and crop</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="fit">{t("player.tuning.videoFitFit")}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="fill">{t("player.tuning.videoFitFill")}</DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuSubContent>
       </DropdownMenuSub>
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger>Aspect ratio</DropdownMenuSubTrigger>
+        <DropdownMenuSubTrigger>{t("player.tuning.aspectRatio")}</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
           <DropdownMenuRadioGroup
             value={tuning.videoAspect}
@@ -139,11 +153,13 @@ export function TuningMenu({
               onChange(
                 { videoAspect: value },
                 { command: "set-video-aspect", aspect: value },
-                `Aspect ratio ${value === "source" ? "from source" : value}`,
+                value === "source"
+                  ? t("player.tuning.aspectSourceFeedback")
+                  : t("player.tuning.aspectFeedback", { aspect: value }),
               )
             }}
           >
-            <DropdownMenuRadioItem value="source">From source</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="source">{t("player.tuning.aspectFromSource")}</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="4:3">4:3</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="16:9">16:9</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="21:9">21:9</DropdownMenuRadioItem>
@@ -151,7 +167,7 @@ export function TuningMenu({
         </DropdownMenuSubContent>
       </DropdownMenuSub>
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger>HDR tone mapping</DropdownMenuSubTrigger>
+        <DropdownMenuSubTrigger>{t("player.tuning.hdrToneMapping")}</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
           <DropdownMenuRadioGroup
             value={tuning.toneMapping}
@@ -160,20 +176,13 @@ export function TuningMenu({
               onChange(
                 { toneMapping: value },
                 { command: "set-tone-mapping", mode: value },
-                `Tone mapping ${value}`,
+                t("player.tuning.toneMappingFeedback", { mode: value }),
               )
             }}
           >
-            {[
-              ["auto", "Automatic"],
-              ["bt.2390", "BT.2390"],
-              ["mobius", "Mobius"],
-              ["reinhard", "Reinhard"],
-              ["hable", "Hable"],
-              ["clip", "Clip"],
-            ].map(([value, label]) => (
+            {TONE_MAPPINGS.map(([value, key]) => (
               <DropdownMenuRadioItem key={value} value={value}>
-                {label}
+                {t(key)}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
@@ -184,13 +193,13 @@ export function TuningMenu({
           onChange(
             { deinterlace: !tuning.deinterlace },
             { command: "set-deinterlace", enabled: !tuning.deinterlace },
-            `Deinterlacing ${tuning.deinterlace ? "off" : "on"}`,
+            tuning.deinterlace ? t("player.tuning.deinterlacingOff") : t("player.tuning.deinterlacingOn"),
           )
         }
       >
-        Deinterlacing
+        {t("player.tuning.deinterlacing")}
         <span className="ml-auto text-xs text-muted-foreground">
-          {tuning.deinterlace ? "On" : "Off"}
+          {tuning.deinterlace ? t("common.on") : t("common.off")}
         </span>
       </DropdownMenuItem>
     </>

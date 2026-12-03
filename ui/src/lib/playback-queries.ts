@@ -8,6 +8,7 @@ import {
   type PlayerState,
   type StreamingQualityId,
 } from "./api"
+import { useT } from "./i18n"
 import { reportError } from "./mutation-failure"
 import {
   PENDING_SEEK_TTL_MS,
@@ -115,6 +116,7 @@ export function usePlayerState() {
 
 export function usePlay() {
   const client = useQueryClient()
+  const t = useT()
   return useMutation({
     mutationFn: ({
       id,
@@ -126,7 +128,11 @@ export function usePlay() {
       quality?: StreamingQualityId
     }) => api.play(id, resume, quality),
     onSuccess: (started) => {
-      toast.success(started.playMethod ? `Playing (${started.playMethod})` : "Playing")
+      toast.success(
+        started.playMethod
+          ? t("playback.playingMethod", { method: started.playMethod })
+          : t("playback.playing"),
+      )
       void client.invalidateQueries({ queryKey: queryKeys.playerState })
     },
     onError: reportError(client),
@@ -146,6 +152,7 @@ export function usePlayQueue() {
 
 export function useChangePlaybackQuality() {
   const client = useQueryClient()
+  const t = useT()
   return useMutation({
     mutationFn: ({
       itemId,
@@ -157,7 +164,11 @@ export function useChangePlaybackQuality() {
       quality: StreamingQualityId
     }) => api.changePlaybackQuality(itemId, Math.round(positionMs * 10_000), quality),
     onSuccess: (started) => {
-      toast.success(started.playMethod ? `Playback restarted (${started.playMethod})` : "Playback restarted")
+      toast.success(
+        started.playMethod
+          ? t("playback.restartedMethod", { method: started.playMethod })
+          : t("playback.restarted"),
+      )
       void client.invalidateQueries({ queryKey: queryKeys.playerState })
     },
     onError: reportError(client),
@@ -166,15 +177,16 @@ export function useChangePlaybackQuality() {
 
 export function usePlayNeighbor() {
   const client = useQueryClient()
+  const t = useT()
   return useMutation({
     mutationFn: ({ itemId, direction }: { itemId: string; direction: "previous" | "next" }) =>
       direction === "previous" ? api.playPrevious(itemId) : api.playNext(itemId),
     onSuccess: (started, { direction }) => {
       if (!started.started) {
-        toast.info(direction === "previous" ? "No previous episode" : "No next episode")
+        toast.info(direction === "previous" ? t("playback.noPreviousEpisode") : t("playback.noNextEpisode"))
         return
       }
-      toast.success(direction === "previous" ? "Playing the previous episode" : "Playing the next episode")
+      toast.success(direction === "previous" ? t("playback.playingPreviousEpisode") : t("playback.playingNextEpisode"))
       void client.invalidateQueries({ queryKey: queryKeys.playerState })
     },
     onError: reportError(client),

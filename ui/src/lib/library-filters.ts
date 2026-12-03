@@ -8,33 +8,52 @@ import type {
   SortOrder,
   WatchFilter,
 } from "./api"
+import { defaultTranslator, type TranslationKey, type Translator } from "./i18n/translate.ts"
 import { isTitleKind } from "./kinds.ts"
 
 export interface LibrarySort {
   id: LibrarySortId
+  labelKey: TranslationKey
+  showsLabelKey?: TranslationKey
   label: string
   showsLabel?: string
   natural: SortOrder
 }
 
 const LIBRARY_SORTS: Record<LibrarySortId, LibrarySort> = {
-  name: { id: "name", label: "Name", natural: "asc" },
-  year: { id: "year", label: "Release date", natural: "desc" },
-  added: { id: "added", label: "Date added", showsLabel: "Date show added", natural: "desc" },
-  "episode-added": { id: "episode-added", label: "Date episode added", natural: "desc" },
-  rating: { id: "rating", label: "Rating", natural: "desc" },
-  played: { id: "played", label: "Date played", natural: "desc" },
-  plays: { id: "plays", label: "Play count", natural: "desc" },
-  runtime: { id: "runtime", label: "Runtime", natural: "desc" },
-  random: { id: "random", label: "Random", natural: "desc" },
+  name: { id: "name", labelKey: "libraryFilters.sort.name", label: "Name", natural: "asc" },
+  year: { id: "year", labelKey: "libraryFilters.sort.year", label: "Release date", natural: "desc" },
+  added: {
+    id: "added",
+    labelKey: "libraryFilters.sort.added",
+    showsLabelKey: "libraryFilters.sort.addedShows",
+    label: "Date added",
+    showsLabel: "Date show added",
+    natural: "desc",
+  },
+  "episode-added": {
+    id: "episode-added",
+    labelKey: "libraryFilters.sort.episodeAdded",
+    label: "Date episode added",
+    natural: "desc",
+  },
+  rating: { id: "rating", labelKey: "libraryFilters.sort.rating", label: "Rating", natural: "desc" },
+  played: { id: "played", labelKey: "libraryFilters.sort.played", label: "Date played", natural: "desc" },
+  plays: { id: "plays", labelKey: "libraryFilters.sort.plays", label: "Play count", natural: "desc" },
+  runtime: { id: "runtime", labelKey: "libraryFilters.sort.runtime", label: "Runtime", natural: "desc" },
+  random: { id: "random", labelKey: "libraryFilters.sort.random", label: "Random", natural: "desc" },
 }
 
 export function sortsFor(capabilities: BrowseCapabilities): LibrarySort[] {
   return capabilities.sorts.map((id) => LIBRARY_SORTS[id])
 }
 
-export function librarySortLabel(sort: LibrarySort, tvShowsLibrary: boolean) {
-  return tvShowsLibrary && sort.showsLabel ? sort.showsLabel : sort.label
+export function librarySortLabel(
+  sort: LibrarySort,
+  tvShowsLibrary: boolean,
+  i18n: Translator = defaultTranslator,
+) {
+  return i18n.t(tvShowsLibrary && sort.showsLabelKey ? sort.showsLabelKey : sort.labelKey)
 }
 
 function librarySort(id: string | null, capabilities: BrowseCapabilities) {
@@ -50,13 +69,23 @@ export function newShuffleSeed() {
   return String(crypto.getRandomValues(new Uint32Array(1))[0])
 }
 
-export const WATCH_FILTERS: readonly { id: WatchFilter; label: string }[] = [
-  { id: "unwatched", label: "Unwatched" },
-  { id: "progress", label: "In progress" },
-  { id: "watched", label: "Watched" },
+export const WATCH_FILTERS: readonly { id: WatchFilter; label: string; labelKey: TranslationKey }[] = [
+  { id: "unwatched", label: "Unwatched", labelKey: "libraryFilters.watch.unwatched" },
+  { id: "progress", label: "In progress", labelKey: "libraryFilters.watch.progress" },
+  { id: "watched", label: "Watched", labelKey: "libraryFilters.watch.watched" },
 ]
 
 export const SERIES_STATUSES: readonly SeriesStatus[] = ["Continuing", "Ended"]
+
+export function seriesStatusLabel(status: SeriesStatus, i18n: Translator = defaultTranslator) {
+  return status === "Continuing"
+    ? i18n.t("libraryFilters.seriesStatus.continuing")
+    : i18n.t("libraryFilters.seriesStatus.ended")
+}
+
+export function decadeLabel(decade: number | string, i18n: Translator = defaultTranslator) {
+  return i18n.t("libraryFilters.decade", { decade })
+}
 
 export const REMEMBERED_LIBRARY_PARAMS = [
   "sort",

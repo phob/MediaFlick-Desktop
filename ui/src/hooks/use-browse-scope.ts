@@ -1,5 +1,6 @@
 import { useParams, useSearchParams } from "react-router-dom"
 import type { BrowseCapabilities, Library } from "@/lib/api"
+import { useT, type TranslationKey } from "@/lib/i18n"
 import type { ListingSource } from "@/lib/libraries"
 import { libraryItemQuery, libraryQuery } from "@/lib/library-filters"
 import { useLibraries } from "@/lib/library-queries"
@@ -17,15 +18,16 @@ export type BrowseScope =
       source: (params: URLSearchParams) => ListingSource
     }
 
-const KIND_TITLES: Record<string, string> = {
-  Movie: "Movies",
-  Series: "Series",
-  "Movie,Series": "Movies & Series",
+const KIND_TITLE_KEYS: Record<string, TranslationKey> = {
+  Movie: "browse.movies",
+  Series: "browse.series",
+  "Movie,Series": "browse.moviesAndSeries",
 }
 
 export function useBrowseScope(): BrowseScope {
   const { libraryId } = useParams<{ libraryId: string }>()
   const [params] = useSearchParams()
+  const t = useT()
   const libraries = useLibraries()
   const data = libraries.data
   const unavailable: BrowseScope = libraries.error
@@ -37,15 +39,16 @@ export function useBrowseScope(): BrowseScope {
     const browse = data.crossLibrary
     const search = params.get("search") ?? ""
     const query = libraryItemQuery(params, browse)
+    const kindKey = KIND_TITLE_KEYS[query.kind?.join(",") ?? ""]
     const title = search
-      ? `Results for “${search}”`
+      ? t("browse.resultsFor", { search })
       : params.get("favorite") === "true" && !params.has("kind")
-        ? "Favorites"
-        : KIND_TITLES[query.kind?.join(",") ?? ""] ?? "Library"
+        ? t("browse.favorites")
+        : kindKey ? t(kindKey) : t("browse.library")
     return {
       status: "ready",
       title,
-      eyebrow: search ? "Search" : "Library",
+      eyebrow: search ? t("browse.eyebrow.search") : t("browse.eyebrow.library"),
       browse,
       library: null,
       source: (current) => ({ scope: "titles", query: libraryItemQuery(current, browse) }),
@@ -57,7 +60,7 @@ export function useBrowseScope(): BrowseScope {
   return {
     status: "ready",
     title: library.name,
-    eyebrow: "Library",
+    eyebrow: t("browse.eyebrow.library"),
     browse: library.browse,
     library,
     source: (current) => ({

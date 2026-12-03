@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { useSourceDraft } from "@/hooks/use-source-draft"
 import { ApiError, api, homeSettingsWrite, type HomeConfiguration, type Status } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
+import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { useHomeSettings } from "@/lib/home-queries"
 import { accountKey, useStatus } from "@/lib/session-queries"
 import { queryKeys } from "@/lib/query-client"
@@ -33,10 +34,10 @@ type HomeDrag = {
 
 type WatchingOption = keyof HomeConfiguration["watching"]
 
-const WATCHING_OPTIONS: ReadonlyArray<[WatchingOption, string]> = [
-  ["continueWatching", "Continue Watching"],
-  ["nextUp", "Next Up"],
-  ["combine", "Combine shelves"],
+const WATCHING_OPTIONS: ReadonlyArray<[WatchingOption, TranslationKey]> = [
+  ["continueWatching", "home.row.continueWatching"],
+  ["nextUp", "home.row.nextUp"],
+  ["combine", "settings.home.watching.combine"],
 ]
 
 const isWatching = (element: HomeElement) => element.kind === "builtIn" && element.id === "watching"
@@ -55,6 +56,7 @@ function dropHomeElement(configuration: HomeConfiguration, key: string, dropInde
 }
 
 function DragPreview({ element, dragging }: { element: HomeElement; dragging: HomeDrag }) {
+  const { t } = useI18n()
   return createPortal(
     <div
       aria-hidden
@@ -79,7 +81,7 @@ function DragPreview({ element, dragging }: { element: HomeElement; dragging: Ho
       </div>
       {isWatching(element) && (
         <div className="mt-3 ml-7 border-t pt-3 text-sm text-muted-foreground">
-          {WATCHING_OPTIONS.map(([, label]) => label).join(" · ")}
+          {WATCHING_OPTIONS.map(([, labelKey]) => t(labelKey)).join(" · ")}
         </div>
       )}
     </div>,
@@ -88,6 +90,7 @@ function DragPreview({ element, dragging }: { element: HomeElement; dragging: Ho
 }
 
 export default function HomeSettings() {
+  const { t } = useI18n()
   const cache = useQueryClient()
   const status = useStatus()
   const account = accountKey(status.data)
@@ -160,7 +163,7 @@ export default function HomeSettings() {
     }) => {
       const assertCurrentAccount = () => {
         if (!isCurrentAccount(submittedAccount)) {
-          throw new ApiError("The signed-in account changed. Save these settings again.", 409, {
+          throw new ApiError(t("settings.accountChanged"), 409, {
             accountChanged: true,
           })
         }
@@ -191,7 +194,7 @@ export default function HomeSettings() {
       void cache.invalidateQueries({ queryKey: queryKeys.home })
       void cache.invalidateQueries({ queryKey: queryKeys.homeResume })
       cache.removeQueries({ queryKey: queryKeys.billboard })
-      toast.success("Home settings saved")
+      toast.success(t("settings.home.saved"))
     },
     onError: (error: Error, { account: submittedAccount }) => {
       if (
@@ -206,10 +209,10 @@ export default function HomeSettings() {
     },
   })
   if (status.isPending) return <SettingsLoading />
-  if (!status.data?.authenticated) return <SignInRequired name="Home" />
+  if (!status.data?.authenticated) return <SignInRequired name={t("settings.nav.item.home")} />
   if (query.error && !query.data) {
     return (
-      <SettingsError title="Home settings unavailable" error={query.error} onRetry={() => void query.refetch()} />
+      <SettingsError title={t("settings.home.unavailable")} error={query.error} onRetry={() => void query.refetch()} />
     )
   }
   if (!query.data || !draft) return <SettingsLoading />
@@ -263,25 +266,25 @@ export default function HomeSettings() {
 
   return (
     <div className="settings-page">
-      <PageTitle title="Home" />
-      <Section title="Billboard" description="The billboard stays fixed above every shelf.">
+      <PageTitle title={t("settings.nav.item.home")} />
+      <Section title={t("settings.home.billboard.title")} description={t("settings.home.billboard.description")}>
         <SettingsRow
           controlId="settings-show-billboard"
-          title="Show billboard"
-          description="Rotate a small selection of titles with landscape artwork."
+          title={t("settings.home.billboard.rowTitle")}
+          description={t("settings.home.billboard.rowDescription")}
         >
           <Checkbox
             id="settings-show-billboard"
             aria-describedby="settings-show-billboard-help"
             checked={draft.billboard}
             onCheckedChange={(checked) => setDraft({ ...draft, billboard: checked === true })}
-            aria-label="Show billboard"
+            aria-label={t("settings.home.billboard.rowTitle")}
           />
         </SettingsRow>
       </Section>
       <Section
-        title="Shelves"
-        description="Disabled shelves keep their positions. Drag a handle or use the arrow buttons to reorder."
+        title={t("settings.home.shelves.title")}
+        description={t("settings.home.shelves.description")}
       >
         <div className="space-y-2">
           {Array.from({ length: slots }, (_, slot) => {
@@ -309,7 +312,7 @@ export default function HomeSettings() {
                     type="button"
                     size="icon-sm"
                     variant="ghost"
-                    aria-label={`Drag ${element.label}`}
+                    aria-label={t("settings.home.dragAria", { label: element.label })}
                     className="shrink-0 touch-none select-none cursor-grab text-muted-foreground active:cursor-grabbing"
                     onPointerDown={startDrag(key, visibleIndex)}
                   >
@@ -319,7 +322,7 @@ export default function HomeSettings() {
                     id={checkboxId}
                     checked={element.enabled}
                     onCheckedChange={(checked) => setElementEnabled(key, checked === true)}
-                    aria-label={`Show ${element.label}`}
+                    aria-label={t("settings.home.showAria", { label: element.label })}
                   />
                   <div className="min-w-0 flex-1">
                     <Label htmlFor={checkboxId} className="truncate leading-normal">{element.label}</Label>
@@ -330,7 +333,7 @@ export default function HomeSettings() {
                     size="icon-sm"
                     variant="ghost"
                     disabled={visibleIndex === 0}
-                    aria-label={`Move ${element.label} up`}
+                    aria-label={t("settings.collections.configured.moveUpAria", { title: element.label })}
                     onClick={() => moveVisible(visibleIndex, -1)}
                   >
                     <ArrowUp />
@@ -340,7 +343,7 @@ export default function HomeSettings() {
                     size="icon-sm"
                     variant="ghost"
                     disabled={visibleIndex === visible.length - 1}
-                    aria-label={`Move ${element.label} down`}
+                    aria-label={t("settings.collections.configured.moveDownAria", { title: element.label })}
                     onClick={() => moveVisible(visibleIndex, 1)}
                   >
                     <ArrowDown />
@@ -348,13 +351,13 @@ export default function HomeSettings() {
                 </div>
                 {isWatching(element) && (
                   <div className="mt-3 ml-7 grid gap-3 border-t pt-3 sm:grid-cols-3">
-                    {WATCHING_OPTIONS.map(([option, label]) => (
+                    {WATCHING_OPTIONS.map(([option, labelKey]) => (
                       <Label key={option} className="font-normal leading-normal">
                         <Checkbox
                           checked={draft.watching[option]}
                           onCheckedChange={(checked) => setWatching(option, checked === true)}
                         />
-                        {label}
+                        {t(labelKey)}
                       </Label>
                     ))}
                   </div>
@@ -365,7 +368,7 @@ export default function HomeSettings() {
         </div>
         {query.data.collectionMode === "jellyfin" && (
           <p className="text-xs text-muted-foreground">
-            My Collection shelves are hidden while Jellyfin collection mode is active.
+            {t("settings.home.jellyfinModeNote")}
           </p>
         )}
       </Section>

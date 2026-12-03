@@ -38,6 +38,7 @@ import {
   type DiscoveryAvailability,
   writeDiscoveryFilters,
 } from "@/lib/discovery"
+import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { useInfiniteSeerrSearch, useSeerrDiscover, useSeerrGenres } from "@/lib/seerr-queries"
 import { queryKeys } from "@/lib/query-client"
 import { cn } from "@/lib/utils"
@@ -48,6 +49,14 @@ type SearchMediaFilter = "all" | SeerrMediaType
 const BASIC_DISCOVERY_ROWS = SEERR_DISCOVER_ROWS.filter((entry) =>
   ["trending", "movies", "tv"].includes(entry.id),
 )
+
+const ROW_KEYS: Record<SeerrDiscoverRow, { label: TranslationKey; title: TranslationKey; description: TranslationKey }> = {
+  trending: { label: "discover.row.trending.label", title: "discover.row.trending.title", description: "discover.row.trending.description" },
+  movies: { label: "discover.row.movies.label", title: "discover.row.movies.title", description: "discover.row.movies.description" },
+  tv: { label: "discover.row.tv.label", title: "discover.row.tv.title", description: "discover.row.tv.description" },
+  "upcoming-movies": { label: "discover.row.upcomingMovies.label", title: "discover.row.upcomingMovies.title", description: "discover.row.upcomingMovies.description" },
+  "upcoming-tv": { label: "discover.row.upcomingTv.label", title: "discover.row.upcomingTv.title", description: "discover.row.upcomingTv.description" },
+}
 
 function discoverRow(value: string | null): SeerrDiscoverRow {
   return SEERR_DISCOVER_ROWS.find((row) => row.id === value)?.id ?? "trending"
@@ -97,6 +106,7 @@ function PaginationTail({
   isFetchingNextPage: boolean
   fetchNextPage: () => Promise<void>
 }) {
+  const { t } = useI18n()
   const sentinel = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -116,7 +126,7 @@ function PaginationTail({
   return (
     <>
       {isFetchingNextPage ? (
-        <div className="flex flex-wrap gap-[var(--card-gap)]" aria-label="Loading more titles">
+        <div className="flex flex-wrap gap-[var(--card-gap)]" aria-label={t("discover.loadingMoreAria")}>
           {Array.from({ length: 6 }, (_, index) => (
             <Skeleton key={index} className="h-poster-h w-poster-w shrink-0 rounded-media" />
           ))}
@@ -143,16 +153,17 @@ function AvailabilitySelect({
   value: AvailabilityFilter
   onChange: (value: AvailabilityFilter) => void
 }) {
+  const { t } = useI18n()
   return (
-    <FilterField label="Library">
+    <FilterField label={t("discover.libraryLabel")}>
       <Select value={value} onValueChange={(next) => onChange(availabilityFilter(next))}>
         <SelectTrigger className="h-10 min-w-40 border-edge bg-field">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">All titles</SelectItem>
-          <SelectItem value="outside">Not in my library</SelectItem>
-          <SelectItem value="library">In my library</SelectItem>
+          <SelectItem value="all">{t("discover.availability.all")}</SelectItem>
+          <SelectItem value="outside">{t("discover.availability.outside")}</SelectItem>
+          <SelectItem value="library">{t("discover.availability.library")}</SelectItem>
         </SelectContent>
       </Select>
     </FilterField>
@@ -168,6 +179,7 @@ function GenreBrowser({
   selected: number | undefined
   onSelect: (genre: number | undefined) => void
 }) {
+  const { t } = useI18n()
   const genres = useSeerrGenres(mediaType)
 
   return (
@@ -175,7 +187,7 @@ function GenreBrowser({
       <div className="flex items-center gap-3">
         <span className="rail-marker" aria-hidden />
         <h2 id="discover-genres" className="text-base font-semibold tracking-tight">
-          Browse by genre
+          {t("discover.browseByGenre")}
         </h2>
         <span className="rail-rule min-w-6 flex-1" aria-hidden />
       </div>
@@ -192,7 +204,7 @@ function GenreBrowser({
             )}
           >
             <span className="absolute inset-0 bg-[radial-gradient(circle_at_20%_15%,color-mix(in_srgb,var(--primary)_30%,transparent),transparent_55%),linear-gradient(135deg,var(--card),var(--background))]" />
-            <span className="absolute inset-x-3 bottom-3 text-sm font-semibold">All genres</span>
+            <span className="absolute inset-x-3 bottom-3 text-sm font-semibold">{t("discover.allGenres")}</span>
           </Pressable>
           {genres.isPending
             ? Array.from({ length: 7 }, (_, index) => (
@@ -241,6 +253,7 @@ function NetworkSelect({
   value: SeerrCompany | undefined
   onChange: (network: SeerrCompany | undefined) => void
 }) {
+  const { t } = useI18n()
   const networks = useQuery({
     queryKey: queryKeys.seerrNetworks,
     queryFn: ({ signal }) => api.seerr.networks(signal),
@@ -248,7 +261,7 @@ function NetworkSelect({
     retry: false,
   })
   if (networks.error) {
-    return <p className="flex h-10 items-center text-sm text-destructive">Could not load networks.</p>
+    return <p className="flex h-10 items-center text-sm text-destructive">{t("discover.networksError")}</p>
   }
   const listed = networks.data?.networks
   const options = [
@@ -261,14 +274,14 @@ function NetworkSelect({
       onValueChange={(id) => onChange(options.find((network) => String(network.id) === id))}
     >
       <SelectTrigger
-        aria-label="Filter by network"
+        aria-label={t("discover.filterByNetworkAria")}
         className="h-10 min-w-44 border-edge bg-field"
         disabled={networks.isPending && !value}
       >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">Any network</SelectItem>
+        <SelectItem value="all">{t("discover.anyNetwork")}</SelectItem>
         {options.map((network) => (
           <SelectItem key={network.id} value={String(network.id)}>
             {network.name}
@@ -288,12 +301,13 @@ function CompanyFilterChip({
   company: SeerrCompany
   onClear: () => void
 }) {
+  const { t } = useI18n()
   return (
     <Button
       type="button"
       variant="secondary"
       size="sm"
-      aria-label={`Clear ${label.toLowerCase()} filter: ${company.name}`}
+      aria-label={t("discover.clearFilterAria", { filter: label.toLowerCase(), name: company.name })}
       onClick={onClear}
       className="h-8 max-w-72 gap-1.5 rounded-full border border-primary/40 bg-primary/15 pr-2 pl-3"
     >
@@ -323,6 +337,7 @@ function DiscoveryControls({
   decadeDiscovery?: boolean
   studioNetworkDiscovery?: boolean
 }) {
+  const { t } = useI18n()
   const catalogue = row === "movies" || row === "tv"
   const catalogueMediaType = row === "movies" ? "movie" : "tv"
 
@@ -330,12 +345,12 @@ function DiscoveryControls({
     <div className="flex flex-wrap items-end gap-3 border-y border-hairline bg-white/[0.025] px-4 py-3">
       <div className="mr-1 flex h-10 items-center gap-2 text-sm font-medium text-foreground/80">
         <Filter className="size-4 text-primary" />
-        Refine
+        {t("discover.refine")}
       </div>
 
       {advancedDiscovery && row === "trending" ? (
         <>
-          <FilterField label="Format">
+          <FilterField label={t("discover.format")}>
             <Select
               value={filters.mediaType ?? "all"}
               onValueChange={(mediaType) =>
@@ -349,13 +364,13 @@ function DiscoveryControls({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Movies & series</SelectItem>
-                <SelectItem value="movie">Movies</SelectItem>
-                <SelectItem value="tv">Series</SelectItem>
+                <SelectItem value="all">{t("discover.format.all")}</SelectItem>
+                <SelectItem value="movie">{t("browse.movies")}</SelectItem>
+                <SelectItem value="tv">{t("browse.series")}</SelectItem>
               </SelectContent>
             </Select>
           </FilterField>
-          <FilterField label="Window">
+          <FilterField label={t("discover.window")}>
             <Select
               value={filters.timeWindow ?? "day"}
               onValueChange={(timeWindow) =>
@@ -369,8 +384,8 @@ function DiscoveryControls({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="day">Today</SelectItem>
-                <SelectItem value="week">This week</SelectItem>
+                <SelectItem value="day">{t("discover.window.today")}</SelectItem>
+                <SelectItem value="week">{t("discover.window.thisWeek")}</SelectItem>
               </SelectContent>
             </Select>
           </FilterField>
@@ -379,7 +394,7 @@ function DiscoveryControls({
 
       {advancedDiscovery && catalogue ? (
         <>
-          <FilterField label="Sort">
+          <FilterField label={t("discover.sort")}>
             <Select
               value={filters.sort ?? "popular"}
               onValueChange={(sort) =>
@@ -393,14 +408,14 @@ function DiscoveryControls({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="popular">Most popular</SelectItem>
-                <SelectItem value="rating">Highest rated</SelectItem>
-                <SelectItem value="newest">Newest first</SelectItem>
+                <SelectItem value="popular">{t("discover.sort.popular")}</SelectItem>
+                <SelectItem value="rating">{t("discover.sort.rating")}</SelectItem>
+                <SelectItem value="newest">{t("discover.sort.newest")}</SelectItem>
               </SelectContent>
             </Select>
           </FilterField>
           {decadeDiscovery ? (
-            <FilterField label="Release decade">
+            <FilterField label={t("discover.releaseDecade")}>
               <Select
                 value={filters.decade ? String(filters.decade) : "all"}
                 onValueChange={(decade) =>
@@ -411,16 +426,16 @@ function DiscoveryControls({
                 }
               >
                 <SelectTrigger
-                  aria-label="Filter by release decade"
+                  aria-label={t("discover.filterByDecadeAria")}
                   className="h-10 min-w-52 border-edge bg-field"
                 >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Any decade</SelectItem>
+                  <SelectItem value="all">{t("discover.anyDecade")}</SelectItem>
                   {RELEASE_DECADES[catalogueMediaType].map((decade) => (
                     <SelectItem key={decade.value} value={String(decade.value)}>
-                      {decade.label}
+                      {t("discover.decade", { decade: decade.value })}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -428,7 +443,7 @@ function DiscoveryControls({
             </FilterField>
           ) : null}
           {studioNetworkDiscovery && row === "movies" ? (
-            <FilterField label="Studio">
+            <FilterField label={t("detail.facts.studio")}>
               <StudioCombobox
                 value={filters.studio}
                 onValueChange={(studio) => onFiltersChange({ ...filters, studio })}
@@ -436,14 +451,14 @@ function DiscoveryControls({
             </FilterField>
           ) : null}
           {studioNetworkDiscovery && row === "tv" ? (
-            <FilterField label="Network">
+            <FilterField label={t("discover.network")}>
               <NetworkSelect
                 value={filters.network}
                 onChange={(network) => onFiltersChange({ ...filters, network })}
               />
             </FilterField>
           ) : null}
-          <FilterField label="Minimum score">
+          <FilterField label={t("discover.minimumScore")}>
             <Select
               value={String(filters.minRating ?? 0)}
               onValueChange={(rating) =>
@@ -457,10 +472,10 @@ function DiscoveryControls({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="0">Any score</SelectItem>
-                <SelectItem value="6">60% or better</SelectItem>
-                <SelectItem value="7">70% or better</SelectItem>
-                <SelectItem value="8">80% or better</SelectItem>
+                <SelectItem value="0">{t("discover.score.any")}</SelectItem>
+                <SelectItem value="6">{t("discover.score.60")}</SelectItem>
+                <SelectItem value="7">{t("discover.score.70")}</SelectItem>
+                <SelectItem value="8">{t("discover.score.80")}</SelectItem>
               </SelectContent>
             </Select>
           </FilterField>
@@ -470,17 +485,17 @@ function DiscoveryControls({
       <AvailabilitySelect value={availability} onChange={onAvailabilityChange} />
 
       {filters.studio || filters.network ? (
-        <div className="flex h-10 flex-wrap items-center gap-2" aria-label="Active filters" role="group">
+        <div className="flex h-10 flex-wrap items-center gap-2" aria-label={t("discover.activeFiltersAria")} role="group">
           {filters.studio ? (
             <CompanyFilterChip
-              label="Studio"
+              label={t("detail.facts.studio")}
               company={filters.studio}
               onClear={() => onFiltersChange({ ...filters, studio: undefined })}
             />
           ) : null}
           {filters.network ? (
             <CompanyFilterChip
-              label="Network"
+              label={t("discover.network")}
               company={filters.network}
               onClear={() => onFiltersChange({ ...filters, network: undefined })}
             />
@@ -502,11 +517,12 @@ function DiscoverRow({
   availability: AvailabilityFilter
   resultSetKey: string
 }) {
+  const { locale, t } = useI18n()
   const results = useSeerrDiscover(row, filters, availability)
   const pages = results.data?.pages
   const items = discoveryResultsForSet(resultSetKey, pages)
   const visible = filterResults(items, availability)
-  const metadata = SEERR_DISCOVER_ROWS.find((entry) => entry.id === row)!
+  const rowKeys = ROW_KEYS[row]
   const total = pages?.find((page) => page.resultSetKey === resultSetKey)?.totalResults
 
   return (
@@ -514,13 +530,13 @@ function DiscoverRow({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h2 id="discover-results" className="section-title">
-            {metadata.title}
+            {t(rowKeys.title)}
           </h2>
-          <p className="text-sm text-muted-foreground">{metadata.description}</p>
+          <p className="text-sm text-muted-foreground">{t(rowKeys.description)}</p>
         </div>
         {total !== undefined ? (
           <span className="data-label text-muted-foreground">
-            {visible?.length ?? 0} loaded / {total.toLocaleString()}
+            {t("discover.loadedOfTotal", { loaded: visible?.length ?? 0, total: total.toLocaleString(locale) })}
           </span>
         ) : null}
       </div>
@@ -528,7 +544,7 @@ function DiscoverRow({
         results={visible}
         isPending={results.isPending}
         error={results.error}
-        empty="No titles in this feed match the current discovery filters."
+        empty={t("discover.emptyFeed")}
         placeholders={12}
         resultSetKey={resultSetKey}
       />
@@ -551,6 +567,7 @@ function SearchResults({
   availability: AvailabilityFilter
   onAvailabilityChange: (value: AvailabilityFilter) => void
 }) {
+  const { locale, t } = useI18n()
   const [mediaType, setMediaType] = useState<SearchMediaFilter>("all")
   const search = useInfiniteSeerrSearch(term)
   const pages = search.data?.pages
@@ -563,32 +580,32 @@ function SearchResults({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h2 id="search-results" className="section-title">
-            Results for “{term}”
+            {t("discover.searchResultsHeading", { term })}
           </h2>
           <p className="text-sm text-muted-foreground">
-            Search keeps loading as you scroll, just like the discovery feeds.
+            {t("discover.searchResultsHint")}
           </p>
         </div>
         {total !== undefined ? (
           <span className="data-label text-muted-foreground">
-            {visible?.length ?? 0} loaded / {total.toLocaleString()}
+            {t("discover.loadedOfTotal", { loaded: visible?.length ?? 0, total: total.toLocaleString(locale) })}
           </span>
         ) : null}
       </div>
       <div className="flex flex-wrap items-end gap-3 border-y border-hairline bg-white/[0.025] px-4 py-3">
         <div className="mr-1 flex h-10 items-center gap-2 text-sm font-medium text-foreground/80">
           <Filter className="size-4 text-primary" />
-          Refine
+          {t("discover.refine")}
         </div>
-        <FilterField label="Format">
+        <FilterField label={t("discover.format")}>
           <Select value={mediaType} onValueChange={(value) => setMediaType(searchMediaFilter(value))}>
             <SelectTrigger className="h-10 min-w-32 border-edge bg-field">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Movies & series</SelectItem>
-              <SelectItem value="movie">Movies</SelectItem>
-              <SelectItem value="tv">Series</SelectItem>
+              <SelectItem value="all">{t("discover.format.all")}</SelectItem>
+              <SelectItem value="movie">{t("browse.movies")}</SelectItem>
+              <SelectItem value="tv">{t("browse.series")}</SelectItem>
             </SelectContent>
           </Select>
         </FilterField>
@@ -598,7 +615,7 @@ function SearchResults({
         results={visible}
         isPending={search.isPending}
         error={search.error}
-        empty={`No Seerr results for “${term}” match these filters.`}
+        empty={t("discover.searchEmpty", { term })}
         placeholders={12}
       />
       <PaginationTail
@@ -612,6 +629,7 @@ function SearchResults({
 }
 
 export default function Discover() {
+  const { t } = useI18n()
   const [params, setParams] = useSearchParams()
   const companion = useCompanionCapabilities()
   const term = params.get("q") ?? ""
@@ -733,8 +751,8 @@ export default function Discover() {
   return (
     <div className="flex min-h-full min-w-0 flex-col">
       <PageHeader
-        eyebrow="Seerr"
-        title="Discover"
+        eyebrow={t("discover.eyebrow")}
+        title={t("sidebar.nav.discover")}
       />
       <div className="flex min-w-0 flex-col gap-7 px-6 pb-10 sm:px-10 lg:px-14">
         <form
@@ -748,8 +766,8 @@ export default function Discover() {
           <Input
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="Search movies and series…"
-            aria-label="Search Seerr"
+            placeholder={t("discover.searchPlaceholder")}
+            aria-label={t("discover.searchAria")}
             minLength={2}
             className="h-12 rounded-xl border-edge bg-field pr-12 pl-12 text-base shadow-lg shadow-scrim/10 placeholder:text-muted-foreground/75"
           />
@@ -758,7 +776,7 @@ export default function Discover() {
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Clear search"
+              aria-label={t("discover.clearSearchAria")}
               onClick={() => {
                 setDraft("")
                 flushSearch("")
@@ -805,7 +823,7 @@ export default function Discover() {
                     value={entry.id}
                     className="h-full rounded-media px-5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                   >
-                    {entry.label}
+                    {t(ROW_KEYS[entry.id].label)}
                   </TabsTrigger>
                 ))}
               </TabsList>

@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { SeerrCapability, SeerrResult, SeerrSeason } from "@/lib/api"
+import { useI18n, type Translator } from "@/lib/i18n"
 import {
   useSeerrMedia,
   useSeerrRequest,
@@ -33,12 +34,16 @@ function isRequestable(season: SeerrSeason, is4k: boolean) {
   return season[is4k ? "status4k" : "status"] === "unknown"
 }
 
-function seasonLabel(season: SeerrSeason) {
+function seasonLabel(season: SeerrSeason, i18n: Translator) {
   const name = season.name?.trim()
+  const defaultName = i18n.t("living.seasonNumber", { number: season.seasonNumber })
   const label =
-    name && name !== `Season ${season.seasonNumber}` ? name : `Season ${season.seasonNumber}`
+    name && name !== `Season ${season.seasonNumber}` ? name : defaultName
   return season.episodeCount
-    ? `${label} · ${season.episodeCount} ${season.episodeCount === 1 ? "episode" : "episodes"}`
+    ? i18n.t("seerr.request.seasonEpisodes", {
+        label,
+        episodes: i18n.tPlural("detail.episodeCount", season.episodeCount),
+      })
     : label
 }
 
@@ -53,6 +58,7 @@ function SeasonPicker({
   is4k: boolean
   onToggle: (seasonNumber: number) => void
 }) {
+  const i18n = useI18n()
   return (
     <div className="flex max-h-56 flex-col gap-1 overflow-y-auto rounded-md border p-2">
       {seasons.map((season) => (
@@ -66,7 +72,7 @@ function SeasonPicker({
               disabled={!isRequestable(season, is4k)}
               onCheckedChange={() => onToggle(season.seasonNumber)}
             />
-            <span className="text-sm">{seasonLabel(season)}</span>
+            <span className="text-sm">{seasonLabel(season, i18n)}</span>
           </span>
           <SeerrStatusBadge
             status={season[is4k ? "status4k" : "status"]}
@@ -87,6 +93,7 @@ export function RequestDialog({
   onClose: () => void
   initialSeasons?: readonly number[]
 }) {
+  const { t } = useI18n()
   const status = useSeerrStatus()
   const isSeries = result.mediaType === "tv"
   const detail = useSeerrMedia(result.mediaType, result.tmdbId, isSeries)
@@ -150,13 +157,14 @@ export function RequestDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            Request {result.title}
-            {result.year ? ` (${result.year})` : ""}
+            {result.year
+              ? t("seerr.request.titleWithYear", { title: result.title, year: result.year })
+              : t("seerr.request.title", { title: result.title })}
           </DialogTitle>
           <DialogDescription>
             {selectedCapability?.autoApprove
-              ? "Your requests are approved automatically."
-              : "Your Seerr administrator approves requests before they are downloaded."}
+              ? t("seerr.request.autoApproveDescription")
+              : t("seerr.request.manualApproveDescription")}
           </DialogDescription>
         </DialogHeader>
 
@@ -181,8 +189,12 @@ export function RequestDialog({
         {nothingLeft && (
           <p className="text-sm text-muted-foreground">
             {isSeries
-              ? `Seerr already has every ${is4k ? "4K " : ""}season of this series.`
-              : `This ${is4k ? "4K " : ""}version is already in Seerr.`}
+              ? is4k
+                ? t("seerr.request.allSeasons4kPresent")
+                : t("seerr.request.allSeasonsPresent")
+              : is4k
+                ? t("seerr.request.version4kPresent")
+                : t("seerr.request.versionPresent")}
           </p>
         )}
 
@@ -196,31 +208,33 @@ export function RequestDialog({
                 setQualityChoice(null)
               }}
             />
-            Request in 4K
+            {t("seerr.request.in4k")}
           </Label>
         )}
 
         {advancedRequest && qualityChoices.length > 0 && (
           <div className="space-y-2">
-            <Label>Download quality</Label>
+            <Label>{t("seerr.request.downloadQuality")}</Label>
             <Select value={qualityValue} onValueChange={setQualityChoice}>
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Use Seerr’s default profile" />
+                <SelectValue placeholder={t("seerr.request.defaultProfilePlaceholder")} />
               </SelectTrigger>
               <SelectContent>
                 {requestOptions.data?.destinations.map((destination) => (
                   <SelectGroup key={destination.id}>
                     <SelectLabel>
-                      {destination.name}
-                      {destination.isDefault ? " · default destination" : ""}
+                      {destination.isDefault
+                        ? t("seerr.request.defaultDestinationSuffix", { name: destination.name })
+                        : destination.name}
                     </SelectLabel>
                     {destination.profiles.map((profile) => (
                       <SelectItem
                         key={`${destination.id}:${profile.id}`}
                         value={`${destination.id}:${profile.id}`}
                       >
-                        {profile.name}
-                        {profile.isDefault ? " · default" : ""}
+                        {profile.isDefault
+                          ? t("seerr.request.defaultProfileSuffix", { name: profile.name })
+                          : profile.name}
                       </SelectItem>
                     ))}
                   </SelectGroup>
@@ -228,36 +242,45 @@ export function RequestDialog({
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              Seerr sends this to {isSeries ? "Sonarr" : "Radarr"} and keeps the
-              destination’s configured root folder.
+              {isSeries
+                ? t("seerr.request.destinationHintSonarr")
+                : t("seerr.request.destinationHintRadarr")}
             </p>
           </div>
         )}
         {qualityLoading && <Skeleton className="h-16" />}
         {advancedRequest && requestOptions.error && (
           <p className="text-xs text-muted-foreground">
-            Quality profiles could not be loaded; Seerr will use its configured default.
+            {t("seerr.request.profilesLoadFailed")}
           </p>
         )}
 
         {quota?.limit != null && (
           <p className="text-xs text-muted-foreground">
-            {quota.remaining ?? 0} of {quota.limit} requests left
-            {quota.days ? ` in the last ${quota.days} days` : ""}.
+            {quota.days
+              ? t("seerr.request.quotaLeftDays", {
+                  remaining: quota.remaining ?? 0,
+                  limit: quota.limit,
+                  days: quota.days,
+                })
+              : t("seerr.request.quotaLeft", {
+                  remaining: quota.remaining ?? 0,
+                  limit: quota.limit,
+                })}
           </p>
         )}
         {overQuota && (
-          <p className="text-sm text-destructive">You have used your request quota for now.</p>
+          <p className="text-sm text-destructive">{t("seerr.request.overQuota")}</p>
         )}
         {!permitted && (
           <p className="text-sm text-destructive">
-            Your Seerr account is not allowed to request this.
+            {t("seerr.request.notPermitted")}
           </p>
         )}
 
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button
             disabled={!canSubmit || request.isPending}
@@ -276,7 +299,7 @@ export function RequestDialog({
               )
             }
           >
-            {request.isPending ? "Requesting…" : "Request"}
+            {request.isPending ? t("seerr.request.submitting") : t("seerr.request.submit")}
           </Button>
         </DialogFooter>
       </DialogContent>

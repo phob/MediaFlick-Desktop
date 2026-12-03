@@ -5,6 +5,7 @@ import { SeerrCard } from "@/components/seerr/SeerrCard"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { SeerrCapabilities, SeerrResult } from "@/lib/api"
 import { discoveryCardKey } from "@/lib/discovery"
+import { useI18n } from "@/lib/i18n"
 import { useItem } from "@/lib/item-queries"
 import { useSeerrStatus } from "@/lib/seerr-queries"
 
@@ -34,8 +35,8 @@ export function SeerrResults({
   results,
   isPending,
   error,
-  errorTitle = "Could not load discovery results",
-  empty = "Nothing found.",
+  errorTitle,
+  empty,
   placeholders = 6,
   resultSetKey,
   ownedAsLocal = false,
@@ -49,14 +50,15 @@ export function SeerrResults({
   resultSetKey?: string
   ownedAsLocal?: boolean
 }) {
+  const { t } = useI18n()
   const status = useSeerrStatus()
 
   if (error && !results?.length) {
-    return <PageErrorState title={errorTitle} description={error.message} />
+    return <PageErrorState title={errorTitle ?? t("seerr.results.defaultErrorTitle")} description={error.message} />
   }
   if (isPending) {
     return (
-      <div role="status" aria-label="Loading results" className="flex flex-wrap gap-[var(--card-gap)]">
+      <div role="status" aria-label={t("seerr.results.loadingAria")} className="flex flex-wrap gap-[var(--card-gap)]">
         {Array.from({ length: placeholders }, (_, index) => (
           <Skeleton key={index} className="h-poster-h w-poster-w shrink-0 rounded-lg" />
         ))}
@@ -67,8 +69,8 @@ export function SeerrResults({
     return (
       <PageEmptyState
         icon={<SearchX className="size-6" />}
-        title="Nothing found"
-        description={empty}
+        title={t("seerr.results.emptyTitle")}
+        description={empty ?? t("seerr.results.defaultEmpty")}
       />
     )
   }

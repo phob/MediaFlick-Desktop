@@ -17,6 +17,7 @@ import {
   type ItemDetail,
 } from "@/lib/api"
 import { formatRemaining } from "@/lib/format"
+import { useI18n } from "@/lib/i18n"
 import { setQualityOverride, useQualityOverride } from "@/lib/playback-quality"
 import { useOpenExternal, useSetFavorite, useSetPlayed } from "@/lib/item-queries"
 import { usePlay } from "@/lib/playback-queries"
@@ -25,9 +26,11 @@ import { useSettings } from "@/lib/settings-queries"
 const FROM_SETTINGS = "__settings__"
 
 function QualityPicker() {
+  const i18n = useI18n()
+  const { t } = i18n
   const override = useQualityOverride()
   const settings = useSettings()
-  const saved = qualityLabel(settings.data?.client?.playback?.streamingQuality)
+  const saved = qualityLabel(settings.data?.client?.playback?.streamingQuality, i18n)
 
   return (
     <Select
@@ -37,24 +40,24 @@ function QualityPicker() {
           ? null
           : STREAMING_QUALITIES.find((candidate) => candidate.id === value)?.id ?? null
         setQualityOverride(quality)
-        const label = quality ? qualityLabel(quality) : (saved ?? "the saved setting")
-        toast.success(`Next playback uses ${label}.`)
+        const label = quality ? qualityLabel(quality, i18n) : (saved ?? t("detail.quality.savedSetting"))
+        toast.success(t("detail.quality.nextPlaybackUses", { label: label ?? "" }))
       }}
     >
       <SelectTrigger
         size="sm"
-        aria-label="Streaming quality"
+        aria-label={t("detail.quality.streamingQualityAria")}
         className="bg-card shadow-2xl shadow-scrim/60 dark:bg-card"
       >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={FROM_SETTINGS}>
-          Quality: from settings{saved ? ` (${saved})` : ""}
+          {saved ? t("detail.quality.fromSettingsSaved", { saved }) : t("detail.quality.fromSettings")}
         </SelectItem>
         {STREAMING_QUALITIES.map((quality) => (
           <SelectItem key={quality.id} value={quality.id}>
-            Quality: {quality.label}
+            {t("detail.quality.option", { label: qualityLabel(quality.id, i18n) ?? quality.label })}
           </SelectItem>
         ))}
       </SelectContent>
@@ -79,6 +82,8 @@ export function DetailActions({
   playTarget?: { id: string; positionTicks: number; runtimeTicks: number | null } | null
   playLabel?: string
 }) {
+  const i18n = useI18n()
+  const { t } = i18n
   const play = usePlay()
   const setPlayed = useSetPlayed()
   const setFavorite = useSetFavorite()
@@ -87,7 +92,7 @@ export function DetailActions({
   const isContainer = item.kind === "Series" || item.kind === "Season"
   const target = playTarget ?? (isContainer ? null : item)
   const resumable = Boolean(target && target.positionTicks > 0)
-  const remaining = target ? formatRemaining(target.positionTicks, target.runtimeTicks) : null
+  const remaining = target ? formatRemaining(target.positionTicks, target.runtimeTicks, i18n) : null
   const progress = target ? progressFraction(target) : 0
 
   return (
@@ -112,7 +117,7 @@ export function DetailActions({
             onClick={() => play.mutate({ id: target.id, resume: resumable, quality })}
           >
             <Play className="size-4 fill-current" />
-            {playLabel ?? (resumable ? "Resume" : "Play")}
+            {playLabel ?? (resumable ? t("common.resume") : t("common.play"))}
           </Button>
         )}
         {target && resumable && (
@@ -124,7 +129,7 @@ export function DetailActions({
             onClick={() => play.mutate({ id: target.id, resume: false, quality })}
           >
             <RotateCcw className="size-4" />
-            From start
+            {t("detail.fromStart")}
           </Button>
         )}
         <Button
@@ -135,13 +140,13 @@ export function DetailActions({
           onClick={() => setPlayed.mutate({ id: item.id, played: !item.played })}
         >
           <Check className="size-4" />
-          {item.played ? "Mark unwatched" : "Mark watched"}
+          {item.played ? t("common.markUnwatched") : t("common.markWatched")}
         </Button>
         <Button
           variant="secondary"
           size="icon-lg"
           className="hover:text-primary"
-          aria-label={item.favorite ? "Remove from favorites" : "Add to favorites"}
+          aria-label={item.favorite ? t("common.removeFromFavorites") : t("common.addToFavorites")}
           aria-pressed={item.favorite}
           onClick={() => setFavorite.mutate({ id: item.id, favorite: !item.favorite })}
         >

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useI18n } from "@/lib/i18n"
 
 export function SettingsRow({
   title,
@@ -126,15 +127,16 @@ export function PageTitle({ title }: { title: string }) {
 }
 
 export function SettingsLoading() {
+  const { t } = useI18n()
   return (
     <div className="settings-page text-sm text-muted-foreground" role="status">
-      Loading settings…
+      {t("settings.shared.loading")}
     </div>
   )
 }
 
 export function SettingsError({
-  title = "Settings unavailable",
+  title,
   error,
   onRetry,
 }: {
@@ -142,12 +144,13 @@ export function SettingsError({
   error: Error
   onRetry: () => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="settings-page">
-      <PageTitle title={title} />
-      <Section title="Could not load settings" description={error.message}>
+      <PageTitle title={title ?? t("settings.shared.errorTitle")} />
+      <Section title={t("settings.shared.errorHeading")} description={error.message}>
         <Button variant="outline" onClick={onRetry}>
-          <RefreshCw /> Try again
+          <RefreshCw /> {t("common.tryAgain")}
         </Button>
       </Section>
     </div>
@@ -155,12 +158,13 @@ export function SettingsError({
 }
 
 export function SignInRequired({ name }: { name: string }) {
+  const { t } = useI18n()
   return (
     <div className="settings-page">
       <PageTitle title={name} />
-      <Section title="Sign in required" description={`Sign in to your Jellyfin server to view or configure ${name}.`}>
+      <Section title={t("settings.shared.signInTitle")} description={t("settings.shared.signInDescription", { name })}>
         <Button asChild>
-          <RouterLink to="/">Go to sign in</RouterLink>
+          <RouterLink to="/">{t("settings.shared.goToSignIn")}</RouterLink>
         </Button>
       </Section>
     </div>

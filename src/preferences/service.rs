@@ -72,6 +72,9 @@ pub struct ApplicationSettingsPatch {
     pub close_behavior: Option<String>,
     pub show_scrollbars: Option<bool>,
     pub log_level: Option<String>,
+    #[serde(default)]
+    #[ts(as = "Option<String>")]
+    pub language: NullablePatch<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, ts_rs::TS)]
@@ -364,6 +367,16 @@ impl PreferencesService {
                     return Err(PreferencesError::invalid("log level"));
                 }
                 next.log_level = level;
+            }
+            match patch.language {
+                NullablePatch::Unchanged => {}
+                NullablePatch::Clear => next.language = None,
+                NullablePatch::Set(value) => {
+                    next.language = Some(
+                        super::normalize_language(&value)
+                            .ok_or_else(|| PreferencesError::invalid("language"))?,
+                    );
+                }
             }
             Ok(())
         })
@@ -847,6 +860,66 @@ mod tests {
                 player_backend: false,
             }
         );
+
+        cleanup_account_test(&accounts_path);
+        cleanup_account_test(&settings_path);
+    }
+
+    #[test]
+    fn application_language_patch_validates_preserves_and_clears_without_restart() {
+        let accounts_path = account_test_path();
+        let settings_path = account_test_path();
+        let accounts =
+            Arc::new(AccountConfigurationService::open(accounts_path.clone()).expect("accounts"));
+        let service = PreferencesService::new_in(
+            settings_path.clone(),
+            AppSettings::default(),
+            accounts,
+            None,
+            false,
+        );
+
+        let set = service
+            .patch_application(ApplicationSettingsPatch {
+                language: NullablePatch::Set(" EN ".to_string()),
+                ..Default::default()
+            })
+            .expect("set language");
+        assert_eq!(set.settings.language.as_deref(), Some("en"));
+        assert_eq!(
+            service.restart_required(&set.settings),
+            RestartRequired::default()
+        );
+
+        let untouched = service
+            .patch_application(ApplicationSettingsPatch {
+                show_scrollbars: Some(true),
+                ..Default::default()
+            })
+            .expect("unrelated patch preserves language");
+        assert_eq!(untouched.settings.language.as_deref(), Some("en"));
+
+        for invalid in ["", "   ", "fr", "xx", "../en", "zh-CN"] {
+            let err = service.patch_application(ApplicationSettingsPatch {
+                language: NullablePatch::Set(invalid.to_string()),
+                ..Default::default()
+            });
+            assert!(err.is_err(), "expected {invalid:?} to be rejected");
+        }
+        assert_eq!(service.snapshot().language.as_deref(), Some("en"));
+
+        let cleared = service
+            .patch_application(ApplicationSettingsPatch {
+                language: NullablePatch::Clear,
+                ..Default::default()
+            })
+            .expect("clear language");
+        assert_eq!(cleared.settings.language, None);
+
+        let disk: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&settings_path).expect("read settings.json"))
+                .expect("json");
+        assert!(disk.get("language").is_none());
 
         cleanup_account_test(&accounts_path);
         cleanup_account_test(&settings_path);

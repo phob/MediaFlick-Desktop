@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useScrollMargin } from "@/hooks/use-scroll-margin"
 import { PAGE_SIZE, type ItemSummary } from "@/lib/api"
+import { useT } from "@/lib/i18n"
 import type { BrowseSource } from "@/lib/libraries"
 import { useBrowsePages } from "@/lib/library-queries"
 
@@ -75,11 +76,14 @@ export function ItemGrid({
   source,
   scroller,
   onTotal,
-  empty = "No items match that query.",
+  empty,
   emptyIsPending = false,
   ref,
 }: ItemGridProps) {
   "use no memo"
+
+  const t = useT()
+  const emptyMessage = empty ?? t("itemGrid.defaultEmpty")
 
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   const scrollMargin = useScrollMargin(content, scroller)
@@ -137,17 +141,17 @@ export function ItemGrid({
     <div ref={setContent}>
       {error ? (
         <PageErrorState
-          title="Could not load these items"
+          title={t("itemGrid.loadErrorTitle")}
           description={error.message}
-          action={<Button variant="outline" onClick={() => void Promise.all(results.map((result) => result.refetch()))}>Try again</Button>}
+          action={<Button variant="outline" onClick={() => void Promise.all(results.map((result) => result.refetch()))}>{t("common.tryAgain")}</Button>}
         />
       ) : total === null || (total === 0 && emptyIsPending) ? (
         <PlaceholderGrid columns={columns} gap={gap} cardHeight={cardHeight} />
       ) : total === 0 ? (
         <PageEmptyState
           icon={<LibraryBig className="size-6" />}
-          title="Nothing to show"
-          description={empty}
+          title={t("itemGrid.emptyTitle")}
+          description={emptyMessage}
         />
       ) : (
         <div data-item-grid-canvas className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>

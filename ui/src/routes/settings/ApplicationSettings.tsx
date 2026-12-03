@@ -20,6 +20,7 @@ import { Switch } from "@/components/ui/switch"
 import { useSourceDraft } from "@/hooks/use-source-draft"
 import { api, type ClientSettings } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
+import { SUPPORTED_LOCALES, useI18n } from "@/lib/i18n"
 import { useStatus } from "@/lib/session-queries"
 import { useSettings } from "@/lib/settings-queries"
 import { queryKeys, removeAccountQueryData } from "@/lib/query-client"
@@ -37,10 +38,10 @@ import {
 type ApplicationDraft = ClientSettings["client"]["application"]
 
 const DELETE_CONFIRMATION = "DELETE"
-const LOCAL_DATA_SCOPE =
-  "This removes account settings, playback choices, collection snapshots, and custom collection posters, then signs this device out."
+const SYSTEM_LANGUAGE = "__system__"
 
 export default function ApplicationSettings() {
+  const { t } = useI18n()
   const cache = useQueryClient()
   const settingsQuery = useSettings()
   const { data: settings } = settingsQuery
@@ -51,7 +52,7 @@ export default function ApplicationSettings() {
     mutationFn: (value: ApplicationDraft) => api.settingsPatch.application(value),
     onSuccess: (saved, submitted) => {
       acceptSaved(saved.client.application, submitted)
-      saveSettings(cache, saved)
+      saveSettings(cache, saved, t("settings.common.saved"))
     },
     onError: (error: Error) => toastFailure(error),
   })
@@ -61,7 +62,7 @@ export default function ApplicationSettings() {
       cache.setQueryData(queryKeys.status, anonymousStatus)
       removeAccountQueryData(cache)
       void cache.resetQueries({ queryKey: queryKeys.settings })
-      toast.success("Local account data deleted")
+      toast.success(t("settings.application.deleteAccount.deletedToast"))
     },
     onError: (error: Error) => {
       void cache.invalidateQueries({ queryKey: queryKeys.status })
@@ -71,7 +72,7 @@ export default function ApplicationSettings() {
   if (settingsQuery.error && !settings) {
     return (
       <SettingsError
-        title="Application settings unavailable"
+        title={t("settings.application.unavailable")}
         error={settingsQuery.error}
         onRetry={() => void settingsQuery.refetch()}
       />
@@ -82,112 +83,153 @@ export default function ApplicationSettings() {
     setDraft({ ...draft, [key]: value })
   const dirty = !same(draft, settings.client.application)
   const saving = mutation.isPending
-  const userName = status?.userName ?? "this account"
-  const serverUrl = status?.serverUrl ?? "this server"
+  const userName = status?.userName ?? t("settings.application.deleteAccount.thisAccount")
+  const serverUrl = status?.serverUrl ?? t("settings.application.deleteAccount.thisServer")
+  const localDataScope = t("settings.application.deleteAccount.scope")
   const canDelete = deleteConfirmation === DELETE_CONFIRMATION && !deleteAccount.isPending
+  const languageOptions = [
+    { value: SYSTEM_LANGUAGE, label: t("settings.application.language.systemDefault") },
+    ...SUPPORTED_LOCALES.map((entry) => ({ value: entry.code, label: entry.nativeName })),
+  ]
+  const deleteExtra = saving
+    ? t("settings.application.deleteAccount.dialogSavingNote")
+    : dirty
+      ? t("settings.application.deleteAccount.dialogDirtyNote")
+      : ""
   return (
     <div className="settings-page">
-      <PageTitle title="Application" />
+      <PageTitle title={t("settings.nav.item.application")} />
       {(settings.recoveries?.length ?? 0) > 0 && (
-        <Section title="Recovered local settings" description="MediaFlick preserved each damaged file before continuing.">
+        <Section
+          title={t("settings.application.recovered.title")}
+          description={t("settings.application.recovered.description")}
+        >
           {settings.recoveries?.map((recovery) => (
             <RecoveryNotice key={recovery.area}>
-              {recovery.area}:{" "}
               {recovery.restoredBackup
-                ? "the last valid backup was restored."
-                : "defaults are in use because no valid backup was available."}
+                ? t("settings.application.recovered.restored", { area: recovery.area })
+                : t("settings.application.recovered.defaults", { area: recovery.area })}
             </RecoveryNotice>
           ))}
         </Section>
       )}
-      <Section title="Window" description="These choices are applied immediately after saving.">
+      <Section
+        title={t("settings.application.window.title")}
+        description={t("settings.application.window.description")}
+      >
         <SettingsRow
           controlId="settings-when-the-window-closes"
-          title="When the window closes"
-          description="Minimize keeps MediaFlick and its player ready in the background."
+          title={t("settings.application.closeBehavior.title")}
+          description={t("settings.application.closeBehavior.description")}
         >
           <SelectField
             id="settings-when-the-window-closes"
             aria-describedby="settings-when-the-window-closes-help"
-            label="Close behavior"
+            label={t("settings.application.closeBehavior.label")}
             value={draft.closeBehavior}
             onValueChange={(closeBehavior) => update("closeBehavior", closeBehavior)}
             options={[
-              { value: "exit_app", label: "Exit MediaFlick" },
-              { value: "minimize_window", label: "Minimize window" },
+              { value: "exit_app", label: t("settings.application.closeBehavior.exit") },
+              { value: "minimize_window", label: t("settings.application.closeBehavior.minimize") },
             ]}
           />
         </SettingsRow>
         <SettingsRow
           controlId="settings-show-scrollbars"
-          title="Show scrollbars"
-          description="Reveal native scrollbars instead of the immersive hidden treatment."
+          title={t("settings.application.scrollbars.title")}
+          description={t("settings.application.scrollbars.description")}
         >
           <Switch
             id="settings-show-scrollbars"
             aria-describedby="settings-show-scrollbars-help"
-            aria-label="Show scrollbars"
+            aria-label={t("settings.application.scrollbars.title")}
             checked={draft.showScrollbars}
             onCheckedChange={(showScrollbars) => update("showScrollbars", showScrollbars)}
           />
         </SettingsRow>
       </Section>
-      <Section title="Diagnostics" description="A log-level change is picked up on the next application launch.">
+      <Section
+        title={t("settings.application.language.title")}
+        description={t("settings.application.language.description")}
+      >
+        <SettingsRow
+          controlId="settings-language"
+          title={t("settings.application.language.rowTitle")}
+          description={t("settings.application.language.rowDescription")}
+        >
+          <SelectField
+            id="settings-language"
+            aria-describedby="settings-language-help"
+            label={t("settings.application.language.rowTitle")}
+            value={draft.language ?? SYSTEM_LANGUAGE}
+            onValueChange={(value) => update("language", value === SYSTEM_LANGUAGE ? null : value)}
+            options={languageOptions}
+          />
+        </SettingsRow>
+      </Section>
+      <Section
+        title={t("settings.application.diagnostics.title")}
+        description={t("settings.application.diagnostics.description")}
+      >
         <SettingsRow
           controlId="settings-log-level"
-          title="Log level"
-          description="Use Debug only while investigating a problem."
+          title={t("settings.application.logLevel.title")}
+          description={t("settings.application.logLevel.description")}
         >
           <SelectField
             id="settings-log-level"
             aria-describedby="settings-log-level-help"
-            label="Log level"
+            label={t("settings.application.logLevel.title")}
             value={draft.logLevel}
             onValueChange={(logLevel) => update("logLevel", logLevel)}
             options={[
-              { value: "trace", label: "Trace" },
-              { value: "debug", label: "Debug" },
-              { value: "info", label: "Info" },
-              { value: "warn", label: "Warn" },
-              { value: "error", label: "Error" },
+              { value: "trace", label: t("settings.application.logLevel.trace") },
+              { value: "debug", label: t("settings.application.logLevel.debug") },
+              { value: "info", label: t("settings.application.logLevel.info") },
+              { value: "warn", label: t("settings.application.logLevel.warn") },
+              { value: "error", label: t("settings.application.logLevel.error") },
             ]}
           />
         </SettingsRow>
       </Section>
       {status?.authenticated && (
         <Section
-          title="Local account data"
-          description={`Remove this device's data for ${userName} on ${serverUrl}. Nothing is deleted from Jellyfin.`}
+          title={t("settings.application.deleteAccount.sectionTitle")}
+          description={t("settings.application.deleteAccount.sectionDescription", { user: userName, server: serverUrl })}
         >
-          <SettingsRow title="Delete local account data" description={LOCAL_DATA_SCOPE}>
+          <SettingsRow title={t("settings.application.deleteAccount.button")} description={localDataScope}>
             <div className="flex w-full max-w-md flex-col gap-2">
               <Input
                 value={deleteConfirmation}
                 onChange={(event) => setDeleteConfirmation(event.target.value)}
-                placeholder={`Type ${DELETE_CONFIRMATION} to confirm`}
-                aria-label={`Type ${DELETE_CONFIRMATION} to confirm local account deletion`}
+                placeholder={t("settings.application.deleteAccount.confirmPlaceholder", { token: DELETE_CONFIRMATION })}
+                aria-label={t("settings.application.deleteAccount.confirmAria", { token: DELETE_CONFIRMATION })}
               />
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button variant="destructive" disabled={!canDelete}>
                     <Trash2 />
-                    {deleteAccount.isPending ? "Deleting…" : "Delete local account data"}
+                    {deleteAccount.isPending
+                      ? t("settings.application.deleteAccount.deleting")
+                      : t("settings.application.deleteAccount.button")}
                   </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Delete local account data?</AlertDialogTitle>
+                    <AlertDialogTitle>{t("settings.application.deleteAccount.dialogTitle")}</AlertDialogTitle>
                     <AlertDialogDescription>
-                      Remove local data for {userName} on {serverUrl}? {LOCAL_DATA_SCOPE} Nothing is deleted from Jellyfin.
-                      {saving
-                        ? " Wait for the save to finish before deleting local account data."
-                        : dirty
-                          ? " Your unsaved Application settings will also be discarded."
-                          : ""}
+                      {t("settings.application.deleteAccount.dialogBody", {
+                        user: userName,
+                        server: serverUrl,
+                        scope: localDataScope,
+                        extra: deleteExtra,
+                      })}
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel>{dirty || saving ? "Keep editing" : "Cancel"}</AlertDialogCancel>
+                    <AlertDialogCancel>
+                      {dirty || saving ? t("settings.application.deleteAccount.keepEditing") : t("common.cancel")}
+                    </AlertDialogCancel>
                     <AlertDialogAction
                       variant="destructive"
                       disabled={!canDelete || saving}
@@ -196,7 +238,9 @@ export default function ApplicationSettings() {
                         deleteAccount.mutate()
                       }}
                     >
-                      {dirty ? "Discard and delete" : "Delete local account data"}
+                      {dirty
+                        ? t("settings.application.deleteAccount.discardAndDelete")
+                        : t("settings.application.deleteAccount.button")}
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
@@ -212,7 +256,7 @@ export default function ApplicationSettings() {
         onDiscard={() => setDraft(settings.client.application)}
         onReset={() => setDraft(settings.defaults.client.application)}
         restartMessage={(settings.restartRequired.logLevel || draft.logLevel !== settings.client.application.logLevel)
-          ? "Log-level changes apply after restarting MediaFlick."
+          ? t("settings.application.logLevel.restartMessage")
           : undefined}
       />
     </div>

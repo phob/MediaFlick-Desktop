@@ -25,6 +25,7 @@ import {
 } from "@/lib/collection-queries"
 import { useSeerrMedia, useSeerrStatus } from "@/lib/seerr-queries"
 import { toastFailure } from "@/lib/failure-toast"
+import { useI18n } from "@/lib/i18n"
 import { detailNavigationState } from "@/lib/navigation"
 import { useLocalDate } from "@/lib/local-date"
 import { seerrMediaType, titleKindOfCollection } from "@/lib/kinds"
@@ -52,6 +53,7 @@ function CollectionShell({
   onRetry?: () => void
   children: React.ReactNode
 }) {
+  const { t } = useI18n()
   return (
     <div className="detail-page relative isolate flex min-h-full min-w-0 flex-col gap-8 pb-16">
       {backdrop && <DetailBackdrop src={backdrop} />}
@@ -70,7 +72,7 @@ function CollectionShell({
             <DetailBackLink to={backHref} label={backTo} />
             <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight">{name}</h1>
             {countLine && <p className="data-value mt-1 text-muted-foreground">{countLine}</p>}
-            {status && <div className="mt-2 flex items-center gap-2 text-sm text-amber-300" role="status"><span>{status}</span>{onRetry && <Button size="sm" variant="outline" onClick={onRetry}>Retry</Button>}</div>}
+            {status && <div className="mt-2 flex items-center gap-2 text-sm text-amber-300" role="status"><span>{status}</span>{onRetry && <Button size="sm" variant="outline" onClick={onRetry}>{t("collections.detail.retry")}</Button>}</div>}
           </div>
         </div>
         {overview && (
@@ -85,6 +87,7 @@ function CollectionShell({
 }
 
 function TitleArtwork({ title }: { title: NormalizedCollectionTitle }) {
+  const { t } = useI18n()
   const poster = api.collections.providerArtworkUrl(title.posterPath, "w342")
   return (
     <div className="relative h-poster-h w-poster-w overflow-hidden rounded-lg bg-card ring-1 ring-edge">
@@ -96,7 +99,7 @@ function TitleArtwork({ title }: { title: NormalizedCollectionTitle }) {
         </div>
       )}
       {title.mediaType === "series" && (
-        <Badge className="absolute left-2 top-2" variant="secondary">Series</Badge>
+        <Badge className="absolute left-2 top-2" variant="secondary">{t("kind.series")}</Badge>
       )}
     </div>
   )
@@ -109,7 +112,9 @@ function OwnedCard({
   title: ClassifiedCollectionTitle
   item: ItemSummary | undefined
 }) {
-  const navigationState = detailNavigationState(useLocation())
+  const i18n = useI18n()
+  const { t } = i18n
+  const navigationState = detailNavigationState(useLocation(), undefined, i18n)
   const primary = title.localItems[0]
   return (
     <div className="flex w-poster-w flex-col" data-collection-owned-card>
@@ -127,14 +132,14 @@ function OwnedCard({
           <div className="min-w-0 pt-2">
             <div className="truncate text-sm font-medium">{title.title}</div>
             <div className="data-value text-muted-foreground">
-              {title.year ?? "Year unknown"}
+              {title.year ?? t("collections.detail.yearUnknown")}
             </div>
           </div>
         </article>
       )}
       {title.localItems.length > 1 && (
         <details className="mt-1 text-xs">
-          <summary className="cursor-pointer text-muted-foreground">Choose edition</summary>
+          <summary className="cursor-pointer text-muted-foreground">{t("collections.detail.chooseEdition")}</summary>
           <div className="mt-1 flex flex-col gap-1">
             {title.localItems.map((edition) => (
               <Link
@@ -178,6 +183,7 @@ function MissingCard({
   requestsEnabled?: boolean
   capabilities?: SeerrCapabilities | null
 }) {
+  const { t } = useI18n()
   const mediaType = seerrMediaType(titleKindOfCollection(title.mediaType))
   const media = useSeerrMedia(mediaType, title.tmdbId, requestsEnabled)
 
@@ -196,7 +202,7 @@ function MissingCard({
       {artwork}
       <div className="min-w-0 pt-2">
         <div className="truncate text-sm font-medium">{title.title}</div>
-        <div className="data-value text-muted-foreground">{title.year ?? "Year unknown"}</div>
+        <div className="data-value text-muted-foreground">{title.year ?? t("collections.detail.yearUnknown")}</div>
       </div>
     </article>
   )
@@ -219,6 +225,7 @@ function SnapshotSections({
   libraryItems: ItemSummary[]
   ownershipAvailable: boolean
 }) {
+  const { t } = useI18n()
   const [expanded, setExpanded] = useState(false)
   const seerr = useSeerrStatus(ownershipAvailable && missing.length > 0)
   const visibleMissing = expanded ? missing : missing.slice(0, 24)
@@ -230,8 +237,8 @@ function SnapshotSections({
     return (
       <section className="flex flex-col gap-4 px-6 sm:px-10 lg:px-14">
         <div>
-          <h2 className="section-title">Titles</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Ownership unavailable</p>
+          <h2 className="section-title">{t("collections.detail.titlesHeading")}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t("collections.ownershipUnavailable")}</p>
         </div>
         <CollectionTitleGrid
           items={items}
@@ -244,7 +251,7 @@ function SnapshotSections({
   return (
     <>
       <section className="flex flex-col gap-4 px-6 sm:px-10 lg:px-14">
-        <h2 className="section-title">Owned</h2>
+        <h2 className="section-title">{t("collections.detail.ownedHeading")}</h2>
         {owned.length ? (
           <CollectionTitleGrid
             items={owned}
@@ -253,11 +260,11 @@ function SnapshotSections({
               <OwnedCard title={title} item={libraryById.get(title.localItems[0]?.id ?? "")} />
             )}
           />
-        ) : <p className="text-sm text-muted-foreground">No matching titles are in your library.</p>}
+        ) : <p className="text-sm text-muted-foreground">{t("collections.detail.noOwned")}</p>}
       </section>
       {missing.length > 0 && (
         <section className="flex flex-col gap-4 px-6 sm:px-10 lg:px-14">
-          <h2 className="section-title">Missing</h2>
+          <h2 className="section-title">{t("collections.detail.missingHeading")}</h2>
           <CollectionTitleGrid
             items={visibleMissing}
             itemKey={(title) => `${title.mediaType}:${title.tmdbId}`}
@@ -271,7 +278,7 @@ function SnapshotSections({
           />
           {missing.length >= 25 && (
             <Button className="self-start" variant="outline" onClick={() => setExpanded((value) => !value)}>
-              {expanded ? "Show fewer" : `Show all ${missing.length}`}
+              {expanded ? t("collections.detail.showFewer") : t("collections.detail.showAll", { count: missing.length })}
             </Button>
           )}
         </section>
@@ -281,39 +288,41 @@ function SnapshotSections({
 }
 
 function ErrorPage({ title, error, retry }: { title: string; error: Error; retry: () => void }) {
+  const { t } = useI18n()
   return (
     <div className="p-6 sm:p-10 lg:p-14">
       <PageErrorState
         title={title}
         description={error.message}
-        action={<Button variant="outline" onClick={() => void retry()}>Try again</Button>}
+        action={<Button variant="outline" onClick={() => void retry()}>{t("common.tryAgain")}</Button>}
       />
     </div>
   )
 }
 
-function lastUpdated(timestamp: number | null | undefined) {
-  return timestamp ? new Date(timestamp * 1000).toLocaleString() : null
+function lastUpdated(timestamp: number | null | undefined, locale: string) {
+  return timestamp ? new Date(timestamp * 1000).toLocaleString(locale) : null
 }
 
 export function MyCollectionDetail() {
+  const { locale, t } = useI18n()
   const { profileId } = useParams<{ profileId: string }>()
   const query = useMyCollection(profileId ?? null)
   const settings = useCollectionSettings()
   const [refreshing, setRefreshing] = useState(false)
-  if (query.error && !query.data) return <ErrorPage title="Could not load collection" error={query.error} retry={() => { void query.refetch() }} />
+  if (query.error && !query.data) return <ErrorPage title={t("collections.detail.loadError")} error={query.error} retry={() => { void query.refetch() }} />
   const data = query.data
   const profile = data?.profile
-  const updated = lastUpdated(data?.refresh?.lastSuccess)
+  const updated = lastUpdated(data?.refresh?.lastSuccess, locale)
   const providerAvailable = profile?.source.kind === "mdbListPublicList"
     ? Boolean(settings.data?.readiness.mdblist)
     : Boolean(settings.data?.readiness.tmdb)
   const providerUnavailable = Boolean(profile && settings.data && !providerAvailable)
   const stale = data?.refresh?.latestFailure
-    ? updated ? `Update failed. Last updated ${updated}.` : "Results unavailable. Update failed."
+    ? updated ? t("collections.detail.updateFailedWithDate", { date: updated }) : t("collections.detail.updateFailed")
     : data?.status === "updating"
-      ? providerUnavailable ? "Provider unavailable." : "Waiting for results."
-      : data?.overdue ? updated ? `Last updated ${updated}.` : "Results unavailable." : null
+      ? providerUnavailable ? t("collections.detail.providerUnavailable") : t("collections.detail.waitingForResults")
+      : data?.overdue ? updated ? t("collections.detail.lastUpdated", { date: updated }) : t("collections.detail.resultsUnavailableSentence") : null
   const retry = profile && stale && providerAvailable ? () => {
     setRefreshing(true)
     void api.collections.refreshProfile(profile.id).then(
@@ -323,14 +332,18 @@ export function MyCollectionDetail() {
   } : undefined
   return (
     <CollectionShell
-      backTo="My Collections"
+      backTo={t("collections.my.title")}
       backHref="/collections/mine"
       name={profile?.title ?? "…"}
       countLine={data?.status === "updating"
-        ? providerUnavailable ? "Results unavailable" : "Updating results"
+        ? providerUnavailable ? t("collections.franchises.resultsUnavailableTitle") : t("collections.detail.updatingResults")
         : data?.status === "resultsUnavailable"
-          ? "Results unavailable"
-          : data ? `${data.owned.length} owned${data.missing.length ? ` · ${data.missing.length} missing` : ""}` : null}
+          ? t("collections.franchises.resultsUnavailableTitle")
+          : data
+            ? data.missing.length
+              ? t("collections.ownedAndMissingCount", { owned: data.owned.length, missing: data.missing.length })
+              : t("collections.ownedCount", { owned: data.owned.length })
+            : null}
       overview={profile?.description ?? null}
       backdrop={null}
       poster={profile?.customPosterId ? api.collections.artworkUrl(profile.customPosterId) : null}
@@ -343,19 +356,26 @@ export function MyCollectionDetail() {
 }
 
 export function FranchiseCollectionDetail() {
+  const { t } = useI18n()
   const { tmdbCollectionId } = useParams<{ tmdbCollectionId: string }>()
   const numericId = Number(tmdbCollectionId)
   const id = Number.isSafeInteger(numericId) && numericId > 0 ? numericId : null
   const date = useLocalDate()
   const query = useFranchise(id, date)
-  if (query.error && !query.data) return <ErrorPage title="Could not load franchise" error={query.error} retry={() => { void query.refetch() }} />
+  if (query.error && !query.data) return <ErrorPage title={t("collections.detail.loadFranchiseError")} error={query.error} retry={() => { void query.refetch() }} />
   const data = query.data
   return (
     <CollectionShell
-      backTo="Movie Franchises"
+      backTo={t("collections.franchises.title")}
       backHref="/collections/franchises"
       name={data?.name ?? "…"}
-      countLine={data?.ownershipAvailable === false ? "Ownership unavailable" : data ? `${data.owned.length} owned${data.missing.length ? ` · ${data.missing.length} missing` : ""}` : null}
+      countLine={data?.ownershipAvailable === false
+        ? t("collections.ownershipUnavailable")
+        : data
+          ? data.missing.length
+            ? t("collections.ownedAndMissingCount", { owned: data.owned.length, missing: data.missing.length })
+            : t("collections.ownedCount", { owned: data.owned.length })
+          : null}
       overview={null}
       backdrop={api.collections.providerArtworkUrl(data?.backdropPath, "w1280")}
       poster={api.collections.providerArtworkUrl(data?.posterPath, "w342")}
@@ -366,22 +386,23 @@ export function FranchiseCollectionDetail() {
 }
 
 export function JellyfinCollectionDetail() {
+  const { t, tPlural } = useI18n()
   const { boxSetId } = useParams<{ boxSetId: string }>()
   const query = useJellyfinCollection(boxSetId ?? null)
-  if (query.error && !query.data) return <ErrorPage title="Could not load Jellyfin collection" error={query.error} retry={() => { void query.refetch() }} />
+  if (query.error && !query.data) return <ErrorPage title={t("collections.detail.loadJellyfinError")} error={query.error} retry={() => { void query.refetch() }} />
   const data = query.data
   return (
     <CollectionShell
-      backTo="Jellyfin Collections"
+      backTo={t("collections.jellyfin.title")}
       backHref="/collections/jellyfin"
       name={data?.name ?? "…"}
-      countLine={data ? `${data.items.length} ${data.items.length === 1 ? "item" : "items"}` : null}
+      countLine={data ? tPlural("common.itemCount", data.items.length) : null}
       overview={null}
       backdrop={data?.backdropImageTag ? imageUrl({ id: data.id, primaryImageTag: null }, "Backdrop", 1280, data.backdropImageTag) : null}
       poster={data?.primaryImageTag ? imageUrl({ id: data.id, primaryImageTag: data.primaryImageTag }, "Primary", 342) : null}
     >
       <section className="flex flex-col gap-4 px-6 sm:px-10 lg:px-14">
-        <h2 className="section-title">Items</h2>
+        <h2 className="section-title">{t("collections.detail.itemsHeading")}</h2>
         {data && (
           <TitleGrid>{data.items.map((item) => <MediaCard key={item.id} item={item} className="catalog-card" />)}</TitleGrid>
         )}

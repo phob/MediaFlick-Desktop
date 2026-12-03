@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { PlayerTrack } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 import { trackLabel } from "@/components/player/format"
 
 export const SUBTITLES_OFF = "__off__"
@@ -24,12 +25,13 @@ export interface TrackChoices {
 }
 
 function TrackRadioItems({ tracks, value, allowOff = false, onValueChange }: TrackChoices) {
+  const i18n = useI18n()
   return (
     <DropdownMenuRadioGroup value={value} onValueChange={onValueChange}>
-      {allowOff && <DropdownMenuRadioItem value={SUBTITLES_OFF}>Off</DropdownMenuRadioItem>}
+      {allowOff && <DropdownMenuRadioItem value={SUBTITLES_OFF}>{i18n.t("common.off")}</DropdownMenuRadioItem>}
       {tracks.map((track, index) => (
         <DropdownMenuRadioItem key={track.id} value={String(track.id)}>
-          <span className="min-w-0 truncate">{trackLabel(track, index)}</span>
+          <span className="min-w-0 truncate">{trackLabel(track, index, i18n)}</span>
         </DropdownMenuRadioItem>
       ))}
     </DropdownMenuRadioGroup>
@@ -46,8 +48,11 @@ export function TrackMenu({
   label: string
   onOpenChange?: (open: boolean) => void
 }) {
+  const i18n = useI18n()
   const selected = choices.tracks.find((track) => String(track.id) === choices.value)
-  const title = selected ? `${label}: ${trackLabel(selected, choices.tracks.indexOf(selected))}` : label
+  const title = selected
+    ? i18n.t("player.trackTitle", { label, track: trackLabel(selected, choices.tracks.indexOf(selected), i18n) })
+    : label
 
   return (
     <DropdownMenu onOpenChange={onOpenChange}>

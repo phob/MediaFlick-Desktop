@@ -123,6 +123,9 @@ export const api = {
   saveBrowsing: (page: BrowsingPage, route: string, account?: string) =>
     request("PATCH /api/settings/browsing", { body: { page, route }, query: { account } }),
   status: () => request("GET /api/status"),
+  i18n: {
+    override: () => request("GET /api/i18n/override"),
+  },
   recovery: {
     status: () => request("GET /api/recovery"),
     recreateLibrary: () => request("POST /api/recovery/library/recreate"),

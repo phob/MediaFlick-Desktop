@@ -2,6 +2,7 @@ import { Download, Play } from "lucide-react"
 import { ArrivalProgress } from "@/components/living/ArrivalProgress"
 import { Button } from "@/components/ui/button"
 import type { ItemDetail, LivingArrival } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 import { arrivalNeedsAttention, arrivalSummary } from "@/lib/living-library"
 import { useLivingArrivalsWhere, type LivingTitle } from "@/lib/living-queries"
 import { usePlay } from "@/lib/playback-queries"
@@ -15,12 +16,20 @@ function ArrivalPill({
 }: {
   arrivals: readonly LivingArrival[]
   label: (summary: string) => string
-  noun?: string
+  noun?: "episodes" | "upgrades"
   size?: "lg" | "sm"
 }) {
+  const i18n = useI18n()
   const lead = arrivals[0]
   if (!lead) return null
-  const summary = arrivals.length > 1 ? `${arrivals.length} ${noun} · ${arrivalSummary(lead)}` : arrivalSummary(lead)
+  const leadSummary = arrivalSummary(lead, i18n)
+  const summary =
+    arrivals.length > 1
+      ? i18n.t(
+          noun === "upgrades" ? "living.detail.multipleUpgrades" : "living.detail.multipleEpisodes",
+          { count: arrivals.length, summary: leadSummary },
+        )
+      : leadSummary
   const attention = arrivals.some(arrivalNeedsAttention)
   const text = label(summary)
   return (
@@ -43,6 +52,7 @@ function ArrivalPill({
 }
 
 export function LivingDiscoverStatus({ living }: { living: LivingTitle }) {
+  const { t } = useI18n()
   const play = usePlay()
   if (living.arrivals.length) return <ArrivalPill arrivals={living.arrivals} label={(summary) => summary} />
   if (!living.landed || !living.libraryItemId) return null
@@ -50,12 +60,13 @@ export function LivingDiscoverStatus({ living }: { living: LivingTitle }) {
   return (
     <Button size="lg" disabled={play.isPending} onClick={() => play.mutate({ id, resume: false })}>
       <Play className="fill-current" />
-      Play
+      {t("common.play")}
     </Button>
   )
 }
 
 export function LivingItemActivity({ item }: { item: ItemDetail }) {
+  const { t } = useI18n()
   const tmdbId = Number(item.providerIds.tmdb ?? "") || null
   const tvdbId = Number(item.providerIds.tvdb ?? "") || null
   const isMovie = item.kind === "Movie"
@@ -69,8 +80,8 @@ export function LivingItemActivity({ item }: { item: ItemDetail }) {
   if (!arriving.length && !upgrading.length) return null
   return (
     <div className="flex flex-wrap gap-2">
-      <ArrivalPill arrivals={arriving} size="sm" label={(summary) => `Arriving: ${summary}`} />
-      <ArrivalPill arrivals={upgrading} size="sm" noun="upgrades" label={(summary) => `Upgrade: ${summary}`} />
+      <ArrivalPill arrivals={arriving} size="sm" label={(summary) => t("living.detail.arrivingPrefix", { summary })} />
+      <ArrivalPill arrivals={upgrading} size="sm" noun="upgrades" label={(summary) => t("living.detail.upgradePrefix", { summary })} />
     </div>
   )
 }

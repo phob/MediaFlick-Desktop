@@ -23,6 +23,7 @@ import {
   type ItemSummary,
 } from "@/lib/api"
 import { formatRemaining, formatRuntime } from "@/lib/format"
+import { useI18n } from "@/lib/i18n"
 import { useDetailNavigationState } from "@/hooks/use-detail-navigation-state"
 import { PreviewContext, createExpandedStore, type PreviewApi, type PreviewTarget } from "@/lib/preview"
 import { useItem, useNextUp, useSetFavorite, useSetPlayed } from "@/lib/item-queries"
@@ -274,6 +275,8 @@ function PreviewPanel({
   dependencies: PreviewDependencies
 }) {
   const { item, rect } = target
+  const i18n = useI18n()
+  const { t, tPlural } = i18n
   const navigate = useNavigate()
   const detailState = useDetailNavigationState()
   const pointerInside = useRef(false)
@@ -316,16 +319,15 @@ function PreviewPanel({
     playTarget && (playTarget.kind === "Movie" || playTarget.kind === "Episode"),
   )
   const progress = progressFraction(item)
-  const remaining = formatRemaining(item.positionTicks, item.runtimeTicks)
+  const remaining = formatRemaining(item.positionTicks, item.runtimeTicks, i18n)
   const logo = logoUrl(item) ?? (series.data ? logoUrl(series.data) : null)
 
-  const seasons =
-    isSeries && item.childCount
-      ? `${item.childCount} ${item.childCount === 1 ? "season" : "seasons"}`
-      : null
+  const seasons = isSeries && item.childCount
+    ? tPlural("mediaCard.seasonCount", item.childCount)
+    : null
   const facts = [
     item.year ? String(item.year) : null,
-    seasons ?? formatRuntime(item.runtimeTicks),
+    seasons ?? formatRuntime(item.runtimeTicks, i18n),
   ].filter(Boolean)
 
   const detailPath = `/item/${encodeURIComponent(item.id)}`
@@ -372,7 +374,7 @@ function PreviewPanel({
       <Link
         to={detailPath}
         state={detailState}
-        aria-label={`Open details for ${item.name}`}
+        aria-label={t("mediaCard.openDetailsAria", { name: item.name })}
         className="absolute inset-0 z-10 cursor-pointer rounded-media outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       />
       <PreviewArt item={item} logo={logo} progress={progress} remaining={remaining} />
@@ -383,7 +385,7 @@ function PreviewPanel({
             variant="panel"
             item={item}
             play={canPlay && playTarget ? {
-              label: playTarget.positionTicks > 0 ? "Resume" : "Play",
+              label: playTarget.positionTicks > 0 ? t("common.resume") : t("common.play"),
               disabled: play.isPending,
               onPlay: () => play.mutate({ id: playTarget.id, resume: playTarget.positionTicks > 0 }),
             } : null}
