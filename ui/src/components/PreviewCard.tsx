@@ -86,8 +86,8 @@ export function PreviewProvider({
   const [expanded] = useState(createExpandedStore)
   const openTimer = useRef<number | undefined>(undefined)
   const closeTimer = useRef<number | undefined>(undefined)
-  const targetRef = useRef<PreviewTarget | null>(null)
-  const pendingIdRef = useRef<string | null>(null)
+  const targetAnchorRef = useRef<HTMLElement | null>(null)
+  const pendingAnchorRef = useRef<HTMLElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
   const focusInsideRef = useRef(false)
 
@@ -97,10 +97,9 @@ export function PreviewProvider({
   const target = layer.enabled === enabled && layer.route === route ? layer.target : null
   const setTarget = useCallback(
     (next: PreviewTarget | null) => {
-      if (next?.item.id !== targetRef.current?.item.id) {
-        focusInsideRef.current = false
+      if (next === null) {
+        targetAnchorRef.current = null
       }
-      targetRef.current = next
       setLayer((current) =>
         current.enabled === enabled && current.route === route
           ? { ...current, target: next }
@@ -113,7 +112,7 @@ export function PreviewProvider({
   const clearOpenTimer = useCallback(() => {
     window.clearTimeout(openTimer.current)
     openTimer.current = undefined
-    pendingIdRef.current = null
+    pendingAnchorRef.current = null
   }, [])
 
   const clearCloseTimer = useCallback(() => {
@@ -125,10 +124,6 @@ export function PreviewProvider({
     clearOpenTimer()
     clearCloseTimer()
   }, [clearOpenTimer, clearCloseTimer])
-
-  const hold = useCallback(() => {
-    clearTimers()
-  }, [clearTimers])
 
   const release = useCallback(() => {
     clearCloseTimer()
@@ -142,46 +137,45 @@ export function PreviewProvider({
     () => ({
       open: (item, anchor) => {
         if (!enabled) return
-        if (targetRef.current?.item.id === item.id) {
-          hold()
+        if (targetAnchorRef.current === anchor) {
+          clearTimers()
           return
         }
         clearOpenTimer()
-        pendingIdRef.current = item.id
+        pendingAnchorRef.current = anchor
         openTimer.current = window.setTimeout(() => {
           openTimer.current = undefined
-          pendingIdRef.current = null
-          if (!anchor.isConnected) return
+          pendingAnchorRef.current = null
           clearCloseTimer()
+          targetAnchorRef.current = anchor
           setTarget({ item, rect: anchor.getBoundingClientRect() })
         }, delay)
       },
-      leave: (itemId) => {
-        if (pendingIdRef.current === itemId) {
+      leave: (anchor) => {
+        if (pendingAnchorRef.current === anchor) {
           clearOpenTimer()
         }
-        if (targetRef.current?.item.id === itemId && !focusInsideRef.current) {
+        if (targetAnchorRef.current === anchor && !focusInsideRef.current) {
           release()
         }
       },
-      cancelPending: (itemId) => {
-        if (pendingIdRef.current === itemId) {
+      cancelPending: (anchor) => {
+        if (pendingAnchorRef.current === anchor) {
           clearOpenTimer()
         }
       },
       release,
-      hold,
+      hold: clearTimers,
       expanded,
       enabled,
     }),
-    [enabled, expanded, setTarget, delay, clearOpenTimer, clearCloseTimer, hold, release],
+    [enabled, expanded, setTarget, delay, clearOpenTimer, clearCloseTimer, clearTimers, release],
   )
 
   const activeId = target?.item.id ?? null
   useLayoutEffect(() => {
-    targetRef.current = target
     if (!target) {
-      focusInsideRef.current = false
+      targetAnchorRef.current = null
     }
     expanded.set(activeId)
   }, [target, activeId, expanded])
@@ -190,50 +184,48 @@ export function PreviewProvider({
     clearTimers()
   }, [clearTimers, enabled, route])
 
+  const active = enabled && target !== null
   useEffect(() => {
     if (!enabled) return
-    window.addEventListener("scroll", clearOpenTimer, true)
-    window.addEventListener("blur", clearOpenTimer)
-    document.documentElement.addEventListener("mouseleave", clearOpenTimer)
-    return () => {
-      window.removeEventListener("scroll", clearOpenTimer, true)
-      window.removeEventListener("blur", clearOpenTimer)
-      document.documentElement.removeEventListener("mouseleave", clearOpenTimer)
-    }
-  }, [enabled, clearOpenTimer])
-
-  useEffect(() => {
-    if (!target) return
-    const close = () => {
+    const dismiss = () => {
       clearTimers()
       setTarget(null)
     }
+    const onInterrupt = active ? dismiss : clearOpenTimer
+    const onDocumentLeave = () => {
+      if (!active) clearOpenTimer()
+      else if (!focusInsideRef.current) dismiss()
+    }
+    window.addEventListener("scroll", onInterrupt, true)
+    window.addEventListener("blur", onInterrupt)
+    document.documentElement.addEventListener("mouseleave", onDocumentLeave)
+    if (!active) {
+      return () => {
+        window.removeEventListener("scroll", onInterrupt, true)
+        window.removeEventListener("blur", onInterrupt)
+        document.documentElement.removeEventListener("mouseleave", onDocumentLeave)
+      }
+    }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close()
+      if (event.key === "Escape") dismiss()
     }
     const onPointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Node && panelRef.current?.contains(event.target))) {
-        close()
+        dismiss()
       }
     }
-    const onDocumentLeave = () => {
-      if (!focusInsideRef.current) close()
-    }
-    window.addEventListener("scroll", close, true)
-    window.addEventListener("resize", close)
+    window.addEventListener("resize", dismiss)
     window.addEventListener("keydown", onKeyDown)
     window.addEventListener("pointerdown", onPointerDown, true)
-    window.addEventListener("blur", close)
-    document.documentElement.addEventListener("mouseleave", onDocumentLeave)
     return () => {
-      window.removeEventListener("scroll", close, true)
-      window.removeEventListener("resize", close)
+      window.removeEventListener("scroll", onInterrupt, true)
+      window.removeEventListener("blur", onInterrupt)
+      document.documentElement.removeEventListener("mouseleave", onDocumentLeave)
+      window.removeEventListener("resize", dismiss)
       window.removeEventListener("keydown", onKeyDown)
       window.removeEventListener("pointerdown", onPointerDown, true)
-      window.removeEventListener("blur", close)
-      document.documentElement.removeEventListener("mouseleave", onDocumentLeave)
     }
-  }, [target, clearTimers, setTarget])
+  }, [enabled, active, clearOpenTimer, clearTimers, setTarget])
 
   useEffect(() => clearTimers, [clearTimers])
 

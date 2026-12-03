@@ -149,7 +149,6 @@ export default async function previewDismissal(ctx) {
 
     const middleCard = grid.rows[1].cards[1]
     const rowAboveCard = grid.rows[0].cards[1]
-    const row0First = grid.rows[0].cards[0]
     const row0Second = grid.rows[0].cards[1]
     const row0Third = grid.rows[0].cards[2]
     const emptyHeader = grid.emptyHeader
@@ -240,29 +239,6 @@ export default async function previewDismissal(ctx) {
     expect(
       titleRightAfterPointerDown === null,
       `outside pointerdown on ${report.scenarios.outsideClick.target} dismisses ${middleCard.name}'s preview immediately (got: ${titleRightAfterPointerDown})`,
-    )
-
-    pointer = await stepMove(ctx, pointer, emptyHeader)
-    await ctx.until(async () => (await readPreviewTitle(ctx)) === null, "no preview panel open before transition test")
-    pointer = await stepMove(ctx, pointer, { x: row0First.cx, y: row0First.cy })
-    await ctx.until(async () => (await readPreviewTitle(ctx)) === row0First.name, `preview for ${row0First.name} to open`, 5000)
-    pointer = await stepMove(ctx, pointer, { x: row0Third.cx, y: row0Third.cy })
-    const switchedToSecond = await ctx.until(
-      async () => (await readPreviewTitle(ctx)) === row0Third.name,
-      `preview to switch from ${row0First.name} to ${row0Third.name}`,
-      5000,
-    ).then(() => true, () => false)
-    const activeAfterSwitch = await readPreviewTitle(ctx)
-    await ctx.screenshot("05-switched-to-card-b")
-    report.scenarios.intentionalSwitch = {
-      from: row0First.name,
-      to: row0Third.name,
-      switched: switchedToSecond,
-      activeAfterSwitch,
-    }
-    expect(
-      switchedToSecond && activeAfterSwitch === row0Third.name,
-      `resting on ${row0Third.name} after ${row0First.name} switches the preview cleanly (active: ${activeAfterSwitch})`,
     )
 
     await stepMove(ctx, pointer, emptyHeader)

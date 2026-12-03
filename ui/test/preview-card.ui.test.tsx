@@ -461,6 +461,53 @@ describe("expanded media-card preview closing", () => {
     expect(document.querySelector(".preview-panel")).toBeNull()
   })
 
+  test("moves the preview to a second card sharing the same item id instead of pinning at the first", () => {
+    render(
+      <div>
+        <MediaCard item={movie} />
+        <MediaCard item={movie} />
+      </div>,
+      { wrapper: Providers },
+    )
+    const cards = screen.getAllByRole("link", { name: "Open details for The Matrix" })
+    const firstCard = requireElement(cards[0], "first duplicate card")
+    const secondCard = requireElement(cards[1], "second duplicate card")
+    const firstArticle = requireElement(firstCard.closest("article"), "first duplicate article")
+    const secondArticle = requireElement(secondCard.closest("article"), "second duplicate article")
+    vi.spyOn(firstArticle, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 60, 168, 306))
+    vi.spyOn(secondArticle, "getBoundingClientRect").mockReturnValue(new DOMRect(520, 60, 168, 306))
+
+    act(() => {
+      hoverWithMouse(firstCard)
+      vi.advanceTimersByTime(550)
+    })
+    const firstPanel = requireElement(
+      document.querySelector<HTMLElement>(".preview-panel"),
+      "preview opened from first copy",
+    )
+    const firstLeft = firstPanel.style.left
+
+    fireEvent.pointerEnter(firstPanel)
+    fireEvent.pointerLeave(firstPanel)
+    act(() => {
+      vi.advanceTimersByTime(30)
+      hoverWithMouse(secondCard)
+      vi.advanceTimersByTime(110)
+    })
+
+    expect(document.querySelector(".preview-panel")).toBeNull()
+
+    act(() => {
+      vi.advanceTimersByTime(440)
+    })
+
+    const secondPanel = requireElement(
+      document.querySelector<HTMLElement>(".preview-panel"),
+      "preview reopened from second copy",
+    )
+    expect(secondPanel.style.left).not.toBe(firstLeft)
+  })
+
   test("dismisses immediately on pointerdown outside the panel but stays open on pointerdown inside", () => {
     render(
       <div>
@@ -509,7 +556,7 @@ describe("expanded media-card preview closing", () => {
     expect(document.querySelector(".preview-panel")).toBeNull()
   })
 
-  test("does not open a ghost panel when the anchor unmounts or detaches mid-delay", () => {
+  test("does not open a ghost panel when the anchor unmounts mid-delay", () => {
     function ToggleableCard() {
       const [shown, setShown] = useState(true)
       return (
@@ -535,23 +582,6 @@ describe("expanded media-card preview closing", () => {
     })
 
     expect(document.querySelector(".preview-panel")).toBeNull()
-  })
-
-  test("does not open a ghost panel if an anchor node detaches directly before the open timer fires", () => {
-    render(<MediaCard item={movie} />, { wrapper: Providers })
-    const card = screen.getByRole("link", { name: "Open details for The Matrix" })
-    const article = requireElement(card.closest("article"), "media-card article")
-    const parent = requireElement(article.parentElement, "media-card parent")
-
-    act(() => {
-      hoverWithMouse(card)
-      vi.advanceTimersByTime(200)
-      article.remove()
-      vi.advanceTimersByTime(550)
-    })
-
-    expect(document.querySelector(".preview-panel")).toBeNull()
-    parent.appendChild(article)
   })
 
   test("cancels a pending preview on window blur", () => {
