@@ -141,15 +141,20 @@ function measureTargetsInPage(ctx, script) {
       }
       return opacity
     }
-    const readText = (label, element, sampleX, sampleY) => {
+    const requireTarget = (label, element) => {
       if (!element) throw new Error("missing target: " + label)
-      const rect = element.getBoundingClientRect()
-      const style = getComputedStyle(element)
-      const opacity = effectiveOpacity(element)
+      return element
+    }
+    const readText = (label, element, sampleX, sampleY) => {
+      const target = requireTarget(label, element)
+      const rect = target.getBoundingClientRect()
+      const style = getComputedStyle(target)
+      const opacity = effectiveOpacity(target)
       return {
         label,
-        text: element.textContent.trim().slice(0, 80),
+        text: target.textContent.trim().slice(0, 80),
         cssColor: style.color,
+        opacity,
         fg: parseColor(style.color, opacity),
         sampleX,
         sampleY,
@@ -173,6 +178,7 @@ function evaluateSamples(pngPath, targets, expect, reportSamples) {
       label: target.label,
       text: target.text,
       cssColor: target.cssColor,
+      opacity: target.opacity,
       sample: { x: Math.round(target.sampleX), y: Math.round(target.sampleY) },
       bg,
       fg: { r: Math.round(fg.r), g: Math.round(fg.g), b: Math.round(fg.b) },
@@ -190,11 +196,24 @@ export default async function detailBackdropContrast(ctx) {
     report.checks.push({ ok: Boolean(condition), message })
     ctx.step(`${condition ? "ok" : "FAIL"}: ${message}`)
   }
+  let seriesChildrenOverride = null
   const proxy = await ctx.proxy({
     upstream: DEMO,
     answer: (url, method) => {
       if (method === "GET" && /^\/Items\/[^/]+\/Images\/Backdrop/i.test(url.pathname)) {
         return { status: 200, contentType: "image/png", body: WHITE_PNG }
+      }
+      if (method === "GET" && /^\/Items\/00000000000000000000000000000002\/Images\//i.test(url.pathname)) {
+        return { status: 200, contentType: "image/png", body: WHITE_PNG }
+      }
+      if (
+        seriesChildrenOverride &&
+        method === "GET" &&
+        url.pathname.toLowerCase() === "/items" &&
+        (url.searchParams.get("parentId") ?? url.searchParams.get("ParentId"))?.toLowerCase() === seriesChildrenOverride.parentId &&
+        Number(url.searchParams.get("StartIndex") ?? "0") === 0
+      ) {
+        return new Promise((resolve) => setTimeout(() => resolve({ status: 200, body: seriesChildrenOverride.body }), 300))
       }
       return null
     },
@@ -204,6 +223,37 @@ export default async function detailBackdropContrast(ctx) {
     await ctx.signIn({ server: proxy.url, username: "demo" })
     await ctx.until(async () => (await ctx.pathname()) === "/", "Home")
 
+    const me = await ctx.jellyfin("/Users/Me")
+    const seriesMatch = await ctx.jellyfin(`/Items?userId=${me.Id}&Recursive=true&IncludeItemTypes=Series&SearchTerm=${encodeURIComponent(SERIES)}`)
+    const seriesItem = seriesMatch.Items.find((item) => item.Name === SERIES)
+    if (!seriesItem) throw new Error(`could not find ${SERIES} on demo server`)
+    const realChildren = await ctx.jellyfin(`/Items?userId=${me.Id}&parentId=${seriesItem.Id}&IncludeItemTypes=Movie,Series,Season,Episode&Fields=ProviderIds,Overview,Genres,DateCreated,OriginalTitle,SortName,PremiereDate,OfficialRating,CommunityRating,ChildCount,ParentId`)
+    const seasonOne = realChildren.Items.find((item) => item.Type === "Season")
+    if (!seasonOne) throw new Error(`could not find Season 1 for ${SERIES}`)
+    const hasSecondSeason = realChildren.Items.filter((item) => item.Type === "Season").length >= 2
+    if (!hasSecondSeason) {
+      const syntheticSeason = {
+        ...seasonOne,
+        Id: "00000000000000000000000000000002",
+        Name: "Season 2",
+        SortName: "0002",
+        IndexNumber: 2,
+        ChildCount: 0,
+        ParentId: seriesItem.Id,
+        SeriesId: seriesItem.Id,
+        ImageTags: {},
+        SeriesPrimaryImageTag: null,
+      }
+      seriesChildrenOverride = {
+        parentId: seriesItem.Id.toLowerCase(),
+        body: {
+          ...realChildren,
+          Items: [...realChildren.Items, syntheticSeason],
+          TotalRecordCount: realChildren.Items.length + 1,
+        },
+      }
+    }
+
     await openFromSearch(ctx, "night of the living", MOVIE)
     await ctx.find({ role: "heading", name: "Cast" }, { timeout: 30000 })
     await ctx.find({ role: "heading", name: "Crew" }, { timeout: 30000 })
@@ -212,12 +262,12 @@ export default async function detailBackdropContrast(ctx) {
 
     const movieHeroPng = await ctx.screenshot("01-movie-hero", { settle: 400 })
     const movieHeroTargets = await measureTargetsInPage(ctx, `
-      const factsRow = document.querySelector(".detail-page header .data-value")
-      const factSpan = factsRow?.querySelector("span")
-      const factLast = factsRow?.lastElementChild
-      const factLastRect = factLast?.getBoundingClientRect()
-      const overview = [...document.querySelectorAll(".detail-page header p")].find((node) => node.textContent.trim().length > 40)
-      const overviewRect = overview?.getBoundingClientRect()
+      const factsRow = requireTarget("movie-hero-facts-row", document.querySelector(".detail-page header .data-value"))
+      const factSpan = requireTarget("movie-hero-facts", factsRow.querySelector("span"))
+      const factLast = requireTarget("movie-hero-facts-end", factsRow.lastElementChild)
+      const factLastRect = factLast.getBoundingClientRect()
+      const overview = requireTarget("movie-hero-overview", [...document.querySelectorAll(".detail-page header p")].find((node) => node.textContent.trim().length > 40))
+      const overviewRect = overview.getBoundingClientRect()
       return [
         readText("movie-hero-facts", factSpan, Math.min(factLastRect.right + 20, innerWidth - 40), (factLastRect.top + factLastRect.bottom) / 2),
         readText("movie-hero-overview", overview, Math.min(overviewRect.right + 24, innerWidth - 40), overviewRect.top + 12),
@@ -229,18 +279,18 @@ export default async function detailBackdropContrast(ctx) {
     await ctx.park()
     const movieCastPng = await ctx.screenshot("02-movie-cast", { settle: 400 })
     const movieCastTargets = await measureTargetsInPage(ctx, `
-      const castSection = sectionByHeading("Cast")
-      const castLink = castSection?.querySelector('a[aria-label^="Find titles with "]')
-      const castRole = castLink?.querySelector(".text-muted-foreground")
-      const castName = castRole?.previousElementSibling
-      const castLinkRect = castLink?.getBoundingClientRect()
-      const castRoleRect = castRole?.getBoundingClientRect()
-      const castNameRect = castName?.getBoundingClientRect()
-      const crewSection = sectionByHeading("Crew")
-      const crewLink = crewSection?.querySelector('a[aria-label^="Find titles with "]')
-      const crewRole = crewLink?.querySelector(".text-muted-foreground")
-      const crewLinkRect = crewLink?.getBoundingClientRect()
-      const crewRoleRect = crewRole?.getBoundingClientRect()
+      const castSection = requireTarget("movie-cast-section", sectionByHeading("Cast"))
+      const castLink = requireTarget("movie-cast-link", castSection.querySelector('a[aria-label^="Find titles with "]'))
+      const castRole = requireTarget("movie-cast-role", castLink.querySelector(".text-muted-foreground"))
+      const castName = requireTarget("movie-cast-name", castRole.previousElementSibling)
+      const castLinkRect = castLink.getBoundingClientRect()
+      const castRoleRect = castRole.getBoundingClientRect()
+      const castNameRect = castName.getBoundingClientRect()
+      const crewSection = requireTarget("movie-crew-section", sectionByHeading("Crew"))
+      const crewLink = requireTarget("movie-crew-link", crewSection.querySelector('a[aria-label^="Find titles with "]'))
+      const crewRole = requireTarget("movie-crew-role", crewLink.querySelector(".text-muted-foreground"))
+      const crewLinkRect = crewLink.getBoundingClientRect()
+      const crewRoleRect = crewRole.getBoundingClientRect()
       return [
         readText("movie-cast-name", castName, castLinkRect.right + 12, (castNameRect.top + castNameRect.bottom) / 2),
         readText("movie-cast-role", castRole, castLinkRect.right + 12, (castRoleRect.top + castRoleRect.bottom) / 2),
@@ -253,17 +303,18 @@ export default async function detailBackdropContrast(ctx) {
     await ctx.find({ role: "list", name: "Seasons" }, { timeout: 30000 })
     await ctx.find({ role: "heading", name: "Episodes" }, { timeout: 30000 })
     await ctx.find({ css: 'a[href^="/item/"]:has(> span.tabular-nums)' }, { nth: 0, timeout: 30000 })
+    await ctx.until(`Boolean(document.querySelector('ul[aria-label="Seasons"] button[aria-pressed="false"]'))`, "an unselected season button", 30000)
     await waitForDetailReady(ctx)
     await ctx.park()
 
     const seriesHeroPng = await ctx.screenshot("03-series-hero", { settle: 400 })
     const seriesHeroTargets = await measureTargetsInPage(ctx, `
-      const factsRow = document.querySelector(".detail-page header .data-value")
-      const factSpan = factsRow?.querySelector("span")
-      const factLast = factsRow?.lastElementChild
-      const factLastRect = factLast?.getBoundingClientRect()
-      const overview = [...document.querySelectorAll(".detail-page header p")].find((node) => node.textContent.trim().length > 40)
-      const overviewRect = overview?.getBoundingClientRect()
+      const factsRow = requireTarget("series-hero-facts-row", document.querySelector(".detail-page header .data-value"))
+      const factSpan = requireTarget("series-hero-facts", factsRow.querySelector("span"))
+      const factLast = requireTarget("series-hero-facts-end", factsRow.lastElementChild)
+      const factLastRect = factLast.getBoundingClientRect()
+      const overview = requireTarget("series-hero-overview", [...document.querySelectorAll(".detail-page header p")].find((node) => node.textContent.trim().length > 40))
+      const overviewRect = overview.getBoundingClientRect()
       return [
         readText("series-hero-facts", factSpan, Math.min(factLastRect.right + 20, innerWidth - 40), (factLastRect.top + factLastRect.bottom) / 2),
         readText("series-hero-overview", overview, Math.min(overviewRect.right + 24, innerWidth - 40), overviewRect.top + 12),
@@ -275,19 +326,24 @@ export default async function detailBackdropContrast(ctx) {
     await ctx.park()
     const seriesEpisodesPng = await ctx.screenshot("04-series-episodes", { settle: 400 })
     const seriesEpisodesTargets = await measureTargetsInPage(ctx, `
-      const seasonButton = document.querySelector('ul[aria-label="Seasons"] button')
-      const seasonLabel = seasonButton?.querySelector(".data-value")
-      const seasonButtonRect = seasonButton?.getBoundingClientRect()
-      const seasonLabelRect = seasonLabel?.getBoundingClientRect()
-      const episodeTitle = document.querySelector('a[href^="/item/"]:has(> span.tabular-nums)')
-      const episodeItem = episodeTitle?.closest("li")
-      const episodeMeta = episodeItem?.querySelector(".data-value")
-      const episodeRuntime = episodeMeta?.lastElementChild
-      const episodeItemRect = episodeItem?.getBoundingClientRect()
-      const episodeTitleRect = episodeTitle?.getBoundingClientRect()
-      const episodeRuntimeRect = episodeRuntime?.getBoundingClientRect()
+      const selectedSeasonButton = requireTarget("series-season-selected", document.querySelector('ul[aria-label="Seasons"] button[aria-pressed="true"]'))
+      const selectedSeasonLabel = requireTarget("series-season-selected-label", selectedSeasonButton.querySelector(".data-value"))
+      const unselectedSeasonButton = requireTarget("series-season-unselected", document.querySelector('ul[aria-label="Seasons"] button[aria-pressed="false"]'))
+      const unselectedSeasonLabel = requireTarget("series-season-unselected-label", unselectedSeasonButton.querySelector(".data-value"))
+      const unselectedSeasonButtonRect = unselectedSeasonButton.getBoundingClientRect()
+      const selectedSeasonLabelRect = selectedSeasonLabel.getBoundingClientRect()
+      const unselectedSeasonLabelRect = unselectedSeasonLabel.getBoundingClientRect()
+      const episodeTitle = requireTarget("series-episode-title", document.querySelector('a[href^="/item/"]:has(> span.tabular-nums)'))
+      const episodeItem = requireTarget("series-episode-item", episodeTitle.closest("li"))
+      const episodeMeta = requireTarget("series-episode-meta-row", episodeItem.querySelector(".data-value"))
+      const episodeRuntime = requireTarget("series-episode-meta", episodeMeta.lastElementChild)
+      const episodeItemRect = episodeItem.getBoundingClientRect()
+      const episodeTitleRect = episodeTitle.getBoundingClientRect()
+      const episodeRuntimeRect = episodeRuntime.getBoundingClientRect()
+      const seasonSampleX = Math.min(unselectedSeasonButtonRect.right + 20, innerWidth - 40)
       return [
-        readText("series-season-label", seasonLabel, seasonButtonRect.right + 20, (seasonLabelRect.top + seasonLabelRect.bottom) / 2),
+        readText("series-season-selected-label", selectedSeasonLabel, seasonSampleX, (selectedSeasonLabelRect.top + selectedSeasonLabelRect.bottom) / 2),
+        readText("series-season-unselected-label", unselectedSeasonLabel, seasonSampleX, (unselectedSeasonLabelRect.top + unselectedSeasonLabelRect.bottom) / 2),
         readText("series-episode-title", episodeTitle, episodeItemRect.right + 9, (episodeTitleRect.top + episodeTitleRect.bottom) / 2),
         readText("series-episode-meta", episodeRuntime, episodeRuntimeRect.right + 24, (episodeRuntimeRect.top + episodeRuntimeRect.bottom) / 2),
       ]
