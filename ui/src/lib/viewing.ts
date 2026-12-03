@@ -9,7 +9,7 @@ export const DEFAULT_VIEWING: ViewingSettings = {
   spoilerProtection: false, nextEpisode: "auto", countdownSeconds: 10, episodeLimit: 0,
   audioLanguages: [], subtitleLanguages: [], preferOriginalAudio: false, subtitleMode: "server",
   resumeRewindSeconds: 0, textScale: 100, posterSize: 168, previewDelayMs: 550,
-  startupDestination: "home", rememberFilters: false, hideWatched: false,
+  startupDestination: "home", rememberFilters: true, hideWatched: false,
 }
 
 export function useViewing() {

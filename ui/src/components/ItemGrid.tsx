@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { LibraryBig } from "lucide-react"
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useState, type Ref } from "react"
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useState, type ReactNode, type Ref } from "react"
 import { MediaCard } from "@/components/MediaCard"
 import { PageEmptyState, PageErrorState } from "@/components/PageHeader"
 import { Button } from "@/components/ui/button"
@@ -68,6 +68,7 @@ export interface ItemGridProps {
   scroller: HTMLElement | null
   onTotal?: (total: number | null) => void
   empty?: string
+  emptyAction?: ReactNode
   emptyIsPending?: boolean
   ref?: Ref<ItemGridHandle>
 }
@@ -77,6 +78,7 @@ export function ItemGrid({
   scroller,
   onTotal,
   empty,
+  emptyAction,
   emptyIsPending = false,
   ref,
 }: ItemGridProps) {
@@ -152,6 +154,7 @@ export function ItemGrid({
           icon={<LibraryBig className="size-6" />}
           title={t("itemGrid.emptyTitle")}
           description={emptyMessage}
+          action={emptyAction}
         />
       ) : (
         <div data-item-grid-canvas className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>

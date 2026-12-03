@@ -23,7 +23,7 @@ function viewing(overrides = {}) {
     posterSize: 168,
     previewDelayMs: 550,
     startupDestination: "home",
-    rememberFilters: false,
+    rememberFilters: true,
     hideWatched: false,
     ...overrides,
   }

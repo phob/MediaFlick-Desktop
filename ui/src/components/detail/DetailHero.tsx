@@ -15,7 +15,7 @@ import {
 } from "@/lib/api"
 import { formatCommunityRating, formatRuntime, formatYearOnly } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
-import { facetRoute } from "@/lib/libraries"
+import { EPHEMERAL_LIBRARY_STATE, facetRoute } from "@/lib/libraries"
 import type { DetailNavigationState } from "@/lib/navigation"
 
 function Breadcrumb({ item, navigationState }: { item: ItemDetail; navigationState: DetailNavigationState }) {
@@ -140,6 +140,7 @@ export function DetailHero({
       genres={item.genres.map((genre) => ({
         label: genre,
         to: facetRoute("genre", genre, item),
+        state: EPHEMERAL_LIBRARY_STATE,
       }))}
       overview={
         aboutPending ? (

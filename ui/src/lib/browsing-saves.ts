@@ -39,21 +39,59 @@ export function createLatestSaveQueue<T>(save: (value: T) => Promise<void>) {
   }
 }
 
-const queues = new Map<string, (entry: LatestSaveEntry<string>) => void>()
-
-export function saveBrowsingOrdered(
-  account: string,
-  page: BrowsingPage,
-  route: string,
-  callbacks: { onSettled?: () => void; onError?: (error: Error) => void } = {},
+export function createAccountBrowsingSaver(
+  save: (account: string, page: BrowsingPage, route: string) => Promise<void>,
 ) {
-  const key = `${account}\0${page}`
-  let enqueue = queues.get(key)
-  if (!enqueue) {
-    enqueue = createLatestSaveQueue<string>(async (nextRoute) => {
-      await api.saveBrowsing(page, nextRoute, account)
-    })
-    queues.set(key, enqueue)
+  const queues = new Map<string, (entry: LatestSaveEntry<string>) => void>()
+  const accounts = new Map<string, { active: Set<BrowsingPage>; sync: Set<() => void> }>()
+
+  const accountState = (account: string) => {
+    let state = accounts.get(account)
+    if (!state) {
+      state = { active: new Set(), sync: new Set() }
+      accounts.set(account, state)
+    }
+    return state
   }
-  enqueue({ value: route, ...callbacks })
+
+  const finishPage = (account: string, page: BrowsingPage, sync?: () => void) => {
+    const state = accounts.get(account)
+    if (!state) {
+      sync?.()
+      return
+    }
+    state.active.delete(page)
+    if (sync) state.sync.add(sync)
+    if (state.active.size === 0) {
+      accounts.delete(account)
+      for (const run of state.sync) run()
+    }
+  }
+
+  return (
+    account: string,
+    page: BrowsingPage,
+    route: string,
+    callbacks: { onSettled?: () => void; onError?: (error: Error) => void } = {},
+  ) => {
+    const key = `${account}\0${page}`
+    let enqueue = queues.get(key)
+    if (!enqueue) {
+      enqueue = createLatestSaveQueue<string>((nextRoute) => save(account, page, nextRoute))
+      queues.set(key, enqueue)
+    }
+    accountState(account).active.add(page)
+    enqueue({
+      value: route,
+      onSettled: () => finishPage(account, page, callbacks.onSettled),
+      onError: (error) => {
+        callbacks.onError?.(error)
+        finishPage(account, page, callbacks.onSettled)
+      },
+    })
+  }
 }
+
+export const saveBrowsingOrdered = createAccountBrowsingSaver(async (account, page, route) => {
+  await api.saveBrowsing(page, route, account)
+})

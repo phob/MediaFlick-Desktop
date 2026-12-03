@@ -46,7 +46,7 @@ import { useCompanionCapabilities } from "@/lib/companion"
 import { api } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
 import { useI18n, useT, type TranslationKey } from "@/lib/i18n"
-import { libraryIcon, libraryIdFromPath, libraryPath } from "@/lib/libraries"
+import { browsingKey, libraryIcon, libraryIdFromPath, libraryPath, rememberedLibraryPath } from "@/lib/libraries"
 import { useLocalDate } from "@/lib/local-date"
 import { isSidebarRouteActive, librarySearchFromLocation, readDetailNavigationState } from "@/lib/navigation"
 import {
@@ -58,7 +58,9 @@ import { useItem } from "@/lib/item-queries"
 import { useLibraries } from "@/lib/library-queries"
 import { accountKey, useLogout, useStatus, useSyncProgress } from "@/lib/session-queries"
 import { useGuardedAction, type GuardedActionCopy } from "@/lib/settings-drafts"
+import { useBrowsing } from "@/lib/settings-queries"
 import { syncFailureCopy } from "@/lib/sync-failure"
+import { useViewing } from "@/lib/viewing"
 
 const NAV: ReadonlyArray<{ key: "home" | "favorites"; titleKey: TranslationKey; to: string; icon: typeof House }> = [
   { key: "home", titleKey: "sidebar.nav.home", to: "/", icon: House },
@@ -290,6 +292,8 @@ export function AppSidebar({ onUserMenuOpenChange, ...props }: AppSidebarProps =
   }
   const detail = useItem(detailId)
   const libraries = useLibraries()
+  const viewing = useViewing()
+  const browsing = useBrowsing()
   const detailOrigin = readDetailNavigationState(location.state)
   const originUrl = detailOrigin?.from.startsWith("/library")
     ? new URL(detailOrigin.from, "https://mediaflick.invalid")
@@ -423,6 +427,9 @@ export function AppSidebar({ onUserMenuOpenChange, ...props }: AppSidebarProps =
               {libraries.data?.known
                 ? libraries.data.libraries.map((library) => {
                     const Icon = libraryIcon(library.kind)
+                    const destination = viewing.data?.rememberFilters
+                      ? rememberedLibraryPath(library.id, browsing.data?.[browsingKey(library.id)])
+                      : libraryPath(library.id)
                     return (
                       <SidebarMenuItem key={library.id}>
                         <SidebarMenuButton
@@ -430,7 +437,7 @@ export function AppSidebar({ onUserMenuOpenChange, ...props }: AppSidebarProps =
                           isActive={activeLibraryId === library.id}
                           tooltip={library.name}
                         >
-                          <Link to={libraryPath(library.id)}>
+                          <Link to={destination}>
                             <Icon />
                             <span>{library.name}</span>
                           </Link>

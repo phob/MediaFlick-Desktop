@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import type { BookItemDetail, GenericItemDetail, ItemAbout, ItemDetail } from "@/lib/api"
 import { formatDate } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
-import { facetRoute } from "@/lib/libraries"
+import { EPHEMERAL_LIBRARY_STATE, facetRoute } from "@/lib/libraries"
 
 export function DetailFacts({ item, about }: { item: ItemDetail | GenericItemDetail | BookItemDetail; about?: ItemAbout }) {
   const { locale, t, tPlural } = useI18n()
@@ -24,7 +24,7 @@ export function DetailFacts({ item, about }: { item: ItemDetail | GenericItemDet
             ? studios.map((studio, index) => (
                 <span key={studio}>
                   {index > 0 && ", "}
-                  <Link to={facetRoute("studio", studio, title)} className="hover:underline">
+                  <Link to={facetRoute("studio", studio, title)} state={EPHEMERAL_LIBRARY_STATE} className="hover:underline">
                     {studio}
                   </Link>
                 </span>
@@ -45,7 +45,7 @@ export function DetailFacts({ item, about }: { item: ItemDetail | GenericItemDet
             <div className="flex flex-wrap gap-1.5">
               {tags.map((tag) => (
                 <Badge key={tag} variant="outline" asChild className="border-border font-normal hover:bg-secondary/70">
-                  <Link to={facetRoute("tag", tag, title)}>{tag}</Link>
+                  <Link to={facetRoute("tag", tag, title)} state={EPHEMERAL_LIBRARY_STATE}>{tag}</Link>
                 </Badge>
               ))}
             </div>

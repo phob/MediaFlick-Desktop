@@ -2,6 +2,7 @@ import { Fragment, useState, type ReactNode } from "react"
 import { Link, type To } from "react-router-dom"
 import { DetailBackLink } from "@/components/detail/DetailPrimitives"
 import { Badge } from "@/components/ui/badge"
+import type { LibraryNavigationState } from "@/lib/libraries"
 import { cn } from "@/lib/utils"
 
 export type HeroArtworkAspect = "poster" | "square" | "still"
@@ -22,6 +23,7 @@ const ARTWORK_FRAME: Record<HeroArtworkAspect, string> = {
 interface HeroGenre {
   label: string
   to?: To
+  state?: LibraryNavigationState
 }
 
 export function DetailHeroLayout({
@@ -128,7 +130,7 @@ export function DetailHeroLayout({
                   asChild={Boolean(genre.to)}
                   className={cn(genre.to && "hover:bg-secondary/70")}
                 >
-                  {genre.to ? <Link to={genre.to}>{genre.label}</Link> : genre.label}
+                  {genre.to ? <Link to={genre.to} state={genre.state}>{genre.label}</Link> : genre.label}
                 </Badge>
               ))}
               {status}
