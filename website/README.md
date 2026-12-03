@@ -28,10 +28,7 @@ the Living Library's outlines appear around the part of the screen its selected
 button names and never take pointer events, and its zoom shows crops of the same
 capture (`living-*.webp`). Phones get crops of the captures instead of shrunken
 full screens (`*-mobile.webp`, through `<picture>`). `just website-encode` cuts both from the encoded captures; nothing is redrawn.
-The hero Tour steps through five real high-resolution captures (Living Library,
-Release Timeline, Ratings & Details, Instant Search, Built-in Player), and each
-recording lives in one place: the player in Playback, search and the hover card
-in Browsing.
+The hero opens with a continuous, autoplaying 16:10 introduction video (`intro.webm` / `intro.mp4`) recorded live against the local Showcase Stack with the Companion enabled — covering Home & Releases, Living Library on *Les Vampires*, Seerr Discover & Requests, Movie Franchises, and Instant Search — paired with a five-chapter seek rail, live timecode, Restart, and Pause/Play controls below the frame. Full-size `Home` remains inspectable in the Screens gallery lightbox, and each secondary recording lives in one place: the built-in player in Playback, search and the hover card in Browsing.
 
 The page follows the app's "Signal" look, with tokens mirrored from
 `ui/src/app.css`. Type is self-hosted: Space Grotesk for headings, Inter for
@@ -77,8 +74,9 @@ static composition under `reduce` and pauses when `document.hidden` is true, and
   format chips (`EPUB`–`CBT`) bounce playfully, and monospace section kickers
   run a brief optical decode shimmer as they enter view.
 - **Hero and cards.** The headline, lede and stage rise in turn, corner
-  viewfinder ticks lock in, and cards, tiles, platform boxes and the hero stage
-  follow the mouse with spring-damped 3D tilt and specular rim light.
+  viewfinder ticks lock in, and cards, tiles and platform boxes follow the mouse
+  with spring-damped 3D tilt and specular rim light while the hero video frame
+  stays compositor-flat.
 - **Living Library (`toys.js`).** While in view and untouched, the spotlight
   cycles through its four regions every 4.5 seconds with a progress line on the
   active button; hovering or focusing pauses it and clicking stops it. A
@@ -95,18 +93,15 @@ static composition under `reduce` and pauses when `document.hidden` is true, and
   to warp past the intro with a flash confirmation (`Skipped → 2:10`), and click
   any of the four skip-mode cards (`Always skip`, `Ask me`, `Never`,
   `Don't show`) to preview its behavior live.
-- **Guided Hero Tour & recordings.** Selecting the Hero Tour runs a 17.5 s
-  (5 × 3.5 s) zero-codec interactive guided tour across five real full-size
-  `.webp` captures (`01 Living Library`, `02 Release Timeline`,
-  `03 Ratings & Details`, `04 Instant Search`, `05 Built-in Player`) inside a
-  16:10 frame (zero height jump from Home, zero overlays over screenshots). A
-  single `requestAnimationFrame` clock drives smooth crossfades, a subtle Ken
-  Burns optical glide (`--slide-p`), live tabular timecode, and the 5-stop
-  progress rail in exact lockstep; clicking the stage or Pause freezes all three
-  together, clicking any stop jumps immediately, and Restart resets to 0:00.
-  Under reduced motion, the clock and glide stay off while the 5 stop buttons
-  switch screenshots quietly. Video loops in Playback and Browsing play only
-  while in view (5% threshold) and selected, and pause when hidden.
+- **Hero introduction video & recordings.** The hero plays one continuous
+  limited-range BT.709 `yuv420p` introduction video (`intro.webm` / `intro.mp4`,
+  1-second IDR keyframes for instant chapter seeking, zero overlays over video)
+  with a five-chapter progress rail, dynamic captions, live timecode, click-to-toggle,
+  Restart, and Pause/Play controls driven directly from `video.currentTime`.
+  Under reduced motion, the video starts paused with native browser controls
+  visible while the five chapter buttons seek quietly without playing. Video
+  loops play only while in view (5% threshold) and unpaused, and pause when
+  hidden.
 
 Under reduced motion nothing moves continuously: the canvas renders static with
 zero animation frames, no beams, reveals, cycling, tilt or seek loop run, and
@@ -142,9 +137,10 @@ every request waiting for the keyring. It fails on:
 - missing or undecodable images (including every `<picture>` crop), videos
   that don't load, and self-hosted fonts that don't load
 - horizontal overflow, with JavaScript and without it
-- a hero screen that starts lower than 400px on the desktop or past 60% of the
-  phone viewport, is narrower than 85% of the desktop, isn't the capture meant
-  for that viewport, or has anything drawn over it
+- a hero video that starts lower than 400px on the desktop or past 60% of the
+  phone viewport, is narrower than 85% of the desktop, is not 16:10, fails to
+  autoplay cleanly without native controls, mentions mpv in the hero copy/title,
+  or has anything drawn over it
 - sections out of order (`top, living, companion, playback, browsing,
   desktop, screens, download`), or a header that doesn't mark the section in
   view with `aria-current="location"` (and never with an empty value)
@@ -152,12 +148,10 @@ every request waiting for the keyring. It fails on:
   "Jellyfin 12.0"
 - a tab that doesn't show its panel alone, or a tab list whose arrow keys,
   Home and End don't move the selection
-- a hero tour that doesn't start cleanly in a 16:10 frame (even when scrolled so
-  only ~25% of the stage is visible), whose progress bar, live clock or optical
-  glide doesn't advance, that doesn't auto-advance from Stop 01 to Stop 02,
-  whose Pause/Play, Restart or chapter-jump controls don't work, whose caption
-  doesn't follow the active stop, or that keeps running or leaves controls
-  visible after its tab is left
+- a hero introduction video whose `currentTime`, decoded video frames, or
+  rendered canvas pixels fail to advance across playback, that pauses while
+  still partially in view, whose Pause/Play, Restart or chapter-seek controls
+  don't work, or whose caption or clock fails to track the active chapter
 - a Living Library button that doesn't outline its part of the screen and show
   its zoom on load, hover, tap and keyboard focus
 - a built-in player recording that doesn't play in view, or External mpv rows
@@ -188,7 +182,7 @@ every request waiting for the keyring. It fails on:
 
 Pass an output directory as the first argument (default
 `build/website-check`). It receives `report.json` and the screenshots
-`desktop-hero.png`, `desktop-tour.png`, `desktop-living.png`,
+`desktop-hero.png`, `desktop-intro-chapter.png`, `desktop-living.png`,
 `desktop-companion.png`, `desktop-playback.png`, `desktop-speed.png`,
 `desktop-desktop.png`, `desktop-download.png`, `desktop-full.png`,
 `mobile-hero.png`, `mobile-full.png`, `companion-desktop.png` and

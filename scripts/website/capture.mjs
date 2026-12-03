@@ -144,7 +144,8 @@ async function record(name, action, { tail = 800 } = {}) {
   await app.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 })
   const started = Date.now() / 1000
   await sleep(300)
-  const from = (await action())?.from
+  const meta = (await action()) ?? {}
+  const from = meta.from
   await sleep(tail)
   const stopped = Date.now() / 1000
   await app.send("Page.stopScreencast")
@@ -152,7 +153,50 @@ async function record(name, action, { tail = 800 } = {}) {
   await Promise.all(writes)
   if (frames.length < 2) throw new Error(`screencast for ${name} produced ${frames.length} frames`)
   await writeFile(path.join(dir, "frames.json"), JSON.stringify({ started, stopped, from, frames }, null, 2))
-  return dir
+  return { dir, started, stopped, from, frames, meta }
+}
+
+async function smoothScroll(targetY, durationMs) {
+  await app.evaluate(`new Promise((resolve) => {
+    const scroller = document.querySelector(".content-viewport") ?? document.scrollingElement
+    if (!scroller) return resolve(false)
+    const startY = scroller.scrollTop
+    const maxY = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+    const destY = Math.max(0, Math.min(maxY, ${Number(targetY)}))
+    const delta = destY - startY
+    const duration = Math.max(1, ${Number(durationMs)})
+    const t0 = performance.now()
+    const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2)
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / duration)
+      scroller.scrollTop = startY + delta * ease(p)
+      if (p < 1) requestAnimationFrame(step)
+      else resolve(true)
+    }
+    requestAnimationFrame(step)
+  })`)
+}
+
+async function glideMouse(fromPoint, toPoint, durationMs, steps = 20) {
+  const interval = Math.max(16, Math.round(durationMs / steps))
+  for (let i = 1; i <= steps; i++) {
+    const p = i / steps
+    const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2
+    const x = Math.round(fromPoint.x + (toPoint.x - fromPoint.x) * eased)
+    const y = Math.round(fromPoint.y + (toPoint.y - fromPoint.y) * eased)
+    await app.mouse("mouseMoved", x, y)
+    await sleep(interval)
+  }
+}
+
+async function spaGo(route) {
+  await app.route(route)
+  await app.evaluate(`(() => {
+    const scroller = document.querySelector(".content-viewport")
+    if (scroller) scroller.scrollTop = 0
+    scrollTo(0, 0)
+    return true
+  })()`)
 }
 
 async function setInputValue(selector, value) {
@@ -165,6 +209,21 @@ async function setInputValue(selector, value) {
     input.dispatchEvent(new Event("change", { bubbles: true }))
     return true
   })()`)
+}
+
+async function typeControlled(selector, text, delayMs = 125) {
+  await app.waitFor(`!!document.querySelector(${JSON.stringify(selector)})`, { timeout: 10000 })
+  await app.evaluate(`document.querySelector(${JSON.stringify(selector)})?.focus(), true`)
+  for (let i = 1; i <= text.length; i++) {
+    const partial = text.slice(0, i)
+    await setInputValue(selector, partial)
+    await app.evaluate(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)})
+      if (el) el.setSelectionRange(${i}, ${i})
+      return true
+    })()`)
+    await sleep(delayMs)
+  }
 }
 
 async function signInShowcase(connection) {
@@ -254,6 +313,189 @@ async function selectHeroBillboard(preferredTitles = ["Charge", "Tears of Steel"
 }
 
 const showcaseScenes = {
+  async intro() {
+    await go("/")
+    await selectHeroBillboard(["Charge", "Tears of Steel", "Spring", "Sintel"])
+    await app.waitFor(
+      `[...document.querySelectorAll(".card-rating-readout")].some((el) => el.querySelectorAll("dd").length >= 3)`,
+      { timeout: 30000 },
+    ).catch(() => {})
+    await app.waitFor(
+      `[...document.querySelectorAll("h2, h3")].some((el) => ["Releases", "Release Timeline"].includes(el.textContent.trim()))`,
+      { timeout: 30000 },
+    )
+    const releasesOffset = await app.evaluate(`(() => {
+      const scroller = document.querySelector(".content-viewport")
+      const heading = [...document.querySelectorAll("h2, h3")].find((el) => ["Releases", "Release Timeline"].includes(el.textContent.trim()))
+      if (!scroller || !heading) return 760
+      return Math.max(0, Math.round(heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 20))
+    })()`)
+    await smoothScroll(releasesOffset, 300)
+    await settled(600)
+    await smoothScroll(0, 100)
+
+    await go("/library?kind=Series")
+    const lesVampiresHref = await linkFor("Les Vampires")
+    await go(lesVampiresHref)
+    await app.waitFor(
+      `!!document.querySelector('[role="group"][aria-label^="Arriving:"]') && !!document.querySelector('[role="group"][aria-label^="Upgrade:"]') && document.querySelectorAll('[data-ghost-season]').length >= 2`,
+      { timeout: 30000 },
+    )
+    await app.mouse("mouseMoved", 20, 620)
+    await app.waitFor(
+      `[...document.querySelectorAll("button, a, [role=button]")].some((el) => /Downloading\\s*·\\s*\\d+/.test(el.textContent ?? "") && el.getBoundingClientRect().width > 120)`,
+      { timeout: 15000 },
+    ).catch(() => {})
+    await smoothScroll(240, 200)
+    await settled(600)
+    await park()
+
+    await go("/discover")
+    await smoothScroll(220, 200)
+    await settled(600)
+
+    await go("/requests")
+    await app.waitFor(`document.querySelectorAll("main li").length >= 5`, { timeout: 30000 })
+    await smoothScroll(180, 200)
+    await settled(600)
+
+    await go("/collections/franchises")
+    await app.waitFor(`document.querySelectorAll("article.catalog-card").length >= 5`, { timeout: 45000 })
+    const franchiseDetailHref = await app.evaluate(`(() => {
+      const links = [...document.querySelectorAll('a[href^="/collections/franchises/"]')]
+      const keaton = links.find((a) => (a.textContent ?? "").includes("Buster Keaton"))
+      return (keaton ?? links[0])?.getAttribute("href") ?? ""
+    })()`)
+    await settled(600)
+    if (franchiseDetailHref) {
+      await go(franchiseDetailHref)
+      await app.waitFor(`!!document.querySelector("[data-collection-owned-card]")`, { timeout: 30000 }).catch(() => {})
+      await smoothScroll(160, 200)
+      await settled(600)
+    }
+
+    const searchInput = `input[aria-label="Search the library"]`
+    await go("/library?search=the%20great")
+    await app.waitFor(`document.body.innerText.includes("The Great Gabbo")`, { timeout: 15000 }).catch(() => {})
+    await settled(500)
+
+    await go("/")
+    await selectHeroBillboard(["Charge", "Tears of Steel", "Spring", "Sintel"])
+    await app.waitFor(
+      `[...document.querySelectorAll(".card-rating-readout")].some((el) => el.querySelectorAll("dd").length >= 3)`,
+      { timeout: 30000 },
+    ).catch(() => {})
+    await park()
+    await settled(900)
+
+    const marks = []
+    const mark = (id, num, label, caption) => {
+      marks.push({ id, num, label, caption, absStart: Date.now() / 1000 })
+    }
+
+    const recorded = await record("intro", async () => {
+      const from = Date.now() / 1000
+      mark("home", "01", "Home & Releases", "Home with multi-source ratings and a release timeline anchored on today.")
+      await sleep(150)
+      await smoothScroll(releasesOffset, 2200)
+      await sleep(450)
+      const releaseTarget = await app.evaluate(`(() => {
+        const heading = [...document.querySelectorAll("h2, h3")].find((el) => ["Releases", "Release Timeline"].includes(el.textContent.trim()))
+        const section = heading?.closest("section")
+        const cards = section ? [...section.querySelectorAll("a, article")] : []
+        const card = cards[3] ?? cards[2] ?? cards[0]
+        if (!card) return null
+        const r = card.getBoundingClientRect()
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
+      })()`)
+      if (releaseTarget) {
+        await glideMouse({ x: 900, y: 260 }, releaseTarget, 600)
+        await sleep(1250)
+        await park()
+        await sleep(250)
+      } else {
+        await sleep(1900)
+      }
+
+      mark("living", "02", "Living Library", "Living Library on Les Vampires — arriving episodes, live upgrade progress, ghost seasons and Downloading · 7.")
+      await spaGo(lesVampiresHref)
+      await app.waitFor(
+        `!!document.querySelector('[role="group"][aria-label^="Arriving:"]')`,
+        { timeout: 10000 },
+      ).catch(() => {})
+      await sleep(1100)
+      await glideMouse({ x: 420, y: 380 }, { x: 20, y: 620 }, 600)
+      await sleep(950)
+      await smoothScroll(240, 1100)
+      await sleep(1200)
+      await park()
+      await sleep(250)
+
+      mark("discover", "03", "Discover & Requests", "Seerr Discover and live request states — Downloading, In cinemas, Searching, Awaiting episodes and Unreleased.")
+      await spaGo("/discover")
+      await sleep(400)
+      await smoothScroll(220, 1050)
+      const discoverCard = await app.center("main a, main article")
+      if (discoverCard) await glideMouse({ x: 900, y: 300 }, discoverCard, 500)
+      await sleep(400)
+      await park()
+      await spaGo("/requests")
+      await sleep(650)
+      await smoothScroll(180, 1000)
+      await sleep(900)
+
+      mark("franchises", "04", "Movie Franchises", "TMDB movie franchises split into owned and missing titles, with Request on each gap.")
+      await spaGo("/collections/franchises")
+      await sleep(1050)
+      const keatonCard = await app.evaluate(`(() => {
+        const link = [...document.querySelectorAll('a[href^="/collections/franchises/"]')].find((a) => (a.textContent ?? "").includes("Buster Keaton"))
+        if (!link) return null
+        const r = link.getBoundingClientRect()
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
+      })()`)
+      if (keatonCard) {
+        await glideMouse({ x: 760, y: 380 }, keatonCard, 500)
+        await sleep(300)
+      }
+      if (franchiseDetailHref) {
+        await spaGo(franchiseDetailHref)
+        await sleep(650)
+        await smoothScroll(140, 850)
+        await sleep(850)
+      } else {
+        await smoothScroll(200, 1000)
+        await sleep(900)
+      }
+      await park()
+
+      mark("search", "05", "Instant Search", "Local SQLite search matches titles, original titles and genres as you type.")
+      await spaGo("/")
+      await app.waitFor(`!!document.querySelector(${JSON.stringify(searchInput)})`, { timeout: 5000 })
+      await sleep(300)
+      await typeControlled(searchInput, "the great", 125)
+      await app.waitFor(`document.body.innerText.includes("The Great Gabbo")`, { timeout: 6000 }).catch(() => {})
+      await park()
+      await sleep(1400)
+      await app.evaluate("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+      return { from }
+    }, { tail: 150 })
+
+    const start = recorded.from
+    const trimmed = recorded.frames.filter((frame, index) => (recorded.frames[index + 1]?.time ?? recorded.stopped) > start)
+    const totalDuration = trimmed.reduce(
+      (sum, frame, index) => sum + Math.max(1 / 60, (trimmed[index + 1]?.time ?? recorded.stopped) - Math.max(frame.time, start)),
+      0,
+    )
+    const round2 = (value) => Math.round(value * 100) / 100
+    const chapters = marks.map((entry, index) => {
+      const chStart = index === 0 ? 0 : round2(Math.max(0, entry.absStart - start))
+      const chEnd = index === marks.length - 1 ? round2(totalDuration) : round2(Math.max(chStart + 0.1, marks[index + 1].absStart - start))
+      return { id: entry.id, num: entry.num, label: entry.label, caption: entry.caption, start: chStart, end: chEnd }
+    })
+    await writeFile(path.join(recorded.dir, "chapters.json"), JSON.stringify(chapters, null, 2))
+    await spaGo("/")
+    return { recording: recorded.dir, duration: round2(totalDuration), chapters }
+  },
   async "home-full"() {
     await go("/")
     await selectHeroBillboard(["Charge", "Tears of Steel", "Spring", "Sintel"])
@@ -430,7 +672,7 @@ const showcaseScenes = {
     await go("/")
     await park()
     const input = `input[aria-label="Search the library"]`
-    const recording = await record("search", async () => {
+    const recorded = await record("search", async () => {
       await app.mouse("mouseMoved", 640, 420)
       await sleep(500)
       await app.type(input, "the great", { delay: 140 })
@@ -438,7 +680,7 @@ const showcaseScenes = {
       await park()
       await sleep(1600)
     })
-    const result = { still: await still("search"), recording }
+    const result = { still: await still("search"), recording: recorded.dir }
     await app.route("/")
     return result
   },
@@ -449,7 +691,7 @@ const showcaseScenes = {
     await app.waitFor(`!!document.querySelector(${JSON.stringify(card)})`, { timeout: 30000 })
     await app.evaluate(`document.querySelector(${JSON.stringify(card)}).scrollIntoView({ block: "center" }), true`)
     await settled(900)
-    const recording = await record("home-hover", async () => {
+    const recorded = await record("home-hover", async () => {
       await app.hover(card)
       await sleep(1300)
       const from = Date.now() / 1000
@@ -460,7 +702,7 @@ const showcaseScenes = {
       await sleep(2600)
       return { from }
     }, { tail: 0 })
-    return { still: await still("home-hover"), recording }
+    return { still: await still("home-hover"), recording: recorded.dir }
   },
 }
 

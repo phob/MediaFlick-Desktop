@@ -92,49 +92,8 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
 .frame-ticks:hover::before { inset: -9px; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--primary) 65%, transparent)); }
 
 .frame-hero { position: relative; }
-.frame-hero::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 2;
-  opacity: 0;
-  background: radial-gradient(620px circle at var(--glare-x, 50%) var(--glare-y, 35%), color-mix(in srgb, var(--primary) 11%, rgb(255 255 255 / 5%)), transparent 60%);
-  transition: opacity 320ms var(--ease-out);
-}
-.frame-hero[data-tilting]::after { opacity: 1; }
-.stage[data-stage-view="tour"] .frame-hero::after { opacity: 0; }
 
-.frame-tour {
-  aspect-ratio: 16 / 10;
-  background: #000;
-}
-
-.motion [data-tour-stage] { cursor: pointer; }
-
-.tour-slide {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top center;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 320ms var(--ease-out);
-}
-
-.tour-slide-contain {
-  object-fit: contain;
-  object-position: center;
-  background: #000;
-}
-
-.tour-slide[data-active] {
-  opacity: 1;
-  z-index: 1;
-}
+.motion #intro-video { cursor: pointer; }
 
 .tour-actions {
   display: inline-flex;
@@ -734,11 +693,6 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
     will-change: transform;
   }
 
-  .frame-hero[data-tilting] {
-    transform: perspective(1600px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateY(var(--lift, 0px));
-    will-change: transform;
-  }
-
   .hero h1 { animation: enter 700ms var(--ease-out) both; }
   .hero-row { animation: enter 700ms 120ms var(--ease-out) both; }
   .hero .stage { animation: enter-stage 800ms 220ms var(--ease-out) both; }
@@ -787,15 +741,6 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
   .states li:nth-child(2)::before { animation-delay: -0.8s; }
 
   .tour-time[data-tour-state="playing"]::before { animation: status 1.8s ease-in-out infinite; }
-  .tour-slide[data-tour-slide="living"] { --kb-x: -1.4%; --kb-y: -0.6%; }
-  .tour-slide[data-tour-slide="timeline"] { --kb-x: 1.4%; --kb-y: -0.5%; }
-  .tour-slide[data-tour-slide="details"] { --kb-x: -1.1%; --kb-y: 0.7%; }
-  .tour-slide[data-tour-slide="search"] { --kb-x: 1.2%; --kb-y: -0.7%; }
-  .tour-slide[data-tour-slide="player"] { --kb-x: -0.8%; --kb-y: 0.5%; }
-  .tour-slide[data-active] {
-    transform: scale(calc(1 + var(--slide-p, 0) * 0.048)) translate3d(calc(var(--slide-p, 0) * var(--kb-x, -1.2%)), calc(var(--slide-p, 0) * var(--kb-y, -0.6%)), 0);
-    will-change: transform, opacity;
-  }
 
   [role="tabpanel"]:not([hidden]) { animation: panel-in 420ms var(--ease-out) both; }
 

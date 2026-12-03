@@ -218,34 +218,46 @@ try {
 
     result.hero = await page.evaluate(`(async () => {
       await document.fonts.ready
-      const frame = document.querySelector(".frame-hero")
-      const image = frame.querySelector("#stage-home img")
-      const rect = image.getBoundingClientRect()
+      const video = document.getElementById("intro-video")
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      for (let i = 0; i < 30 && (video.readyState < 2 || video.paused || video.videoWidth === 0); i++) await wait(150)
+      const rect = video.getBoundingClientRect()
       const visibleBottom = Math.min(rect.bottom, innerHeight) - 4
       const points = []
       for (const fx of [0.05, 0.5, 0.95]) for (const fy of [0.1, 0.5, 0.9]) {
         const y = rect.top + 4 + (visibleBottom - rect.top - 4) * fy
         if (y > rect.top && y < innerHeight) points.push([rect.left + rect.width * fx, y])
       }
-      const occluded = points.filter(([x, y]) => document.elementFromPoint(x, y) !== image).map(([x, y]) => { const hit = document.elementFromPoint(x, y); return hit ? hit.tagName + "." + hit.className : "none" })
+      const occluded = points.filter(([x, y]) => document.elementFromPoint(x, y) !== video).map(([x, y]) => { const hit = document.elementFromPoint(x, y); return hit ? hit.tagName + "." + hit.className : "none" })
       const primary = document.querySelector("[data-download-primary]")
       return {
+        title: document.title,
         headline: document.querySelector("h1").textContent.trim(),
+        lede: document.querySelector(".hero-lede").textContent.trim(),
         stageTop: Math.round(rect.top),
         stageWidth: Math.round(rect.width),
-        imageSource: image.currentSrc,
+        ratio: Math.round((rect.width / Math.max(1, rect.height)) * 100) / 100,
+        video: {
+          src: video.currentSrc,
+          width: video.videoWidth,
+          height: video.videoHeight,
+          readyState: video.readyState,
+          paused: video.paused,
+          controls: video.controls,
+        },
         occluded,
         fonts: [...document.fonts].filter((face) => face.status === "loaded").map((face) => face.family.replaceAll('"', "")),
         cta: { label: primary.querySelector("[data-download-label]").textContent, href: primary.getAttribute("href"), version: primary.querySelector("[data-release-version]").textContent },
       }
     })()`)
     const hero = result.hero
-    if (!metrics.mobile && hero.stageTop > 400) fail(name, `hero screen starts at ${hero.stageTop}px on a ${metrics.height}px viewport`)
-    if (metrics.mobile && hero.stageTop > metrics.height * 0.6) fail(name, `hero screen starts at ${hero.stageTop}px on a ${metrics.height}px phone`)
-    if (!metrics.mobile && hero.stageWidth < metrics.width * 0.85) fail(name, `hero screen is only ${hero.stageWidth}px wide`)
-    const heroImage = metrics.mobile ? "/media/home-full-mobile.webp" : "/media/home-full.webp"
-    if (!new URL(hero.imageSource).pathname.endsWith(heroImage)) fail(name, `hero shows ${hero.imageSource}, expected ${heroImage}`)
-    if (hero.occluded.length) fail(name, `hero screenshot is covered by ${hero.occluded.join(", ")}`)
+    if (!metrics.mobile && hero.stageTop > 400) fail(name, `hero video starts at ${hero.stageTop}px on a ${metrics.height}px viewport`)
+    if (metrics.mobile && hero.stageTop > metrics.height * 0.6) fail(name, `hero video starts at ${hero.stageTop}px on a ${metrics.height}px phone`)
+    if (!metrics.mobile && hero.stageWidth < metrics.width * 0.85) fail(name, `hero video is only ${hero.stageWidth}px wide`)
+    if (Math.abs(hero.ratio - 1.6) > 0.03) fail(name, `hero video frame is ${hero.ratio}:1, not 16:10`)
+    if (hero.video.width < 1280 || hero.video.readyState < 2 || hero.video.paused || hero.video.controls) fail(name, `hero intro video is not playing cleanly on load: ${JSON.stringify(hero.video)}`)
+    if (/\bmpv\b/i.test(hero.title) || /\bmpv\b/i.test(hero.headline) || /\bmpv\b/i.test(hero.lede)) fail(name, `hero copy mentions mpv: ${JSON.stringify({ title: hero.title, headline: hero.headline, lede: hero.lede })}`)
+    if (hero.occluded.length) fail(name, `hero video is covered by ${hero.occluded.join(", ")}`)
     for (const family of FONT_FAMILIES) if (!hero.fonts.includes(family)) fail(name, `font ${family} did not load (loaded: ${hero.fonts.join(", ")})`)
     if (hero.cta.label !== EXPECTED_CTA.label || hero.cta.href !== EXPECTED_CTA.href || hero.cta.version !== RELEASE_TAG) fail(name, `hero download button did not follow the platform and release: ${JSON.stringify(hero.cta)}, expected ${JSON.stringify(EXPECTED_CTA)}`)
     await capture(`${name}-hero.png`, metrics)
@@ -381,7 +393,7 @@ try {
       await page.evaluate("scrollBy(0, 40)")
       await sleep(550)
       const state = await page.evaluate(`({
-        current: [...document.querySelectorAll("[aria-current]")].map((element) => element.getAttribute("href") + "=" + element.getAttribute("aria-current")),
+        current: [...document.querySelectorAll(".chrome [aria-current]")].map((element) => element.getAttribute("href") + "=" + element.getAttribute("aria-current")),
         ink: (() => {
           const nav = document.querySelector(".chrome-nav")
           if (getComputedStyle(nav).display === "none") return null
@@ -435,152 +447,142 @@ try {
     }
     await page.evaluate("document.activeElement?.blur()")
 
-    step(`${name}: interactive 5-stop tour and controls`)
+    step(`${name}: hero intro video motion and chapters`)
     await page.evaluate(`(() => {
-      const frame = document.querySelector(".frame-hero")
-      const top = frame.getBoundingClientRect().top + scrollY
-      scrollTo({ top: Math.round(top + frame.offsetHeight * 0.75), behavior: "instant" })
+      const video = document.getElementById("intro-video")
+      const rect = video.getBoundingClientRect()
+      scrollTo({ top: Math.round(rect.top + scrollY + rect.height * 0.72), behavior: "instant" })
     })()`)
-    await sleep(300)
-    await page.evaluate(`document.getElementById("stage-tab-tour").click()`)
-    await sleep(480)
-    result.tour = await page.evaluate(`(async () => {
+    await sleep(350)
+    const partialScrollPlaying = await page.evaluate(`(() => {
+      const video = document.getElementById("intro-video")
+      return Boolean(video && !video.paused)
+    })()`)
+    await page.evaluate(`document.querySelector(".frame-hero").scrollIntoView({ block: "center", behavior: "instant" })`)
+    await sleep(350)
+    result.intro = await page.evaluate(`(async () => {
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-      const waitVisible = async (el) => {
-        for (let i = 0; i < 12 && getComputedStyle(el).opacity !== "1"; i++) await wait(100)
-        return getComputedStyle(el).opacity
-      }
-      const stageEl = document.querySelector("[data-tour-stage]")
+      const video = document.getElementById("intro-video")
       const toggle = document.querySelector("[data-tour-toggle]")
       const restart = document.querySelector("[data-tour-restart]")
       const actions = document.querySelector("[data-tour-actions]")
       const timeEl = document.querySelector("[data-tour-time]")
       const rail = document.querySelector("[data-tour-rail]")
-      const tourCap = document.querySelector('[data-caption-for="tour"]')
-      const livingSlide = document.querySelector('[data-tour-slide="living"]')
-      const livingBtn = document.querySelector('[data-tour-chapter="living"]')
-      const box = stageEl.getBoundingClientRect()
-      const caption = () => [...document.querySelectorAll("[data-caption-for]")].filter((element) => !element.hidden).map((element) => element.dataset.captionFor)
-      const chBefore = parseFloat(livingBtn.style.getPropertyValue("--ch-p") || "0")
-      const transformBefore = getComputedStyle(livingSlide).transform
-      const clockBefore = timeEl?.textContent.trim() ?? ""
-      await wait(900)
-      const chAfter = parseFloat(livingBtn.style.getPropertyValue("--ch-p") || "0")
-      const transformAfter = getComputedStyle(livingSlide).transform
-      const clockAfter = timeEl?.textContent.trim() ?? ""
-      const before = {
+      const captionEl = document.querySelector("[data-intro-caption]")
+      const canvas = document.createElement("canvas")
+      canvas.width = 96
+      canvas.height = 60
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })
+      const pixelHash = () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height)
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+        let nonZero = 0
+        let hash = 2166136261
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i], g = data[i + 1], b = data[i + 2]
+          if (r || g || b) nonZero++
+          hash = Math.imul(hash ^ ((r << 16) | (g << 8) | b), 16777619) >>> 0
+        }
+        return nonZero === 0 ? "blank" : hash.toString(16)
+      }
+      restart?.click()
+      await wait(300)
+      const timeA = video.currentTime
+      const framesA = video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0
+      const hashA = pixelHash()
+      await wait(1100)
+      const timeB = video.currentTime
+      const framesB = video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0
+      const hashB = pixelHash()
+      const playback = {
+        timeA: Math.round(timeA * 100) / 100,
+        timeB: Math.round(timeB * 100) / 100,
+        framesA,
+        framesB,
+        hashA,
+        hashB,
         state: timeEl?.dataset.tourState ?? "",
-        livingOpacity: getComputedStyle(livingSlide).opacity,
-        livingDecoded: livingSlide.complete && livingSlide.naturalWidth > 0,
-        toggleVisible: !toggle?.hidden,
-        restartVisible: !restart?.hidden,
-        timeVisible: !timeEl?.hidden,
-        railVisible: !rail?.hidden,
-        actionsVisible: !actions?.hidden,
-        ratio: Math.round((box.width / box.height) * 100) / 100,
-        caption: caption(),
-        chBefore,
-        chAfter,
-        transformBefore,
-        transformAfter,
-        clockBefore,
-        clockAfter,
+        clock: timeEl?.textContent.trim() ?? "",
+        controlsVisible: !actions?.hidden && !timeEl?.hidden && !restart?.hidden && !toggle?.hidden && !rail?.hidden,
         overflow: document.documentElement.scrollWidth - innerWidth,
       }
-      await wait(2600)
-      const timelineSlide = document.querySelector('[data-tour-slide="timeline"]')
-      const timelineBtn = document.querySelector('[data-tour-chapter="timeline"]')
-      const timelineOpacity = await waitVisible(timelineSlide)
-      const advanced = {
-        current: timelineBtn?.getAttribute("aria-current"),
-        opacity: timelineOpacity,
-        decoded: timelineSlide.complete && timelineSlide.naturalWidth > 0,
-        captionText: tourCap?.textContent.trim() ?? "",
-      }
       toggle?.click()
-      await wait(120)
-      const pauseChBefore = parseFloat(timelineBtn.style.getPropertyValue("--ch-p") || "0")
-      await wait(500)
-      const pauseChAfter = parseFloat(timelineBtn.style.getPropertyValue("--ch-p") || "0")
-      const paused = {
-        state: timeEl?.dataset.tourState ?? "",
-        toggle: toggle?.textContent.trim() ?? "",
-        frozen: pauseChAfter === pauseChBefore,
-      }
-      toggle?.click()
+      await wait(180)
+      const pauseA = video.currentTime
       await wait(550)
-      const resumeChAfter = parseFloat(timelineBtn.style.getPropertyValue("--ch-p") || "0")
-      const resumed = {
+      const pauseB = video.currentTime
+      const paused = {
+        paused: video.paused,
         state: timeEl?.dataset.tourState ?? "",
         toggle: toggle?.textContent.trim() ?? "",
-        advanced: resumeChAfter > pauseChAfter + 0.05 || document.querySelector('[data-tour-chapter="details"]')?.getAttribute("aria-current") === "true",
+        frozen: Math.abs(pauseB - pauseA) < 0.05,
       }
-      const playerBtn = document.querySelector('[data-tour-chapter="player"]')
-      const playerSlide = document.querySelector('[data-tour-slide="player"]')
-      playerBtn?.click()
-      await wait(450)
-      const playerOpacity = await waitVisible(playerSlide)
-      const chapter = {
-        current: playerBtn?.getAttribute("aria-current"),
-        opacity: playerOpacity,
-        decoded: playerSlide.complete && playerSlide.naturalWidth > 0,
-        clock: timeEl?.textContent.trim() ?? "",
+      toggle?.click()
+      await wait(650)
+      const resumed = {
+        paused: video.paused,
         state: timeEl?.dataset.tourState ?? "",
-        captionText: tourCap?.textContent.trim() ?? "",
+        toggle: toggle?.textContent.trim() ?? "",
+        advanced: video.currentTime > pauseB + 0.25,
       }
-      return { before, advanced, paused, resumed, chapter }
+      const ch3Btn = document.querySelector('[data-tour-chapter="discover"]')
+      ch3Btn?.click()
+      for (let i = 0; i < 15 && (video.seeking || video.currentTime < Number(ch3Btn?.dataset.start ?? 0) - 0.5); i++) await wait(100)
+      await wait(250)
+      const ch3 = {
+        currentTime: Math.round(video.currentTime * 100) / 100,
+        start: Number(ch3Btn?.dataset.start ?? 0),
+        end: Number(ch3Btn?.dataset.end ?? 0),
+        current: ch3Btn?.getAttribute("aria-current"),
+        caption: captionEl?.textContent.trim() ?? "",
+        expectedCaption: ch3Btn?.dataset.caption ?? "",
+        clock: timeEl?.textContent.trim() ?? "",
+      }
+      return { playback, paused, resumed, ch3 }
     })()`)
+    result.intro.partialScrollPlaying = partialScrollPlaying
     if (!metrics.mobile) {
       await page.evaluate(`document.querySelector(".frame-hero").scrollIntoView({ block: "end", behavior: "instant" }), scrollBy(0, 20)`)
-      await sleep(350)
-      await capture("desktop-tour.png", metrics)
+      await sleep(300)
+      await capture("desktop-intro-chapter.png", metrics)
     }
-    const tourControls = await page.evaluate(`(async () => {
+    const introTail = await page.evaluate(`(async () => {
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-      const toggle = document.querySelector("[data-tour-toggle]")
-      const restart = document.querySelector("[data-tour-restart]")
-      const actions = document.querySelector("[data-tour-actions]")
+      const video = document.getElementById("intro-video")
+      const captionEl = document.querySelector("[data-intro-caption]")
       const timeEl = document.querySelector("[data-tour-time]")
-      const rail = document.querySelector("[data-tour-rail]")
-      const livingSlide = document.querySelector('[data-tour-slide="living"]')
-      const livingBtn = document.querySelector('[data-tour-chapter="living"]')
-      const caption = () => [...document.querySelectorAll("[data-caption-for]")].filter((element) => !element.hidden).map((element) => element.dataset.captionFor)
-      restart?.click()
-      await wait(350)
-      for (let i = 0; i < 10 && getComputedStyle(livingSlide).opacity !== "1"; i++) await wait(100)
-      const restarted = {
-        current: livingBtn?.getAttribute("aria-current"),
-        opacity: getComputedStyle(livingSlide).opacity,
-        clock: timeEl?.textContent.trim() ?? "",
-        state: timeEl?.dataset.tourState ?? "",
-      }
-      document.getElementById("stage-tab-home").click()
+      const ch5Btn = document.querySelector('[data-tour-chapter="search"]')
+      ch5Btn?.click()
+      for (let i = 0; i < 15 && (video.seeking || video.currentTime < Number(ch5Btn?.dataset.start ?? 0) - 0.5); i++) await wait(100)
       await wait(200)
-      return {
-        restarted,
-        pausedWhenHidden: timeEl?.dataset.tourState === "paused",
-        actionsHiddenOnHome: actions?.hidden ?? true,
-        toggleHiddenOnHome: toggle?.hidden ?? true,
-        restartHiddenOnHome: restart?.hidden ?? true,
-        timeHiddenOnHome: timeEl?.hidden ?? true,
-        railHiddenOnHome: rail?.hidden ?? true,
-        captionOnHome: caption(),
+      const ch5 = {
+        currentTime: Math.round(video.currentTime * 100) / 100,
+        start: Number(ch5Btn?.dataset.start ?? 0),
+        current: ch5Btn?.getAttribute("aria-current"),
+        caption: captionEl?.textContent.trim() ?? "",
+        expectedCaption: ch5Btn?.dataset.caption ?? "",
       }
+      document.querySelector("[data-tour-restart]")?.click()
+      await wait(400)
+      const restarted = {
+        currentTime: Math.round(video.currentTime * 100) / 100,
+        paused: video.paused,
+        state: timeEl?.dataset.tourState ?? "",
+        firstCurrent: document.querySelector('[data-tour-chapter="home"]')?.getAttribute("aria-current"),
+      }
+      return { ch5, restarted }
     })()`)
-    Object.assign(result.tour, tourControls)
-    const tour = result.tour
-    const chapterSec = Number((tour.chapter.clock.split("/")[0] ?? "0:00").split(":")[1] ?? 0)
-    if (tour.before.state !== "playing" || tour.before.livingOpacity !== "1" || !tour.before.livingDecoded || !tour.before.toggleVisible || !tour.before.restartVisible || !tour.before.timeVisible || !tour.before.railVisible) fail(name, `tour did not start cleanly with its controls: ${JSON.stringify(tour.before)}`)
-    if (!(tour.before.chAfter > tour.before.chBefore + 0.12) || tour.before.transformAfter === tour.before.transformBefore || tour.before.transformAfter === "none") fail(name, `tour progress or Ken Burns glide did not advance: ${JSON.stringify(tour.before)}`)
-    if (!/^\d+:\d{2}\s*\/\s*0:17$/.test(tour.before.clockAfter) || tour.before.clockAfter === "0:00 / 0:17") fail(name, `tour clock did not update: ${JSON.stringify(tour.before)}`)
-    if (tour.before.overflow > 1) fail(name, `tour rail overflowed horizontally by ${tour.before.overflow}px`)
-    if (Math.abs(tour.before.ratio - 1.6) > 0.02) fail(name, `tour frame is ${tour.before.ratio}:1, not 16:10`)
-    if (tour.advanced.current !== "true" || tour.advanced.opacity !== "1" || !tour.advanced.decoded || !tour.advanced.captionText.includes("Release timeline")) fail(name, `tour did not auto-advance to Stop 02 Release Timeline: ${JSON.stringify(tour.advanced)}`)
-    if (tour.paused.state !== "paused" || tour.paused.toggle !== "Play" || !tour.paused.frozen || tour.resumed.state !== "playing" || tour.resumed.toggle !== "Pause" || !tour.resumed.advanced) fail(name, `tour Pause/Play toggle did not freeze and resume: ${JSON.stringify({ paused: tour.paused, resumed: tour.resumed })}`)
-    if (tour.chapter.current !== "true" || tour.chapter.opacity !== "1" || !tour.chapter.decoded || chapterSec < 14 || tour.chapter.state !== "playing") fail(name, `clicking the Built-in Player stop did not jump the tour: ${JSON.stringify(tour.chapter)}`)
-    if (tour.restarted.current !== "true" || tour.restarted.opacity !== "1" || tour.restarted.state !== "playing" || !/^0:0[01]\s*\/\s*0:17$/.test(tour.restarted.clock)) fail(name, `Restart did not reset the tour to 0:00: ${JSON.stringify(tour.restarted)}`)
-    if (tour.before.caption.join() !== "tour" || tour.captionOnHome.join() !== "home") fail(name, `stage caption did not follow the tab: ${JSON.stringify(tour)}`)
-    if (!tour.pausedWhenHidden || !tour.actionsHiddenOnHome || !tour.toggleHiddenOnHome || !tour.restartHiddenOnHome || !tour.timeHiddenOnHome || !tour.railHiddenOnHome) fail(name, `leaving the tour tab did not pause it and hide its controls: ${JSON.stringify(tour)}`)
+    Object.assign(result.intro, introTail)
+    const intro = result.intro
+    if (!intro.partialScrollPlaying) fail(name, "hero intro video paused while still partially in view")
+    if (!intro.playback.controlsVisible || intro.playback.state !== "playing" || !/^\d+:\d{2}\s*\/\s*\d+:\d{2}$/.test(intro.playback.clock)) fail(name, `hero intro controls or clock did not update: ${JSON.stringify(intro.playback)}`)
+    if (!(intro.playback.timeB > intro.playback.timeA + 0.35) || intro.playback.hashA === "blank" || intro.playback.hashB === "blank" || intro.playback.hashA === intro.playback.hashB || (intro.playback.framesA > 0 && intro.playback.framesB <= intro.playback.framesA)) fail(name, `hero intro video pixels or time did not advance: ${JSON.stringify(intro.playback)}`)
+    if (intro.playback.overflow > 1) fail(name, `intro chapter rail overflowed horizontally by ${intro.playback.overflow}px`)
+    if (!intro.paused.paused || intro.paused.state !== "paused" || intro.paused.toggle !== "Play" || !intro.paused.frozen || intro.resumed.paused || intro.resumed.state !== "playing" || intro.resumed.toggle !== "Pause" || !intro.resumed.advanced) fail(name, `intro Pause/Play toggle did not freeze and resume: ${JSON.stringify({ paused: intro.paused, resumed: intro.resumed })}`)
+    if (intro.ch3.current !== "true" || intro.ch3.currentTime < intro.ch3.start - 0.35 || intro.ch3.currentTime > intro.ch3.end + 0.5 || intro.ch3.caption !== intro.ch3.expectedCaption) fail(name, `clicking Chapter 3 (Discover & Requests) did not seek cleanly: ${JSON.stringify(intro.ch3)}`)
+    if (intro.ch5.current !== "true" || intro.ch5.currentTime < intro.ch5.start - 0.35 || intro.ch5.caption !== intro.ch5.expectedCaption) fail(name, `clicking Chapter 5 (Instant Search) did not seek cleanly: ${JSON.stringify(intro.ch5)}`)
+    if (intro.restarted.paused || intro.restarted.state !== "playing" || intro.restarted.currentTime >= 1.0 || intro.restarted.firstCurrent !== "true") fail(name, `Restart did not reset intro video to 0:00: ${JSON.stringify(intro.restarted)}`)
 
     step(`${name}: Living Library`)
     if (!metrics.mobile) await page.mouse("mouseMoved", 5, 5)
@@ -758,35 +760,37 @@ try {
     const framesBefore = Number(canvas?.dataset.backdropFrames ?? -1)
     const seekBefore = bar?.dataset.seekProgress ?? ""
     await wait(600)
-    document.getElementById("stage-tab-tour")?.click()
-    await wait(650)
-    const livingReducedCurrent = document.querySelector('[data-tour-chapter="living"]')?.getAttribute("aria-current")
-    const tourRailVisible = !document.querySelector("[data-tour-rail]")?.hidden
-    const tourActionsHidden = Boolean(document.querySelector("[data-tour-actions]")?.hidden)
-    document.querySelector('[data-tour-chapter="player"]')?.click()
+    const video = document.getElementById("intro-video")
+    for (let i = 0; i < 20 && video && video.readyState < 1; i++) await wait(100)
+    const ch3Btn = document.querySelector('[data-tour-chapter="discover"]')
+    const initialPaused = Boolean(video?.paused)
+    const initialControls = Boolean(video?.controls)
+    const railVisible = !document.querySelector("[data-tour-rail]")?.hidden
+    const actionsHidden = Boolean(document.querySelector("[data-tour-actions]")?.hidden)
+    ch3Btn?.click()
+    for (let i = 0; i < 15 && video?.seeking; i++) await wait(100)
     await wait(250)
-    const playerSlide = document.querySelector('[data-tour-slide="player"]')
-    const tourReduced = {
-      stayedOnFirst: livingReducedCurrent === "true",
-      railVisible: tourRailVisible,
-      actionsHidden: tourActionsHidden,
-      playerOpacity: playerSlide ? getComputedStyle(playerSlide).opacity : "0",
-      playerCurrent: document.querySelector('[data-tour-chapter="player"]')?.getAttribute("aria-current"),
-      playerTransform: playerSlide ? getComputedStyle(playerSlide).transform : "",
+    const introReduced = {
+      initialPaused,
+      initialControls,
+      railVisible,
+      actionsHidden,
+      seekedTime: Math.round((video?.currentTime ?? 0) * 100) / 100,
+      ch3Start: Number(ch3Btn?.dataset.start ?? 0),
+      stayedPaused: Boolean(video?.paused),
+      ch3Current: ch3Btn?.getAttribute("aria-current"),
     }
-    document.getElementById("stage-tab-home")?.click()
-    await wait(150)
     return {
       running: document.getAnimations().filter((animation) => animation instanceof CSSAnimation && animation.timeline instanceof DocumentTimeline && animation.playState === "running").map((animation) => animation.animationName),
       motionClass: document.documentElement.classList.contains("motion"),
       canvasState: canvas?.dataset.backdropState ?? "",
       canvasFrames: [framesBefore, Number(canvas?.dataset.backdropFrames ?? -1)],
       seekFrozen: seekBefore === (bar?.dataset.seekProgress ?? ""),
-      tourReduced,
-      videos: [...document.querySelectorAll("video[data-loop]")].map((video) => ({ paused: video.paused, controls: video.controls })),
+      introReduced,
+      videos: [...document.querySelectorAll("video[data-loop]")].map((entry) => ({ paused: entry.paused, controls: entry.controls })),
       toggles: [...document.querySelectorAll("[data-video-toggle]")].map((toggle) => toggle.hidden),
       hiddenReveals: [...document.querySelectorAll(".reveal")].filter((element) => getComputedStyle(element).opacity !== "1").length,
-      escapedControls: [...document.querySelectorAll("video[controls]")].filter((video) => { const own = video.getBoundingClientRect(); const box = video.parentElement.getBoundingClientRect(); return own.width > box.width + 1 || own.height > box.height + 1 || own.right > box.right + 1 || own.bottom > box.bottom + 1 }).map((video) => video.currentSrc || video.querySelector("source").getAttribute("src")),
+      escapedControls: [...document.querySelectorAll("video[controls]")].filter((entry) => { const own = entry.getBoundingClientRect(); const box = entry.parentElement.getBoundingClientRect(); return own.width > box.width + 1 || own.height > box.height + 1 || own.right > box.right + 1 || own.bottom > box.bottom + 1 }).map((entry) => entry.currentSrc || entry.querySelector("source").getAttribute("src")),
     }
   })()`)
   const reduced = report.reducedMotion
@@ -794,7 +798,7 @@ try {
   if (reduced.running.length) fail("reduced-motion", `animations still run: ${[...new Set(reduced.running)].join(", ")}`)
   if (reduced.canvasState !== "static" || reduced.canvasFrames[0] !== 0 || reduced.canvasFrames[1] !== 0) fail("reduced-motion", `the interactive canvas did not stay static under reduced motion: ${JSON.stringify(reduced)}`)
   if (!reduced.seekFrozen) fail("reduced-motion", `the seek bar kept advancing under reduced motion`)
-  if (!reduced.tourReduced.stayedOnFirst || !reduced.tourReduced.railVisible || !reduced.tourReduced.actionsHidden || reduced.tourReduced.playerOpacity !== "1" || reduced.tourReduced.playerCurrent !== "true" || reduced.tourReduced.playerTransform !== "none") fail("reduced-motion", `the Tour rail did not switch stops quietly under reduced motion: ${JSON.stringify(reduced.tourReduced)}`)
+  if (!reduced.introReduced.initialPaused || !reduced.introReduced.initialControls || !reduced.introReduced.railVisible || !reduced.introReduced.actionsHidden || !reduced.introReduced.stayedPaused || reduced.introReduced.ch3Current !== "true" || reduced.introReduced.seekedTime < reduced.introReduced.ch3Start - 0.35) fail("reduced-motion", `the intro video did not stay paused with quiet chapter seeking under reduced motion: ${JSON.stringify(reduced.introReduced)}`)
   if (livingReduced.cycling || livingReduced.active !== "arriving") fail("reduced-motion", `the Living Library cycles under reduced motion: ${JSON.stringify(livingReduced)}`)
   if (reduced.motionClass || reduced.hiddenReveals || reduced.videos.some((video) => !video.paused || !video.controls) || reduced.toggles.some((hidden) => !hidden)) fail("reduced-motion", JSON.stringify(reduced))
   if (reduced.escapedControls.length) fail("reduced-motion", `videos with controls are scaled past their frame: ${reduced.escapedControls.join(", ")}`)
@@ -807,6 +811,11 @@ try {
   await navigate(siteUrl)
   await sleep(600)
   report.noScript = await page.evaluate(`({
+    introVideo: (() => {
+      const video = document.getElementById("intro-video")
+      return { controls: Boolean(video?.hasAttribute("controls")), height: Math.round(video?.getBoundingClientRect().height ?? 0) }
+    })(),
+    tourChromeHidden: [document.querySelector("[data-tour-actions]"), document.querySelector("[data-tour-rail]")].every((el) => !el || getComputedStyle(el).display === "none"),
     panels: [...document.querySelectorAll("[role=tabpanel]")].map((panel) => ({ id: panel.id, height: Math.round(panel.getBoundingClientRect().height) })),
     tablists: [...document.querySelectorAll("[role=tablist]")].map((list) => getComputedStyle(list).display),
     brokenImages: [...document.images].filter((image) => image.complete && image.currentSrc && image.naturalWidth === 0).map((image) => image.currentSrc),
@@ -815,6 +824,7 @@ try {
     escapedControls: [...document.querySelectorAll("video[controls]")].filter((video) => { const own = video.getBoundingClientRect(); const box = video.parentElement.getBoundingClientRect(); return own.width > box.width + 1 || own.height > box.height + 1 || own.right > box.right + 1 || own.bottom > box.bottom + 1 }).map((video) => video.currentSrc || video.querySelector("source").getAttribute("src")),
   })`)
   const noScript = report.noScript
+  if (!noScript.introVideo.controls || noScript.introVideo.height < 100 || !noScript.tourChromeHidden) fail("no-script", `intro video or controls broken without JavaScript: ${JSON.stringify(noScript)}`)
   if (noScript.panels.some((panel) => panel.height < 100)) fail("no-script", `panels hidden without JavaScript: ${JSON.stringify(noScript.panels)}`)
   if (noScript.tablists.some((display) => display !== "none")) fail("no-script", "tab lists still show without JavaScript")
   if (noScript.brokenImages.length) fail("no-script", `broken images without JavaScript: ${noScript.brokenImages.join(", ")}`)

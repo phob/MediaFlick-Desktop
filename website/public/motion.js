@@ -1,11 +1,11 @@
-import { initBackdrop } from "./backdrop.js?v=8"
-import { initToys } from "./toys.js?v=8"
+import { initBackdrop } from "./backdrop.js?v=9"
+import { initToys } from "./toys.js?v=9"
 
 const root = document.documentElement
 const chrome = document.querySelector(".chrome")
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)")
 const STAGGERED = ".card, .features li, .callouts > div, .tile, .shots li, .platform"
-const TILT_TARGETS = ".glow, .callouts > div, .frame-hero"
+const TILT_TARGETS = ".glow, .callouts > div"
 const MAGNET_TARGETS = ".btn-primary, .hero-actions .btn-ghost, .repo-url .btn"
 const GLYPHS = "0123456789ABCDEF·▪"
 
@@ -186,30 +186,12 @@ function initSprings() {
     }
   }
 
-  const stage = document.querySelector("[data-stage]")
-
-  function clearTilt(el) {
-    active.delete(el)
-    el.style.removeProperty("--tilt-x")
-    el.style.removeProperty("--tilt-y")
-    el.style.removeProperty("--lift")
-    el.removeAttribute("data-tilting")
-  }
-
   for (const el of document.querySelectorAll(TILT_TARGETS)) {
-    const isHero = el.classList.contains("frame-hero")
-    const maxTilt = isHero ? 1.4 : 4.2
-    const maxLift = isHero ? -2 : -5
-
-    if (isHero && stage) {
-      new MutationObserver(() => {
-        if (stage.dataset.stageView === "tour") clearTilt(el)
-      }).observe(stage, { attributes: true, attributeFilter: ["data-stage-view"] })
-    }
+    const maxTilt = 4.2
+    const maxLift = -5
 
     el.addEventListener("pointermove", (event) => {
       if (reducedMotion.matches || event.pointerType !== "mouse") return
-      if (isHero && stage?.dataset.stageView === "tour") return
       const rect = el.getBoundingClientRect()
       const nx = (event.clientX - rect.left) / Math.max(1, rect.width)
       const ny = (event.clientY - rect.top) / Math.max(1, rect.height)

@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>MediaFlick — native Jellyfin, built around mpv</title>
-    <meta name="description" content="MediaFlick is a native Jellyfin desktop app for Windows and Linux, with a macOS alpha. Instant search from a local index, bundled libmpv or your own mpv, and with an optional server plugin, Sonarr and Radarr downloads, Seerr requests, TMDB franchises and MDBList ratings." />
+    <title>MediaFlick — native Jellyfin, with a living library</title>
+    <meta name="description" content="MediaFlick is a fast native Jellyfin desktop app for Windows and Linux, with a macOS alpha. Instant search from a local index, and with the optional Companion plugin, Sonarr and Radarr downloads, Seerr requests, release timelines, movie franchises and twelve rating sources right where they belong." />
     <meta name="theme-color" content="#070b09" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="MediaFlick — native Jellyfin, built around mpv" />
-    <meta property="og:description" content="Instant search from a local index, bundled libmpv or your own mpv, and Sonarr and Radarr downloads on the pages they belong to." />
+    <meta property="og:title" content="MediaFlick — native Jellyfin, with a living library" />
+    <meta property="og:description" content="A fast native Jellyfin desktop app with instant local search, plus Sonarr and Radarr downloads, Seerr requests, release timelines, movie franchises and twelve rating sources via the optional Companion." />
     <meta property="og:url" content="https://flick.media/" />
     <meta property="og:image" content="https://flick.media/media/home-full.webp?v=8" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -16,14 +16,13 @@
     <link rel="icon" href="/app-icon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/space-grotesk-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/media/home-full.webp?v=8" as="image" media="(min-width: 761px)" />
-    <link rel="preload" href="/media/home-full-mobile.webp?v=8" as="image" media="(max-width: 760px)" />
-    <link rel="stylesheet" href="/styles.css?v=8" />
-    <link rel="stylesheet" href="/motion.css?v=8" />
-    <noscript><link rel="stylesheet" href="/noscript.css?v=8" /></noscript>
-    <script src="/accent.js?v=8"></script>
-    <script type="module" src="/motion.js?v=8"></script>
-    <script type="module" src="/site.js?v=8"></script>
+    <link rel="preload" href="/media/intro-poster.webp?v=9" as="image" />
+    <link rel="stylesheet" href="/styles.css?v=9" />
+    <link rel="stylesheet" href="/motion.css?v=9" />
+    <noscript><link rel="stylesheet" href="/noscript.css?v=9" /></noscript>
+    <script src="/accent.js?v=9"></script>
+    <script type="module" src="/motion.js?v=9"></script>
+    <script type="module" src="/site.js?v=9"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -57,11 +56,12 @@
       <section class="hero" id="top" aria-labelledby="hero-title">
         <div class="ambient ambient-hero" aria-hidden="true"></div>
         <div class="shell">
-          <h1 id="hero-title">Native Jellyfin, built around <em>mpv</em>.</h1>
+          <h1 id="hero-title">Native Jellyfin, with a <em>living</em> library.</h1>
           <div class="hero-row">
             <p class="hero-lede">
-              Instant search from a local index. Bundled libmpv, or your own mpv with its config intact.
-              Add the optional Companion to see Sonarr and Radarr downloads on the pages they belong to.
+              A fast native desktop app for Jellyfin with instant local search. Pair it with the Companion plugin
+              to see Sonarr and Radarr downloads, Seerr requests, release timelines, movie franchises and twelve
+              rating sources right on the pages they belong to.
             </p>
             <div class="hero-actions">
               <a class="btn btn-primary btn-lg" href="#download" data-download-primary>
@@ -73,60 +73,46 @@
             </div>
           </div>
 
-          <div class="stage" data-tabs data-stage data-stage-view="home">
+          <div class="stage" data-stage>
             <div class="frame frame-ticks frame-hero">
-              <figure class="stage-panel" role="tabpanel" id="stage-home" aria-labelledby="stage-tab-home" data-panel="home">
-                <a class="frame-media" href="/media/home-full.webp?v=8" data-shot data-caption="Home on a local Jellyfin 12 showcase server running the Companion.">
-                  <picture>
-                    <source media="(max-width: 760px)" srcset="/media/home-full-mobile.webp?v=8" width="960" height="660" />
-                    <img src="/media/home-full.webp?v=8" width="1600" height="1000" alt="MediaFlick's Home page: a Charge billboard with Play, Details and favorite buttons, a Watching row showing Spring, Tears of Steel and Sintel with 4K, HDR10 and E-AC-3 5.1 badges, and a Recently Added Movies row with showcase IMDb, Rotten Tomatoes and Letterboxd scores on each poster." fetchpriority="high" />
-                  </picture>
-                </a>
-              </figure>
-              <figure class="stage-panel" role="tabpanel" id="stage-tour" aria-labelledby="stage-tab-tour" data-panel="tour" hidden>
-                <div class="frame-media frame-tour" data-tour-stage>
-                  <img class="tour-slide" data-tour-slide="living" data-active src="/media/living-library.webp?v=8" width="1600" height="1000" loading="eager" alt="Living Library on the Les Vampires series page showing arriving episodes, live upgrade progress, ghost seasons and Downloading · 7." />
-                  <img class="tour-slide" data-tour-slide="timeline" src="/media/timeline.webp?v=8" width="1600" height="1000" loading="lazy" alt="Releases shelf anchored on today with past releases marked downloaded or missing, a Today divider and upcoming releases." />
-                  <img class="tour-slide" data-tour-slide="details" src="/media/rated-detail.webp?v=8" width="1600" height="1000" loading="lazy" alt="Sintel movie details page with showcase rating badges, franchise chip, Resume controls and cast and crew rails." />
-                  <img class="tour-slide" data-tour-slide="search" src="/media/search.webp?v=8" width="1600" height="1000" loading="lazy" alt="Instant search from the local SQLite index matching titles, original titles and genres as you type." />
-                  <img class="tour-slide tour-slide-contain" data-tour-slide="player" src="/media/player.webp" width="1600" height="900" loading="lazy" alt="Built-in libmpv player drawing video natively under MediaFlick's own controls." />
+              <figure class="stage-panel">
+                <div class="frame-media frame-video">
+                  <video id="intro-video" data-loop data-intro autoplay muted loop playsinline controls preload="auto" poster="/media/intro-poster.webp?v=9" width="1440" height="900" aria-label="Introduction to MediaFlick Desktop with the Companion enabled: Home with ratings and Release Timeline, Living Library on Les Vampires, Seerr Discover and Requests, Movie Franchises, and instant local search.">
+                    <source src="/media/intro.webm?v=9" type="video/webm" />
+                    <source src="/media/intro.mp4?v=9" type="video/mp4" />
+                  </video>
+                </div>
+                <div class="stage-bar">
+                  <p class="stage-caption" data-intro-caption>Home with multi-source ratings and a release timeline anchored on today.</p>
+                  <div class="tour-actions" data-tour-actions hidden>
+                    <span class="tour-time data" data-tour-time data-tour-state="paused" hidden>0:00 / 0:26</span>
+                    <button type="button" class="toggle data" data-tour-restart hidden aria-label="Restart introduction video">Restart</button>
+                    <button type="button" class="toggle data" data-tour-toggle hidden aria-label="Pause introduction video">Pause</button>
+                  </div>
+                  <div class="tour-rail" data-tour-rail role="group" aria-label="Introduction chapters" hidden>
+                    <button type="button" class="tour-chapter" data-tour-chapter="home" data-start="0" data-end="5.55" data-caption="Home with multi-source ratings and a release timeline anchored on today." data-active>
+                      <span class="tour-track" aria-hidden="true"><i></i></span>
+                      <span class="tour-meta"><span class="tour-num data">01</span><span class="tour-name">Home &amp; Releases</span></span>
+                    </button>
+                    <button type="button" class="tour-chapter" data-tour-chapter="living" data-start="5.55" data-end="11.25" data-caption="Living Library on Les Vampires — arriving episodes, live upgrade progress, ghost seasons and Downloading · 7.">
+                      <span class="tour-track" aria-hidden="true"><i></i></span>
+                      <span class="tour-meta"><span class="tour-num data">02</span><span class="tour-name">Living Library</span></span>
+                    </button>
+                    <button type="button" class="tour-chapter" data-tour-chapter="discover" data-start="11.25" data-end="17.09" data-caption="Seerr Discover and live request states — Downloading, In cinemas, Searching, Awaiting episodes and Unreleased.">
+                      <span class="tour-track" aria-hidden="true"><i></i></span>
+                      <span class="tour-meta"><span class="tour-num data">03</span><span class="tour-name">Discover &amp; Requests</span></span>
+                    </button>
+                    <button type="button" class="tour-chapter" data-tour-chapter="franchises" data-start="17.09" data-end="21.55" data-caption="TMDB movie franchises split into owned and missing titles, with Request on each gap.">
+                      <span class="tour-track" aria-hidden="true"><i></i></span>
+                      <span class="tour-meta"><span class="tour-num data">04</span><span class="tour-name">Movie Franchises</span></span>
+                    </button>
+                    <button type="button" class="tour-chapter" data-tour-chapter="search" data-start="21.55" data-end="26.57" data-caption="Local SQLite search matches titles, original titles and genres as you type.">
+                      <span class="tour-track" aria-hidden="true"><i></i></span>
+                      <span class="tour-meta"><span class="tour-num data">05</span><span class="tour-name">Instant Search</span></span>
+                    </button>
+                  </div>
                 </div>
               </figure>
-              <div class="stage-bar">
-                <div class="segmented" role="tablist" aria-label="Hero view">
-                  <button type="button" role="tab" id="stage-tab-home" aria-controls="stage-home" aria-selected="true" data-tab="home">Home</button>
-                  <button type="button" role="tab" id="stage-tab-tour" aria-controls="stage-tour" aria-selected="false" tabindex="-1" data-tab="tour">Tour <span class="data">· 0:17</span></button>
-                </div>
-                <p class="stage-caption" data-caption-for="home">Billboard, a Watching row with 4K · HDR10 · E-AC-3 5.1 badges, and three rating sources on movie posters.</p>
-                <p class="stage-caption" data-caption-for="tour" hidden>Living Library on Les Vampires — arriving episodes, live upgrade progress, ghost seasons and Downloading · 7.</p>
-                <div class="tour-actions" data-tour-actions hidden>
-                  <span class="tour-time data" data-tour-time data-tour-state="paused" hidden>0:00 / 0:17</span>
-                  <button type="button" class="toggle data" data-tour-restart hidden aria-label="Restart tour">Restart</button>
-                  <button type="button" class="toggle data" data-tour-toggle hidden aria-label="Pause tour">Pause</button>
-                </div>
-                <div class="tour-rail" data-tour-rail role="group" aria-label="Tour stops" hidden>
-                  <button type="button" class="tour-chapter" data-tour-chapter="living" data-active>
-                    <span class="tour-track" aria-hidden="true"><i></i></span>
-                    <span class="tour-meta"><span class="tour-num data">01</span><span class="tour-name">Living Library</span></span>
-                  </button>
-                  <button type="button" class="tour-chapter" data-tour-chapter="timeline">
-                    <span class="tour-track" aria-hidden="true"><i></i></span>
-                    <span class="tour-meta"><span class="tour-num data">02</span><span class="tour-name">Release Timeline</span></span>
-                  </button>
-                  <button type="button" class="tour-chapter" data-tour-chapter="details">
-                    <span class="tour-track" aria-hidden="true"><i></i></span>
-                    <span class="tour-meta"><span class="tour-num data">03</span><span class="tour-name">Ratings &amp; Details</span></span>
-                  </button>
-                  <button type="button" class="tour-chapter" data-tour-chapter="search">
-                    <span class="tour-track" aria-hidden="true"><i></i></span>
-                    <span class="tour-meta"><span class="tour-num data">04</span><span class="tour-name">Instant Search</span></span>
-                  </button>
-                  <button type="button" class="tour-chapter" data-tour-chapter="player">
-                    <span class="tour-track" aria-hidden="true"><i></i></span>
-                    <span class="tour-meta"><span class="tour-num data">05</span><span class="tour-name">Built-in Player</span></span>
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -409,9 +395,9 @@
           <div class="duo">
             <figure class="frame">
               <div class="frame-media frame-video frame-zoom">
-                <video id="search-video" data-loop muted loop playsinline controls preload="none" poster="/media/search.webp?v=8" width="1280" height="800" aria-label="Typing “the great” into search shows The Great Gabbo, The Great Train Robbery and The Great K &amp; A Train Robbery">
-                  <source src="/media/search.webm?v=8" type="video/webm" />
-                  <source src="/media/search.mp4?v=8" type="video/mp4" />
+                <video id="search-video" data-loop muted loop playsinline controls preload="none" poster="/media/search.webp?v=9" width="1280" height="800" aria-label="Typing “the great” into search shows The Great Gabbo, The Great Train Robbery and The Great K &amp; A Train Robbery">
+                  <source src="/media/search.webm?v=9" type="video/webm" />
+                  <source src="/media/search.mp4?v=9" type="video/mp4" />
                 </video>
               </div>
               <figcaption class="caption">
@@ -421,9 +407,9 @@
             </figure>
             <figure class="frame">
               <div class="frame-media frame-video">
-                <video id="hover-video" data-loop muted loop playsinline controls preload="none" poster="/media/home-hover-poster.webp?v=8" width="1280" height="800" aria-label="Hovering Caminandes: Llamigos on Home opens a card with the title, stream details, Play, favorite and watched buttons, and genres">
-                  <source src="/media/home-hover.webm?v=8" type="video/webm" />
-                  <source src="/media/home-hover.mp4?v=8" type="video/mp4" />
+                <video id="hover-video" data-loop muted loop playsinline controls preload="none" poster="/media/home-hover-poster.webp?v=9" width="1280" height="800" aria-label="Hovering Caminandes: Llamigos on Home opens a card with the title, stream details, Play, favorite and watched buttons, and genres">
+                  <source src="/media/home-hover.webm?v=9" type="video/webm" />
+                  <source src="/media/home-hover.mp4?v=9" type="video/mp4" />
                 </video>
               </div>
               <figcaption class="caption">
@@ -503,6 +489,7 @@
             <p class="lede">Open any capture. Arrow keys step through every screen on this page; Esc closes.</p>
           </header>
           <ul class="shots" data-gallery>
+            <li><a href="/media/home-full.webp?v=8" data-shot data-caption="Home on a local Jellyfin 12 showcase server running the Companion."><img src="/media/home-full-960.webp?v=8" width="960" height="600" loading="lazy" alt="MediaFlick Home screen with Charge billboard, Watching row with stream badges and Recently Added Movies with showcase ratings" /><span class="data">Home</span></a></li>
             <li><a href="/media/movies.webp?v=8" data-shot data-caption="Movies library grid."><img src="/media/movies-960.webp?v=8" width="960" height="600" loading="lazy" alt="Movies library grid with stream and rating badges on each poster" /><span class="data">Movies grid</span></a></li>
             <li><a href="/media/movie-detail.webp?v=8" data-shot data-caption="Night of the Living Dead details page."><img src="/media/movie-detail-960.webp?v=8" width="960" height="600" loading="lazy" alt="Night of the Living Dead details page with showcase scores, cast and Details and Media tables" /><span class="data">Movie details</span></a></li>
             <li><a href="/media/series-detail.webp?v=8" data-shot data-caption="Fantômas series page."><img src="/media/series-detail-960.webp?v=8" width="960" height="600" loading="lazy" alt="Fantômas series page with Resume S1E2, live arriving pill and episode row" /><span class="data">Series</span></a></li>

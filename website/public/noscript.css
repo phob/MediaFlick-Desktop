@@ -3,14 +3,11 @@
 .seek-pill,
 .seek-time,
 .seek-toast,
-.spot-reticle { display: none; }
-
-.stage-panel[hidden],
-.stage-caption[hidden] { display: block !important; }
+.spot-reticle,
+[data-tour-actions],
+[data-tour-rail] { display: none; }
 
 .player-panel[hidden] { display: grid !important; }
-
-.stage-panel + .stage-panel { border-top: 1px solid var(--line-strong); }
 
 .player-panel + .player-panel { margin-top: clamp(3rem, 6vw, 4.5rem); }
 
