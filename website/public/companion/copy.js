@@ -10,6 +10,10 @@ if (button && source && label && navigator.clipboard) {
       () => {
         label.textContent = "Copied"
         button.setAttribute("data-copied", "")
+        const rect = button.getBoundingClientRect()
+        window.dispatchEvent(new CustomEvent("mf:pulse", {
+          detail: { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5, strength: 1.15 },
+        }))
       },
       () => {
         label.textContent = "Select and copy"

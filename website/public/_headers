@@ -6,15 +6,18 @@
   Permissions-Policy: camera=(), geolocation=(), microphone=()
 
 /*.css
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=0, must-revalidate
 
 /*.js
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=0, must-revalidate
 
 /*.svg
   Cache-Control: public, max-age=86400
 
 /media/*
+  Cache-Control: public, max-age=604800
+
+/fonts/*
   Cache-Control: public, max-age=604800
 
 # Jellyfin servers poll the Companion repository; a new entry should reach them within minutes.

@@ -1,0 +1,1941 @@
+{
+  "schemaVersion": 1,
+  "fixtureDisclaimer": {
+    "ratings": "Synthetic showcase fixture scores served by local proxy for screenshot capture; not factual upstream MDBList/IMDb/RT/Letterboxd values and does not verify live MDBList API behavior.",
+    "franchises": "Synthetic showcase fixture groupings with synthetic collection IDs (950001-950009); not real TMDB franchise definitions and does not verify live TMDB API behavior.",
+    "calendarAndRequests": "Synthetic showcase fixture release dates (relative to capture date), Sonarr/Radarr download queues, ghost seasons, and Seerr request states served by local loopback services.",
+    "mediaStreams": "Local synthesized placeholder MP4/MKV streams generated via ffmpeg into gitignored build/ for Jellyfin scanning only; never committed or published. Soundtracks are synthesized silence."
+  },
+  "rightsSummary": {
+    "publicDomainBucket": "Pre-1931 silent films/serials (US Public Domain via expired 95-year term under 17 U.S.C. 304) plus two 1960s US Public Domain omitted-notice films (1909 Copyright Act). Non-US life+70 jurisdictions are noted per asset.",
+    "ccByBucket": "Blender Foundation / Blender Studio Open Movie artwork licensed under Creative Commons Attribution (CC BY 2.5, 3.0, or 4.0). CC BY is copyrighted licensed content, not public domain, and requires attribution.",
+    "excludedUncertain": [
+      "Flash Gordon (1936 serial — Universal renewal & King Features underlying comic-strip rights)",
+      "Superman (1941 Fleischer cartoons — DC Comics underlying character copyright & trademark)",
+      "The Last Man on Earth (1964 — Richard Matheson underlying novel I Am Legend still copyrighted)",
+      "One Step Beyond (1959) and The Adventures of Robin Hood (1955) — mixed/uncertain episode renewal status",
+      "Pioneer One (2010) — CC BY-NC-SA non-commercial restriction",
+      "Any CC BY-SA or GPL Commons files to avoid ShareAlike obligations"
+    ]
+  },
+  "movies": [
+    {
+      "slug": "charge",
+      "title": "Charge",
+      "year": 2022,
+      "tmdbId": 900001,
+      "imdbId": "tt9900001",
+      "dateAdded": "2026-11-28 20:00:00",
+      "runtimeMinutes": 4,
+      "genres": ["Science Fiction", "Action", "Animation"],
+      "tagline": "Power is not given. It is taken.",
+      "overview": "In an impoverished future ruled by corporate energy monopolies, an aging scavenger breaks into a heavily guarded battery factory for one last desperate raid.",
+      "studios": ["Blender Studio"],
+      "directors": ["Hjalti Hjalmarsson"],
+      "cast": [
+        { "name": "Hjalti Hjalmarsson", "role": "Director" },
+        { "name": "Andy Goralczyk", "role": "Art Director" },
+        { "name": "Julien Kaspar", "role": "Lead Character Artist" },
+        { "name": "Pablo Fournier", "role": "Lead Animator" }
+      ],
+      "streamSpec": "4k",
+      "heroBillboard": true,
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Charge-movie poster.jpg",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Blender Studio / Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Blender 3.4-splash screen.png",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Blender Studio / Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "clearlogo": {
+          "commonsFile": "File:Charge-movie logo.png",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Blender Studio / Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.9,
+        "tomatoes": 94,
+        "popcorn": 91,
+        "letterboxd": 3.9,
+        "metacritic": 82,
+        "metacriticuser": 8.4,
+        "tmdb": 7.8,
+        "trakt": 83,
+        "mdblist_score": 86,
+        "mdblist_score_average": 84
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "sintel",
+      "title": "Sintel",
+      "year": 2010,
+      "tmdbId": 900002,
+      "imdbId": "tt9900002",
+      "dateAdded": "2026-11-27 20:00:00",
+      "runtimeMinutes": 15,
+      "genres": ["Fantasy", "Adventure", "Animation"],
+      "tagline": "Every bond carries a price.",
+      "overview": "A lonely young woman travels across unforgiving mountain wastelands searching for Scales, the baby dragon she once rescued and raised, unaware of the truth waiting at the end of her quest.",
+      "studios": ["Blender Foundation"],
+      "directors": ["Colin Levy"],
+      "cast": [
+        { "name": "Halina Reijn", "role": "Sintel (voice)" },
+        { "name": "Thom Hoffman", "role": "Shaman (voice)" },
+        { "name": "Colin Levy", "role": "Director" },
+        { "name": "Esther Wouda", "role": "Writer" },
+        { "name": "Ton Roosendaal", "role": "Producer" },
+        { "name": "Jan Morgenstern", "role": "Composer" }
+      ],
+      "streamSpec": "4k",
+      "resumeFraction": 0.55,
+      "featuredRatedDetail": true,
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Sintel poster.jpg",
+          "license": "CC BY 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+          "copyrightHolder": "Blender Foundation (durian.blender.org)",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Durian - Sintel-wallpaper-sintel.jpg",
+          "license": "CC BY 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+          "copyrightHolder": "David Revoy / Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.1,
+        "tomatoes": 96,
+        "popcorn": 93,
+        "letterboxd": 4.1,
+        "metacritic": 85,
+        "metacriticuser": 8.7,
+        "tmdb": 7.9,
+        "trakt": 86,
+        "myanimelist": 8.2,
+        "rogerebert": 3.5,
+        "mdblist_score": 89,
+        "mdblist_score_average": 87
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "tears-of-steel",
+      "title": "Tears of Steel",
+      "year": 2012,
+      "tmdbId": 900003,
+      "imdbId": "tt9900003",
+      "dateAdded": "2026-11-26 20:00:00",
+      "runtimeMinutes": 12,
+      "genres": ["Science Fiction", "Action", "Drama"],
+      "tagline": "Rewrite the moment that broke the world.",
+      "overview": "In a ravaged future Amsterdam, a small crew of warriors and scientists gathers beneath the Oude Kerk to recreate a crucial memory before rogue machines erase humanity.",
+      "studios": ["Blender Foundation"],
+      "directors": ["Ian Hubert"],
+      "cast": [
+        { "name": "Derek de Lint", "role": "Old Thom" },
+        { "name": "Sergio Hasselbaink", "role": "Barley" },
+        { "name": "Rogier Schippers", "role": "Captain" },
+        { "name": "Vanja Rukavina", "role": "Thom" },
+        { "name": "Denise Rebergen", "role": "Celia" }
+      ],
+      "streamSpec": "4k",
+      "resumeFraction": 0.35,
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Tos-poster.png",
+          "license": "CC BY 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+          "copyrightHolder": "Blender Foundation (Project Mango)",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Tears of Steel frame 01 2a.jpg",
+          "license": "CC BY 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+          "copyrightHolder": "Blender Foundation (Project Mango)",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.6,
+        "tomatoes": 88,
+        "popcorn": 85,
+        "letterboxd": 3.7,
+        "metacritic": 77,
+        "tmdb": 7.4,
+        "trakt": 80,
+        "mdblist_score": 82,
+        "mdblist_score_average": 80
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "spring",
+      "title": "Spring",
+      "year": 2019,
+      "tmdbId": 900004,
+      "imdbId": "tt9900004",
+      "dateAdded": "2026-11-25 20:00:00",
+      "runtimeMinutes": 8,
+      "genres": ["Fantasy", "Animation", "Adventure"],
+      "tagline": "Awaken the season beneath the mist.",
+      "overview": "High above a cloud-choked valley, a lone shepherd girl and her steadfast dog descend into the fog to confront ancient stone spirits and summon the turning of the seasons.",
+      "studios": ["Blender Studio"],
+      "directors": ["Andy Goralczyk"],
+      "cast": [
+        { "name": "Andy Goralczyk", "role": "Director & Writer" },
+        { "name": "Ton Roosendaal", "role": "Producer" },
+        { "name": "Francesco Siddi", "role": "Producer" }
+      ],
+      "streamSpec": "4k",
+      "resumeFraction": 0.42,
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Spring2019AlphaPosterBlender.jpg",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Blender Foundation - Spring - Closing title card.jpg",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.0,
+        "tomatoes": 95,
+        "popcorn": 92,
+        "letterboxd": 4.0,
+        "metacritic": 84,
+        "tmdb": 7.9,
+        "trakt": 84,
+        "mdblist_score": 87,
+        "mdblist_score_average": 85
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "sprite-fright",
+      "title": "Sprite Fright",
+      "year": 2021,
+      "tmdbId": 900005,
+      "imdbId": "tt9900005",
+      "dateAdded": "2026-11-24 20:00:00",
+      "runtimeMinutes": 10,
+      "genres": ["Comedy", "Horror", "Animation"],
+      "tagline": "Never disturb the mushrooms.",
+      "overview": "When a noisy crew of eighties campers tramples into a quiet British woodland, seemingly harmless forest sprites turn a weekend retreat into slapstick mayhem.",
+      "studios": ["Blender Studio"],
+      "directors": ["Matthew Luhn"],
+      "cast": [
+        { "name": "Matthew Luhn", "role": "Director" },
+        { "name": "Hjalti Hjalmarsson", "role": "Co-Director" },
+        { "name": "Julien Kaspar", "role": "Character Artist" }
+      ],
+      "streamSpec": "4k",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Sprite Fright-movie poster.jpg",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Blender Studio / Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Sprite Fright-concept art-sprite 03.png",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Julien Kaspar / Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.5,
+        "tomatoes": 91,
+        "popcorn": 88,
+        "letterboxd": 3.7,
+        "tmdb": 7.6,
+        "mdblist_score": 81,
+        "mdblist_score_average": 80
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "cosmos-laundromat",
+      "title": "Cosmos Laundromat",
+      "year": 2015,
+      "tmdbId": 900006,
+      "imdbId": "tt9900006",
+      "dateAdded": "2026-11-23 20:00:00",
+      "runtimeMinutes": 12,
+      "genres": ["Science Fiction", "Comedy", "Animation"],
+      "tagline": "One sheep. Infinite lifetimes.",
+      "overview": "On a bleak island, a despondent sheep named Franck meets a fast-talking salesman who offers him the gift of a lifetime—literally—inside a spinning cosmic washing machine.",
+      "studios": ["Blender Institute"],
+      "directors": ["Mathieu Auvray"],
+      "cast": [
+        { "name": "Pierre Bokma", "role": "Franck (voice)" },
+        { "name": "Reinout Scholten van Aschat", "role": "Victor (voice)" },
+        { "name": "Mathieu Auvray", "role": "Director" }
+      ],
+      "streamSpec": "4k",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:CosmosLaundromatPoster.jpg",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Andy Goralczyk / Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Franck the caterpillar.jpg",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.8,
+        "tomatoes": 92,
+        "popcorn": 89,
+        "letterboxd": 3.8,
+        "tmdb": 7.7,
+        "mdblist_score": 84,
+        "mdblist_score_average": 82
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "coffee-run",
+      "title": "Coffee Run",
+      "year": 2020,
+      "tmdbId": 900007,
+      "imdbId": "tt9900007",
+      "dateAdded": "2026-11-22 20:00:00",
+      "runtimeMinutes": 3,
+      "genres": ["Drama", "Animation", "Fantasy"],
+      "tagline": "One cup sparks a lifetime in motion.",
+      "overview": "Fueled by caffeine and memory, a young woman sprints through sunlit streets as fragments of her past and future unfold around every corner.",
+      "studios": ["Blender Studio"],
+      "directors": ["Hjalti Hjalmarsson"],
+      "cast": [
+        { "name": "Hjalti Hjalmarsson", "role": "Director" },
+        { "name": "Francesco Siddi", "role": "Producer" }
+      ],
+      "streamSpec": "4k",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Coffee Run - screenshot-Location 01 Outisde-Run 1-coffee.png",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Coffee Run - screenshot-Location 03 Birth-Run 1.png",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.4,
+        "tomatoes": 90,
+        "popcorn": 86,
+        "letterboxd": 3.6,
+        "tmdb": 7.5,
+        "mdblist_score": 80,
+        "mdblist_score_average": 79
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "big-buck-bunny",
+      "title": "Big Buck Bunny",
+      "year": 2008,
+      "tmdbId": 900008,
+      "imdbId": "tt9900008",
+      "dateAdded": "2026-11-21 20:00:00",
+      "runtimeMinutes": 10,
+      "genres": ["Comedy", "Animation", "Family"],
+      "tagline": "A gentle giant pushes back.",
+      "overview": "A peaceful, oversized rabbit enjoying a bright spring meadow turns the tables with elaborate woodland traps after three mischievous rodents ruin his morning.",
+      "studios": ["Blender Foundation"],
+      "directors": ["Sacha Goedegebure"],
+      "cast": [
+        { "name": "Sacha Goedegebure", "role": "Director" },
+        { "name": "Ton Roosendaal", "role": "Producer" },
+        { "name": "Jan Morgenstern", "role": "Composer" }
+      ],
+      "streamSpec": "4k",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Big buck bunny poster big.jpg",
+          "license": "CC BY 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+          "copyrightHolder": "Blender Foundation (peach.blender.org)",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Bbb-splash.png",
+          "license": "CC BY 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+          "copyrightHolder": "Blender Foundation (peach.blender.org)",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.2,
+        "tomatoes": 87,
+        "popcorn": 84,
+        "letterboxd": 3.5,
+        "tmdb": 7.1,
+        "mdblist_score": 78,
+        "mdblist_score_average": 77
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "elephants-dream",
+      "title": "Elephants Dream",
+      "year": 2006,
+      "tmdbId": 900009,
+      "imdbId": "tt9900009",
+      "dateAdded": "2026-11-20 20:00:00",
+      "runtimeMinutes": 11,
+      "genres": ["Science Fiction", "Animation", "Mystery"],
+      "tagline": "Inside the machine, every room reflects its viewer.",
+      "overview": "An eccentric guide leads a skeptical young companion deeper into an endless surreal mechanical world that responds to belief and imagination.",
+      "studios": ["Blender Foundation"],
+      "directors": ["Bassam Kurdali"],
+      "cast": [
+        { "name": "Tygo Gernandt", "role": "Proog (voice)" },
+        { "name": "Cas Jansen", "role": "Emo (voice)" },
+        { "name": "Bassam Kurdali", "role": "Director" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Elephants Dream cover.jpg",
+          "license": "CC BY 2.5",
+          "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+          "copyrightHolder": "Blender Foundation / Netherlands Media Art Institute",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Elephants Dream - Emo and Proog.png",
+          "license": "CC BY 2.5",
+          "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+          "copyrightHolder": "Blender Foundation / Netherlands Media Art Institute",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.0,
+        "tomatoes": 82,
+        "popcorn": 78,
+        "letterboxd": 3.4,
+        "tmdb": 6.9,
+        "mdblist_score": 75,
+        "mdblist_score_average": 74
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "caminandes-llamigos",
+      "title": "Caminandes: Llamigos",
+      "year": 2016,
+      "tmdbId": 900010,
+      "imdbId": "tt9900010",
+      "dateAdded": "2026-11-29 20:00:00",
+      "runtimeMinutes": 3,
+      "genres": ["Comedy", "Animation", "Family"],
+      "tagline": "Winter hunger tests unlikely rivals.",
+      "overview": "On a frozen Patagonian plain, Koro the llama and Oti the cheeky Magellanic penguin square off over a single bright berry tree.",
+      "studios": ["Blender Institute"],
+      "directors": ["Pablo Vazquez"],
+      "cast": [
+        { "name": "Pablo Vazquez", "role": "Director" },
+        { "name": "Beorn Leonard", "role": "Lead Animator" },
+        { "name": "Francesco Siddi", "role": "Producer" }
+      ],
+      "streamSpec": "4k",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Blender Foundation - Caminandes - Episode 3 - Llamigos - Cover thumbnail.png",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Blender Foundation - Caminandes - Episode 3 - Llamigos - Koro and Oti share more food to eat at night.png",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+          "copyrightHolder": "Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.7,
+        "tomatoes": 93,
+        "popcorn": 90,
+        "letterboxd": 3.8,
+        "tmdb": 7.6,
+        "mdblist_score": 83,
+        "mdblist_score_average": 81
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "caminandes-gran-dillama",
+      "title": "Caminandes: Gran Dillama",
+      "year": 2013,
+      "tmdbId": 900011,
+      "imdbId": "tt9900011",
+      "dateAdded": "2026-11-19 20:00:00",
+      "runtimeMinutes": 3,
+      "genres": ["Comedy", "Animation", "Family"],
+      "tagline": "Greener grass is always one fence away.",
+      "overview": "Determined to reach the lush pasture across the road, Koro invents increasingly doomed ways past an electric Patagonian fence.",
+      "studios": ["Blender Institute"],
+      "directors": ["Pablo Vazquez"],
+      "cast": [
+        { "name": "Pablo Vazquez", "role": "Director" },
+        { "name": "Beorn Leonard", "role": "Animator" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Blender Foundation - Caminandes - Episode 2 - Gran Dillama - Cover thumbnail.png",
+          "license": "CC BY 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+          "copyrightHolder": "Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Blender Foundation - Caminandes - Episode 2 - Gran Dillama - Cover thumbnail.png",
+          "license": "CC BY 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+          "copyrightHolder": "Blender Foundation",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.5,
+        "tomatoes": 90,
+        "popcorn": 88,
+        "letterboxd": 3.7,
+        "tmdb": 7.4,
+        "mdblist_score": 80,
+        "mdblist_score_average": 79
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "caminandes-llama-drama",
+      "title": "Caminandes: Llama Drama",
+      "year": 2013,
+      "tmdbId": 900012,
+      "imdbId": "tt9900012",
+      "dateAdded": "2026-11-18 20:00:00",
+      "runtimeMinutes": 2,
+      "genres": ["Comedy", "Animation", "Family"],
+      "tagline": "Crossing the desert road was never going to be easy.",
+      "overview": "Koro tries to cross a quiet Patagonian highway while a persistent armadillo and passing traffic foil every attempt.",
+      "studios": ["Blender Institute"],
+      "directors": ["Pablo Vazquez"],
+      "cast": [
+        { "name": "Pablo Vazquez", "role": "Director" },
+        { "name": "Beorn Leonard", "role": "Animator" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Pablo Vazquez - Caminandes - Episode 1 - Llama Drama - Cover thumbnail.png",
+          "license": "CC BY 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+          "copyrightHolder": "Pablo Vazquez, Beorn Leonard, Francesco Siddi / Blender Institute",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Pablo Vazquez - Caminandes - Episode 1 - Llama Drama - Cover thumbnail.png",
+          "license": "CC BY 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+          "copyrightHolder": "Pablo Vazquez, Beorn Leonard, Francesco Siddi / Blender Institute",
+          "jurisdiction": "Worldwide (copyrighted licensed work, NOT public domain)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.4,
+        "tomatoes": 89,
+        "popcorn": 87,
+        "letterboxd": 3.6,
+        "tmdb": 7.3,
+        "mdblist_score": 79,
+        "mdblist_score_average": 78
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "metropolis",
+      "title": "Metropolis",
+      "year": 1927,
+      "tmdbId": 900013,
+      "imdbId": "tt9900013",
+      "dateAdded": "2026-11-17 20:00:00",
+      "runtimeMinutes": 153,
+      "genres": ["Science Fiction", "Drama"],
+      "tagline": "The mediator between head and hands must be the heart.",
+      "overview": "In a towering futuristic city divided between wealthy thinkers above and exhausted workers below, the master's son descends into the machine halls and sparks a revolution.",
+      "studios": ["UFA"],
+      "directors": ["Fritz Lang"],
+      "cast": [
+        { "name": "Brigitte Helm", "role": "Maria / The Machine-Man" },
+        { "name": "Alfred Abel", "role": "Joh Fredersen" },
+        { "name": "Gustav Fröhlich", "role": "Freder Fredersen" },
+        { "name": "Rudolf Klein-Rogge", "role": "C. A. Rotwang" }
+      ],
+      "streamSpec": "4k",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Boris Bilinski (1900-1948) Plakat für den Film Metropolis (1).jpg",
+          "license": "Public domain (PD-US-expired / PD-old-75-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Boris_Bilinski_(1900-1948)_Plakat_f%C3%BCr_den_Film_Metropolis_(1).jpg",
+          "copyrightHolder": "Public domain (artist Boris Bilinski, 1900-1948)",
+          "jurisdiction": "Artwork PD in US & life+70 jurisdictions (Bilinski d. 1948); film PD in US (1927, expired 2023), still copyrighted in EU life+70 (Lang d. 1976)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Boris Bilinski (1900-1948) Plakat für den Film Metropolis (2).jpg",
+          "license": "Public domain (PD-US-expired / PD-old-75-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Boris_Bilinski_(1900-1948)_Plakat_f%C3%BCr_den_Film_Metropolis_(2).jpg",
+          "copyrightHolder": "Public domain (artist Boris Bilinski, 1900-1948)",
+          "jurisdiction": "Artwork PD in US & life+70 jurisdictions (Bilinski d. 1948)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.3,
+        "tomatoes": 97,
+        "popcorn": 92,
+        "letterboxd": 4.2,
+        "metacritic": 98,
+        "tmdb": 8.2,
+        "mdblist_score": 91,
+        "mdblist_score_average": 90
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "cabinet-of-dr-caligari",
+      "title": "The Cabinet of Dr. Caligari",
+      "year": 1920,
+      "tmdbId": 900014,
+      "imdbId": "tt9900014",
+      "dateAdded": "2026-11-16 20:00:00",
+      "runtimeMinutes": 77,
+      "genres": ["Horror", "Mystery", "Thriller"],
+      "tagline": "You must become Caligari.",
+      "overview": "A mysterious carnival hypnotist exhibits a sleepwalker who predicts murders in a jagged German mountain town, pulling a young witness into a fractured labyrinth of doubt.",
+      "studios": ["Decla-Film"],
+      "directors": ["Robert Wiene"],
+      "cast": [
+        { "name": "Werner Krauss", "role": "Dr. Caligari" },
+        { "name": "Conrad Veidt", "role": "Cesare" },
+        { "name": "Friedrich Fehér", "role": "Francis" },
+        { "name": "Lil Dagover", "role": "Jane" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Das Cabinet des Dr. Caligari.JPG",
+          "license": "Public domain (PD-US-expired / PD-old-80-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Das_Cabinet_des_Dr._Caligari.JPG",
+          "copyrightHolder": "Public domain (Rudolf Ledl / Fritz Bernhard, 1920)",
+          "jurisdiction": "PD in US (1920) & life+70 jurisdictions"
+        },
+        "backdrop": {
+          "commonsFile": "File:Cabinet of Dr Caligari 1920 Lobby Card.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Cabinet_of_Dr_Caligari_1920_Lobby_Card.jpg",
+          "copyrightHolder": "Public domain (Goldwyn Distributing Company, 1920)",
+          "jurisdiction": "PD in US (published 1920)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.0,
+        "tomatoes": 96,
+        "popcorn": 89,
+        "letterboxd": 4.0,
+        "tmdb": 7.9,
+        "mdblist_score": 88,
+        "mdblist_score_average": 86
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "nosferatu",
+      "title": "Nosferatu",
+      "year": 1922,
+      "tmdbId": 900015,
+      "imdbId": "tt9900015",
+      "dateAdded": "2026-11-15 20:00:00",
+      "runtimeMinutes": 94,
+      "genres": ["Horror", "Fantasy"],
+      "tagline": "A symphony of horror.",
+      "overview": "Real-estate clerk Thomas Hutter travels to the Carpathian Mountains to finalize a sale with the reclusive Count Orlok, unwittingly welcoming plague and darkness back to Wisborg.",
+      "studios": ["Prana Film"],
+      "directors": ["F. W. Murnau"],
+      "cast": [
+        { "name": "Max Schreck", "role": "Count Orlok" },
+        { "name": "Gustav von Wangenheim", "role": "Thomas Hutter" },
+        { "name": "Greta Schröder", "role": "Ellen Hutter" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Max Schreck as Count Orlok in Nosferatu – Eine Symphonie des Grauens (1922).jpg",
+          "license": "Public domain (PD-US-expired / PD-old-75-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Max_Schreck_as_Count_Orlok_in_Nosferatu_%E2%80%93_Eine_Symphonie_des_Grauens_(1922).jpg",
+          "copyrightHolder": "Public domain (Prana Film, 1922)",
+          "jurisdiction": "PD in US (1922); note cinematographer Fritz Arno Wagner d. 1958 for EU life+70"
+        },
+        "backdrop": {
+          "commonsFile": "File:Nosferatu (1922) - Count Orlok Standing In A Wooden Doorway.png",
+          "license": "Public domain (PD-US-expired / PD-old-75-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Nosferatu_(1922)_-_Count_Orlok_Standing_In_A_Wooden_Doorway.png",
+          "copyrightHolder": "Public domain (Prana Film, 1922)",
+          "jurisdiction": "PD in US (1922); EU life+70 note for Wagner d. 1958"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.9,
+        "tomatoes": 97,
+        "popcorn": 87,
+        "letterboxd": 3.9,
+        "tmdb": 7.7,
+        "mdblist_score": 87,
+        "mdblist_score_average": 85
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "the-general",
+      "title": "The General",
+      "year": 1926,
+      "tmdbId": 900016,
+      "imdbId": "tt9900016",
+      "dateAdded": "2026-11-14 20:00:00",
+      "runtimeMinutes": 78,
+      "genres": ["Action", "Comedy", "Adventure"],
+      "tagline": "Two loves: his locomotive and Annabelle Lee.",
+      "overview": "When spies steal his prized steam locomotive with his sweetheart aboard, railway engineer Johnnie Gray launches a relentless solo pursuit across contested rail lines.",
+      "studios": ["Buster Keaton Productions"],
+      "directors": ["Clyde Bruckman", "Buster Keaton"],
+      "cast": [
+        { "name": "Buster Keaton", "role": "Johnnie Gray" },
+        { "name": "Marion Mack", "role": "Annabelle Lee" },
+        { "name": "Glen Cavender", "role": "Captain Anderson" }
+      ],
+      "streamSpec": "4k",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Buster Keaton in The General; poster.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Buster_Keaton_in_The_General;_poster.jpg",
+          "copyrightHolder": "Public domain (United Artists, 1926)",
+          "jurisdiction": "PD in US (published 1926, expired 2022); life+70 non-US jurisdictions vary (Keaton d. 1966)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Buster Keaton on the cow-catcher in The General.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Buster_Keaton_on_the_cow-catcher_in_The_General.jpg",
+          "copyrightHolder": "Public domain (Buster Keaton Productions, 1926)",
+          "jurisdiction": "PD in US (published 1926)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.1,
+        "tomatoes": 92,
+        "popcorn": 92,
+        "letterboxd": 4.1,
+        "tmdb": 8.0,
+        "mdblist_score": 89,
+        "mdblist_score_average": 88
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "sherlock-jr",
+      "title": "Sherlock Jr.",
+      "year": 1924,
+      "tmdbId": 900017,
+      "imdbId": "tt9900017",
+      "dateAdded": "2026-11-13 20:00:00",
+      "runtimeMinutes": 45,
+      "genres": ["Comedy", "Mystery", "Action"],
+      "tagline": "Step straight through the silver screen.",
+      "overview": "Framed for stealing a pocket watch by a romantic rival, a daydreaming projectionist walks out of his booth and directly into the movie playing onstage.",
+      "studios": ["Buster Keaton Productions"],
+      "directors": ["Buster Keaton"],
+      "cast": [
+        { "name": "Buster Keaton", "role": "Projectionist / Sherlock Jr." },
+        { "name": "Kathryn McGuire", "role": "The Girl" },
+        { "name": "Joe Keaton", "role": "The Girl's Father" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Sherlock jr poster.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Sherlock_jr_poster.jpg",
+          "copyrightHolder": "Public domain (Metro Pictures, 1924)",
+          "jurisdiction": "PD in US (published 1924, expired 2020); life+70 non-US varies (Keaton d. 1966)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Sherlock jr poster.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Sherlock_jr_poster.jpg",
+          "copyrightHolder": "Public domain (Metro Pictures, 1924)",
+          "jurisdiction": "PD in US (published 1924)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.2,
+        "tomatoes": 95,
+        "popcorn": 93,
+        "letterboxd": 4.2,
+        "tmdb": 8.1,
+        "mdblist_score": 90,
+        "mdblist_score_average": 89
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "steamboat-bill-jr",
+      "title": "Steamboat Bill, Jr.",
+      "year": 1928,
+      "tmdbId": 900018,
+      "imdbId": "tt9900018",
+      "dateAdded": "2026-11-12 20:00:00",
+      "runtimeMinutes": 70,
+      "genres": ["Comedy", "Action", "Drama"],
+      "tagline": "A cyclone hits River Junction.",
+      "overview": "A bookish college son returns home to prove himself to his gruff riverboat captain father just as a rival fleet and a ferocious cyclone bear down on town.",
+      "studios": ["United Artists"],
+      "directors": ["Charles Reisner"],
+      "cast": [
+        { "name": "Buster Keaton", "role": "William Canfield Jr." },
+        { "name": "Ernest Torrence", "role": "Steamboat Bill Canfield" },
+        { "name": "Marion Byron", "role": "Kitty King" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Steamboat Bill, Jr. (United Artists, 1928). Pressbook 02.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Steamboat_Bill,_Jr._(United_Artists,_1928)._Pressbook_02.jpg",
+          "copyrightHolder": "Public domain (United Artists, 1928)",
+          "jurisdiction": "PD in US (published 1928, expired 2024); life+70 non-US varies"
+        },
+        "backdrop": {
+          "commonsFile": "File:Steamboat Bill Jr. (1928), screenshot 4s.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Steamboat_Bill_Jr._(1928),_screenshot_4s.jpg",
+          "copyrightHolder": "Public domain (United Artists, 1928)",
+          "jurisdiction": "PD in US (published 1928)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.8,
+        "tomatoes": 94,
+        "popcorn": 89,
+        "letterboxd": 3.9,
+        "tmdb": 7.7,
+        "mdblist_score": 86,
+        "mdblist_score_average": 84
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "the-kid",
+      "title": "The Kid",
+      "year": 1921,
+      "tmdbId": 900019,
+      "imdbId": "tt9900019",
+      "dateAdded": "2026-11-11 20:00:00",
+      "runtimeMinutes": 68,
+      "genres": ["Comedy", "Drama", "Family"],
+      "tagline": "A picture with a smile—and perhaps, a tear.",
+      "overview": "A penniless glazier discovers an abandoned infant in an alley and raises the boy as his own partner in survival until authorities threaten to pull them apart.",
+      "studios": ["Charles Chaplin Productions"],
+      "directors": ["Charlie Chaplin"],
+      "cast": [
+        { "name": "Charlie Chaplin", "role": "A Tramp" },
+        { "name": "Jackie Coogan", "role": "The Child" },
+        { "name": "Edna Purviance", "role": "The Woman" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:The Kid (1921) poster.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:The_Kid_(1921)_poster.jpg",
+          "copyrightHolder": "Public domain (First National, 1921)",
+          "jurisdiction": "PD in US (published 1921, expired 2017); life+70 non-US varies (Chaplin d. 1977)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Chaplin The Kid.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Chaplin_The_Kid.jpg",
+          "copyrightHolder": "Public domain (First National, 1921)",
+          "jurisdiction": "PD in US (published 1921)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.2,
+        "tomatoes": 100,
+        "popcorn": 94,
+        "letterboxd": 4.1,
+        "tmdb": 8.2,
+        "mdblist_score": 91,
+        "mdblist_score_average": 90
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "the-gold-rush",
+      "title": "The Gold Rush",
+      "year": 1925,
+      "tmdbId": 900020,
+      "imdbId": "tt9900020",
+      "dateAdded": "2026-11-10 20:00:00",
+      "runtimeMinutes": 95,
+      "genres": ["Comedy", "Adventure", "Drama"],
+      "tagline": "Fortune and hunger in the Klondike snow.",
+      "overview": "A lone prospector braves blizzards, a teetering cliffside cabin, and a rival claim-jumper while searching for gold—and kindness—during the 1898 Klondike rush.",
+      "studios": ["Charles Chaplin Productions"],
+      "directors": ["Charlie Chaplin"],
+      "cast": [
+        { "name": "Charlie Chaplin", "role": "The Lone Prospector" },
+        { "name": "Mack Swain", "role": "Big Jim McKay" },
+        { "name": "Georgia Hale", "role": "Georgia" }
+      ],
+      "streamSpec": "4k",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Gold rush poster.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Gold_rush_poster.jpg",
+          "copyrightHolder": "Public domain (United Artists, 1925)",
+          "jurisdiction": "PD in US (1925 silent edition expired 2021; note 1942 re-release is separate); life+70 non-US varies (Chaplin d. 1977)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Charlie Chaplin in the snow in publicity photo for The Gold Rush.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Charlie_Chaplin_in_the_snow_in_publicity_photo_for_The_Gold_Rush.jpg",
+          "copyrightHolder": "Public domain (United Artists, 1925)",
+          "jurisdiction": "PD in US (published 1925)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.1,
+        "tomatoes": 100,
+        "popcorn": 93,
+        "letterboxd": 4.0,
+        "tmdb": 8.0,
+        "mdblist_score": 90,
+        "mdblist_score_average": 89
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "the-circus",
+      "title": "The Circus",
+      "year": 1928,
+      "tmdbId": 900021,
+      "imdbId": "tt9900021",
+      "dateAdded": "2026-11-09 20:00:00",
+      "runtimeMinutes": 72,
+      "genres": ["Comedy", "Romance"],
+      "tagline": "The accidental star under the big top.",
+      "overview": "Fleeing a misunderstanding with the police, a wanderer stumbles straight into the center ring of a struggling traveling circus and becomes its unwitting comic sensation.",
+      "studios": ["Charles Chaplin Productions"],
+      "directors": ["Charlie Chaplin"],
+      "cast": [
+        { "name": "Charlie Chaplin", "role": "A Tramp" },
+        { "name": "Merna Kennedy", "role": "The Circus Proprietor's Stepdaughter" },
+        { "name": "Al Ernest Garcia", "role": "The Circus Proprietor" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Charlie Chaplin in The Circus.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Charlie_Chaplin_in_The_Circus.jpg",
+          "copyrightHolder": "Public domain (Charles Chaplin Productions, 1928)",
+          "jurisdiction": "PD in US (published 1928, expired 2024); life+70 non-US varies (Chaplin d. 1977)"
+        },
+        "backdrop": {
+          "commonsFile": "File:The Circus (1928), screenshot 27'38''.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:The_Circus_(1928),_screenshot_27%2738%27%27.jpg",
+          "copyrightHolder": "Public domain (Charles Chaplin Productions, 1928)",
+          "jurisdiction": "PD in US (published 1928)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.1,
+        "tomatoes": 97,
+        "popcorn": 92,
+        "letterboxd": 4.0,
+        "tmdb": 8.0,
+        "mdblist_score": 89,
+        "mdblist_score_average": 88
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "safety-last",
+      "title": "Safety Last!",
+      "year": 1923,
+      "tmdbId": 900022,
+      "imdbId": "tt9900022",
+      "dateAdded": "2026-11-08 20:00:00",
+      "runtimeMinutes": 73,
+      "genres": ["Comedy", "Thriller", "Action"],
+      "tagline": "Twelve stories up with nowhere to go but higher.",
+      "overview": "A resourceful department-store clerk arranges a daring publicity climb up the facade of a downtown skyscraper, only to wind up scaling the dizzying exterior himself.",
+      "studios": ["Hal Roach Studios"],
+      "directors": ["Fred C. Newmeyer", "Sam Taylor"],
+      "cast": [
+        { "name": "Harold Lloyd", "role": "The Boy" },
+        { "name": "Mildred Davis", "role": "The Girl" },
+        { "name": "Bill Strother", "role": "The Pal" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Safety last poster.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Safety_last_poster.jpg",
+          "copyrightHolder": "Public domain (Pathé Exchange, 1923)",
+          "jurisdiction": "PD in US (published 1923, expired 2019)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Safety Last (1923) sceenshot.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Safety_Last_(1923)_sceenshot.jpg",
+          "copyrightHolder": "Public domain (Hal Roach Studios, 1923)",
+          "jurisdiction": "PD in US (published 1923)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.1,
+        "tomatoes": 97,
+        "popcorn": 93,
+        "letterboxd": 4.0,
+        "tmdb": 7.9,
+        "mdblist_score": 89,
+        "mdblist_score_average": 88
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "phantom-of-the-opera",
+      "title": "The Phantom of the Opera",
+      "year": 1925,
+      "tmdbId": 900023,
+      "imdbId": "tt9900023",
+      "dateAdded": "2026-11-07 20:00:00",
+      "runtimeMinutes": 93,
+      "genres": ["Horror", "Drama", "Mystery"],
+      "tagline": "Beneath the Paris Opera House lurks a shadowed genius.",
+      "overview": "A masked composer haunting the catacombs beneath the Palais Garnier obsesses over elevating a young soprano into a star while terrorizing the opera's new managers.",
+      "studios": ["Universal Pictures"],
+      "directors": ["Rupert Julian"],
+      "cast": [
+        { "name": "Lon Chaney", "role": "The Phantom" },
+        { "name": "Mary Philbin", "role": "Christine Daaé" },
+        { "name": "Norman Kerry", "role": "Vicomte Raoul de Chagny" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Phantom of the opera 1925 poster.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Phantom_of_the_opera_1925_poster.jpg",
+          "copyrightHolder": "Public domain (Universal Pictures, 1925)",
+          "jurisdiction": "PD in US (1925 edition expired 2021; underlying Leroux novel 1910 PD in US & EU)"
+        },
+        "backdrop": {
+          "commonsFile": "File:The Phantom of the Opera (1925) - 9.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:The_Phantom_of_the_Opera_(1925)_-_9.jpg",
+          "copyrightHolder": "Public domain (Universal Pictures, 1925)",
+          "jurisdiction": "PD in US (published 1925)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.5,
+        "tomatoes": 90,
+        "popcorn": 82,
+        "letterboxd": 3.6,
+        "tmdb": 7.3,
+        "mdblist_score": 81,
+        "mdblist_score_average": 80
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "a-trip-to-the-moon",
+      "title": "A Trip to the Moon",
+      "year": 1902,
+      "tmdbId": 900024,
+      "imdbId": "tt9900024",
+      "dateAdded": "2026-11-06 20:00:00",
+      "runtimeMinutes": 14,
+      "genres": ["Science Fiction", "Adventure", "Fantasy"],
+      "tagline": "Fired from a giant cannon straight to the lunar surface.",
+      "overview": "Professor Barbenfouillis and a band of astronomers launch a bullet-shaped capsule to the Moon, encounter lunar Selenites, and race back to Earth.",
+      "studios": ["Star Film Company"],
+      "directors": ["Georges Méliès"],
+      "cast": [
+        { "name": "Georges Méliès", "role": "Professor Barbenfouillis" },
+        { "name": "Bleuette Bernon", "role": "Lady in the Moon" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Méliès Trip to the Moon cannon still.jpg",
+          "license": "Public domain (PD-US-expired / PD-old-70-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:M%C3%A9li%C3%A8s_Trip_to_the_Moon_cannon_still.jpg",
+          "copyrightHolder": "Public domain (Georges Méliès, 1861-1938)",
+          "jurisdiction": "PD in US & life+70 jurisdictions worldwide (Méliès d. 1938)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Méliès Trip to the Moon planets still.jpg",
+          "license": "Public domain (PD-US-expired / PD-old-80-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:M%C3%A9li%C3%A8s_Trip_to_the_Moon_planets_still.jpg",
+          "copyrightHolder": "Public domain (Georges Méliès, 1861-1938)",
+          "jurisdiction": "PD in US & life+70 jurisdictions worldwide (Méliès d. 1938)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.1,
+        "tomatoes": 100,
+        "popcorn": 90,
+        "letterboxd": 4.0,
+        "tmdb": 7.9,
+        "mdblist_score": 89,
+        "mdblist_score_average": 88
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "the-great-train-robbery",
+      "title": "The Great Train Robbery",
+      "year": 1903,
+      "tmdbId": 900025,
+      "imdbId": "tt9900025",
+      "dateAdded": "2026-11-05 20:00:00",
+      "runtimeMinutes": 12,
+      "genres": ["Western", "Crime", "Action"],
+      "tagline": "Cinema's first outlaw pursuit.",
+      "overview": "Four armed outlaws overpower a telegraph operator, hijack a steam locomotive, and flee into the woods with a mounted posse riding close behind.",
+      "studios": ["Edison Manufacturing Company"],
+      "directors": ["Edwin S. Porter"],
+      "cast": [
+        { "name": "Justus D. Barnes", "role": "Outlaw Leader" },
+        { "name": "Broncho Billy Anderson", "role": "Bandit / Passenger" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:The-Great-Train-Robbery-1903.jpg",
+          "license": "Public domain (PD-US-expired / PD-US-not renewed)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:The-Great-Train-Robbery-1903.jpg",
+          "copyrightHolder": "Public domain (Edison 1903 film frame; 1931 print unrenewed)",
+          "jurisdiction": "PD in US & life+70 jurisdictions (Edwin S. Porter d. 1941)"
+        },
+        "backdrop": {
+          "commonsFile": "File:The-Great-Train-Robbery-1903.jpg",
+          "license": "Public domain (PD-US-expired / PD-US-not renewed)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:The-Great-Train-Robbery-1903.jpg",
+          "copyrightHolder": "Public domain (Edison 1903 film frame)",
+          "jurisdiction": "PD in US & life+70 jurisdictions (Edwin S. Porter d. 1941)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.3,
+        "tomatoes": 90,
+        "popcorn": 76,
+        "letterboxd": 3.5,
+        "tmdb": 7.0,
+        "mdblist_score": 78,
+        "mdblist_score_average": 77
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "the-great-ka-train-robbery",
+      "title": "The Great K & A Train Robbery",
+      "year": 1926,
+      "tmdbId": 900026,
+      "imdbId": "tt9900026",
+      "dateAdded": "2026-11-04 20:00:00",
+      "runtimeMinutes": 53,
+      "genres": ["Western", "Action", "Adventure"],
+      "tagline": "High-canyon stunts on the Colorado line.",
+      "overview": "Undercover detective Tom Gordon poses as a masked bandit to expose an inside ring plundering gold shipments along the mountain rails.",
+      "studios": ["Fox Film Corporation"],
+      "directors": ["Lewis Seiler"],
+      "cast": [
+        { "name": "Tom Mix", "role": "Tom Gordon" },
+        { "name": "Dorothy Dwan", "role": "Madge Cullen" },
+        { "name": "Will Walling", "role": "Eugene Cullen" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:William Fox presents Tom mix in \"The Great K&A Train Robbery\" with Tony Wonder Horse.-A crash - a shriek - and he plunged over the sandy precipice..jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:William_Fox_presents_Tom_mix_in_%22The_Great_K%26A_Train_Robbery%22_with_Tony_Wonder_Horse.-A_crash_-_a_shriek_-_and_he_plunged_over_the_sandy_precipice..jpg",
+          "copyrightHolder": "Public domain (Fox Film Corporation, 1926; Beinecke Library scan)",
+          "jurisdiction": "PD in US (published 1926, expired 2022)"
+        },
+        "backdrop": {
+          "commonsFile": "File:William Fox presents Tom mix in \"The Great K&A Train Robbery\" with Tony Wonder Horse.-A crash - a shriek - and he plunged over the sandy precipice..jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:William_Fox_presents_Tom_mix_in_%22The_Great_K%26A_Train_Robbery%22_with_Tony_Wonder_Horse.-A_crash_-_a_shriek_-_and_he_plunged_over_the_sandy_precipice..jpg",
+          "copyrightHolder": "Public domain (Fox Film Corporation, 1926)",
+          "jurisdiction": "PD in US (published 1926)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.1,
+        "tomatoes": 84,
+        "popcorn": 78,
+        "letterboxd": 3.4,
+        "tmdb": 6.9,
+        "mdblist_score": 76,
+        "mdblist_score_average": 75
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "the-great-gabbo",
+      "title": "The Great Gabbo",
+      "year": 1929,
+      "tmdbId": 900027,
+      "imdbId": "tt9900027",
+      "dateAdded": "2026-11-03 20:00:00",
+      "runtimeMinutes": 92,
+      "genres": ["Drama", "Music"],
+      "tagline": "Only the wooden dummy speaks his heart.",
+      "overview": "A proud stage ventriloquist pushes away the loyal assistant who loves him, retreating deeper into the voice of his wooden partner Otto as Broadway fame unravels.",
+      "studios": ["Sono Art-World Wide Pictures"],
+      "directors": ["James Cruze"],
+      "cast": [
+        { "name": "Erich von Stroheim", "role": "Gabbo" },
+        { "name": "Betty Compson", "role": "Mary" },
+        { "name": "Donald Douglas", "role": "Frank" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:The Great Gabbo (1929) cropped.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:The_Great_Gabbo_(1929)_cropped.jpg",
+          "copyrightHolder": "Public domain (Sono Art-World Wide Pictures, 1929)",
+          "jurisdiction": "PD in US (published 1929, expired 2025)"
+        },
+        "backdrop": {
+          "commonsFile": "File:The Great Gabbo (1929) cropped.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:The_Great_Gabbo_(1929)_cropped.jpg",
+          "copyrightHolder": "Public domain (Sono Art-World Wide Pictures, 1929)",
+          "jurisdiction": "PD in US (published 1929)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 6.9,
+        "tomatoes": 81,
+        "popcorn": 72,
+        "letterboxd": 3.3,
+        "tmdb": 6.7,
+        "mdblist_score": 73,
+        "mdblist_score_average": 72
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "night-of-the-living-dead",
+      "title": "Night of the Living Dead",
+      "year": 1968,
+      "tmdbId": 900028,
+      "imdbId": "tt9900028",
+      "dateAdded": "2026-11-02 20:00:00",
+      "runtimeMinutes": 96,
+      "genres": ["Horror", "Thriller"],
+      "tagline": "They keep coming back in a bloodthirsty lust for human flesh.",
+      "overview": "Seven strangers barricade themselves inside a rural Pennsylvania farmhouse through one long night as the recently dead rise across the countryside.",
+      "studios": ["Image Ten"],
+      "directors": ["George A. Romero"],
+      "cast": [
+        { "name": "Duane Jones", "role": "Ben" },
+        { "name": "Judith O'Dea", "role": "Barbra" },
+        { "name": "Karl Hardman", "role": "Harry Cooper" },
+        { "name": "Marilyn Eastman", "role": "Helen Cooper" },
+        { "name": "Keith Wayne", "role": "Tom" },
+        { "name": "Judith Ridley", "role": "Judy" }
+      ],
+      "streamSpec": "4k",
+      "featuredMovieDetail": true,
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Night Of The Living Dead (1968) - Poster.jpg",
+          "license": "Public domain (PD-US-no notice)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Night_Of_The_Living_Dead_(1968)_-_Poster.jpg",
+          "copyrightHolder": "Public domain in US (Walter Reade Organization, 1968, published without copyright notice)",
+          "jurisdiction": "US Public Domain only (1909 Act omitted notice); non-US Berne jurisdictions may recognize copyright (Romero d. 2017)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Night Of The Living Dead trailer screenshot.jpg",
+          "license": "Public domain (PD-US-no notice)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Night_Of_The_Living_Dead_trailer_screenshot.jpg",
+          "copyrightHolder": "Public domain in US (Walter Reade Organization, 1968 trailer frame)",
+          "jurisdiction": "US Public Domain only (1909 Act omitted notice)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.8,
+        "tomatoes": 95,
+        "popcorn": 88,
+        "letterboxd": 3.9,
+        "metacritic": 89,
+        "tmdb": 7.6,
+        "mdblist_score": 87,
+        "mdblist_score_average": 86
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "carnival-of-souls",
+      "title": "Carnival of Souls",
+      "year": 1962,
+      "tmdbId": 900029,
+      "imdbId": "tt9900029",
+      "dateAdded": "2026-11-01 20:00:00",
+      "runtimeMinutes": 78,
+      "genres": ["Horror", "Mystery"],
+      "tagline": "Drawn toward the abandoned pavilion by the salt lake.",
+      "overview": "After miraculously surviving a bridge plunge, church organist Mary Henry moves to Utah to begin anew, haunted by pale apparitions and a derelict lakeside pavilion.",
+      "studios": ["Harcourt Productions"],
+      "directors": ["Herk Harvey"],
+      "cast": [
+        { "name": "Candace Hilligoss", "role": "Mary Henry" },
+        { "name": "Frances Feist", "role": "Mrs. Thomas" },
+        { "name": "Sidney Berger", "role": "John Linden" },
+        { "name": "Herk Harvey", "role": "The Man" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Carnival of Souls (1962 one-sheet poster).jpg",
+          "license": "Public domain (PD-US-no notice)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Carnival_of_Souls_(1962_one-sheet_poster).jpg",
+          "copyrightHolder": "Public domain in US (Herts-Lion International, 1962, published without notice)",
+          "jurisdiction": "US Public Domain only (1909 Act omitted notice); non-US Berne jurisdictions may recognize copyright (Harvey d. 1996)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Carnival of Souls (1962 one-sheet poster).jpg",
+          "license": "Public domain (PD-US-no notice)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Carnival_of_Souls_(1962_one-sheet_poster).jpg",
+          "copyrightHolder": "Public domain in US (Herts-Lion International, 1962)",
+          "jurisdiction": "US Public Domain only (1909 Act omitted notice)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.1,
+        "tomatoes": 87,
+        "popcorn": 75,
+        "letterboxd": 3.7,
+        "tmdb": 7.0,
+        "mdblist_score": 80,
+        "mdblist_score_average": 78
+      },
+      "inLibrary": true
+    },
+    {
+      "slug": "wings",
+      "title": "Wings",
+      "year": 1927,
+      "tmdbId": 900030,
+      "imdbId": "tt9900030",
+      "dateAdded": "2026-10-30 20:00:00",
+      "runtimeMinutes": 144,
+      "genres": ["Drama", "Action", "War"],
+      "tagline": "Two rivals forged into wingmen above the clouds.",
+      "overview": "Small-town rivals Jack Powell and David Armstrong enlist as combat aviators in 1917, testing their friendship across breathtaking aerial dogfights.",
+      "studios": ["Paramount Pictures"],
+      "directors": ["William A. Wellman"],
+      "cast": [
+        { "name": "Clara Bow", "role": "Mary Preston" },
+        { "name": "Charles Rogers", "role": "Jack Powell" },
+        { "name": "Richard Arlen", "role": "David Armstrong" }
+      ],
+      "streamSpec": "4k",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Wings poster.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Wings_poster.jpg",
+          "copyrightHolder": "Public domain (Paramount Pictures, 1927)",
+          "jurisdiction": "PD in US (published 1927, expired 2023); life+70 non-US varies (Wellman d. 1975)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Clara Bow in \"Wings\" (1927).png",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Clara_Bow_in_%22Wings%22_(1927).png",
+          "copyrightHolder": "Public domain (Paramount Pictures, 1927)",
+          "jurisdiction": "PD in US (published 1927)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.5,
+        "tomatoes": 93,
+        "popcorn": 82,
+        "letterboxd": 3.7,
+        "tmdb": 7.4,
+        "mdblist_score": 83,
+        "mdblist_score_average": 81
+      },
+      "inLibrary": false,
+      "seerrState": "downloading"
+    },
+    {
+      "slug": "sunrise",
+      "title": "Sunrise: A Song of Two Humans",
+      "year": 1927,
+      "tmdbId": 900031,
+      "imdbId": "tt9900031",
+      "dateAdded": "2026-10-29 20:00:00",
+      "runtimeMinutes": 94,
+      "genres": ["Drama", "Romance"],
+      "tagline": "A song of two humans.",
+      "overview": "Tempted away from his quiet lakeside farm by a glamorous visitor from the city, a husband confronts his guilt during a luminous day across the metropolis with his wife.",
+      "studios": ["Fox Film Corporation"],
+      "directors": ["F. W. Murnau"],
+      "cast": [
+        { "name": "George O'Brien", "role": "The Man" },
+        { "name": "Janet Gaynor", "role": "The Wife" },
+        { "name": "Margaret Livingston", "role": "The Woman from the City" }
+      ],
+      "streamSpec": "4k",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Sunrise - A Song of Two Humans.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Sunrise_-_A_Song_of_Two_Humans.jpg",
+          "copyrightHolder": "Public domain (Fox Film Corporation, 1927)",
+          "jurisdiction": "PD in US (published 1927, expired 2023); life+70 non-US varies"
+        },
+        "backdrop": {
+          "commonsFile": "File:Sunrise 1927 Janet Gaynor.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Sunrise_1927_Janet_Gaynor.jpg",
+          "copyrightHolder": "Public domain (Fox Film Corporation, 1927)",
+          "jurisdiction": "PD in US (published 1927)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.1,
+        "tomatoes": 98,
+        "popcorn": 90,
+        "letterboxd": 4.2,
+        "tmdb": 7.9,
+        "mdblist_score": 90,
+        "mdblist_score_average": 89
+      },
+      "inLibrary": false,
+      "seerrState": "in-cinemas"
+    },
+    {
+      "slug": "passion-of-joan-of-arc",
+      "title": "The Passion of Joan of Arc",
+      "year": 1928,
+      "tmdbId": 900032,
+      "imdbId": "tt9900032",
+      "dateAdded": "2026-10-28 20:00:00",
+      "runtimeMinutes": 82,
+      "genres": ["Drama", "History"],
+      "tagline": "An unblinking portrait of conviction.",
+      "overview": "Compiled from the historical trial transcripts of 1431, Carl Theodor Dreyer's stark masterpiece chronicles Joan of Arc's interrogation and unwavering resolve in Rouen.",
+      "studios": ["Société générale des films"],
+      "directors": ["Carl Theodor Dreyer"],
+      "cast": [
+        { "name": "Renée Jeanne Falconetti", "role": "Jeanne d'Arc" },
+        { "name": "Eugène Silvain", "role": "Évêque Pierre Cauchon" },
+        { "name": "Antonin Artaud", "role": "Jean Massieu" }
+      ],
+      "streamSpec": "4k",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:The Passion of Joan of Arc (1928) English Poster.png",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:The_Passion_of_Joan_of_Arc_(1928)_English_Poster.png",
+          "copyrightHolder": "Public domain (Eloquent Press New York, 1928)",
+          "jurisdiction": "PD in US (published 1928, expired 2024); life+70 non-US varies (Dreyer d. 1968)"
+        },
+        "backdrop": {
+          "commonsFile": "File:The Passion of Joan of Arc (1928) English Poster (cropped).png",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:The_Passion_of_Joan_of_Arc_(1928)_English_Poster_(cropped).png",
+          "copyrightHolder": "Public domain (Eloquent Press New York, 1928)",
+          "jurisdiction": "PD in US (published 1928)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 8.1,
+        "tomatoes": 98,
+        "popcorn": 92,
+        "letterboxd": 4.3,
+        "tmdb": 8.0,
+        "mdblist_score": 91,
+        "mdblist_score_average": 90
+      },
+      "inLibrary": false,
+      "seerrState": "searching"
+    },
+    {
+      "slug": "the-lodger",
+      "title": "The Lodger: A Story of the London Fog",
+      "year": 1927,
+      "tmdbId": 900033,
+      "imdbId": "tt9900033",
+      "dateAdded": "2026-10-27 20:00:00",
+      "runtimeMinutes": 91,
+      "genres": ["Thriller", "Mystery", "Crime"],
+      "tagline": "Fog settles over London as footsteps pace upstairs.",
+      "overview": "A landlady grows suspicious that her pale, nocturnal upstairs boarder is the elusive Avenger stalking London's foggy streets.",
+      "studios": ["Gainsborough Pictures"],
+      "directors": ["Alfred Hitchcock"],
+      "cast": [
+        { "name": "Ivor Novello", "role": "The Lodger" },
+        { "name": "June Tripp", "role": "Daisy Bunting" },
+        { "name": "Malcolm Keen", "role": "Joe Betts" }
+      ],
+      "streamSpec": "1080p",
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:The Lodger (1927 film poster).jpg",
+          "license": "Public domain (PD-US-expired / PD-old-70)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:The_Lodger_(1927_film_poster).jpg",
+          "copyrightHolder": "Public domain (Edward McKnight Kauffer, 1890-1954)",
+          "jurisdiction": "Poster PD in US & life+70 (Kauffer d. 1954); film PD in US (1927), EU life+70 note (Hitchcock d. 1980)"
+        },
+        "backdrop": {
+          "commonsFile": "File:The Lodger (1927 film poster).jpg",
+          "license": "Public domain (PD-US-expired / PD-old-70)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:The_Lodger_(1927_film_poster).jpg",
+          "copyrightHolder": "Public domain (Edward McKnight Kauffer, 1890-1954)",
+          "jurisdiction": "Poster PD in US & life+70 (Kauffer d. 1954)"
+        }
+      },
+      "fixtureRatings": {
+        "imdb": 7.3,
+        "tomatoes": 95,
+        "popcorn": 76,
+        "letterboxd": 3.6,
+        "tmdb": 7.1,
+        "mdblist_score": 81,
+        "mdblist_score_average": 79
+      },
+      "inLibrary": false,
+      "seerrState": "unreleased"
+    }
+  ],
+  "series": [
+    {
+      "slug": "les-vampires",
+      "title": "Les Vampires",
+      "year": 1915,
+      "tvdbId": 910001,
+      "tmdbId": 910001,
+      "imdbId": "tt9910001",
+      "dateAdded": "2026-11-28 19:00:00",
+      "genres": ["Crime", "Mystery", "Thriller"],
+      "overview": "Intrepid Paris journalist Philippe Guérande and his sidekick Mazamette pursue a masked secret society of master thieves led by the Grand Vampire and Irma Vep across ten nocturnal chapters.",
+      "studios": ["Gaumont"],
+      "cast": [
+        { "name": "Musidora", "role": "Irma Vep" },
+        { "name": "Édouard Mathé", "role": "Philippe Guérande" },
+        { "name": "Marcel Lévesque", "role": "Oscar-Cloud Mazamette" },
+        { "name": "Jean Aymé", "role": "The Grand Vampire" }
+      ],
+      "featuredLiving": true,
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Les Vampires - Le spectre.jpg",
+          "license": "Public domain (PD-US-expired / PD-old-80-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Les_Vampires_-_Le_spectre.jpg",
+          "copyrightHolder": "Public domain (Louis Feuillade / Gaumont, 1915)",
+          "jurisdiction": "PD in US (1915, expired 2011) & life+70 jurisdictions (Feuillade d. 1925)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Musidora in Les Vampires.jpg",
+          "license": "Public domain (PD-US-expired / PD-anon-70-EU)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Musidora_in_Les_Vampires.jpg",
+          "copyrightHolder": "Public domain (Gaumont, 1915)",
+          "jurisdiction": "PD in US (1915) & EU (PD-anon-70-EU)"
+        },
+        "season1Poster": {
+          "commonsFile": "File:Les Vampires - Irma Vep.jpg",
+          "license": "Public domain (PD-US-expired / PD-anon-70-EU)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Les_Vampires_-_Irma_Vep.jpg",
+          "copyrightHolder": "Public domain (Gaumont, 1915)",
+          "jurisdiction": "PD in US (1915) & EU (PD-anon-70-EU)"
+        }
+      },
+      "episodeThumbs": [
+        "File:Les Vampires - Louis Feuillade - Gaumont.png",
+        "File:Musidora - Irma Vep - Les Vampires.jpg",
+        "File:Les Vampires - Les Yeux qui fascinent - Juan-José Moreno enlève Irma Vep.jpg",
+        "File:Les Vampires - L'Homme des poisons - Irma Vep en danger.jpg",
+        "File:Musidora in Les Vampires.jpg",
+        "File:Les Vampires - La tête coupée.jpg",
+        "File:Les Vampires - Satanas.jpg"
+      ],
+      "fixtureRatings": {
+        "imdb": 7.6,
+        "tomatoes": 100,
+        "popcorn": 82,
+        "letterboxd": 4.1,
+        "tmdb": 7.5,
+        "mdblist_score": 86,
+        "mdblist_score_average": 84
+      },
+      "episodes": [
+        { "season": 1, "episode": 1, "title": "The Severed Head", "runtimeMinutes": 33, "onDisk": true, "watched": true, "overview": "Reporter Philippe Guérande investigates the disappearance of an inspecting magistrate along the Paris-Normandy railway." },
+        { "season": 1, "episode": 2, "title": "The Ring That Kills", "runtimeMinutes": 15, "onDisk": true, "watched": true, "overview": "A poisoned ring strikes onstage at the theater as Guérande trails a suspect tied to the syndicate." },
+        { "season": 1, "episode": 3, "title": "The Red Codebook", "runtimeMinutes": 42, "onDisk": true, "watched": true, "overview": "The syndicate steals a coded ledger while cabaret star Irma Vep emerges at the center of the plot." },
+        { "season": 1, "episode": 4, "title": "The Spectre", "runtimeMinutes": 32, "onDisk": true, "watched": true, "upgrade": true, "overview": "A phantom figure stalks the corridors of a Parisian bank as Moreno challenges the Vampires' vault raid." },
+        { "season": 1, "episode": 5, "title": "Dead Man's Escape", "runtimeMinutes": 37, "onDisk": true, "watched": true, "overview": "Guérande escapes a rooftop ambush and uncovers a high-society masquerade staged to drug wealthy guests." },
+        { "season": 1, "episode": 6, "title": "Hypnotic Eyes", "runtimeMinutes": 58, "onDisk": true, "resumeFraction": 0.48, "overview": "Rival criminal Moreno mesmerizes Irma Vep in a duel for a stolen fortune hidden at Fontainebleau." },
+        { "season": 1, "episode": 7, "title": "Satanas", "runtimeMinutes": 46, "onDisk": true, "watched": false, "overview": "A shadowy new mastermind wielding a long-range cannon takes command of the syndicate." },
+        { "season": 1, "episode": 8, "title": "The Thunder Master", "runtimeMinutes": 55, "onDisk": false, "arriving": { "progress": 0.60, "timeleft": "00:02:00", "status": "downloading", "quality": "Bluray-1080p" }, "overview": "Irma Vep survives a perilous voyage back to Paris while Guérande races to intercept Satanas's explosive plot." },
+        { "season": 1, "episode": 9, "title": "The Poisoner", "runtimeMinutes": 53, "onDisk": false, "arriving": { "progress": 0.34, "timeleft": "00:06:00", "status": "downloading", "quality": "Bluray-1080p" }, "overview": "Venomous intrigues close in around Guérande's family as Mazamette lays a clever counter-trap." },
+        { "season": 1, "episode": 10, "title": "The Terrible Wedding", "runtimeMinutes": 60, "onDisk": false, "arriving": { "progress": 0.08, "timeleft": "00:18:00", "status": "warning", "quality": "Bluray-1080p" }, "overview": "Police and Guérande surround the Vampires' final rooftop stronghold at dawn." }
+      ]
+    },
+    {
+      "slug": "fantomas",
+      "title": "Fantômas",
+      "year": 1913,
+      "tvdbId": 910002,
+      "tmdbId": 910002,
+      "imdbId": "tt9910002",
+      "dateAdded": "2026-11-24 19:00:00",
+      "genres": ["Crime", "Mystery", "Drama"],
+      "overview": "Inspector Juve and journalist Jérôme Fandor match wits with Fantômas, the elusive master of disguise who haunts Belle Époque Paris.",
+      "studios": ["Gaumont"],
+      "cast": [
+        { "name": "René Navarre", "role": "Fantômas" },
+        { "name": "Edmund Breon", "role": "Inspector Juve" },
+        { "name": "Georges Melchior", "role": "Jérôme Fandor" }
+      ],
+      "featuredSeriesDetail": true,
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Fantomas - Advertisement.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Fantomas_-_Advertisement.jpg",
+          "copyrightHolder": "Public domain (Gaumont, 1913)",
+          "jurisdiction": "PD in US (1913, expired 2009) & life+70 jurisdictions (Feuillade d. 1925)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Fantômas - Louis Feuillade (1913).jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Fant%C3%B4mas_-_Louis_Feuillade_(1913).jpg",
+          "copyrightHolder": "Public domain (Gaumont, 1913)",
+          "jurisdiction": "PD in US (1913) & life+70 jurisdictions"
+        }
+      },
+      "episodeThumbs": [
+        "File:Fantomas - Advertisement.jpg",
+        "File:Fantômas - Louis Feuillade (1913).jpg"
+      ],
+      "fixtureRatings": {
+        "imdb": 7.3,
+        "tomatoes": 92,
+        "popcorn": 79,
+        "letterboxd": 3.7,
+        "tmdb": 7.2,
+        "mdblist_score": 81,
+        "mdblist_score_average": 80
+      },
+      "episodes": [
+        { "season": 1, "episode": 1, "title": "In the Shadow of the Guillotine", "runtimeMinutes": 54, "onDisk": true, "watched": true, "overview": "A daring hotel jewel theft draws Inspector Juve into the first trail of the masked criminal Fantômas." },
+        { "season": 1, "episode": 2, "title": "Juve Against Fantômas", "runtimeMinutes": 61, "onDisk": true, "resumeFraction": 0.32, "overview": "A railway collision and a midnight wine-cellar ambush test Juve's pursuit across Paris." },
+        { "season": 1, "episode": 3, "title": "The Murderous Corpse", "runtimeMinutes": 90, "onDisk": true, "watched": false, "overview": "Impossible fingerprints link an executed man to a fresh string of Parisian bank robberies." },
+        { "season": 1, "episode": 4, "title": "Fantômas Against Fantômas", "runtimeMinutes": 59, "onDisk": true, "watched": false, "overview": "Rumors swirl that Inspector Juve himself may be the criminal mastermind he has been hunting." },
+        { "season": 1, "episode": 5, "title": "The False Magistrate", "runtimeMinutes": 70, "onDisk": false, "arriving": { "progress": 0.45, "timeleft": "00:08:00", "status": "downloading", "quality": "Bluray-1080p" }, "overview": "Juve springs Fantômas from a Belgian prison to lure him straight into a final Parisian sting." }
+      ]
+    },
+    {
+      "slug": "perils-of-pauline",
+      "title": "The Perils of Pauline",
+      "year": 1914,
+      "tvdbId": 910003,
+      "tmdbId": 910003,
+      "imdbId": "tt9910003",
+      "dateAdded": "2026-11-22 19:00:00",
+      "genres": ["Adventure", "Action", "Drama"],
+      "overview": "Spirited heiress Pauline craves one year of daring aviation, ballooning, and sea adventures while her scheming guardian plots to claim her inheritance.",
+      "studios": ["Eclectic Film Company", "Pathé Exchange"],
+      "cast": [
+        { "name": "Pearl White", "role": "Pauline Marvin" },
+        { "name": "Crane Wilbur", "role": "Harry Marvin" },
+        { "name": "Paul Panzer", "role": "Raymond Owen" }
+      ],
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Perils of Pauline (1914) Episode 5.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Perils_of_Pauline_(1914)_Episode_5.jpg",
+          "copyrightHolder": "Public domain (Eclectic Film Company, 1914)",
+          "jurisdiction": "PD in US (published 1914, expired 2010)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Still from Louis J. Gasnier - film Perils of Pauline - 1914 - Wharton - EYE FOT91359.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Still_from_Louis_J._Gasnier_-_film_Perils_of_Pauline_-_1914_-_Wharton_-_EYE_FOT91359.jpg",
+          "copyrightHolder": "Public domain (Wharton / Pathé, 1914)",
+          "jurisdiction": "PD in US (published 1914)"
+        }
+      },
+      "episodeThumbs": [
+        "File:Pearl White in The Perils of Pauline.jpg",
+        "File:Still from Louis J. Gasnier - film Perils of Pauline - 1914 - Wharton - EYE FOT91359.jpg"
+      ],
+      "fixtureRatings": {
+        "imdb": 6.8,
+        "tomatoes": 86,
+        "popcorn": 74,
+        "letterboxd": 3.4,
+        "tmdb": 6.8,
+        "mdblist_score": 76,
+        "mdblist_score_average": 75
+      },
+      "episodes": [
+        { "season": 1, "episode": 1, "title": "Trial by Fire", "runtimeMinutes": 30, "onDisk": true, "watched": true, "overview": "Pauline postpones marriage for a year of adventure while Owen sets his first trap." },
+        { "season": 1, "episode": 2, "title": "The Goddess of the Far West", "runtimeMinutes": 24, "onDisk": true, "watched": true, "overview": "A cross-country journey turns perilous when saboteurs tamper with the canyon trail." },
+        { "season": 1, "episode": 3, "title": "The Pirate's Treasure", "runtimeMinutes": 24, "onDisk": true, "watched": false, "overview": "A coastal salvage expedition strands Pauline aboard a derelict schooner." },
+        { "season": 1, "episode": 4, "title": "The Deadly Turning", "runtimeMinutes": 23, "onDisk": true, "watched": false, "overview": "Pauline enters a high-speed roadster race sabotaged along the cliff road." },
+        { "season": 1, "episode": 5, "title": "A Watery Doom", "runtimeMinutes": 24, "onDisk": true, "watched": false, "overview": "A drifting hot-air balloon forces an improvised rescue out over the bay." },
+        { "season": 1, "episode": 6, "title": "The Shattered Plane", "runtimeMinutes": 24, "onDisk": false, "missing": true, "overview": "Pauline takes the controls of an early biplane during a daring coastal demonstration." },
+        { "season": 1, "episode": 7, "title": "The Tragic Plunge", "runtimeMinutes": 24, "onDisk": false, "arriving": { "progress": 0.14, "timeleft": "01:12:00", "status": "warning", "quality": "WEBDL-1080p" }, "overview": "A railway trestle ambush leaves Pauline racing the oncoming express train." }
+      ]
+    },
+    {
+      "slug": "judex",
+      "title": "Judex",
+      "year": 1916,
+      "tvdbId": 910004,
+      "tmdbId": 910004,
+      "imdbId": "tt9910004",
+      "dateAdded": "2026-11-20 19:00:00",
+      "genres": ["Mystery", "Adventure", "Crime"],
+      "overview": "Cloaked in black cape and slouch hat, mysterious avenger Judex delivers poetic justice to corrupt banker Favraux while protecting his innocent daughter.",
+      "studios": ["Gaumont"],
+      "cast": [
+        { "name": "René Cresté", "role": "Jacques de Trémeuse / Judex" },
+        { "name": "Musidora", "role": "Diana Monti" },
+        { "name": "Édouard Mathé", "role": "Roger de Trémeuse" }
+      ],
+      "seerrState": "awaiting-episodes",
+      "inLibrary": false,
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Judex.jpg",
+          "license": "Public domain (PD-US-expired / PD-old)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Judex.jpg",
+          "copyrightHolder": "Public domain (Louis Feuillade / Gaumont, 1916)",
+          "jurisdiction": "PD in US (1916, expired 2012) & life+70 jurisdictions (Feuillade d. 1925)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Les artistes de Judex - René Cresté et Édouard Mathé.jpg",
+          "license": "Public domain (PD-US-expired / PD-anon-70-EU)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Les_artistes_de_Judex_-_Ren%C3%A9_Crest%C3%A9_et_%C3%89douard_Math%C3%A9.jpg",
+          "copyrightHolder": "Public domain (Gaumont, 1916)",
+          "jurisdiction": "PD in US (1916) & EU (PD-anon-70-EU)"
+        }
+      },
+      "episodeThumbs": [
+        "File:Les artistes de Judex - René Cresté et Édouard Mathé.jpg",
+        "File:Judex.jpg"
+      ],
+      "fixtureRatings": {
+        "imdb": 7.4,
+        "tomatoes": 94,
+        "popcorn": 81,
+        "letterboxd": 3.8,
+        "tmdb": 7.3,
+        "mdblist_score": 83,
+        "mdblist_score_average": 81
+      },
+      "episodes": [
+        { "season": 1, "episode": 1, "title": "The Mysterious Shadow", "runtimeMinutes": 35, "onDisk": true, "watched": true, "overview": "An ominous letter signed by Judex warns banker Favraux to repay the families he ruined." },
+        { "season": 1, "episode": 2, "title": "Expiation", "runtimeMinutes": 29, "onDisk": true, "watched": true, "overview": "Favraux collapses at his daughter's engagement banquet as Judex executes the first stage of his sentence." },
+        { "season": 1, "episode": 3, "title": "The Fantastic Pack", "runtimeMinutes": 31, "onDisk": true, "watched": false, "overview": "Adventuress Diana Monti infiltrates the chateau to seize Favraux's hidden wealth." },
+        { "season": 1, "episode": 4, "title": "The Secret of the Tomb", "runtimeMinutes": 28, "onDisk": true, "watched": false, "overview": "An underground chamber reveals how Judex watches over the estate from below." }
+      ]
+    },
+    {
+      "slug": "exploits-of-elaine",
+      "title": "The Exploits of Elaine",
+      "year": 1914,
+      "tvdbId": 910005,
+      "tmdbId": 910005,
+      "imdbId": "tt9910005",
+      "dateAdded": "2026-11-18 19:00:00",
+      "genres": ["Mystery", "Crime", "Thriller"],
+      "overview": "Determined to avenge her father's murder, Elaine Dodge joins forces with scientific detective Craig Kennedy to unmask the shadowy criminal known as the Clutching Hand.",
+      "studios": ["Wharton Studios", "Pathé Exchange"],
+      "cast": [
+        { "name": "Pearl White", "role": "Elaine Dodge" },
+        { "name": "Arnold Daly", "role": "Craig Kennedy" },
+        { "name": "Creighton Hale", "role": "Walter Jameson" }
+      ],
+      "artwork": {
+        "poster": {
+          "commonsFile": "File:Movie poster - The Exploits of Elaine - The Devil Worshippers (1914).jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Movie_poster_-_The_Exploits_of_Elaine_-_The_Devil_Worshippers_(1914).jpg",
+          "copyrightHolder": "Public domain (Pathé Exchange, 1914)",
+          "jurisdiction": "PD in US (published 1914, expired 2010)"
+        },
+        "backdrop": {
+          "commonsFile": "File:Exploits of Elaine lobby card.jpg",
+          "license": "Public domain (PD-US-expired)",
+          "licenseUrl": "https://commons.wikimedia.org/wiki/File:Exploits_of_Elaine_lobby_card.jpg",
+          "copyrightHolder": "Public domain (Wharton Studios / Pathé Exchange, 1914)",
+          "jurisdiction": "PD in US (published 1914)"
+        }
+      },
+      "episodeThumbs": [
+        "File:Exploits of Elaine lobby card.jpg",
+        "File:Movie poster - The Exploits of Elaine - The Devil Worshippers (1914).jpg"
+      ],
+      "fixtureRatings": {
+        "imdb": 6.7,
+        "tomatoes": 84,
+        "popcorn": 71,
+        "letterboxd": 3.3,
+        "tmdb": 6.7,
+        "mdblist_score": 74,
+        "mdblist_score_average": 73
+      },
+      "episodes": [
+        { "season": 1, "episode": 1, "title": "The Clutching Hand", "runtimeMinutes": 28, "onDisk": true, "watched": true, "overview": "Detective Craig Kennedy deploys forensic science after a masked intruder strikes the Dodge residence." },
+        { "season": 1, "episode": 2, "title": "The Twilight Sleep", "runtimeMinutes": 26, "onDisk": true, "watched": false, "overview": "Elaine foils a bold bank-vault plot engineered by the Clutching Hand." },
+        { "season": 1, "episode": 3, "title": "The Vanishing Jewels", "runtimeMinutes": 25, "onDisk": true, "watched": false, "overview": "A disappearing safe-deposit box leads Kennedy to a secret laboratory." }
+      ]
+    }
+  ],
+  "franchises": [
+    {
+      "collectionId": 950001,
+      "name": "Caminandes Collection",
+      "posterSlug": "caminandes-llamigos",
+      "backdropSlug": "caminandes-llamigos",
+      "movieSlugs": ["caminandes-llama-drama", "caminandes-gran-dillama", "caminandes-llamigos"]
+    },
+    {
+      "collectionId": 950002,
+      "name": "Blender Open Sci-Fi",
+      "posterSlug": "charge",
+      "backdropSlug": "tears-of-steel",
+      "movieSlugs": ["elephants-dream", "tears-of-steel", "cosmos-laundromat", "charge"]
+    },
+    {
+      "collectionId": 950003,
+      "name": "Blender Open Fantasy & Comedy",
+      "posterSlug": "sintel",
+      "backdropSlug": "spring",
+      "movieSlugs": ["big-buck-bunny", "sintel", "spring", "coffee-run", "sprite-fright"]
+    },
+    {
+      "collectionId": 950004,
+      "name": "Buster Keaton Classics",
+      "posterSlug": "the-general",
+      "backdropSlug": "the-general",
+      "movieSlugs": ["sherlock-jr", "the-general", "steamboat-bill-jr"],
+      "missingItems": [
+        { "tmdbId": 900091, "title": "Our Hospitality", "year": 1923, "releaseDate": "1923-11-19", "posterSlug": "the-general", "overview": "A young New Yorker journeys south to inherit his family estate, stepping straight into a decades-old feud." }
+      ]
+    },
+    {
+      "collectionId": 950005,
+      "name": "Charlie Chaplin Classics",
+      "posterSlug": "the-gold-rush",
+      "backdropSlug": "the-gold-rush",
+      "movieSlugs": ["the-kid", "the-gold-rush", "the-circus"],
+      "missingItems": [
+        { "tmdbId": 900092, "title": "A Woman of Paris", "year": 1923, "releaseDate": "1923-09-26", "posterSlug": "the-kid", "overview": "A misdelivered letter sends two sweethearts down opposing paths through Parisian high society." }
+      ]
+    },
+    {
+      "collectionId": 950006,
+      "name": "German Expressionist Cinema",
+      "posterSlug": "metropolis",
+      "backdropSlug": "cabinet-of-dr-caligari",
+      "movieSlugs": ["cabinet-of-dr-caligari", "nosferatu", "metropolis"],
+      "missingItems": [
+        { "tmdbId": 900093, "title": "Sunrise: A Song of Two Humans", "year": 1927, "releaseDate": "1927-09-23", "posterSlug": "sunrise", "overview": "F. W. Murnau's luminous silent drama of temptation and forgiveness." }
+      ]
+    },
+    {
+      "collectionId": 950007,
+      "name": "Silent Spectacle & Suspense",
+      "posterSlug": "phantom-of-the-opera",
+      "backdropSlug": "safety-last",
+      "movieSlugs": ["safety-last", "phantom-of-the-opera", "wings", "the-lodger"]
+    },
+    {
+      "collectionId": 950008,
+      "name": "Early Cinema Pioneers",
+      "posterSlug": "a-trip-to-the-moon",
+      "backdropSlug": "the-great-train-robbery",
+      "movieSlugs": ["a-trip-to-the-moon", "the-great-train-robbery", "the-great-ka-train-robbery", "the-great-gabbo"]
+    },
+    {
+      "collectionId": 950009,
+      "name": "Midnight Classics (US PD)",
+      "posterSlug": "night-of-the-living-dead",
+      "backdropSlug": "night-of-the-living-dead",
+      "movieSlugs": ["carnival-of-souls", "night-of-the-living-dead"]
+    }
+  ]
+}

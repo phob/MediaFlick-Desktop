@@ -1,0 +1,16 @@
+[role="tablist"],
+.dots,
+.seek-pill,
+.seek-time,
+.seek-toast,
+.spot-reticle,
+[data-tour-actions],
+[data-tour-rail] { display: none; }
+
+.player-panel[hidden] { display: grid !important; }
+
+.player-panel + .player-panel { margin-top: clamp(3rem, 6vw, 4.5rem); }
+
+.spots button,
+.service-chip,
+.seek-mark { cursor: default; }

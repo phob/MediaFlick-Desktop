@@ -75,10 +75,17 @@ plugin-deploy: plugin
 ui-dev:
     pnpm --dir ui dev
 
-# Capture website media from the staged app: `demo` server or a copy of your `home` profile
+# Capture website media from the staged app using the local PD/CC-BY showcase stack (`showcase` or `demo`)
 [group('website')]
-website-capture profile *scenes:
+website-capture profile="showcase" *scenes:
     node scripts/website/capture.mjs {{profile}} {{scenes}}
+
+# Generate verified showcase media and capture every website screen inside an isolated Linux Xvfb session
+[group('website')]
+[linux]
+website-showcase *scenes:
+    node scripts/website/showcase-media.mjs
+    python3 scripts/website/showcase-server.py --run bash .claude/skills/verify-mediaflick/scripts/isolate-linux.sh node scripts/website/capture.mjs showcase {{scenes}}
 
 # Encode captured media into website/public/media
 [group('website')]
