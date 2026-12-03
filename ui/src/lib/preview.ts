@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from "react"
+import { createContext, useContext, useEffect, useSyncExternalStore } from "react"
 import type React from "react"
 import type { ItemSummary } from "./api"
 
@@ -9,7 +9,8 @@ export interface PreviewTarget {
 
 export interface PreviewApi {
   open: (item: ItemSummary, anchor: HTMLElement) => void
-  cancel: () => void
+  leave: (itemId: string) => void
+  cancelPending: (itemId: string) => void
   release: () => void
   hold: () => void
   expanded: ExpandedStore
@@ -61,6 +62,14 @@ export function usePreview(
   const preview = useContext(PreviewContext)
   const store = preview?.expanded ?? DETACHED_STORE
   const expanded = useSyncExternalStore(store.subscribe, () => store.current() === item.id)
+  const itemId = item.id
+  const active = Boolean(preview && preview.enabled && enabled)
+
+  useEffect(() => {
+    if (!active || !preview) return
+    return () => preview.cancelPending(itemId)
+  }, [active, preview, itemId])
+
   if (!preview) return { handlers: {}, expanded: false, previewsEnabled: true }
   if (!preview.enabled || !enabled) {
     return { handlers: {}, expanded: false, previewsEnabled: preview.enabled }
@@ -77,7 +86,7 @@ export function usePreview(
       },
       onPointerLeave: (event) => {
         if (event.pointerType !== "mouse") return
-        preview.cancel()
+        preview.leave(item.id)
       },
     },
   }

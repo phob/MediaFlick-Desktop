@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { useLocation } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { MediaCard } from "../src/components/MediaCard"
@@ -27,7 +27,7 @@ const dependencies: PreviewDependencies = {
     data: id
       ? itemDetail({
           id,
-          name: "The Matrix",
+          name: id === "movie-2" ? "Blade Runner" : "The Matrix",
           kind: "Movie",
           genres: ["Science Fiction"],
         })
@@ -117,6 +117,13 @@ const movie: ItemSummary = {
   primaryAspect: null,
 }
 
+const secondMovie: ItemSummary = {
+  ...movie,
+  id: "movie-2",
+  name: "Blade Runner",
+  year: 1982,
+}
+
 const movieStreams: MediaStream[] = [
   stream({ type: "Video", codec: "hevc", width: 3840, height: 1608, videoRangeType: "DOVI" }),
   stream({ index: 1, type: "Audio", codec: "truehd", channels: 8, audioSpatialFormat: "DolbyAtmos" }),
@@ -170,6 +177,12 @@ function location() {
 
 function hoverWithMouse(element: Element, init?: MouseEventInit) {
   const event = new MouseEvent("pointerover", { bubbles: true, ...init })
+  Object.defineProperty(event, "pointerType", { value: "mouse" })
+  fireEvent(element, event)
+}
+
+function leaveWithMouse(element: Element, init?: MouseEventInit) {
+  const event = new MouseEvent("pointerout", { bubbles: true, ...init })
   Object.defineProperty(event, "pointerType", { value: "mouse" })
   fireEvent(element, event)
 }
@@ -318,5 +331,261 @@ describe("expanded media-card preview closing", () => {
     })
 
     expect(document.querySelector(".preview-panel")).toBe(panel)
+  })
+
+  test("closes after leaving a panel and briefly brushing a neighboring card", () => {
+    render(
+      <div>
+        <MediaCard item={movie} />
+        <MediaCard item={secondMovie} />
+      </div>,
+      { wrapper: Providers },
+    )
+    const firstCard = screen.getByRole("link", { name: "Open details for The Matrix" })
+    const secondCard = screen.getByRole("link", { name: "Open details for Blade Runner" })
+
+    act(() => {
+      hoverWithMouse(firstCard)
+      vi.advanceTimersByTime(550)
+    })
+    const panel = requireElement(
+      document.querySelector<HTMLElement>(".preview-panel"),
+      "expanded preview for The Matrix",
+    )
+
+    fireEvent.pointerEnter(panel)
+    fireEvent.pointerLeave(panel)
+    act(() => {
+      vi.advanceTimersByTime(30)
+      hoverWithMouse(secondCard)
+      vi.advanceTimersByTime(30)
+      leaveWithMouse(secondCard)
+      vi.advanceTimersByTime(80)
+    })
+
+    expect(document.querySelector(".preview-panel")).toBeNull()
+
+    act(() => {
+      vi.advanceTimersByTime(550)
+    })
+
+    expect(document.querySelector(".preview-panel")).toBeNull()
+  })
+
+  test("closes the first panel at 140ms and opens the second at 550ms when moving onto another card", () => {
+    render(
+      <div>
+        <MediaCard item={movie} />
+        <MediaCard item={secondMovie} />
+      </div>,
+      { wrapper: Providers },
+    )
+    const firstCard = screen.getByRole("link", { name: "Open details for The Matrix" })
+    const secondCard = screen.getByRole("link", { name: "Open details for Blade Runner" })
+
+    act(() => {
+      hoverWithMouse(firstCard)
+      vi.advanceTimersByTime(550)
+    })
+    const firstPanel = requireElement(
+      document.querySelector<HTMLElement>(".preview-panel"),
+      "expanded preview for The Matrix",
+    )
+
+    fireEvent.pointerEnter(firstPanel)
+    fireEvent.pointerLeave(firstPanel)
+    act(() => {
+      hoverWithMouse(secondCard)
+      vi.advanceTimersByTime(140)
+    })
+
+    expect(document.querySelector(".preview-panel")).toBeNull()
+
+    act(() => {
+      vi.advanceTimersByTime(410)
+    })
+
+    const secondPanel = requireElement(
+      document.querySelector<HTMLElement>(".preview-panel"),
+      "expanded preview for Blade Runner",
+    )
+    expect(within(secondPanel).getByRole("link", { name: "Open details for Blade Runner" })).toBeTruthy()
+  })
+
+  test("closes after leaving the anchor card without ever entering the panel", () => {
+    render(<MediaCard item={movie} />, { wrapper: Providers })
+    const card = screen.getByRole("link", { name: "Open details for The Matrix" })
+
+    act(() => {
+      hoverWithMouse(card)
+      vi.advanceTimersByTime(550)
+    })
+    expect(document.querySelector(".preview-panel")).not.toBeNull()
+
+    act(() => {
+      leaveWithMouse(card)
+      vi.advanceTimersByTime(140)
+    })
+
+    expect(document.querySelector(".preview-panel")).toBeNull()
+  })
+
+  test("holds the panel open when re-entering its own anchor card, then closes on leave", () => {
+    render(<MediaCard item={movie} />, { wrapper: Providers })
+    const card = screen.getByRole("link", { name: "Open details for The Matrix" })
+
+    act(() => {
+      hoverWithMouse(card)
+      vi.advanceTimersByTime(550)
+    })
+    const panel = requireElement(
+      document.querySelector<HTMLElement>(".preview-panel"),
+      "expanded preview for The Matrix",
+    )
+
+    fireEvent.pointerEnter(panel)
+    fireEvent.pointerLeave(panel)
+    act(() => {
+      vi.advanceTimersByTime(50)
+      hoverWithMouse(card)
+      vi.advanceTimersByTime(140)
+    })
+
+    expect(document.querySelector(".preview-panel")).toBe(panel)
+
+    act(() => {
+      leaveWithMouse(card)
+      vi.advanceTimersByTime(140)
+    })
+
+    expect(document.querySelector(".preview-panel")).toBeNull()
+  })
+
+  test("dismisses immediately on pointerdown outside the panel but stays open on pointerdown inside", () => {
+    render(
+      <div>
+        <button type="button">Filters</button>
+        <MediaCard item={movie} />
+      </div>,
+      { wrapper: Providers },
+    )
+    const card = screen.getByRole("link", { name: "Open details for The Matrix" })
+    const filtersButton = screen.getByRole("button", { name: "Filters" })
+
+    act(() => {
+      hoverWithMouse(card)
+      vi.advanceTimersByTime(550)
+    })
+    const panel = requireElement(
+      document.querySelector<HTMLElement>(".preview-panel"),
+      "expanded preview for The Matrix",
+    )
+    const playButton = within(panel).getByRole("button", { name: "Play" })
+
+    fireEvent.pointerDown(playButton, { button: 0 })
+    expect(document.querySelector(".preview-panel")).toBe(panel)
+
+    fireEvent.pointerDown(filtersButton, { button: 0 })
+    expect(document.querySelector(".preview-panel")).toBeNull()
+  })
+
+  test("cancels a pending preview when scrolling before the open delay elapses", () => {
+    render(
+      <div data-testid="scroller">
+        <MediaCard item={movie} />
+      </div>,
+      { wrapper: Providers },
+    )
+    const card = screen.getByRole("link", { name: "Open details for The Matrix" })
+    const scroller = screen.getByTestId("scroller")
+
+    act(() => {
+      hoverWithMouse(card)
+      vi.advanceTimersByTime(200)
+      fireEvent.scroll(scroller)
+      vi.advanceTimersByTime(550)
+    })
+
+    expect(document.querySelector(".preview-panel")).toBeNull()
+  })
+
+  test("does not open a ghost panel when the anchor unmounts or detaches mid-delay", () => {
+    function ToggleableCard() {
+      const [shown, setShown] = useState(true)
+      return (
+        <div>
+          <button type="button" onClick={() => setShown(false)}>
+            Hide
+          </button>
+          {shown && <MediaCard item={movie} />}
+        </div>
+      )
+    }
+
+    render(<ToggleableCard />, { wrapper: Providers })
+    const card = screen.getByRole("link", { name: "Open details for The Matrix" })
+
+    act(() => {
+      hoverWithMouse(card)
+      vi.advanceTimersByTime(200)
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }))
+    act(() => {
+      vi.advanceTimersByTime(550)
+    })
+
+    expect(document.querySelector(".preview-panel")).toBeNull()
+  })
+
+  test("does not open a ghost panel if an anchor node detaches directly before the open timer fires", () => {
+    render(<MediaCard item={movie} />, { wrapper: Providers })
+    const card = screen.getByRole("link", { name: "Open details for The Matrix" })
+    const article = requireElement(card.closest("article"), "media-card article")
+    const parent = requireElement(article.parentElement, "media-card parent")
+
+    act(() => {
+      hoverWithMouse(card)
+      vi.advanceTimersByTime(200)
+      article.remove()
+      vi.advanceTimersByTime(550)
+    })
+
+    expect(document.querySelector(".preview-panel")).toBeNull()
+    parent.appendChild(article)
+  })
+
+  test("cancels a pending preview on window blur", () => {
+    render(<MediaCard item={movie} />, { wrapper: Providers })
+    const card = screen.getByRole("link", { name: "Open details for The Matrix" })
+
+    act(() => {
+      hoverWithMouse(card)
+      vi.advanceTimersByTime(200)
+      fireEvent(window, new Event("blur"))
+      vi.advanceTimersByTime(550)
+    })
+
+    expect(document.querySelector(".preview-panel")).toBeNull()
+  })
+
+  test("dismisses on window blur unconditionally and on viewport mouseleave when focus is not inside", () => {
+    const firstPanel = renderOpenPreview()
+    fireEvent.pointerEnter(firstPanel)
+    act(() => within(firstPanel).getByRole("link", { name: "Open details for The Matrix" }).focus())
+    fireEvent.mouseLeave(document.documentElement)
+    expect(document.querySelector(".preview-panel")).toBe(firstPanel)
+
+    fireEvent(window, new Event("blur"))
+    expect(document.querySelector(".preview-panel")).toBeNull()
+
+    const card = screen.getByRole("link", { name: "Open details for The Matrix" })
+    act(() => {
+      hoverWithMouse(card)
+      vi.advanceTimersByTime(550)
+    })
+    expect(document.querySelector(".preview-panel")).not.toBeNull()
+
+    fireEvent.mouseLeave(document.documentElement)
+    expect(document.querySelector(".preview-panel")).toBeNull()
   })
 })

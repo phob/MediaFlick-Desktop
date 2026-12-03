@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react"
 import { createPortal } from "react-dom"
 import { Link, useLocation, useNavigate } from "react-router-dom"
@@ -85,6 +86,10 @@ export function PreviewProvider({
   const [expanded] = useState(createExpandedStore)
   const openTimer = useRef<number | undefined>(undefined)
   const closeTimer = useRef<number | undefined>(undefined)
+  const targetRef = useRef<PreviewTarget | null>(null)
+  const pendingIdRef = useRef<string | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const focusInsideRef = useRef(false)
 
   if (layer.enabled !== enabled || layer.route !== route) {
     setLayer({ enabled, route, target: null })
@@ -92,6 +97,10 @@ export function PreviewProvider({
   const target = layer.enabled === enabled && layer.route === route ? layer.target : null
   const setTarget = useCallback(
     (next: PreviewTarget | null) => {
+      if (next?.item.id !== targetRef.current?.item.id) {
+        focusInsideRef.current = false
+      }
+      targetRef.current = next
       setLayer((current) =>
         current.enabled === enabled && current.route === route
           ? { ...current, target: next }
@@ -101,41 +110,97 @@ export function PreviewProvider({
     [enabled, route],
   )
 
-  const clearTimers = useCallback(() => {
+  const clearOpenTimer = useCallback(() => {
     window.clearTimeout(openTimer.current)
-    window.clearTimeout(closeTimer.current)
+    openTimer.current = undefined
+    pendingIdRef.current = null
   }, [])
+
+  const clearCloseTimer = useCallback(() => {
+    window.clearTimeout(closeTimer.current)
+    closeTimer.current = undefined
+  }, [])
+
+  const clearTimers = useCallback(() => {
+    clearOpenTimer()
+    clearCloseTimer()
+  }, [clearOpenTimer, clearCloseTimer])
+
+  const hold = useCallback(() => {
+    clearTimers()
+  }, [clearTimers])
+
+  const release = useCallback(() => {
+    clearCloseTimer()
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = undefined
+      setTarget(null)
+    }, CLOSE_DELAY)
+  }, [clearCloseTimer, setTarget])
 
   const api = useMemo<PreviewApi>(
     () => ({
       open: (item, anchor) => {
         if (!enabled) return
-        window.clearTimeout(openTimer.current)
-        window.clearTimeout(closeTimer.current)
+        if (targetRef.current?.item.id === item.id) {
+          hold()
+          return
+        }
+        clearOpenTimer()
+        pendingIdRef.current = item.id
         openTimer.current = window.setTimeout(() => {
+          openTimer.current = undefined
+          pendingIdRef.current = null
+          if (!anchor.isConnected) return
+          clearCloseTimer()
           setTarget({ item, rect: anchor.getBoundingClientRect() })
         }, delay)
       },
-      cancel: () => window.clearTimeout(openTimer.current),
-      release: () => {
-        window.clearTimeout(openTimer.current)
-        closeTimer.current = window.setTimeout(() => setTarget(null), CLOSE_DELAY)
+      leave: (itemId) => {
+        if (pendingIdRef.current === itemId) {
+          clearOpenTimer()
+        }
+        if (targetRef.current?.item.id === itemId && !focusInsideRef.current) {
+          release()
+        }
       },
-      hold: () => window.clearTimeout(closeTimer.current),
+      cancelPending: (itemId) => {
+        if (pendingIdRef.current === itemId) {
+          clearOpenTimer()
+        }
+      },
+      release,
+      hold,
       expanded,
       enabled,
     }),
-    [enabled, expanded, setTarget, delay],
+    [enabled, expanded, setTarget, delay, clearOpenTimer, clearCloseTimer, hold, release],
   )
 
   const activeId = target?.item.id ?? null
   useLayoutEffect(() => {
+    targetRef.current = target
+    if (!target) {
+      focusInsideRef.current = false
+    }
     expanded.set(activeId)
-  }, [activeId, expanded])
+  }, [target, activeId, expanded])
 
   useEffect(() => {
     clearTimers()
   }, [clearTimers, enabled, route])
+
+  useEffect(() => {
+    if (!enabled) return
+    window.addEventListener("scroll", clearOpenTimer, true)
+    window.addEventListener("blur", clearOpenTimer)
+    document.documentElement.addEventListener("mouseleave", clearOpenTimer)
+    return () => {
+      window.removeEventListener("scroll", clearOpenTimer, true)
+      window.removeEventListener("blur", clearOpenTimer)
+      document.documentElement.removeEventListener("mouseleave", clearOpenTimer)
+    }
+  }, [enabled, clearOpenTimer])
 
   useEffect(() => {
     if (!target) return
@@ -146,13 +211,27 @@ export function PreviewProvider({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") close()
     }
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node && panelRef.current?.contains(event.target))) {
+        close()
+      }
+    }
+    const onDocumentLeave = () => {
+      if (!focusInsideRef.current) close()
+    }
     window.addEventListener("scroll", close, true)
     window.addEventListener("resize", close)
     window.addEventListener("keydown", onKeyDown)
+    window.addEventListener("pointerdown", onPointerDown, true)
+    window.addEventListener("blur", close)
+    document.documentElement.addEventListener("mouseleave", onDocumentLeave)
     return () => {
       window.removeEventListener("scroll", close, true)
       window.removeEventListener("resize", close)
       window.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("pointerdown", onPointerDown, true)
+      window.removeEventListener("blur", close)
+      document.documentElement.removeEventListener("mouseleave", onDocumentLeave)
     }
   }, [target, clearTimers, setTarget])
 
@@ -166,6 +245,8 @@ export function PreviewProvider({
           <PreviewPanel
             key={target.item.id}
             target={target}
+            panelRef={panelRef}
+            focusInsideRef={focusInsideRef}
             onHold={api.hold}
             onRelease={api.release}
             dependencies={dependencies}
@@ -187,11 +268,15 @@ function usePanelPosition(rect: DOMRect, height: number) {
 
 function PreviewPanel({
   target,
+  panelRef,
+  focusInsideRef,
   onHold,
   onRelease,
   dependencies,
 }: {
   target: PreviewTarget
+  panelRef: RefObject<HTMLDivElement | null>
+  focusInsideRef: RefObject<boolean>
   onHold: () => void
   onRelease: () => void
   dependencies: PreviewDependencies
@@ -199,14 +284,19 @@ function PreviewPanel({
   const { item, rect } = target
   const navigate = useNavigate()
   const detailState = useDetailNavigationState()
-  const panel = useRef<HTMLDivElement>(null)
   const pointerInside = useRef(false)
-  const focusInside = useRef(false)
   const pressStartedInside = useRef(false)
   const [height, setHeight] = useState(ESTIMATED_HEIGHT)
 
+  useEffect(
+    () => () => {
+      focusInsideRef.current = false
+    },
+    [focusInsideRef],
+  )
+
   useLayoutEffect(() => {
-    const node = panel.current
+    const node = panelRef.current
     if (!node) return
     const apply = () => {
       const measured = node.offsetHeight
@@ -216,7 +306,7 @@ function PreviewPanel({
     const observer = new ResizeObserver(apply)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [])
+  }, [panelRef])
 
   const { left, top } = usePanelPosition(rect, height)
 
@@ -251,7 +341,7 @@ function PreviewPanel({
 
   return (
     <div
-      ref={panel}
+      ref={panelRef}
       onClick={(event) => {
         const element = event.target instanceof Element ? event.target : null
         if (event.defaultPrevented || element?.closest("a, button")) return
@@ -272,16 +362,16 @@ function PreviewPanel({
       }}
       onPointerLeave={() => {
         pointerInside.current = false
-        if (!focusInside.current) onRelease()
+        if (!focusInsideRef.current) onRelease()
       }}
       onFocusCapture={() => {
-        focusInside.current = !pressStartedInside.current
-        if (focusInside.current) onHold()
+        focusInsideRef.current = !pressStartedInside.current
+        if (focusInsideRef.current) onHold()
       }}
       onBlurCapture={(event) => {
         const next = event.relatedTarget
         if (next instanceof Node && event.currentTarget.contains(next)) return
-        focusInside.current = false
+        focusInsideRef.current = false
         if (!pointerInside.current) onRelease()
       }}
       style={{ left, top, width: PANEL_WIDTH }}
