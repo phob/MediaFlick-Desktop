@@ -123,7 +123,7 @@ export default async function libraryStudioTag(ctx) {
   }
 
   await ctx.press({ role: "link", name: "Settings" })
-  await ctx.press({ role: "link", name: "Viewing", within: { role: "navigation", name: "Settings navigation" } })
+  await ctx.press({ role: "link", name: "General", within: { role: "navigation", name: "Settings navigation" } })
   const rememberSwitch = { role: "switch", name: "Remember library filters" }
   if (!(await ctx.state(rememberSwitch)).checked) {
     await ctx.press(rememberSwitch)

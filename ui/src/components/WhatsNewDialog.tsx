@@ -66,7 +66,7 @@ const MEDIAFLICK_FEATURES: readonly Entry[] = [
   {
     titleKey: "whatsNew.mediaflick.spoilers.title",
     textKey: "whatsNew.mediaflick.spoilers.text",
-    link: { to: "/settings/viewing", labelKey: "whatsNew.mediaflick.spoilers.link" },
+    link: { to: "/settings/playback", labelKey: "whatsNew.mediaflick.spoilers.link" },
   },
   {
     titleKey: "whatsNew.mediaflick.letterboxd.title",
@@ -93,7 +93,7 @@ const SINCE_0_1_6: readonly Entry[] = [
   {
     titleKey: "whatsNew.since016.mpchcGone.title",
     textKey: "whatsNew.since016.mpchcGone.text",
-    link: { to: "/settings/client/player", labelKey: "whatsNew.since016.mpchcGone.link" },
+    link: { to: "/settings/player", labelKey: "whatsNew.since016.mpchcGone.link" },
   },
   {
     titleKey: "whatsNew.since016.jellyfinVersions.title",

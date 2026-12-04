@@ -44,8 +44,8 @@ async function chooseContextMenuSettings(ctx, windowId, captureName) {
 export default async function closeGuard(ctx) {
   await ctx.signIn({ server: DEMO, username: "demo" })
   await ctx.press({ role: "link", name: "Settings" })
-  await ctx.press({ role: "link", name: "Application" })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/client/application", "the Application shelf")
+  await ctx.press({ role: "link", name: "Appearance" })
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/appearance", "the Appearance shelf")
   const { client } = (await ctx.api("/api/settings")).body
   ctx.step(`backend ${client.player.playerBackend}`)
   ctx.check(ctx.readConfig("settings.json")?.show_scrollbars !== true, "settings.json starts without show_scrollbars")
@@ -63,37 +63,37 @@ export default async function closeGuard(ctx) {
   await ctx.press({ role: "button", name: "Keep editing" })
   await ctx.until(async () => !(await ctx.exists(GUARD)), "the leave dialog to close")
   ctx.check((await ctx.appExit(2000)) === null, "Keep editing after context-menu Settings keeps the app running")
-  ctx.check((await ctx.pathname()) === "/settings/client/application", "Keep editing stays on the Application shelf")
+  ctx.check((await ctx.pathname()) === "/settings/appearance", "Keep editing stays on the Appearance shelf")
   ctx.check((await ctx.state(SWITCH)).checked === true, "Keep editing keeps Show scrollbars on")
 
   await chooseContextMenuSettings(ctx, windowId, null)
   await ctx.find(GUARD)
   await ctx.press({ role: "button", name: "Discard and leave" })
   ctx.check((await ctx.appExit(3000)) === null, "Discard and leave from context-menu Settings keeps the app running")
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/client/player", "navigation to the Player shelf")
-  ctx.check(ctx.readConfig("settings.json")?.show_scrollbars !== true, "settings.json did not record the discarded Application draft")
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/playback", "navigation to the Playback shelf")
+  ctx.check(ctx.readConfig("settings.json")?.show_scrollbars !== true, "settings.json did not record the discarded Appearance draft")
   await ctx.screenshot("01d-after-context-menu-discard")
 
   await ctx.find({ role: "combobox", name: "Default fullscreen" })
   const nextFullscreen = client.player.defaultFullscreen === "windowed" ? "Fullscreen" : "Windowed"
   await ctx.choose({ name: "Default fullscreen" }, nextFullscreen)
-  await ctx.until(async () => (await saveBarStatus(ctx)) === "You have unsaved changes.", "the Player unsaved-changes notice")
+  await ctx.until(async () => (await saveBarStatus(ctx)) === "You have unsaved changes.", "the Playback unsaved-changes notice")
 
   await chooseContextMenuSettings(ctx, windowId, null)
-  ctx.check((await ctx.appExit(2000)) === null, "context-menu Settings on dirty Player shelf keeps the app running")
-  ctx.check(!(await ctx.exists(GUARD)), "context-menu Settings on dirty Player shelf opens no leave dialog")
-  ctx.check((await ctx.pathname()) === "/settings/client/player", "context-menu Settings stays on the Player shelf")
+  ctx.check((await ctx.appExit(2000)) === null, "context-menu Settings on dirty Playback shelf keeps the app running")
+  ctx.check(!(await ctx.exists(GUARD)), "context-menu Settings on dirty Playback shelf opens no leave dialog")
+  ctx.check((await ctx.pathname()) === "/settings/playback", "context-menu Settings stays on the Playback shelf")
   ctx.check(
     !(await ctx.state(SAVE)).disabled
       && (await saveBarStatus(ctx)) === "You have unsaved changes."
       && (await ctx.state({ role: "combobox", name: "Default fullscreen" })).value === nextFullscreen,
-    "context-menu Settings keeps the dirty Player draft intact",
+    "context-menu Settings keeps the dirty Playback draft intact",
   )
   await ctx.press({ role: "button", name: "Discard" })
-  await ctx.until(async () => Boolean((await ctx.state(SAVE)).disabled), "the Player draft to discard")
+  await ctx.until(async () => Boolean((await ctx.state(SAVE)).disabled), "the Playback draft to discard")
 
-  await ctx.press({ role: "link", name: "Application" })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/client/application", "return to the Application shelf")
+  await ctx.press({ role: "link", name: "Appearance" })
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/appearance", "return to the Appearance shelf")
   await ctx.press(SWITCH)
   await ctx.until(async () => (await saveBarStatus(ctx)) === "You have unsaved changes.", "the unsaved-changes notice before window close")
 

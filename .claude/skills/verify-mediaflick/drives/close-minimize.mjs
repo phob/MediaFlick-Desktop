@@ -11,8 +11,8 @@ async function saveCloseBehavior(ctx, option, stored) {
 export default async function closeMinimize(ctx) {
   await ctx.signIn({ server: DEMO, username: "demo" })
   await ctx.press({ role: "link", name: "Settings" })
-  await ctx.press({ role: "link", name: "Application" })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/client/application", "the Application shelf")
+  await ctx.press({ role: "link", name: "General" })
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/general", "the General shelf")
   const { client } = (await ctx.api("/api/settings")).body
   ctx.step(`backend ${client.player.playerBackend}`)
 
@@ -21,7 +21,7 @@ export default async function closeMinimize(ctx) {
   const minimized = ctx.wmClose()
   ctx.check(minimized.iconifyRequested, "the window asked the window manager to minimize it")
   ctx.check((await ctx.appExit(5000)) === null, "the app is still running 5 s after the close request")
-  ctx.check((await ctx.pathname()) === "/settings/client/application", "the page is still live on the Application shelf")
+  ctx.check((await ctx.pathname()) === "/settings/general", "the page is still live on the General shelf")
   await ctx.until(() => ctx.appLog().includes(MINIMIZED_LOG), `app.log to record "${MINIMIZED_LOG}"`)
   await ctx.snapshot("02-after-minimize")
 

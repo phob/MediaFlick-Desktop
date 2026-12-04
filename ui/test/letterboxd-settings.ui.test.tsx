@@ -38,7 +38,7 @@ function renderProfiles() {
   vi.spyOn(api.api.letterboxd, "profiles").mockImplementation(async () => ({
     profiles: client.getQueryData<{ profiles: LetterboxdProfile[] }>(queryKeys.letterboxdProfiles)?.profiles ?? [],
   }))
-  render(<TestProviders client={client} initialEntries={["/settings/client/player", "/settings/integrations/letterboxd"]}>
+  render(<TestProviders client={client} initialEntries={["/settings/player", "/settings/integrations/letterboxd"]}>
     <SettingsDraftGuard>
       <Routes><Route path="/settings/*" element={<Settings />} /></Routes>
     </SettingsDraftGuard>
@@ -47,7 +47,7 @@ function renderProfiles() {
   return client
 }
 
-test.each(["Player", "Back"])("unsaved settings guard %s navigation and preserve edits when dismissed", async (navigation) => {
+test.each(["Player & Controls", "Back"])("unsaved settings guard %s navigation and preserve edits when dismissed", async (navigation) => {
   renderProfiles()
   fireEvent.click(screen.getByRole("switch", { name: "Enable Neo" }))
   const leave = () => fireEvent.click(screen.getByRole(navigation === "Back" ? "button" : "link", { name: navigation }))
@@ -57,7 +57,7 @@ test.each(["Player", "Back"])("unsaved settings guard %s navigation and preserve
   expect(screen.getByRole("switch", { name: "Enable Neo" }).getAttribute("aria-checked")).toBe("true")
   leave()
   fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }))
-  await waitFor(() => expect(screen.getByLabelText("Current page").textContent).toBe("/settings/client/player"))
+  await waitFor(() => expect(screen.getByLabelText("Current page").textContent).toBe("/settings/player"))
   fireEvent.click(screen.getByRole("link", { name: "Letterboxd" }))
   expect(await screen.findByRole("switch", { name: "Enable Neo" })).toBeTruthy()
   expect(screen.getByRole("switch", { name: "Enable Neo" }).getAttribute("aria-checked")).toBe("false")

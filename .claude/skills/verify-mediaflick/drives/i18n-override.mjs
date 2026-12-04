@@ -40,9 +40,9 @@ export default async function i18nOverride(ctx) {
   }
 
   await ctx.press({ role: "link", name: "Player and app settings" })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/client/player", "signed-out settings opens Player shelf")
-  await ctx.press({ role: "link", name: "Application" })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/client/application", "Application shelf")
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/playback", "signed-out settings opens Playback shelf")
+  await ctx.press({ role: "link", name: "General" })
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/general", "General shelf")
   await ctx.find(LANGUAGE_COMBO)
 
   const settingsBefore = ctx.readConfig("settings.json")
@@ -86,11 +86,11 @@ export default async function i18nOverride(ctx) {
     "signIn.submit": "登录",
     "signIn.serverLabel": "服务器",
     "signIn.settingsLink": "播放器与应用设置",
-    "settings.nav.item.application": "应用程序",
+    "settings.nav.item.general": "常规",
     "settings.application.language.title": "语言",
     "settings.application.language.rowTitle": "界面语言",
     "settings.application.language.systemDefault": "系统默认（英语）",
-    "settings.application.window.title": "窗口",
+    "settings.general.windowStartup.title": "窗口与启动",
   })
 
   await ctx.relaunch({ localeFile: cliLocalePath })
@@ -110,11 +110,11 @@ export default async function i18nOverride(ctx) {
   await ctx.screenshot("02-cli-override-signin")
 
   await ctx.press({ role: "link", name: "播放器与应用设置" })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/client/player", "translated settings link opens Player shelf")
-  await ctx.press({ role: "link", name: "应用程序" })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/client/application", "translated Application link opens Application shelf")
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/playback", "translated settings link opens Playback shelf")
+  await ctx.press({ role: "link", name: "常规" })
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/general", "translated General link opens General shelf")
   await ctx.find({ role: "combobox", name: "界面语言" })
-  ctx.check(await ctx.exists({ role: "switch", name: "Show scrollbars" }), "omitted Show scrollbars key falls back to English in Application settings")
+  ctx.check(await ctx.exists({ role: "combobox", name: "Close behavior" }), "omitted Close behavior key falls back to English in General settings")
   await ctx.screenshot("03-cli-override-settings")
   report.steps.cliOverride = {
     sourceLabel: cliOverride.body?.sourceLabel,
@@ -125,7 +125,7 @@ export default async function i18nOverride(ctx) {
   writeCliOverride({
     _locale: "zh-CN",
     "signIn.submit": "登录",
-    "settings.nav.item.application": "应用程序",
+    "settings.nav.item.general": "常规",
     "settings.application.language.rowTitle": "界面语言（按钮重载）",
   })
   await ctx.press(RELOAD_BUTTON)
@@ -135,7 +135,7 @@ export default async function i18nOverride(ctx) {
   writeCliOverride({
     _locale: "zh-CN",
     "signIn.submit": "登录",
-    "settings.nav.item.application": "应用程序",
+    "settings.nav.item.general": "常规",
     "settings.application.language.rowTitle": "界面语言（快捷键重载）",
   })
   await ctx.key("R", { code: "KeyR", keyCode: 82, modifiers: 9 })

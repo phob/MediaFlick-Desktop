@@ -64,13 +64,14 @@ async function steps(ctx, report, record) {
   await ctx.find({ role: "link", name: "Settings" }, { timeout: 60000 })
 
   await ctx.press({ role: "link", name: "Settings" })
-  await ctx.press({ role: "link", name: "Player", within: { role: "navigation", name: "Settings navigation" } })
+  await ctx.find({ role: "combobox", name: "Default fullscreen" }, { timeout: 30000 })
+  const fullscreen = await ctx.state({ role: "combobox", name: "Default fullscreen" })
+  record(fullscreen.value === (settings.default_fullscreen === "windowed" ? "Windowed" : "Fullscreen"), "the Playback shelf shows settings.json's Default fullscreen", fullscreen.value)
+  await ctx.press({ role: "link", name: "Player & Controls", within: { role: "navigation", name: "Settings navigation" } })
   await ctx.find({ role: "combobox", name: "Player backend" }, { timeout: 30000 })
   const backend = await ctx.state({ role: "combobox", name: "Player backend" })
   const expected = (settings.player_backend ?? (typeof settings.mpv_path === "string" ? "mpv" : "libmpv")) === "mpv" ? "External mpv" : "Built-in player"
-  record(backend.value === expected, `the Player shelf shows settings.json's ${expected}`, backend.value)
-  const fullscreen = await ctx.state({ role: "combobox", name: "Default fullscreen" })
-  record(fullscreen.value === (settings.default_fullscreen === "windowed" ? "Windowed" : "Fullscreen"), "the Player shelf shows settings.json's Default fullscreen", fullscreen.value)
+  record(backend.value === expected, `the Player & Controls shelf shows settings.json's ${expected}`, backend.value)
   await ctx.screenshot("02-player")
   record(read("settings.json") === settingsJson, "starting leaves settings.json byte for byte")
   record(read("config.json") === configJson, "starting leaves 0.1.6's config.json byte for byte")

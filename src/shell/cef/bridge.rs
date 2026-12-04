@@ -204,7 +204,7 @@ pub(super) fn show_about_dialog(browser: Option<&mut Browser>, frame: Option<&mu
     }
 }
 
-const SETTINGS_URL: &str = "mediaflick-desktop://app/settings/client/player";
+const SETTINGS_URL: &str = "mediaflick-desktop://app/settings/playback";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OpenSettingsStrategy {
@@ -591,11 +591,11 @@ mod tests {
             OpenSettingsStrategy::ShellEvent
         );
         assert_eq!(
-            open_settings_strategy("mediaflick-desktop://app/settings/client/application"),
+            open_settings_strategy("mediaflick-desktop://app/settings/general"),
             OpenSettingsStrategy::ShellEvent
         );
         assert_eq!(
-            open_settings_strategy("mediaflick-desktop://app/settings/client/player"),
+            open_settings_strategy("mediaflick-desktop://app/settings/playback"),
             OpenSettingsStrategy::ShellEvent
         );
         assert_eq!(

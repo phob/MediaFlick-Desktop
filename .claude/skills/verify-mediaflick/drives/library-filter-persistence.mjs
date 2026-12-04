@@ -276,7 +276,7 @@ export default async function libraryFilterPersistence(ctx) {
 
   await ctx.hover({ css: '[data-sidebar="sidebar"]' })
   await ctx.press({ role: "link", name: "Settings" })
-  await ctx.press({ role: "link", name: "Application", within: { role: "navigation", name: "Settings navigation" } })
+  await ctx.press({ role: "link", name: "General", within: { role: "navigation", name: "Settings navigation" } })
   await ctx.fill({ role: "textbox", name: "Type DELETE to confirm local account deletion" }, "DELETE")
   await ctx.press({ role: "button", name: "Delete local account data" })
   await ctx.find({ role: "alertdialog", name: "Delete local account data?" })

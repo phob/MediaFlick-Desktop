@@ -38,8 +38,8 @@ export default async function labels(ctx) {
   await ctx.screenshot("01-sign-in")
 
   await ctx.press({ role: "link", name: "Player and app settings" })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/client/player", "Player settings while signed out")
-  await ctx.find({ role: "combobox", name: "Player backend" }, { timeout: 30000 })
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/playback", "Playback settings while signed out")
+  await ctx.find({ role: "combobox", name: "Default streaming quality" }, { timeout: 30000 })
   await ctx.find({ role: "button", name: "Restore defaults" })
   ctx.check(!(await ctx.exists({ role: "button", name: "Reset" })), "no button is named Reset")
   ctx.check((await ctx.state({ role: "button", name: "Save" })).disabled === true, "Save is disabled with no changes")
@@ -88,12 +88,14 @@ export default async function labels(ctx) {
   await ctx.park()
 
   await ctx.press({ role: "link", name: "Settings" })
-  await ctx.press({ role: "link", name: "Viewing" })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/viewing", "Viewing settings")
-  await ctx.find({ role: "combobox", name: "Startup destination" }, { timeout: 30000 })
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/playback", "Playback settings")
+  await ctx.find({ role: "combobox", name: "Next episode" }, { timeout: 30000 })
   const nextEpisode = (await ctx.state({ role: "combobox", name: "Next episode" })).value
   const countdown = await ctx.state({ role: "spinbutton", name: "Countdown seconds" })
   ctx.check(countdown.disabled === (nextEpisode !== "Ask with countdown"), `Countdown seconds is ${countdown.disabled ? "disabled" : "enabled"} with Next episode "${nextEpisode}"`)
+  await ctx.press({ role: "link", name: "General" })
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/general", "General settings")
+  await ctx.find({ role: "combobox", name: "Startup destination" }, { timeout: 30000 })
   await ctx.press({ role: "combobox", name: "Startup destination" })
   await ctx.find({ role: "option", name: "Releases" })
   ctx.check(!(await ctx.exists({ role: "option", name: "Calendar" })), "no Calendar option")
@@ -102,5 +104,5 @@ export default async function labels(ctx) {
   await ctx.key("Escape", { code: "Escape", keyCode: 27 })
   await ctx.until(async () => !(await ctx.exists({ role: "listbox" })), "the select to close")
   await ctx.find({ role: "button", name: "Restore defaults" })
-  ctx.check((await ctx.state({ role: "button", name: "Save" })).disabled === true, "Viewing has no unsaved draft")
+  ctx.check((await ctx.state({ role: "button", name: "Save" })).disabled === true, "General has no unsaved draft")
 }

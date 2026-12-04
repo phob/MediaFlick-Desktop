@@ -12,32 +12,59 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useSourceDraft } from "@/hooks/use-source-draft"
-import { api, viewingSettingsWrite, type AppearanceSettings, type RatingSourceDefinition, type Status } from "@/lib/api"
+import { api, type AppearanceSettings, type RatingSourceDefinition } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
-import { useI18n } from "@/lib/i18n"
+import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { useHome } from "@/lib/home-queries"
 import { useRatingsStatus } from "@/lib/integration-queries"
 import { useItem, useNextUp } from "@/lib/item-queries"
-import { accountKey, useStatus } from "@/lib/session-queries"
-import { useSettings } from "@/lib/settings-queries"
 import { queryKeys } from "@/lib/query-client"
 import { RatingsContext, type RatingsContextValue } from "@/lib/rating-context"
 import { usePrefersReducedMotion } from "@/lib/reduced-motion"
+import { accountKey, useStatus } from "@/lib/session-queries"
 import { isSettingsNumberValid } from "@/lib/settings-numbers"
+import { useSettings } from "@/lib/settings-queries"
 import type { CSSVariableProperties } from "@/lib/style"
 import { DEFAULT_VIEWING, useViewing } from "@/lib/viewing"
 import { same } from "./helpers"
 import {
+  ensureAccountUnchanged,
+  patchScopedApplication,
+  patchScopedViewing,
+  pickAppearanceViewing,
+  type AppearanceViewingSlice,
+} from "./scoped-save"
+import {
+  AccountSectionSignInNote,
   PageTitle,
   Section,
   SelectField,
   SettingsError,
   SettingsLoading,
   SettingsRow,
-  SignInRequired,
 } from "./shared"
+import { validateAppearanceViewingDraft } from "./viewing-validation"
 
 const PREVIEW_DELAY_RANGE = [200, 2000] as const
+
+const POSTER_WIDTHS = [
+  [120, "settings.viewing.posterWidth.small"],
+  [144, "settings.viewing.posterWidth.medium"],
+  [168, "settings.viewing.posterWidth.default"],
+  [200, "settings.viewing.posterWidth.large"],
+  [240, "settings.viewing.posterWidth.extraLarge"],
+] as const satisfies ReadonlyArray<readonly [number, TranslationKey]>
+
+function posterWidthOptions(current: number, i18n: Translator) {
+  const known = POSTER_WIDTHS.some(([width]) => width === current)
+  return [
+    ...(known ? [] : [{ value: String(current), label: i18n.t("settings.viewing.posterWidth.currentPx", { width: current }), disabled: true }]),
+    ...POSTER_WIDTHS.map(([width, key]) => ({
+      value: String(width),
+      label: i18n.t("settings.viewing.posterWidth.namedPx", { name: i18n.t(key), width }),
+    })),
+  ]
+}
 
 export function RatingSourceSelector({
   sources,
@@ -224,45 +251,70 @@ function AppearancePreview({ appearance, previewDelay }: { appearance: Appearanc
   )
 }
 
+type SubmittedAppearance = {
+  appearance: AppearanceSettings | undefined
+  viewing: AppearanceViewingSlice | undefined
+  showScrollbars: boolean
+  appearanceChanged: boolean
+  viewingChanged: boolean
+  scrollbarsChanged: boolean
+}
+
 export function Appearance() {
-  const { t } = useI18n()
+  const i18n = useI18n()
+  const { t } = i18n
   const statusQuery = useStatus()
   const { data: status } = statusQuery
+  const signedIn = Boolean(status?.authenticated)
   const settingsQuery = useSettings()
   const viewing = useViewing()
   const cache = useQueryClient()
   const account = accountKey(status)
-  const [previewDelay, setPreviewDelay, , acceptDelay] = useSourceDraft(viewing.data?.previewDelayMs, account)
-  const ratingsQuery = useRatingsStatus(Boolean(status?.authenticated))
+  const ratingsQuery = useRatingsStatus(signedIn)
   const { data: settings } = settingsQuery
   const { data: ratings } = ratingsQuery
+
+  const viewingSource = useMemo(
+    () => (viewing.data ? pickAppearanceViewing(viewing.data) : undefined),
+    [viewing.data],
+  )
   const [draft, setDraft, , acceptSaved] = useSourceDraft(settings?.appearance, account)
+  const [viewingDraft, setViewingDraft, , acceptViewing] = useSourceDraft(viewingSource, account)
+  const [scrollbarsDraft, setScrollbarsDraft, , acceptScrollbars] = useSourceDraft(
+    settings?.client.application.showScrollbars,
+  )
+
   const mutation = useMutation({
-    mutationFn: async (submitted: { appearance: AppearanceSettings; previewDelay: number | undefined }) => {
-      const checkAccount = () => {
-        if (accountKey(cache.getQueryData<Status>(queryKeys.status)) !== account) {
-          throw new Error(t("settings.accountChanged"))
-        }
+    mutationFn: async (submitted: SubmittedAppearance) => {
+      if (!settings) return
+      let currentSettings = settings
+      if (submitted.appearanceChanged && submitted.appearance) {
+        ensureAccountUnchanged(cache, account, t("settings.accountChanged"))
+        currentSettings = await api.settingsPatch.appearance(submitted.appearance)
+        ensureAccountUnchanged(cache, account, t("settings.accountChanged"))
+        cache.setQueryData(queryKeys.settings, currentSettings)
+        acceptSaved(currentSettings.appearance, submitted.appearance)
       }
-      checkAccount()
-      if (!same(submitted.appearance, settings?.appearance)) {
-        const saved = await api.settingsPatch.appearance(submitted.appearance)
-        checkAccount()
-        cache.setQueryData(queryKeys.settings, saved)
-        acceptSaved(saved.appearance, submitted.appearance)
+      if (submitted.scrollbarsChanged) {
+        currentSettings = await patchScopedApplication(cache, currentSettings, {
+          showScrollbars: submitted.showScrollbars,
+        })
+        acceptScrollbars(currentSettings.client.application.showScrollbars, submitted.showScrollbars)
       }
-      if (submitted.previewDelay !== undefined && submitted.previewDelay !== viewing.data?.previewDelayMs) {
-        const current = await api.viewing()
-        checkAccount()
-        const saved = await api.saveViewing(viewingSettingsWrite({ ...current, previewDelayMs: submitted.previewDelay }, current))
-        checkAccount()
-        cache.setQueryData(queryKeys.viewing(account), saved)
-        acceptDelay(saved.previewDelayMs, submitted.previewDelay)
+      if (submitted.viewingChanged && submitted.viewing) {
+        const savedViewing = await patchScopedViewing(
+          cache,
+          account,
+          t("settings.accountChanged"),
+          submitted.viewing,
+        )
+        acceptViewing(pickAppearanceViewing(savedViewing), submitted.viewing)
       }
     },
     onSuccess: () => toast.success(t("settings.appearance.saved")),
     onError: (error: Error) => toastFailure(error),
   })
+
   if (statusQuery.error && !status) {
     return (
       <SettingsError
@@ -273,7 +325,6 @@ export function Appearance() {
     )
   }
   if (statusQuery.isPending) return <SettingsLoading />
-  if (!status?.authenticated) return <SignInRequired name={t("settings.nav.item.appearance")} />
   if (settingsQuery.error && !settings) {
     return (
       <SettingsError
@@ -283,12 +334,25 @@ export function Appearance() {
       />
     )
   }
-  if (!settings || !draft) return <SettingsLoading />
+  if (!settings || !draft || scrollbarsDraft === undefined) return <SettingsLoading />
 
   const update = <Key extends keyof AppearanceSettings>(key: Key, value: AppearanceSettings[Key]) =>
     setDraft({ ...draft, [key]: value })
+  const updateViewing = <Key extends keyof AppearanceViewingSlice>(
+    key: Key,
+    value: AppearanceViewingSlice[Key],
+  ) => {
+    if (!viewingDraft) return
+    setViewingDraft({ ...viewingDraft, [key]: value })
+  }
+
   const validIntensity = (value: number) => isSettingsNumberValid(value, 0, 100)
-  const validDelay = previewDelay === undefined || isSettingsNumberValid(previewDelay, ...PREVIEW_DELAY_RANGE)
+  const validViewing = !signedIn || !viewingDraft || validateAppearanceViewingDraft(viewingDraft)
+  const validAppearance = !signedIn ||
+    (validIntensity(draft.artworkIntensity) && validIntensity(draft.backdropIntensity))
+  const validDelay = viewingDraft === undefined ||
+    isSettingsNumberValid(viewingDraft.previewDelayMs, ...PREVIEW_DELAY_RANGE)
+
   const previewAppearance = {
     ...draft,
     artworkIntensity: validIntensity(draft.artworkIntensity)
@@ -298,182 +362,254 @@ export function Appearance() {
       ? draft.backdropIntensity
       : settings.appearance.backdropIntensity,
   }
-  const effectiveDelay = previewDelay !== undefined && validDelay ? previewDelay : viewing.data?.previewDelayMs
+  const effectiveDelay = viewingDraft !== undefined && validDelay
+    ? viewingDraft.previewDelayMs
+    : viewing.data?.previewDelayMs
+
+  const scrollbarsDirty = scrollbarsDraft !== settings.client.application.showScrollbars
+  const appearanceDirty = signedIn && !same(draft, settings.appearance)
+  const viewingDirty = Boolean(signedIn && viewingSource && viewingDraft && !same(viewingDraft, viewingSource))
+  const dirty = scrollbarsDirty || appearanceDirty || viewingDirty
 
   return (
     <div className="settings-page">
       <PageTitle title={t("settings.nav.item.appearance")} />
-      <Section
-        title={t("settings.appearance.preview.sectionTitle")}
-        description={t("settings.appearance.preview.sectionDescription")}
-      >
-        <AppearancePreview appearance={previewAppearance} previewDelay={effectiveDelay} />
-      </Section>
-      <Section title={t("settings.appearance.style.title")} description={t("settings.appearance.style.description")}>
-        <SettingsRow
-          controlId="settings-accent"
-          title={t("settings.appearance.accent.title")}
-          description={t("settings.appearance.accent.description")}
-        >
-          <SelectField
-            id="settings-accent"
-            aria-describedby="settings-accent-help"
-            label={t("settings.appearance.accent.title")}
-            value={draft.accent}
-            onValueChange={(accent) => update("accent", accent)}
-            options={[
-              { value: "signal", label: t("settings.appearance.accent.signal") },
-              { value: "cobalt", label: t("settings.appearance.accent.cobalt") },
-              { value: "amber", label: t("settings.appearance.accent.amber") },
-              { value: "violet", label: t("settings.appearance.accent.violet") },
-            ]}
-          />
-        </SettingsRow>
-        <SettingsRow
-          controlId="settings-density"
-          title={t("settings.appearance.density.title")}
-          description={t("settings.appearance.density.description")}
-        >
-          <SelectField
-            id="settings-density"
-            aria-describedby="settings-density-help"
-            label={t("settings.appearance.density.title")}
-            value={draft.density}
-            onValueChange={(density) => update("density", density)}
-            options={[
-              { value: "comfortable", label: t("settings.appearance.density.comfortable") },
-              { value: "compact", label: t("settings.appearance.density.compact") },
-            ]}
-          />
-        </SettingsRow>
-      </Section>
-      <Section title={t("settings.appearance.cards.title")} description={t("settings.appearance.cards.description")}>
-        <SettingsRow
-          controlId="settings-card-previews"
-          title={t("settings.appearance.cardPreviews.title")}
-          description={t("settings.appearance.cardPreviews.description")}
-        >
-          <Switch
-            id="settings-card-previews"
-            aria-describedby="settings-card-previews-help"
-            aria-label={t("settings.appearance.cardPreviews.ariaLabel")}
-            checked={draft.cardPreviews}
-            onCheckedChange={(cardPreviews) => update("cardPreviews", cardPreviews)}
-          />
-        </SettingsRow>
-        <SettingsRow
-          controlId="card-preview-delay"
-          title={t("settings.appearance.cardPreviewDelay.title")}
-          description={t("settings.appearance.cardPreviewDelay.description")}
-        >
-          <SettingsNumberField
-            id="card-preview-delay"
-            aria-describedby="card-preview-delay-help"
-            label={t("settings.appearance.cardPreviewDelay.title")}
-            min={PREVIEW_DELAY_RANGE[0]}
-            max={PREVIEW_DELAY_RANGE[1]}
-            sliderStep={50}
-            disabled={!draft.cardPreviews || previewDelay === undefined}
-            validate={previewDelay !== undefined}
-            value={previewDelay ?? NaN}
-            onValueChange={setPreviewDelay}
-          />
-          {viewing.error && (
-            <Button variant="ghost" onClick={() => void viewing.refetch()}>{t("settings.appearance.cardPreviewDelay.retry")}</Button>
-          )}
-        </SettingsRow>
-        <SettingsRow
-          controlId="settings-media-info"
-          title={t("settings.appearance.mediaInfo.title")}
-          description={t("settings.appearance.mediaInfo.description")}
-        >
-          <Switch
-            id="settings-media-info"
-            aria-describedby="settings-media-info-help"
-            aria-label={t("settings.appearance.mediaInfo.ariaLabel")}
-            checked={draft.showMediaInfo}
-            onCheckedChange={(showMediaInfo) => update("showMediaInfo", showMediaInfo)}
-          />
-        </SettingsRow>
-        <div className="border-t border-border pt-5">
-          <h3 className="font-medium">{t("settings.appearance.ratingSources.title")}</h3>
-          <p className="mt-1 mb-4 text-sm text-muted-foreground">
-            {t("settings.appearance.ratingSources.description")}
-          </p>
-          {ratingsQuery.error && !ratings ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm">
-              <span>{t("settings.appearance.ratingSources.loadFailed")}</span>
-              <Button size="sm" variant="outline" onClick={() => void ratingsQuery.refetch()}>{t("common.tryAgain")}</Button>
+      {signedIn ? (
+        <>
+          <Section
+            title={t("settings.appearance.preview.sectionTitle")}
+            description={t("settings.appearance.preview.sectionDescription")}
+          >
+            <AppearancePreview appearance={previewAppearance} previewDelay={effectiveDelay} />
+          </Section>
+          <Section title={t("settings.appearance.style.title")} description={t("settings.appearance.style.description")}>
+            <SettingsRow
+              controlId="settings-accent"
+              title={t("settings.appearance.accent.title")}
+              description={t("settings.appearance.accent.description")}
+            >
+              <SelectField
+                id="settings-accent"
+                aria-describedby="settings-accent-help"
+                label={t("settings.appearance.accent.title")}
+                value={draft.accent}
+                onValueChange={(accent) => update("accent", accent)}
+                options={[
+                  { value: "signal", label: t("settings.appearance.accent.signal") },
+                  { value: "cobalt", label: t("settings.appearance.accent.cobalt") },
+                  { value: "amber", label: t("settings.appearance.accent.amber") },
+                  { value: "violet", label: t("settings.appearance.accent.violet") },
+                ]}
+              />
+            </SettingsRow>
+            <SettingsRow
+              controlId="settings-density"
+              title={t("settings.appearance.density.title")}
+              description={t("settings.appearance.density.description")}
+            >
+              <SelectField
+                id="settings-density"
+                aria-describedby="settings-density-help"
+                label={t("settings.appearance.density.title")}
+                value={draft.density}
+                onValueChange={(density) => update("density", density)}
+                options={[
+                  { value: "comfortable", label: t("settings.appearance.density.comfortable") },
+                  { value: "compact", label: t("settings.appearance.density.compact") },
+                ]}
+              />
+            </SettingsRow>
+            {viewingDraft && (
+              <>
+                <SettingsRow controlId="settings-text-size" title={t("settings.viewing.textSize.title")}>
+                  <SettingsNumberField
+                    id="settings-text-size"
+                    label={t("settings.viewing.textSize.ariaLabel")}
+                    min={80}
+                    max={150}
+                    value={viewingDraft.textScale}
+                    onValueChange={(value) => updateViewing("textScale", value)}
+                  />
+                </SettingsRow>
+                <SettingsRow controlId="settings-poster-width" title={t("settings.viewing.posterWidth.title")}>
+                  <SelectField
+                    id="settings-poster-width"
+                    label={t("settings.viewing.posterWidth.title")}
+                    value={String(viewingDraft.posterSize)}
+                    onValueChange={(value) => updateViewing("posterSize", Number(value))}
+                    options={posterWidthOptions(viewingDraft.posterSize, i18n)}
+                  />
+                </SettingsRow>
+              </>
+            )}
+          </Section>
+          <Section title={t("settings.appearance.cards.title")} description={t("settings.appearance.cards.description")}>
+            <SettingsRow
+              controlId="settings-card-previews"
+              title={t("settings.appearance.cardPreviews.title")}
+              description={t("settings.appearance.cardPreviews.description")}
+            >
+              <Switch
+                id="settings-card-previews"
+                aria-describedby="settings-card-previews-help"
+                aria-label={t("settings.appearance.cardPreviews.ariaLabel")}
+                checked={draft.cardPreviews}
+                onCheckedChange={(cardPreviews) => update("cardPreviews", cardPreviews)}
+              />
+            </SettingsRow>
+            <SettingsRow
+              controlId="card-preview-delay"
+              title={t("settings.appearance.cardPreviewDelay.title")}
+              description={t("settings.appearance.cardPreviewDelay.description")}
+            >
+              <SettingsNumberField
+                id="card-preview-delay"
+                aria-describedby="card-preview-delay-help"
+                label={t("settings.appearance.cardPreviewDelay.title")}
+                min={PREVIEW_DELAY_RANGE[0]}
+                max={PREVIEW_DELAY_RANGE[1]}
+                sliderStep={50}
+                disabled={!draft.cardPreviews || viewingDraft === undefined}
+                validate={viewingDraft !== undefined}
+                value={viewingDraft?.previewDelayMs ?? NaN}
+                onValueChange={(value) => updateViewing("previewDelayMs", value)}
+              />
+              {viewing.error && (
+                <Button variant="ghost" onClick={() => void viewing.refetch()}>{t("settings.appearance.cardPreviewDelay.retry")}</Button>
+              )}
+            </SettingsRow>
+            <SettingsRow
+              controlId="settings-media-info"
+              title={t("settings.appearance.mediaInfo.title")}
+              description={t("settings.appearance.mediaInfo.description")}
+            >
+              <Switch
+                id="settings-media-info"
+                aria-describedby="settings-media-info-help"
+                aria-label={t("settings.appearance.mediaInfo.ariaLabel")}
+                checked={draft.showMediaInfo}
+                onCheckedChange={(showMediaInfo) => update("showMediaInfo", showMediaInfo)}
+              />
+            </SettingsRow>
+            <div className="border-t border-border pt-5">
+              <h3 className="font-medium">{t("settings.appearance.ratingSources.title")}</h3>
+              <p className="mt-1 mb-4 text-sm text-muted-foreground">
+                {t("settings.appearance.ratingSources.description")}
+              </p>
+              {ratingsQuery.error && !ratings ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm">
+                  <span>{t("settings.appearance.ratingSources.loadFailed")}</span>
+                  <Button size="sm" variant="outline" onClick={() => void ratingsQuery.refetch()}>{t("common.tryAgain")}</Button>
+                </div>
+              ) : (
+                <RatingSourceSelector
+                  sources={ratings?.sources ?? []}
+                  selected={draft.ratingSources}
+                  enabled={Boolean(ratings?.selectionEnabled)}
+                  onChange={(ratingSources) => update("ratingSources", ratingSources)}
+                />
+              )}
             </div>
-          ) : (
-            <RatingSourceSelector
-              sources={ratings?.sources ?? []}
-              selected={draft.ratingSources}
-              enabled={Boolean(ratings?.selectionEnabled)}
-              onChange={(ratingSources) => update("ratingSources", ratingSources)}
-            />
-          )}
-        </div>
-      </Section>
+          </Section>
+        </>
+      ) : (
+        <Section
+          title={t("settings.appearance.accountSection.title")}
+          description={t("settings.appearance.accountSection.description")}
+        >
+          <AccountSectionSignInNote description={t("settings.appearance.accountSection.signInNote")} />
+        </Section>
+      )}
       <Section title={t("settings.appearance.artworkMotion.title")} description={t("settings.appearance.artworkMotion.description")}>
+        {signedIn && (
+          <>
+            <SettingsRow
+              controlId="artwork-intensity"
+              title={t("settings.appearance.artworkIntensity.title")}
+              description={t("settings.appearance.artworkIntensity.description")}
+            >
+              <SettingsNumberField
+                id="artwork-intensity"
+                label={t("settings.appearance.artworkIntensity.title")}
+                unit="percent"
+                aria-describedby="artwork-intensity-help"
+                min={0}
+                max={100}
+                value={draft.artworkIntensity}
+                onValueChange={(artworkIntensity) => update("artworkIntensity", artworkIntensity)}
+              />
+            </SettingsRow>
+            <SettingsRow
+              controlId="backdrop-intensity"
+              title={t("settings.appearance.backdropIntensity.title")}
+              description={t("settings.appearance.backdropIntensity.description")}
+            >
+              <SettingsNumberField
+                id="backdrop-intensity"
+                label={t("settings.appearance.backdropIntensity.title")}
+                unit="percent"
+                aria-describedby="backdrop-intensity-help"
+                min={0}
+                max={100}
+                value={draft.backdropIntensity}
+                onValueChange={(backdropIntensity) => update("backdropIntensity", backdropIntensity)}
+              />
+            </SettingsRow>
+            <SettingsRow
+              controlId="settings-reduce-motion"
+              title={t("settings.appearance.reduceMotion.title")}
+              description={t("settings.appearance.reduceMotion.description")}
+            >
+              <Switch
+                id="settings-reduce-motion"
+                aria-describedby="settings-reduce-motion-help"
+                aria-label={t("settings.appearance.reduceMotion.title")}
+                checked={draft.reducedMotion}
+                onCheckedChange={(reducedMotion) => update("reducedMotion", reducedMotion)}
+              />
+            </SettingsRow>
+          </>
+        )}
         <SettingsRow
-          controlId="artwork-intensity"
-          title={t("settings.appearance.artworkIntensity.title")}
-          description={t("settings.appearance.artworkIntensity.description")}
-        >
-          <SettingsNumberField
-            id="artwork-intensity"
-            label={t("settings.appearance.artworkIntensity.title")}
-            unit="percent"
-            aria-describedby="artwork-intensity-help"
-            min={0}
-            max={100}
-            value={draft.artworkIntensity}
-            onValueChange={(artworkIntensity) => update("artworkIntensity", artworkIntensity)}
-          />
-        </SettingsRow>
-        <SettingsRow
-          controlId="backdrop-intensity"
-          title={t("settings.appearance.backdropIntensity.title")}
-          description={t("settings.appearance.backdropIntensity.description")}
-        >
-          <SettingsNumberField
-            id="backdrop-intensity"
-            label={t("settings.appearance.backdropIntensity.title")}
-            unit="percent"
-            aria-describedby="backdrop-intensity-help"
-            min={0}
-            max={100}
-            value={draft.backdropIntensity}
-            onValueChange={(backdropIntensity) => update("backdropIntensity", backdropIntensity)}
-          />
-        </SettingsRow>
-        <SettingsRow
-          controlId="settings-reduce-motion"
-          title={t("settings.appearance.reduceMotion.title")}
-          description={t("settings.appearance.reduceMotion.description")}
+          controlId="settings-show-scrollbars"
+          title={t("settings.application.scrollbars.title")}
+          description={t("settings.application.scrollbars.description")}
         >
           <Switch
-            id="settings-reduce-motion"
-            aria-describedby="settings-reduce-motion-help"
-            aria-label={t("settings.appearance.reduceMotion.title")}
-            checked={draft.reducedMotion}
-            onCheckedChange={(reducedMotion) => update("reducedMotion", reducedMotion)}
+            id="settings-show-scrollbars"
+            aria-describedby="settings-show-scrollbars-help"
+            aria-label={t("settings.application.scrollbars.title")}
+            checked={scrollbarsDraft}
+            onCheckedChange={setScrollbarsDraft}
           />
         </SettingsRow>
       </Section>
       <SaveBar
-        saveDisabled={!validIntensity(draft.artworkIntensity) || !validIntensity(draft.backdropIntensity) || !validDelay}
-        dirty={!same(draft, settings.appearance) || previewDelay !== viewing.data?.previewDelayMs}
+        saveDisabled={!validAppearance || !validViewing}
+        dirty={dirty}
         saving={mutation.isPending}
-        onSave={() => mutation.mutate({ appearance: draft, previewDelay })}
+        onSave={() =>
+          mutation.mutate({
+            appearance: signedIn ? draft : undefined,
+            viewing: signedIn ? viewingDraft : undefined,
+            showScrollbars: scrollbarsDraft,
+            appearanceChanged: appearanceDirty,
+            viewingChanged: viewingDirty,
+            scrollbarsChanged: scrollbarsDirty,
+          })}
         onDiscard={() => {
-          setDraft(settings.appearance)
-          setPreviewDelay(viewing.data?.previewDelayMs)
+          setScrollbarsDraft(settings.client.application.showScrollbars)
+          if (signedIn) {
+            setDraft(settings.appearance)
+            if (viewingSource) setViewingDraft(viewingSource)
+          }
         }}
         onReset={() => {
-          if (previewDelay !== undefined) setPreviewDelay(DEFAULT_VIEWING.previewDelayMs)
-          setDraft(settings.defaults.appearance)
+          setScrollbarsDraft(settings.defaults.client.application.showScrollbars)
+          if (signedIn) {
+            setDraft(settings.defaults.appearance)
+            if (viewingSource) setViewingDraft(pickAppearanceViewing(DEFAULT_VIEWING))
+          }
         }}
       />
     </div>

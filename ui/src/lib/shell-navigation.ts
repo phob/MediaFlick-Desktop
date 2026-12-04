@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { readShellEvent } from "./shell-events"
 
-export const SETTINGS_PATH = "/settings/client/player"
+export const SETTINGS_PATH = "/settings/playback"
 
 let openSettingsBeforeBridge = false
 

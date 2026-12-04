@@ -136,14 +136,14 @@ const LEGACY_PATCH = `(async () => {
   return { status: response.status, body: await response.text() }
 })()`
 
-async function saveTextSize(ctx, userId, label) {
-  const field = { role: "spinbutton", name: "Text size percent" }
-  const scale = storedAccount(ctx, userId)?.viewing?.textScale === 110 ? 120 : 110
-  const record = { pageViewing: (await ctx.app.evaluate(PAGE_VIEWING))?.viewing, shown: (await ctx.state(SELECT)).value, textScale: scale }
-  await ctx.fill(field, String(scale))
+async function saveHideWatched(ctx, userId, label) {
+  const toggle = { role: "switch", name: "Hide watched by default" }
+  const next = !(storedAccount(ctx, userId)?.viewing?.hideWatched === true)
+  const record = { pageViewing: (await ctx.app.evaluate(PAGE_VIEWING))?.viewing, shown: (await ctx.state(SELECT)).value, hideWatched: next }
+  await ctx.press(toggle)
   await ctx.press({ role: "button", name: "Save" })
-  await ctx.until(() => storedAccount(ctx, userId)?.viewing?.textScale === scale, `${label}: accounts.json to store textScale ${scale}`)
-  await ctx.until(async () => (await ctx.state({ role: "button", name: "Save" })).disabled, `${label}: the Viewing save bar to settle`)
+  await ctx.until(() => storedAccount(ctx, userId)?.viewing?.hideWatched === next, `${label}: accounts.json to store hideWatched ${next}`)
+  await ctx.until(async () => (await ctx.state({ role: "button", name: "Save" })).disabled, `${label}: the General save bar to settle`)
   record.stored = storedAccount(ctx, userId)?.viewing?.startupDestination
   ctx.writeEvidence(`accounts-after-${label}.json`, ctx.readConfig("accounts.json"))
   return record
@@ -233,20 +233,20 @@ export default async function startupLibrary(ctx) {
     report.relaunchDelaySave = await savePreviewDelay(ctx, userId, "relaunch")
     expect(same(report.relaunchDelaySave.stored, seeded), `relaunch: saving only Card preview delay keeps ${JSON.stringify(seeded)} in accounts.json (now ${JSON.stringify(report.relaunchDelaySave.stored)})`)
 
-    await openSettings(ctx, "Viewing")
+    await openSettings(ctx, "General")
     const shown = (await ctx.state(SELECT, { timeout: 30000 })).value
     report.settings = { shown, options: await startupOptions(ctx) }
     expect(shown === (expected ? expected.name : "Home"), `Settings shows the resolved destination "${shown}"`)
     expect(same(report.settings.options, ["Home", ...libraries.map((library) => library.name), "Releases", "Last browsing page"]), `the options are Home, ${libraries.length} libraries in server order, Releases and Last browsing page (${report.settings.options.join(", ")})`)
 
-    report.textSizeSave = await saveTextSize(ctx, userId, "text-size")
-    expect(same(report.textSizeSave.stored, seeded), `Viewing: saving only Text size while it shows "${report.textSizeSave.shown}" keeps ${JSON.stringify(seeded)} in accounts.json (now ${JSON.stringify(report.textSizeSave.stored)})`)
+    report.textSizeSave = await saveHideWatched(ctx, userId, "hide-watched")
+    expect(same(report.textSizeSave.stored, seeded), `General: saving only Hide watched while it shows "${report.textSizeSave.shown}" keeps ${JSON.stringify(seeded)} in accounts.json (now ${JSON.stringify(report.textSizeSave.stored)})`)
     report.staleTextSizeSave = { pageViewingSet: await ctx.app.evaluate(SHOW_HOME) }
-    await ctx.until(async () => (await ctx.state(SELECT)).value === "Home", "Viewing: the select to show Home from the page's cached viewing")
-    Object.assign(report.staleTextSizeSave, await saveTextSize(ctx, userId, "stale-text-size"))
-    expect(same(report.staleTextSizeSave.stored, seeded), `Viewing: with the page's cached viewing set to Home, saving only Text size keeps ${JSON.stringify(seeded)} in accounts.json (now ${JSON.stringify(report.staleTextSizeSave.stored)})`)
-    const restored = await ctx.until(async () => (await ctx.state(SELECT)).value === shown, `Viewing: the select to show "${shown}" from the save's answer`).catch(() => false)
-    expect(restored, `Viewing: the select shows "${shown}" again from that save's answer (now "${(await ctx.state(SELECT)).value}")`)
+    await ctx.until(async () => (await ctx.state(SELECT)).value === "Home", "General: the select to show Home from the page's cached viewing")
+    Object.assign(report.staleTextSizeSave, await saveHideWatched(ctx, userId, "stale-hide-watched"))
+    expect(same(report.staleTextSizeSave.stored, seeded), `General: with the page's cached viewing set to Home, saving only Hide watched keeps ${JSON.stringify(seeded)} in accounts.json (now ${JSON.stringify(report.staleTextSizeSave.stored)})`)
+    const restored = await ctx.until(async () => (await ctx.state(SELECT)).value === shown, `General: the select to show "${shown}" from the save's answer`).catch(() => false)
+    expect(restored, `General: the select shows "${shown}" again from that save's answer (now "${(await ctx.state(SELECT)).value}")`)
 
     const beforeLegacy = accountsHash(ctx)
     report.legacyPatch = await ctx.app.evaluate(LEGACY_PATCH)

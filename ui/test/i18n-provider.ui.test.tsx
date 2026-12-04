@@ -161,7 +161,7 @@ describe("I18nProvider", () => {
     ))
   })
 
-  test("ApplicationSettings language selector uses Save, Discard, and Restore defaults workflow", async () => {
+  test("GeneralSettings language selector uses Save, Discard, and Restore defaults workflow", async () => {
     const client = testQueryClient()
     const settings = clientSettingsFixture()
     client.setQueryData(queryKeys.status, appStatus({ authenticated: true, serverUrl: "https://jellyfin.example", userId: "user" }))
@@ -176,7 +176,7 @@ describe("I18nProvider", () => {
     }))
 
     render(
-      <TestProviders client={client} initialEntries={["/settings/client/application"]}>
+      <TestProviders client={client} initialEntries={["/settings/general"]}>
         <Routes>
           <Route path="/settings/*" element={<Settings />} />
         </Routes>

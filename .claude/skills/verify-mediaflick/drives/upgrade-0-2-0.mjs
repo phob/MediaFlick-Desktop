@@ -67,16 +67,29 @@ async function steps(ctx, { before, presync, phase, schema, report, record }) {
   await ctx.screenshot("01-home")
 
   await ctx.press({ role: "link", name: "Settings" })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/client/player", "the Player shelf")
-  const fullscreen = (await ctx.state({ role: "combobox", name: "Default fullscreen" }, { timeout: 30000 })).value
-  record(fullscreen === before.intent.defaultFullscreen, `Player shows Default fullscreen ${before.intent.defaultFullscreen}`, fullscreen)
-  await ctx.press({ role: "link", name: "Application", within: SETTINGS_NAV })
-  const scrollbars = (await ctx.state({ role: "switch", name: "Show scrollbars" }, { timeout: 30000 })).checked
-  record(scrollbars === before.intent.showScrollbars, `Application shows Show scrollbars ${before.intent.showScrollbars ? "on" : "off"}`, scrollbars)
-  await ctx.screenshot("02-application")
-  await ctx.press({ role: "link", name: "Viewing", within: SETTINGS_NAV })
-  const hideWatched = (await ctx.state({ role: "switch", name: "Hide watched by default" }, { timeout: 30000 })).checked
-  record(hideWatched === before.intent.hideWatched, `Viewing shows Hide watched by default ${before.intent.hideWatched ? "on" : "off"}`, hideWatched)
+  if (phase === "back") {
+    await ctx.until(async () => (await ctx.pathname()) === "/settings/client/player", "the Player shelf")
+    const fullscreen = (await ctx.state({ role: "combobox", name: "Default fullscreen" }, { timeout: 30000 })).value
+    record(fullscreen === before.intent.defaultFullscreen, `Player shows Default fullscreen ${before.intent.defaultFullscreen}`, fullscreen)
+    await ctx.press({ role: "link", name: "Application", within: SETTINGS_NAV })
+    const scrollbars = (await ctx.state({ role: "switch", name: "Show scrollbars" }, { timeout: 30000 })).checked
+    record(scrollbars === before.intent.showScrollbars, `Application shows Show scrollbars ${before.intent.showScrollbars ? "on" : "off"}`, scrollbars)
+    await ctx.screenshot("02-application")
+    await ctx.press({ role: "link", name: "Viewing", within: SETTINGS_NAV })
+    const hideWatched = (await ctx.state({ role: "switch", name: "Hide watched by default" }, { timeout: 30000 })).checked
+    record(hideWatched === before.intent.hideWatched, `Viewing shows Hide watched by default ${before.intent.hideWatched ? "on" : "off"}`, hideWatched)
+  } else {
+    await ctx.until(async () => (await ctx.pathname()) === "/settings/playback", "the Playback shelf")
+    const fullscreen = (await ctx.state({ role: "combobox", name: "Default fullscreen" }, { timeout: 30000 })).value
+    record(fullscreen === before.intent.defaultFullscreen, `Playback shows Default fullscreen ${before.intent.defaultFullscreen}`, fullscreen)
+    await ctx.press({ role: "link", name: "Appearance", within: SETTINGS_NAV })
+    const scrollbars = (await ctx.state({ role: "switch", name: "Show scrollbars" }, { timeout: 30000 })).checked
+    record(scrollbars === before.intent.showScrollbars, `Appearance shows Show scrollbars ${before.intent.showScrollbars ? "on" : "off"}`, scrollbars)
+    await ctx.screenshot("02-application")
+    await ctx.press({ role: "link", name: "General", within: SETTINGS_NAV })
+    const hideWatched = (await ctx.state({ role: "switch", name: "Hide watched by default" }, { timeout: 30000 })).checked
+    record(hideWatched === before.intent.hideWatched, `General shows Hide watched by default ${before.intent.hideWatched ? "on" : "off"}`, hideWatched)
+  }
   await ctx.press({ role: "link", name: "Letterboxd", within: SETTINGS_NAV })
   const letterboxd = await ctx.until(async () => {
     const text = await ctx.app.evaluate(`document.querySelector("main")?.textContent ?? ""`)

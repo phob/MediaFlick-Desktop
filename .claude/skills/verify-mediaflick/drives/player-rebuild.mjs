@@ -48,6 +48,7 @@ export default async function playerRebuild(ctx) {
   const before = await playAlbum("the album to play on the first player")
   report.first = before
   await ctx.press({ role: "link", name: "Settings" })
+  await ctx.press({ role: "link", name: "Player & Controls", within: { role: "navigation", name: "Settings navigation" } })
   await ctx.find({ role: "combobox", name: "Player backend" }, { timeout: 15000 })
   await ctx.fill({ role: "textbox", name: "mpv executable" }, SAME_MPV)
   await ctx.press({ role: "button", name: "Save" })

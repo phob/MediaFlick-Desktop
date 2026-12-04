@@ -194,7 +194,7 @@ export default function SignIn() {
         </CardContent>
       </Card>
       <Button asChild variant="link" className="mx-auto text-muted-foreground hover:text-foreground">
-        <Link to="/settings/client/player">
+        <Link to="/settings/playback">
           <Settings2 />
           {t("signIn.settingsLink")}
         </Link>

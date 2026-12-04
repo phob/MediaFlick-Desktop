@@ -82,8 +82,7 @@ async function pickEpisode(ctx, withChapters) {
 
 async function openSettingsShelf(ctx) {
   await ctx.press({ role: "link", name: "Settings" })
-  await ctx.press({ role: "link", name: "Playback" })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/client/playback", "the Playback shelf")
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/playback", "the Playback shelf")
   await ctx.find({ role: "combobox", name: "Intro skipping" }, { timeout: 30000 })
 }
 
