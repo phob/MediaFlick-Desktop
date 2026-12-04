@@ -49,7 +49,7 @@ export default async function libraryPending(ctx) {
     const stored = await ctx.api(`/api/libraries/${pending.id}/items?limit=1&watched=unwatched`)
     expect(stored.status === 200 && stored.body.total === 0, `${pending.name} holds no titles yet (${stored.status}, total ${stored.body?.total})`)
 
-    await openByUrl(ctx, "/settings/viewing")
+    await openByUrl(ctx, "/settings/general")
     await ctx.find(HIDE_WATCHED, { timeout: 20000 })
     if (!(await ctx.state(HIDE_WATCHED)).checked) await ctx.press(HIDE_WATCHED)
     await ctx.press({ role: "button", name: "Save" })

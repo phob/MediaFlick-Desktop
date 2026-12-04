@@ -35,7 +35,7 @@ function page(route: string, platform: "windows" | "macos" = "windows", cached: 
 test.each([
   ["Subtitle size (%)", 50, 200],
 ])("%s blocks out-of-range saves and supports Discard", (label, min, max) => {
-  page("/settings/client/player")
+  page("/settings/audio-subtitles")
   const save = vi.spyOn(api.settingsPatch, "player")
   const input = screen.getByRole("spinbutton", { name: label }) as HTMLInputElement
   const original = input.value
@@ -51,7 +51,7 @@ test.each([
 })
 
 test("visible labels operate switches", () => {
-  page("/settings/viewing")
+  page("/settings/playback")
   const toggle = screen.getByRole("switch", { name: "Spoiler protection" })
   const original = toggle.getAttribute("aria-checked")
   fireEvent.click(screen.getByText("Spoiler protection"))
@@ -59,7 +59,7 @@ test("visible labels operate switches", () => {
 })
 
 test("shortcut drafts reject conflicts, Discard restores, and Save and Reset use the shelf workflow", async () => {
-  const settings = page("/settings/client/player")
+  const settings = page("/settings/player")
   const save = vi.spyOn(api.settingsPatch, "player").mockImplementation(async (player) => ({...settings, client:{...settings.client, player:{...settings.client.player, ...player, comfort: player.comfort ?? settings.client.player.comfort}}}))
   const recorder = screen.getByRole("button", {name:"Stop playback key"})
   fireEvent.click(recorder)
@@ -82,7 +82,7 @@ test("shortcut drafts reject conflicts, Discard restores, and Save and Reset use
 })
 
 test.each(["windows", "macos"] as const)("the watched-next recorder saves and clears combinations on %s", async (platform) => {
-  const settings = page("/settings/client/player", platform)
+  const settings = page("/settings/player", platform)
   const save = vi.spyOn(api.settingsPatch, "player").mockImplementation(async (player) => ({...settings, client:{...settings.client, player:{...settings.client.player, ...player, comfort: player.comfort ?? settings.client.player.comfort}}}))
   const recorder = screen.getByRole("button", {name:"Mark watched key"})
   fireEvent.click(recorder)
@@ -97,7 +97,7 @@ test.each(["windows", "macos"] as const)("the watched-next recorder saves and cl
 })
 
 test("Player saves a W/stop shortcut swap in one request", async () => {
-  const settings = page("/settings/client/player")
+  const settings = page("/settings/player")
   const save = vi.spyOn(api.settingsPatch, "player").mockImplementation(async (player) => ({...settings, client:{...settings.client, player:{...settings.client.player, ...player, comfort: player.comfort ?? settings.client.player.comfort}}}))
   const playbackSave = vi.spyOn(api.settingsPatch, "playback")
   const watched = screen.getByRole("button", {name:"Mark watched key"})
@@ -121,7 +121,7 @@ function sortedKeys<T>(value: T): T {
 }
 
 test("Save clears the draft when the response orders keys differently from the cached settings", async () => {
-  const settings = page("/settings/client/player", "windows", sortedKeys)
+  const settings = page("/settings/player", "windows", sortedKeys)
   const save = vi.spyOn(api.settingsPatch, "player").mockImplementation(async (player) => ({...settings, client:{...settings.client, player:{...settings.client.player, ...player, comfort:{...settings.client.player.comfort}, playerConfigured: true}}}))
   fireEvent.click(screen.getByRole("combobox", {name:"Player backend"}))
   fireEvent.click(await screen.findByRole("option", {name:"External mpv"}))
@@ -132,16 +132,16 @@ test("Save clears the draft when the response orders keys differently from the c
 })
 
 test("External mpv shows only the mark-watched shortcut", async () => {
-  page("/settings/client/player")
+  page("/settings/player")
   fireEvent.click(screen.getByRole("combobox", {name:"Player backend"}))
   fireEvent.click(await screen.findByRole("option", {name:"External mpv"}))
   expect(screen.queryByRole("button", {name:"Stop playback key"})).toBeNull()
-  expect(screen.queryByRole("spinbutton", {name:"Subtitle size (%)"})).toBeNull()
+  expect(screen.queryByRole("spinbutton", {name:"Seek backward seconds"})).toBeNull()
   expect(screen.getAllByRole("button", {name:/^(?!Clear\b).+ key$/})).toEqual([screen.getByRole("button", {name:"Mark watched key"})])
 })
 
 test("the mpv file picker fills only its own request's path into the draft", async () => {
-  page("/settings/client/player")
+  page("/settings/player")
   fireEvent.click(screen.getByRole("combobox", {name:"Player backend"}))
   fireEvent.click(await screen.findByRole("option", {name:"External mpv"}))
   const picker = vi.spyOn(api.shell, "filePicker").mockImplementation(async (requestId) => ({ requestId, queued: true }))
@@ -161,7 +161,7 @@ test("the mpv file picker fills only its own request's path into the draft", asy
 })
 
 test("Playback Reset restores original streaming quality and saves it", async () => {
-  const settings = page("/settings/client/playback", "windows", (cached) => ({
+  const settings = page("/settings/playback", "windows", (cached) => ({
     ...cached,
     client: { ...cached.client, playback: { ...cached.client.playback, streamingQuality: "20_mbps" } },
   }))
@@ -173,7 +173,7 @@ test("Playback Reset restores original streaming quality and saves it", async ()
 })
 
 test("Player Reset loads server-provided defaults rather than hardcoded constants", async () => {
-  const settings = page("/settings/client/player", "windows", (cached) => ({
+  const settings = page("/settings/player", "windows", (cached) => ({
     ...cached,
     defaults: {
       ...cached.defaults,
@@ -198,14 +198,14 @@ test("Player Reset loads server-provided defaults rather than hardcoded constant
   expect(screen.getByRole("button", { name: "Stop playback key" }).textContent).toBe("Z")
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
-    defaultFullscreen: "windowed",
+    defaultFullscreen: "fullscreen",
     markWatchedNext: "n",
     comfort: expect.objectContaining({ stopKey: "z" }),
   })))
 })
 
 test("Playback Reset loads server-provided defaults rather than hardcoded constants", async () => {
-  const settings = page("/settings/client/playback", "windows", (cached) => ({
+  const settings = page("/settings/playback", "windows", (cached) => ({
     ...cached,
     defaults: {
       ...cached.defaults,
@@ -232,9 +232,13 @@ test("Playback Reset loads server-provided defaults rather than hardcoded consta
   })))
 })
 
-test("Application Reset loads server-provided defaults rather than hardcoded constants", async () => {
-  const settings = page("/settings/client/application", "windows", (cached) => ({
+test("General Reset loads server-provided defaults without touching Appearance-owned showScrollbars", async () => {
+  const settings = page("/settings/general", "windows", (cached) => ({
     ...cached,
+    client: {
+      ...cached.client,
+      application: { ...cached.client.application, showScrollbars: false },
+    },
     defaults: {
       ...cached.defaults,
       client: {
@@ -254,11 +258,10 @@ test("Application Reset loads server-provided defaults rather than hardcoded con
   }))
   fireEvent.click(screen.getByRole("button", { name: "Restore defaults" }))
   expect(save).not.toHaveBeenCalled()
-  expect(screen.getByRole("switch", { name: "Show scrollbars" }).getAttribute("aria-checked")).toBe("true")
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(save).toHaveBeenCalledWith({
     closeBehavior: "minimize_window",
-    showScrollbars: true,
+    showScrollbars: false,
     logLevel: "warn",
     language: null,
   }))
@@ -296,7 +299,7 @@ test("Appearance Reset loads server-provided defaults rather than hardcoded cons
 })
 
 test("switching to External mpv ignores hidden built-in shortcut conflicts and invalid hidden comfort numbers on Save", async () => {
-  const settings = page("/settings/client/player")
+  const settings = page("/settings/player")
   const save = vi.spyOn(api.settingsPatch, "player").mockImplementation(async (player) => ({
     ...settings,
     client: {
@@ -316,7 +319,7 @@ test("switching to External mpv ignores hidden built-in shortcut conflicts and i
   const stopRecorder = screen.getByRole("button", { name: "Stop playback key" })
   fireEvent.click(stopRecorder)
   fireEvent.keyDown(stopRecorder, { key: "k" })
-  fireEvent.change(screen.getByRole("spinbutton", { name: "Subtitle size (%)" }), { target: { value: "10" } })
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Seek backward seconds" }), { target: { value: "0" } })
   expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true)
 
   fireEvent.click(screen.getByRole("combobox", { name: "Player backend" }))
@@ -333,9 +336,9 @@ test("switching to External mpv ignores hidden built-in shortcut conflicts and i
   }))
 })
 
-test("Application preserves recovery and restart-required notices across Save and unrelated saves", async () => {
+test("General preserves recovery and restart-required notices across Save and unrelated saves", async () => {
   const recoveries = [{ area: "Application settings", restoredBackup: true }]
-  const initial = page("/settings/client/application", "windows", (cached) => ({
+  const initial = page("/settings/general", "windows", (cached) => ({
     ...cached,
     recoveries,
   }))
@@ -356,7 +359,8 @@ test("Application preserves recovery and restart-required notices across Save an
   expect(screen.getByText("Log-level changes apply after restarting MediaFlick.")).toBeTruthy()
   expect(screen.getByText(/Application settings: the last valid backup was restored\./)).toBeTruthy()
 
-  fireEvent.click(screen.getByRole("switch", { name: "Show scrollbars" }))
+  fireEvent.click(screen.getByRole("combobox", { name: "Close behavior" }))
+  fireEvent.click(await screen.findByRole("option", { name: "Minimize window" }))
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
   expect(screen.getByText("Log-level changes apply after restarting MediaFlick.")).toBeTruthy()

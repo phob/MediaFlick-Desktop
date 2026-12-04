@@ -700,7 +700,7 @@ describe("library filter persistence and UX guardrails", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull())
   })
 
-  test("desktop and touch filter menus show remembered status footer linking to /settings/viewing", async () => {
+  test("desktop and touch filter menus show remembered status footer linking to /settings/general", async () => {
     const client = seedSidebarClient()
     vi.spyOn(api, "browsing").mockResolvedValue({})
 
@@ -709,7 +709,7 @@ describe("library filter persistence and UX guardrails", () => {
         <MemoryRouter initialEntries={[`/library/${MOVIES_LIBRARY_ID}`]}>
           <Routes>
             <Route path="/library/:libraryId" element={<Library components={{ ItemGrid: QueryProbeGrid }} />} />
-            <Route path="/settings/viewing" element={<p>Viewing settings page</p>} />
+            <Route path="/settings/general" element={<p>General settings page</p>} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -718,7 +718,7 @@ describe("library filter persistence and UX guardrails", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: "Filters" }), { button: 0, ctrlKey: false, pointerType: "mouse" })
     const desktopLink = await screen.findByRole("menuitem", { name: "Filters remembered — Settings" })
     fireEvent.click(desktopLink)
-    expect(await screen.findByText("Viewing settings page")).toBeTruthy()
+    expect(await screen.findByText("General settings page")).toBeTruthy()
     unmount()
 
     setTouchInput(true)
@@ -728,7 +728,7 @@ describe("library filter persistence and UX guardrails", () => {
         <MemoryRouter initialEntries={[`/library/${MOVIES_LIBRARY_ID}`]}>
           <Routes>
             <Route path="/library/:libraryId" element={<Library components={{ ItemGrid: QueryProbeGrid }} />} />
-            <Route path="/settings/viewing" element={<p>Viewing settings page</p>} />
+            <Route path="/settings/general" element={<p>General settings page</p>} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -736,7 +736,7 @@ describe("library filter persistence and UX guardrails", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Filters" }))
     expect(await screen.findByText(/Filters not remembered/)).toBeTruthy()
-    fireEvent.click(screen.getByRole("link", { name: "Viewing settings" }))
-    expect(await screen.findByText("Viewing settings page")).toBeTruthy()
+    fireEvent.click(screen.getByRole("link", { name: "General settings" }))
+    expect(await screen.findByText("General settings page")).toBeTruthy()
   })
 })

@@ -79,7 +79,7 @@ export default async function accountDeletionRetry(ctx) {
   let serverId = ""
   try {
     await ctx.press({ role: "link", name: "Settings" })
-    await ctx.press({ role: "link", name: "Application", within: { role: "navigation", name: "Settings navigation" } })
+    await ctx.press({ role: "link", name: "General", within: { role: "navigation", name: "Settings navigation" } })
     await ctx.fill({ role: "textbox", name: "Type DELETE to confirm local account deletion" }, "DELETE")
     await ctx.press({ role: "button", name: "Delete local account data" })
     await ctx.press({ role: "button", name: "Delete local account data", within: { role: "alertdialog", name: "Delete local account data?" } })

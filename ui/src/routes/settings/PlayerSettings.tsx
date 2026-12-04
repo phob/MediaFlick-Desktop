@@ -1,46 +1,35 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Download, FolderOpen } from "lucide-react"
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import SaveBar from "@/components/SettingsSaveBar"
-import SettingsNumberField from "@/components/SettingsNumberField"
 import { ShortcutRecorder } from "@/components/ShortcutRecorder"
-import { SubtitlePreview } from "@/components/SubtitlePreview"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
 import { useSourceDraft } from "@/hooks/use-source-draft"
-import { api, playerSettingsWrite, type ClientSettings, type PlayerComfort } from "@/lib/api"
+import { api, type PlayerComfort } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
 import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { PLAYER_SHORTCUTS, shortcutError } from "@/lib/player-shortcuts"
-import { useSettings } from "@/lib/settings-queries"
 import { queryKeys } from "@/lib/query-client"
 import { isSettingsNumberValid } from "@/lib/settings-numbers"
+import { useSettings } from "@/lib/settings-queries"
 import type { ShellEvent } from "@/lib/shell-events"
-import { requestId, same, saveSettings, useShellEvents } from "./helpers"
-import { PageTitle, Section, SelectField, SettingsError, SettingsLoading, SettingsRow } from "./shared"
+import { requestId, same, useShellEvents } from "./helpers"
+import {
+  patchScopedPlayer,
+  pickPlayerControls,
+  type PlayerControlComfortSlice,
+  type PlayerControlsSlice,
+} from "./scoped-save"
+import { ComfortNumberRows, PageTitle, Section, SelectField, SettingsError, SettingsLoading, SettingsRow } from "./shared"
 
-type PlayerDraft = ClientSettings["client"]["player"]
-
-const COMFORT_NUMBERS = [
-  ["subtitleSize", "settings.player.comfort.subtitleSize", 50, 200],
-  ["subtitleOutline", "settings.player.comfort.subtitleOutline", 0, 8],
-  ["subtitleBackground", "settings.player.comfort.subtitleBackground", 0, 100],
-  ["subtitlePosition", "settings.player.comfort.subtitlePosition", 0, 100],
+const SEEK_NUMBERS = [
   ["seekBackSeconds", "settings.player.comfort.seekBackSeconds", 1, 120],
   ["seekForwardSeconds", "settings.player.comfort.seekForwardSeconds", 1, 120],
-] as const satisfies ReadonlyArray<readonly [keyof PlayerComfort, TranslationKey, number, number]>
+] as const satisfies ReadonlyArray<readonly ["seekBackSeconds" | "seekForwardSeconds", TranslationKey, number, number]>
 
 type InstallState = { state: string; message?: string; downloaded?: number; total?: number | null }
-
-function previewComfort(comfort: PlayerComfort, defaults: PlayerComfort): PlayerComfort {
-  const valid = COMFORT_NUMBERS.map(([key, , min, max]) => [
-    key,
-    isSettingsNumberValid(comfort[key], min, max) ? comfort[key] : defaults[key],
-  ])
-  return { ...comfort, ...Object.fromEntries(valid) }
-}
 
 function installDetail(install: InstallState, i18n: Translator) {
   if (install.state === "downloading" && install.total) {
@@ -64,20 +53,31 @@ export default function PlayerSettings() {
   const cache = useQueryClient()
   const settingsQuery = useSettings()
   const { data: settings } = settingsQuery
-  const [draft, setDraft, updateDraft, acceptSaved] = useSourceDraft(settings?.client.player)
+  const source = useMemo(
+    () => (settings ? pickPlayerControls(settings.client.player) : undefined),
+    [settings],
+  )
+  const [draft, setDraft, updateDraft, acceptSaved] = useSourceDraft(source)
   const [install, setInstall] = useState<InstallState>({ state: "idle" })
   const pendingPicker = useRef<string | null>(null)
   const pendingInstall = useRef<string | null>(null)
   const [picking, setPicking] = useState(false)
+
   const mutation = useMutation({
-    mutationFn: (value: PlayerDraft) => api.settingsPatch.player(playerSettingsWrite(value)),
+    mutationFn: async (value: PlayerControlsSlice) => {
+      if (!settings) throw new Error(t("settings.player.unavailable"))
+      return patchScopedPlayer(cache, settings, {
+        playerBackend: value.playerBackend,
+        mpvPath: value.mpvPath,
+        markWatchedNext: value.markWatchedNext,
+        ...(value.playerBackend === "libmpv" ? { comfort: value.comfort } : {}),
+      })
+    },
     onSuccess: (saved, submitted) => {
-      acceptSaved(saved.client.player, submitted)
+      acceptSaved(pickPlayerControls(saved.client.player), submitted)
       const previousBackend = settings?.client.player.playerBackend
       const needsRestart = saved.restartRequired.playerBackend && submitted.playerBackend !== previousBackend
-      saveSettings(
-        cache,
-        saved,
+      toast.success(
         needsRestart
           ? t("settings.player.savedRestartBuiltIn")
           : t("settings.player.saved"),
@@ -85,6 +85,7 @@ export default function PlayerSettings() {
     },
     onError: (error: Error) => toastFailure(error),
   })
+
   const onShellEvent = useCallback((event: ShellEvent) => {
     if (event.type === "file-picker-completed") {
       const { requestId, error: pickerError, path } = event.payload
@@ -118,6 +119,7 @@ export default function PlayerSettings() {
     }
   }, [cache, updateDraft])
   useShellEvents(onShellEvent)
+
   if (settingsQuery.error && !settings) {
     return (
       <SettingsError
@@ -127,15 +129,16 @@ export default function PlayerSettings() {
       />
     )
   }
-  if (!settings || !draft) return <SettingsLoading />
+  if (!settings || !draft || !source) return <SettingsLoading />
 
   const saved = settings.client.player
   const playerDefaults = settings.defaults.client.player
-  const dirty = !same(draft, saved)
-  const comfort = draft.comfort ?? playerDefaults.comfort
-  const keysError = draft.playerBackend === "libmpv" ? shortcutError(comfort, draft.markWatchedNext, i18n) : null
+  const dirty = !same(draft, source)
+  const comfort = draft.comfort
+  const mergedComfort: PlayerComfort = { ...saved.comfort, ...comfort }
+  const keysError = draft.playerBackend === "libmpv" ? shortcutError(mergedComfort, draft.markWatchedNext, i18n) : null
   const validNumbers = draft.playerBackend !== "libmpv"
-    || COMFORT_NUMBERS.every(([key, , min, max]) => isSettingsNumberValid(comfort[key], min, max))
+    || SEEK_NUMBERS.every(([key, , min, max]) => isSettingsNumberValid(comfort[key], min, max))
   const backendChanged = draft.playerBackend !== saved.playerBackend
   const backendChangeNeedsRestart = backendChanged &&
     (draft.playerBackend === "libmpv" || saved.playerBackend === "libmpv")
@@ -145,10 +148,12 @@ export default function PlayerSettings() {
       : t("settings.player.restartSwitchBackend")
     : undefined
   const installing = ["queued", "downloading", "extracting"].includes(install.state)
-  const update = <Key extends keyof PlayerDraft>(key: Key, value: PlayerDraft[Key]) =>
+  const update = <Key extends keyof PlayerControlsSlice>(key: Key, value: PlayerControlsSlice[Key]) =>
     setDraft({ ...draft, [key]: value })
-  const updateComfort = <Key extends keyof PlayerComfort>(key: Key, value: PlayerComfort[Key]) =>
-    setDraft({ ...draft, comfort: { ...comfort, [key]: value } })
+  const updateComfort = <Key extends keyof PlayerControlComfortSlice>(
+    key: Key,
+    value: PlayerControlComfortSlice[Key],
+  ) => setDraft({ ...draft, comfort: { ...comfort, [key]: value } })
 
   const pickMpv = () => {
     if (pendingPicker.current) return
@@ -196,7 +201,7 @@ export default function PlayerSettings() {
       >
         <SettingsRow
           controlId="settings-player"
-          title={t("settings.nav.item.player")}
+          title={t("settings.player.backend.label")}
           description={t("settings.player.backend.rowDescription")}
         >
           <SelectField
@@ -211,104 +216,63 @@ export default function PlayerSettings() {
             ]}
           />
         </SettingsRow>
-        <SettingsRow
-          controlId="settings-start-fullscreen"
-          title={t("settings.player.fullscreen.title")}
-          description={t("settings.player.fullscreen.description")}
-        >
-          <SelectField
-            id="settings-start-fullscreen"
-            aria-describedby="settings-start-fullscreen-help"
-            label={t("settings.player.fullscreen.label")}
-            value={draft.defaultFullscreen}
-            onValueChange={(defaultFullscreen) => update("defaultFullscreen", defaultFullscreen)}
-            options={[
-              { value: "fullscreen", label: t("settings.player.fullscreen.fullscreen") },
-              { value: "windowed", label: t("settings.player.fullscreen.windowed") },
-            ]}
-          />
-        </SettingsRow>
-        <SettingsRow
-          controlId="settings-audio-passthrough"
-          title={t("settings.player.audioPassthrough.title")}
-          description={t("settings.player.audioPassthrough.description")}
-        >
-          <Switch
-            id="settings-audio-passthrough"
-            aria-describedby="settings-audio-passthrough-help"
-            aria-label={t("settings.player.audioPassthrough.title")}
-            checked={draft.audioPassthrough}
-            onCheckedChange={(audioPassthrough) => update("audioPassthrough", audioPassthrough)}
-          />
-        </SettingsRow>
-      </Section>
-      {draft.playerBackend === "mpv" && (
-        <Section title={t("settings.player.executables.title")} description={t("settings.player.executables.description")}>
-          <SettingsRow
-            controlId="mpv-path"
-            title={t("settings.player.executables.mpvTitle")}
-            description={t("settings.player.executables.mpvDescription")}
-          >
-            <div className="flex w-full max-w-md gap-2">
-              <Input
-                id="mpv-path"
-                aria-describedby="mpv-path-help"
-                value={draft.mpvPath ?? ""}
-                onChange={(event) => update("mpvPath", event.target.value || null)}
-                placeholder={t("settings.player.executables.mpvPlaceholder")}
-              />
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label={t("settings.player.executables.chooseAria")}
-                aria-busy={picking}
-                disabled={picking}
-                onClick={pickMpv}
-              >
-                <FolderOpen />
-              </Button>
-            </div>
-          </SettingsRow>
-          {settings.capabilities.mpvInstaller ? (
+        {draft.playerBackend === "mpv" && (
+          <>
             <SettingsRow
-              title={t("settings.player.install.button")}
-              description={installDetail(install, i18n) ?? t("settings.player.install.defaultDescription")}
+              controlId="mpv-path"
+              title={t("settings.player.executables.mpvTitle")}
+              description={t("settings.player.executables.mpvDescription")}
             >
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={installMpv} disabled={installing}>
-                  <Download /> {install.state === "idle" || install.state === "failed" ? t("settings.player.install.button") : t("settings.player.install.installing")}
+              <div className="flex w-full max-w-md gap-2">
+                <Input
+                  id="mpv-path"
+                  aria-describedby="mpv-path-help"
+                  value={draft.mpvPath ?? ""}
+                  onChange={(event) => update("mpvPath", event.target.value || null)}
+                  placeholder={t("settings.player.executables.mpvPlaceholder")}
+                />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label={t("settings.player.executables.chooseAria")}
+                  aria-busy={picking}
+                  disabled={picking}
+                  onClick={pickMpv}
+                >
+                  <FolderOpen />
                 </Button>
-                <Button variant="ghost" onClick={openMpvHelp}>{t("settings.player.install.help")}</Button>
               </div>
             </SettingsRow>
-          ) : (
-            <SettingsRow title={t("settings.player.install.button")} description={t("settings.player.install.guideDescription")}>
-              <Button variant="ghost" onClick={openMpvHelp}>{t("settings.player.install.help")}</Button>
-            </SettingsRow>
-          )}
-        </Section>
-      )}
+            {settings.capabilities.mpvInstaller ? (
+              <SettingsRow
+                title={t("settings.player.install.button")}
+                description={installDetail(install, i18n) ?? t("settings.player.install.defaultDescription")}
+              >
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={installMpv} disabled={installing}>
+                    <Download /> {install.state === "idle" || install.state === "failed" ? t("settings.player.install.button") : t("settings.player.install.installing")}
+                  </Button>
+                  <Button variant="ghost" onClick={openMpvHelp}>{t("settings.player.install.help")}</Button>
+                </div>
+              </SettingsRow>
+            ) : (
+              <SettingsRow title={t("settings.player.install.button")} description={t("settings.player.install.guideDescription")}>
+                <Button variant="ghost" onClick={openMpvHelp}>{t("settings.player.install.help")}</Button>
+              </SettingsRow>
+            )}
+          </>
+        )}
+      </Section>
       {draft.playerBackend === "libmpv" && (
         <Section
-          title={t("settings.player.comfort.title")}
-          description={t("settings.player.comfort.description")}
+          title={t("settings.player.seeking.title")}
+          description={t("settings.player.seeking.description")}
         >
-          <SubtitlePreview comfort={previewComfort(comfort, playerDefaults.comfort)} />
-          {COMFORT_NUMBERS.map(([key, labelKey, min, max]) => {
-            const label = t(labelKey)
-            return (
-              <SettingsRow key={key} controlId={`comfort-${key}`} title={label}>
-                <SettingsNumberField
-                  id={`comfort-${key}`}
-                  label={label}
-                  min={min}
-                  max={max}
-                  value={comfort[key]}
-                  onValueChange={(value) => updateComfort(key, value)}
-                />
-              </SettingsRow>
-            )
-          })}
+          <ComfortNumberRows
+            fields={SEEK_NUMBERS}
+            values={comfort}
+            onChange={updateComfort}
+          />
         </Section>
       )}
       <Section
@@ -349,12 +313,8 @@ export default function PlayerSettings() {
         dirty={dirty}
         saving={mutation.isPending}
         onSave={() => mutation.mutate(draft)}
-        onDiscard={() => setDraft(saved)}
-        onReset={() => setDraft({
-          ...saved,
-          ...playerDefaults,
-          comfort: { ...playerDefaults.comfort },
-        })}
+        onDiscard={() => setDraft(source)}
+        onReset={() => setDraft(pickPlayerControls(playerDefaults))}
         restartMessage={restartMessage}
       />
     </div>

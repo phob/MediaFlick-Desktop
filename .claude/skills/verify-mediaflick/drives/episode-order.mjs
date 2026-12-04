@@ -15,8 +15,7 @@ async function openViewingSettings(ctx) {
   await ctx.park()
   if ((await ctx.pathname()) !== "/") await ctx.hover({ css: '[data-sidebar="sidebar"]' })
   await ctx.press({ role: "link", name: "Settings" })
-  await ctx.press({ role: "link", name: "Viewing", within: { role: "navigation", name: "Settings navigation" } })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/viewing", "Viewing settings route")
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/playback", "Playback settings route")
   await ctx.find({ role: "combobox", name: "Next episode" }, { timeout: 20000 })
 }
 

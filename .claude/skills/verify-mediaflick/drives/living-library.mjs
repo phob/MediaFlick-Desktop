@@ -373,7 +373,7 @@ export default async function livingLibrary(ctx) {
     const earlyToasts = await ctx.app.evaluate("window.__livingToasts")
     expect(!earlyToasts.some((text) => text.includes(" is ready to play")), "no arrival that was already in the library raised a ready-to-play toast after two polls", earlyToasts)
     ctx.step("spoiler protection on")
-    await openSettingsPage(ctx, "Viewing")
+    await openSettingsPage(ctx, "Playback")
     await ctx.press({ role: "switch", name: "Spoiler protection" })
     await ctx.press({ role: "button", name: "Save" })
     await ctx.until(async () => (await ctx.api("/api/settings/viewing")).body?.spoilerProtection === true, "spoiler protection to be saved", 30000)

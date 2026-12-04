@@ -50,15 +50,15 @@ function Surface({ initialPath, initialDirty }: { initialPath: string; initialDi
             <SettingsDraftGuard>
               <Routes>
                 <Route
-                  path="client/player"
-                  element={<Shelf name="Player" initialDirty={initialPath === SETTINGS_PATH && initialDirty} />}
+                  path="playback"
+                  element={<Shelf name="Playback" initialDirty={initialPath === SETTINGS_PATH && initialDirty} />}
                 />
                 <Route
-                  path="client/application"
+                  path="general"
                   element={
                     <Shelf
-                      name="Application"
-                      initialDirty={initialPath === "/settings/client/application" && initialDirty}
+                      name="General"
+                      initialDirty={initialPath === "/settings/general" && initialDirty}
                     />
                   }
                 />
@@ -87,7 +87,7 @@ describe("settings draft guard and open-settings shell event", () => {
 
   test("open-settings on another dirty settings shelf prompts and navigates instead of closing the window", async () => {
     const closeSpy = vi.spyOn(window, "close").mockImplementation(() => {})
-    render(<Harness initialPath="/settings/client/application" initialDirty />)
+    render(<Harness initialPath="/settings/general" initialDirty />)
 
     act(() => dispatchShellEvent({ type: "open-settings", payload: {} }))
 
@@ -97,7 +97,7 @@ describe("settings draft guard and open-settings shell event", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Leave without saving?" })).toBeNull()
     })
-    expect(screen.getByTestId("pathname").textContent).toBe("/settings/client/application")
+    expect(screen.getByTestId("pathname").textContent).toBe("/settings/general")
     expect(screen.getByTestId("draft-state").textContent).toBe("dirty")
     expect(closeSpy).not.toHaveBeenCalled()
 
@@ -150,7 +150,7 @@ describe("settings draft guard and open-settings shell event", () => {
 
   test("window-close-blocked still closes the window on Discard and leave", async () => {
     const closeSpy = vi.spyOn(window, "close").mockImplementation(() => {})
-    render(<Harness initialPath="/settings/client/application" initialDirty />)
+    render(<Harness initialPath="/settings/general" initialDirty />)
 
     act(() => dispatchShellEvent({ type: "window-close-blocked", payload: {} }))
 
@@ -256,10 +256,12 @@ describe("settings draft guard on sidebar sign-out and account change", () => {
     stubDesktopViewport()
     const settings = clientSettingsFixture()
     const { client, signedOut } = seedShellSession(settings)
+    client.setQueryData(queryKeys.home, { rows: [], continueWatching: [] })
+    client.setQueryData(queryKeys.ratingsStatus, { sources: [], selectionEnabled: false })
     const logout = vi.spyOn(api, "logout").mockResolvedValue(signedOut)
 
     render(
-      <TestProviders client={client} initialEntries={["/settings/client/application"]}>
+      <TestProviders client={client} initialEntries={["/settings/appearance"]}>
         <AppShell>
           <Routes>
             <Route path="/settings/*" element={<Settings />} />
@@ -304,7 +306,7 @@ describe("settings draft guard on sidebar sign-out and account change", () => {
     const logout = vi.spyOn(api, "logout").mockResolvedValue(signedOut)
 
     render(
-      <TestProviders client={client} initialEntries={["/settings/viewing"]}>
+      <TestProviders client={client} initialEntries={["/settings/audio-subtitles"]}>
         <AppShell>
           <Routes>
             <Route path="/settings/*" element={<Settings />} />
@@ -333,7 +335,8 @@ describe("settings draft guard on sidebar sign-out and account change", () => {
     fireEvent.click(within(dialogAgain).getByRole("button", { name: "Discard and sign out" }))
 
     await waitFor(() => expect(logout).toHaveBeenCalledTimes(1))
-    await screen.findByText("Sign in required")
+    await screen.findByRole("link", { name: "Back to sign in" })
+    expect(screen.queryByRole("textbox", { name: "Audio languages" })).toBeNull()
   })
 
   test("signing out from the sidebar with a clean Settings shelf logs out without prompting", async () => {
@@ -343,7 +346,7 @@ describe("settings draft guard on sidebar sign-out and account change", () => {
     const logout = vi.spyOn(api, "logout").mockResolvedValue(signedOut)
 
     render(
-      <TestProviders client={client} initialEntries={["/settings/client/application"]}>
+      <TestProviders client={client} initialEntries={["/settings/general"]}>
         <AppShell>
           <Routes>
             <Route path="/settings/*" element={<Settings />} />
@@ -352,7 +355,7 @@ describe("settings draft guard on sidebar sign-out and account change", () => {
       </TestProviders>,
     )
 
-    await screen.findByRole("switch", { name: "Show scrollbars" })
+    await screen.findByRole("combobox", { name: "Close behavior" })
     await selectSidebarSignOut()
 
     await waitFor(() => expect(logout).toHaveBeenCalledTimes(1))
@@ -363,6 +366,8 @@ describe("settings draft guard on sidebar sign-out and account change", () => {
     stubDesktopViewport()
     const settings = clientSettingsFixture()
     const { client, signedOut } = seedShellSession(settings)
+    client.setQueryData(queryKeys.home, { rows: [], continueWatching: [] })
+    client.setQueryData(queryKeys.ratingsStatus, { sources: [], selectionEnabled: false })
     const logout = vi.spyOn(api, "logout").mockResolvedValue(signedOut)
     let resolveSave: ((saved: ClientSettings) => void) | null = null
     vi.spyOn(api.settingsPatch, "application").mockImplementation(
@@ -372,7 +377,7 @@ describe("settings draft guard on sidebar sign-out and account change", () => {
     )
 
     render(
-      <TestProviders client={client} initialEntries={["/settings/client/application"]}>
+      <TestProviders client={client} initialEntries={["/settings/appearance"]}>
         <AppShell>
           <Routes>
             <Route path="/settings/*" element={<Settings />} />
@@ -413,9 +418,11 @@ describe("settings draft guard on sidebar sign-out and account change", () => {
   test("account status changes do not remount device-level Settings shelves and drop their unsaved drafts", async () => {
     const settings = clientSettingsFixture()
     const { client, signedOut } = seedShellSession(settings)
+    client.setQueryData(queryKeys.home, { rows: [], continueWatching: [] })
+    client.setQueryData(queryKeys.ratingsStatus, { sources: [], selectionEnabled: false })
 
     render(
-      <TestProviders client={client} initialEntries={["/settings/client/application"]}>
+      <TestProviders client={client} initialEntries={["/settings/appearance"]}>
         <SettingsDraftGuard>
           <Routes>
             <Route path="/settings/*" element={<Settings />} />
@@ -450,7 +457,7 @@ describe("settings draft guard on sidebar sign-out and account change", () => {
     )
 
     render(
-      <TestProviders client={client} initialEntries={["/settings/client/application"]}>
+      <TestProviders client={client} initialEntries={["/settings/general"]}>
         <AppShell>
           <Routes>
             <Route path="/settings/*" element={<Settings />} />
@@ -459,7 +466,7 @@ describe("settings draft guard on sidebar sign-out and account change", () => {
       </TestProviders>,
     )
 
-    await screen.findByRole("switch", { name: "Show scrollbars" })
+    await screen.findByRole("combobox", { name: "Close behavior" })
     await selectSidebarSignOut()
     await waitFor(() => expect(logout).toHaveBeenCalledTimes(1))
 

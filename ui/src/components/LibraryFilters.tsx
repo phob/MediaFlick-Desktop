@@ -505,7 +505,7 @@ function DesktopFilters({
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild className="min-h-9 justify-between gap-2 text-xs text-muted-foreground">
               <Link
-                to="/settings/viewing"
+                to="/settings/general"
                 aria-label={t("libraryFilters.persistence.desktopAria", {
                   status: persistenceStatus,
                   action: persistenceAction,
@@ -726,10 +726,10 @@ function TouchFilters({
             <span>{t(TOUCH_PERSISTENCE_KEY[filterPersistence])}</span>
             <SheetClose asChild>
               <Link
-                to="/settings/viewing"
+                to="/settings/general"
                 className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {t("libraryFilters.persistence.viewingSettings")}
+                {t("libraryFilters.persistence.generalSettings")}
               </Link>
             </SheetClose>
           </div>

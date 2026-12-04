@@ -11,6 +11,7 @@ import Library from "@/routes/Library"
 import Settings from "@/routes/Settings"
 import { TestProviders } from "./test-utils"
 import { appStatus, itemSummary, librariesResponse, playerSnapshot, SHOWS_LIBRARY_ID } from "./support/fixtures"
+import { clientSettingsFixture } from "./support/settings"
 
 const queryClient = createQueryClient()
 
@@ -18,15 +19,18 @@ afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); queryClient.clear() 
 
 function seed(viewing: ViewingSettings = DEFAULT_VIEWING) {
   queryClient.setQueryDefaults(queryKeys.status, {staleTime:Infinity})
+  queryClient.setQueryDefaults(queryKeys.settings, {staleTime:Infinity})
   queryClient.setQueryDefaults(queryKeys.root("viewing"), {staleTime:Infinity})
   queryClient.setQueryData(queryKeys.status, appStatus({authenticated:true, serverUrl:"server", userId:"user"}))
+  queryClient.setQueryData(queryKeys.settings, clientSettingsFixture())
   queryClient.setQueryData(queryKeys.viewing("server:user"), viewing)
 }
 
 test("language edits: Discard restores the text and Save persists ordered, normalized codes", async () => {
   seed()
+  vi.spyOn(api, "viewing").mockResolvedValue({ ...DEFAULT_VIEWING })
   const save = vi.spyOn(api, "saveViewing").mockImplementation(async (value) => ({...DEFAULT_VIEWING, ...value}))
-  render(<TestProviders client={queryClient} initialEntries={["/settings/viewing"]}>
+  render(<TestProviders client={queryClient} initialEntries={["/settings/audio-subtitles"]}>
     <Routes><Route path="/settings/*" element={<Settings />} /></Routes>
   </TestProviders>)
   const input = screen.getByRole("textbox", {name:"Audio languages"})
@@ -117,26 +121,30 @@ test.each([true, false])("countdown only starts another episode when one exists:
 })
 
 
-test("Viewing Reset preserves the Appearance-owned preview delay", async () => {
-  seed({...DEFAULT_VIEWING, previewDelayMs:850})
-  const save = vi.spyOn(api, "saveViewing").mockImplementation(async (value) => ({...DEFAULT_VIEWING, ...value}))
-  render(<TestProviders client={queryClient} initialEntries={["/settings/viewing"]}>
+test("Playback Reset preserves Appearance-owned preview delay and poster size", async () => {
+  let storedViewing: ViewingSettings = { ...DEFAULT_VIEWING, previewDelayMs: 850, posterSize: 200 }
+  seed(storedViewing)
+  vi.spyOn(api, "viewing").mockImplementation(async () => ({ ...storedViewing }))
+  const save = vi.spyOn(api, "saveViewing").mockImplementation(async (value) => {
+    storedViewing = { ...storedViewing, ...value }
+    return storedViewing
+  })
+  render(<TestProviders client={queryClient} initialEntries={["/settings/playback"]}>
     <Routes><Route path="/settings/*" element={<Settings />} /></Routes>
   </TestProviders>)
-  fireEvent.pointerDown(screen.getByRole("combobox", {name:"Poster width"}), {button:0, ctrlKey:false, pointerType:"mouse"})
-  fireEvent.click(await screen.findByRole("option", {name:"Large — 200 px"}))
-  fireEvent.click(screen.getByRole("button", {name:"Save"}))
-  await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({posterSize:200, previewDelayMs:850})))
-  await waitFor(() => expect((screen.getByRole("button", {name:"Save"}) as HTMLButtonElement).disabled).toBe(true))
-  fireEvent.click(screen.getByRole("button", {name:"Restore defaults"}))
-  fireEvent.click(screen.getByRole("button", {name:"Save"}))
-  await waitFor(() => expect(save).toHaveBeenLastCalledWith(expect.objectContaining({posterSize:168, previewDelayMs:850})))
+  fireEvent.click(screen.getByRole("switch", { name: "Spoiler protection" }))
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ spoilerProtection: true, previewDelayMs: 850, posterSize: 200 })))
+  await waitFor(() => expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true))
+  fireEvent.click(screen.getByRole("button", { name: "Restore defaults" }))
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ spoilerProtection: false, previewDelayMs: 850, posterSize: 200 })))
 })
 
-test("Viewing validates conditional subtitles and language codes inline before Save", async () => {
+test("Audio & Subtitles validates conditional subtitles and language codes inline before Save", async () => {
   seed()
   const save = vi.spyOn(api, "saveViewing")
-  render(<TestProviders client={queryClient} initialEntries={["/settings/viewing"]}>
+  render(<TestProviders client={queryClient} initialEntries={["/settings/audio-subtitles"]}>
     <Routes><Route path="/settings/*" element={<Settings />} /></Routes>
   </TestProviders>)
 
@@ -168,11 +176,16 @@ test("Viewing validates conditional subtitles and language codes inline before S
 })
 
 test("episode order settings support Discard, Save with cache invalidation, and Restore defaults", async () => {
-  seed()
+  let storedViewing: ViewingSettings = { ...DEFAULT_VIEWING }
+  seed(storedViewing)
   queryClient.setQueryData(queryKeys.nextUp("series-1"), { item: null, sequentialNext: null })
   queryClient.setQueryData(queryKeys.playbackNeighbors("episode-1"), { previous: null, next: null })
-  const save = vi.spyOn(api, "saveViewing").mockImplementation(async (value) => ({ ...DEFAULT_VIEWING, ...value }))
-  render(<TestProviders client={queryClient} initialEntries={["/settings/viewing"]}>
+  vi.spyOn(api, "viewing").mockImplementation(async () => ({ ...storedViewing }))
+  const save = vi.spyOn(api, "saveViewing").mockImplementation(async (value) => {
+    storedViewing = { ...storedViewing, ...value }
+    return storedViewing
+  })
+  render(<TestProviders client={queryClient} initialEntries={["/settings/playback"]}>
     <Routes><Route path="/settings/*" element={<Settings />} /></Routes>
   </TestProviders>)
 

@@ -58,8 +58,8 @@ export default async function sidebarUserMenu(ctx) {
 
   await ctx.hover({ css: '[data-sidebar="sidebar"]' })
   await ctx.press({ role: "link", name: "Settings" })
-  await ctx.press({ role: "link", name: "Application" })
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/client/application", "the Application shelf")
+  await ctx.press({ role: "link", name: "Appearance" })
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/appearance", "the Appearance shelf")
   await ctx.press(SWITCH)
   await ctx.until(async () => (await ctx.state(SWITCH)).checked === true, "Show scrollbars turned on as a draft")
   await ctx.until(async () => (await saveBarStatus()) === "You have unsaved changes.", "unsaved-changes notice before sign-out")

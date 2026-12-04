@@ -13,8 +13,8 @@ export default async function accountSettings(ctx) {
   await ctx.signIn({})
   const evidence = {}
 
-  await openShelf(ctx, "Viewing")
-  await ctx.until(async () => (await ctx.pathname()) === "/settings/viewing", "/settings/viewing")
+  await openShelf(ctx, "General")
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/general", "/settings/general")
   await ctx.find({ role: "switch", name: "Hide watched by default" }, { timeout: 20000 })
   const before = mtime(ctx)
   await ctx.press({ role: "switch", name: "Hide watched by default" })
@@ -22,27 +22,43 @@ export default async function accountSettings(ctx) {
   ctx.check((await ctx.state({ role: "switch", name: "Hide watched by default" })).checked === false, "Discard puts the switch back")
   ctx.check(mtime(ctx) === before, "Discard writes nothing")
   await ctx.press({ role: "switch", name: "Hide watched by default" })
-  await ctx.fill({ role: "textbox", name: "Audio languages" }, "EN, de")
 
   await ctx.press({ role: "link", name: "Appearance" })
   await ctx.find({ role: "dialog", name: "Leave without saving?" })
   await ctx.press({ role: "button", name: "Keep editing" })
-  ctx.check((await ctx.pathname()) === "/settings/viewing", "Keep editing stays on Viewing")
+  ctx.check((await ctx.pathname()) === "/settings/general", "Keep editing stays on General")
 
+  await ctx.press({ role: "button", name: "Save" })
+  const savedHide = await ctx.until(() => {
+    const saved = account(ctx)?.viewing
+    return saved?.hideWatched === true ? saved : null
+  }, "accounts.json to record hideWatched from General")
+  await ctx.until(async () => (await ctx.state({ role: "button", name: "Save" })).disabled === true, "General save bar settles")
+
+  await openShelf(ctx, "Audio & Subtitles")
+  await ctx.until(async () => (await ctx.pathname()) === "/settings/audio-subtitles", "/settings/audio-subtitles")
+  await ctx.fill({ role: "textbox", name: "Audio languages" }, "EN, de")
   await ctx.press({ role: "button", name: "Save" })
   const viewing = await ctx.until(() => {
     const saved = account(ctx)?.viewing
-    return saved?.hideWatched === true ? saved : null
-  }, "accounts.json to record the Viewing draft")
-  evidence.viewing = { hideWatched: viewing.hideWatched, audioLanguages: viewing.audioLanguages }
+    return JSON.stringify(saved?.audioLanguages) === JSON.stringify(["en", "de"]) ? saved : null
+  }, "accounts.json to record audioLanguages from Audio & Subtitles")
+  evidence.viewing = { hideWatched: savedHide.hideWatched, audioLanguages: viewing.audioLanguages }
+  ctx.check(viewing.hideWatched === true, "Audio & Subtitles save preserves General hideWatched")
   ctx.check(JSON.stringify(viewing.audioLanguages) === JSON.stringify(["en", "de"]), `audio languages are saved lower-cased (${JSON.stringify(viewing.audioLanguages)})`)
-  await openShelf(ctx, "Appearance")
-  await openShelf(ctx, "Viewing")
+  await ctx.until(async () => (await ctx.state({ role: "button", name: "Save" })).disabled === true, "Audio & Subtitles save bar settles")
+  await ctx.press({ role: "button", name: "Restore defaults" })
+  await ctx.press({ role: "button", name: "Save" })
+  await ctx.until(() => (account(ctx)?.viewing?.audioLanguages?.length ?? 0) === 0, "Audio languages back to default")
+  await ctx.until(async () => (await ctx.state({ role: "button", name: "Save" })).disabled === true, "Audio & Subtitles reset settles")
+
+  await openShelf(ctx, "General")
   ctx.check((await ctx.state({ role: "switch", name: "Hide watched by default" })).checked === true, "the saved switch holds on a revisit")
   await ctx.snapshot("01-viewing-saved")
   await ctx.press({ role: "button", name: "Restore defaults" })
   await ctx.press({ role: "button", name: "Save" })
-  await ctx.until(() => account(ctx)?.viewing?.hideWatched === false, "Viewing back to defaults")
+  await ctx.until(() => account(ctx)?.viewing?.hideWatched === false, "General viewing fields back to defaults")
+  await ctx.until(async () => (await ctx.state({ role: "button", name: "Save" })).disabled === true, "General reset settles")
 
   await openShelf(ctx, "Appearance")
   await ctx.choose({ name: "Accent" }, "Cobalt")

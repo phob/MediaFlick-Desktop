@@ -1,11 +1,12 @@
 import { RefreshCw } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link as RouterLink } from "react-router-dom"
+import SettingsNumberField from "@/components/SettingsNumberField"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { useI18n } from "@/lib/i18n"
+import { useI18n, type TranslationKey } from "@/lib/i18n"
 
 export function SettingsRow({
   title,
@@ -168,5 +169,79 @@ export function SignInRequired({ name }: { name: string }) {
         </Button>
       </Section>
     </div>
+  )
+}
+
+export function AccountSectionSignInNote({ description }: { description: string }) {
+  const { t } = useI18n()
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
+      <p className="text-muted-foreground">{description}</p>
+      <Button asChild variant="outline" size="sm">
+        <RouterLink to="/">{t("settings.shared.goToSignIn")}</RouterLink>
+      </Button>
+    </div>
+  )
+}
+
+export function AccountSectionContent({
+  signedIn,
+  signInNote,
+  error,
+  onRetry,
+  ready,
+  children,
+}: {
+  signedIn: boolean
+  signInNote: string
+  error: Error | null
+  onRetry: () => void
+  ready: boolean
+  children: ReactNode
+}) {
+  const { t } = useI18n()
+  if (!signedIn) return <AccountSectionSignInNote description={signInNote} />
+  if (error && !ready) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm">
+        <span>{error.message}</span>
+        <Button size="sm" variant="outline" onClick={onRetry}>
+          <RefreshCw /> {t("common.tryAgain")}
+        </Button>
+      </div>
+    )
+  }
+  if (!ready) return <p className="text-sm text-muted-foreground" role="status">{t("settings.shared.loading")}</p>
+  return <>{children}</>
+}
+
+export function ComfortNumberRows<Key extends string>({
+  fields,
+  values,
+  onChange,
+}: {
+  fields: ReadonlyArray<readonly [Key, TranslationKey, number, number]>
+  values: Record<Key, number>
+  onChange: (key: Key, value: number) => void
+}) {
+  const { t } = useI18n()
+  return (
+    <>
+      {fields.map(([key, labelKey, min, max]) => {
+        const label = t(labelKey)
+        return (
+          <SettingsRow key={key} controlId={`comfort-${key}`} title={label}>
+            <SettingsNumberField
+              id={`comfort-${key}`}
+              label={label}
+              min={min}
+              max={max}
+              value={values[key]}
+              onValueChange={(value) => onChange(key, value)}
+            />
+          </SettingsRow>
+        )
+      })}
+    </>
   )
 }
