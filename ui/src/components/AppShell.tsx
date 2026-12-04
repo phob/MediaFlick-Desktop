@@ -11,13 +11,17 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { useSidebarHover } from "@/hooks/use-sidebar-hover"
 import { usePlaybackEventsBridge } from "@/lib/playback-events"
 import {
-  IRIS_ENTER_MS,
-  IRIS_EXIT_MS,
   IRIS_FALLBACK_BUFFER_MS,
   finishIrisPhase,
+  finishIrisTransition,
   initialIrisPhase,
+  initialIrisTransition,
+  irisAnimationDelayMs,
+  irisRemainingMs,
   nextIrisPhase,
+  stepIrisTransition,
   type IrisPhase,
+  type IrisTransitionState,
 } from "@/lib/playback-iris"
 import { usePlaybackKeys } from "@/lib/playback-keys"
 import { usePlayerState } from "@/lib/playback-queries"
@@ -172,7 +176,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (nextPhase !== irisPhase) {
     setIrisPhase(nextPhase)
   }
-  const irisGenerationRef = useRef(0)
+  const irisShellRef = useRef<HTMLDivElement | null>(null)
+  const irisTimingRef = useRef<IrisTransitionState>(initialIrisTransition(integratedPlayback))
   const libmpvActive = irisPhase !== "idle"
   usePlaybackEventsBridge()
   usePlaybackKeys()
@@ -182,17 +187,27 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => document.documentElement.removeAttribute("data-libmpv-playback")
   }, [libmpvActive])
 
-  useEffect(() => {
-    const generation = ++irisGenerationRef.current
+  useLayoutEffect(() => {
+    const nextTiming = stepIrisTransition(
+      irisTimingRef.current,
+      integratedPlayback,
+      reducedMotion,
+      performance.now(),
+    )
+    irisTimingRef.current = nextTiming
+    const shell = irisShellRef.current
+    if (shell) {
+      const delayMs = irisAnimationDelayMs(nextTiming)
+      shell.style.animationDelay = delayMs < 0 ? `${delayMs.toFixed(1)}ms` : ""
+    }
     if (irisPhase !== "entering" && irisPhase !== "exiting") return
-    const durationMs =
-      (irisPhase === "entering" ? IRIS_ENTER_MS : IRIS_EXIT_MS) + IRIS_FALLBACK_BUFFER_MS
+    const timeoutMs = irisRemainingMs(nextTiming) + IRIS_FALLBACK_BUFFER_MS
     const timer = window.setTimeout(() => {
-      if (irisGenerationRef.current !== generation) return
+      irisTimingRef.current = finishIrisTransition(irisTimingRef.current)
       setIrisPhase((current) => finishIrisPhase(current))
-    }, durationMs)
+    }, timeoutMs)
     return () => window.clearTimeout(timer)
-  }, [irisPhase])
+  }, [irisPhase, integratedPlayback, reducedMotion])
 
   const handleIrisAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return
@@ -203,7 +218,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           ? "playback-iris-exit"
           : null
     if (expected === null || event.animationName !== expected) return
-    irisGenerationRef.current += 1
+    irisTimingRef.current = finishIrisTransition(irisTimingRef.current)
     setIrisPhase((current) => (current === irisPhase ? finishIrisPhase(current) : current))
   }
 
@@ -219,6 +234,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <>
       {showBrowseShell ? (
         <div
+          ref={irisShellRef}
           className={
             irisTransitioning
               ? "playback-iris-shell pointer-events-none h-full min-h-0 min-w-0"

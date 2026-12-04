@@ -95,19 +95,3 @@
     transform: translateY(0);
   }
 }
-
-[data-reduced-motion="true"] .playback-iris-shell[data-playback-iris],
-[data-reduced-motion="true"] .libmpv-overlay[data-iris-phase="entering"] .libmpv-overlay-chrome {
-  animation: none !important;
-  mask-image: none;
-  -webkit-mask-image: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .playback-iris-shell[data-playback-iris],
-  .libmpv-overlay[data-iris-phase="entering"] .libmpv-overlay-chrome {
-    animation: none !important;
-    mask-image: none;
-    -webkit-mask-image: none;
-  }
-}

@@ -256,13 +256,21 @@ describe("integrated libmpv overlay", () => {
       client,
       playerSnapshot({ active: true, playbackId: 1, positionMs: 500, durationMs: 60_000 }),
     )
-    expect(document.querySelector('[data-playback-iris="entering"]')).not.toBeNull()
+    const enteringShell = requireElement(
+      document.querySelector<HTMLDivElement>('[data-playback-iris="entering"]'),
+      "initial entering iris shell",
+    )
+    expect(enteringShell.style.animationDelay).toBe("")
 
     act(() => {
       vi.advanceTimersByTime(250)
     })
     updatePlayerState(client, playerSnapshot({ active: false }))
-    expect(document.querySelector('[data-playback-iris="exiting"]')).not.toBeNull()
+    const exitingShell = requireElement(
+      document.querySelector<HTMLDivElement>('[data-playback-iris="exiting"]'),
+      "reversed exiting iris shell",
+    )
+    expect(Number.parseFloat(exitingShell.style.animationDelay)).toBeLessThan(0)
     expect(document.documentElement.hasAttribute("data-libmpv-playback")).toBe(true)
 
     act(() => {
@@ -272,10 +280,16 @@ describe("integrated libmpv overlay", () => {
       client,
       playerSnapshot({ active: true, playbackId: 2, positionMs: 500, durationMs: 60_000 }),
     )
-    expect(document.querySelector('[data-playback-iris="entering"]')).not.toBeNull()
+    const reEnteringShell = requireElement(
+      document.querySelector<HTMLDivElement>('[data-playback-iris="entering"]'),
+      "re-entering iris shell",
+    )
+    const reEnterDelayMs = Number.parseFloat(reEnteringShell.style.animationDelay)
+    expect(reEnterDelayMs).toBeLessThan(0)
 
+    const remainingFallbackMs = Math.round(IRIS_ENTER_MS + reEnterDelayMs) + IRIS_FALLBACK_BUFFER_MS
     act(() => {
-      vi.advanceTimersByTime(IRIS_ENTER_MS + IRIS_FALLBACK_BUFFER_MS - 100)
+      vi.advanceTimersByTime(remainingFallbackMs - 100)
     })
     expect(document.querySelector('[data-playback-iris="entering"]')).not.toBeNull()
 
@@ -287,6 +301,11 @@ describe("integrated libmpv overlay", () => {
     expect(document.querySelector('.libmpv-overlay[data-iris-phase="active"]')).not.toBeNull()
 
     updatePlayerState(client, playerSnapshot({ active: false }))
+    const finalExitShell = requireElement(
+      document.querySelector<HTMLDivElement>('[data-playback-iris="exiting"]'),
+      "fresh exiting iris shell",
+    )
+    expect(finalExitShell.style.animationDelay).toBe("")
     act(() => {
       vi.advanceTimersByTime(IRIS_EXIT_MS + IRIS_FALLBACK_BUFFER_MS)
     })
