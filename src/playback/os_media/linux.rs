@@ -6,12 +6,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
-use zbus::blocking::Connection;
 use zbus::fdo;
 use zbus::message::{Header, Message};
 use zbus::names::{InterfaceName, MemberName};
-use zbus::object_server::{DispatchResult2, Interface, ObjectServer, SignalEmitter};
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::object_server::{DispatchResult, Interface, ObjectServer, SignalEmitter};
+use zbus::{BoxDBusError, Connection, ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
 use super::{OsMediaAction, OsMediaMetadata, OsMediaState, OsPlaybackStatus};
 
@@ -107,20 +106,20 @@ impl Interface for MprisRoot {
         &self,
         property_name: &str,
         _server: &ObjectServer,
-        _connection: &zbus::Connection,
+        _connection: &Connection,
         _header: Option<&Header<'_>>,
         _emitter: &SignalEmitter<'_>,
-    ) -> Option<fdo::Result<OwnedValue>> {
+    ) -> Option<Result<OwnedVariant, BoxDBusError>> {
         root_property(property_name).map(Ok)
     }
 
     async fn get_all(
         &self,
         _object_server: &ObjectServer,
-        _connection: &zbus::Connection,
+        _connection: &Connection,
         _header: Option<&Header<'_>>,
         _emitter: &SignalEmitter<'_>,
-    ) -> fdo::Result<HashMap<String, OwnedValue>> {
+    ) -> fdo::Result<HashMap<String, OwnedVariant>> {
         let mut map = HashMap::new();
         for key in [
             "Identity",
@@ -142,43 +141,43 @@ impl Interface for MprisRoot {
     async fn set_mut(
         &mut self,
         _property_name: &str,
-        _value: &Value<'_>,
+        _value: &Variant<'_>,
         _object_server: &ObjectServer,
-        _connection: &zbus::Connection,
+        _connection: &Connection,
         _header: Option<&Header<'_>>,
         _emitter: &SignalEmitter<'_>,
-    ) -> Option<fdo::Result<()>> {
+    ) -> Option<Result<(), BoxDBusError>> {
         None
     }
 
     fn call<'call>(
         &'call self,
         _server: &'call ObjectServer,
-        connection: &'call zbus::Connection,
+        connection: &'call Connection,
         msg: &'call Message,
         name: MemberName<'call>,
-    ) -> DispatchResult2<'call> {
+    ) -> DispatchResult<'call> {
         let handler = Arc::clone(&self.handler);
         match name.as_str() {
-            "Raise" => DispatchResult2::new_async(connection, msg, async move {
+            "Raise" => DispatchResult::new_async(connection, msg, async move {
                 handler(OsMediaAction::Raise);
-                Ok::<(), zbus::fdo::Error>(())
+                Ok::<(), fdo::Error>(())
             }),
-            "Quit" => DispatchResult2::new_async(connection, msg, async {
-                Ok::<(), zbus::fdo::Error>(())
-            }),
-            _ => DispatchResult2::NotFound,
+            "Quit" => {
+                DispatchResult::new_async(connection, msg, async { Ok::<(), fdo::Error>(()) })
+            }
+            _ => DispatchResult::NotFound,
         }
     }
 
     fn call_mut<'call>(
         &'call mut self,
         _server: &'call ObjectServer,
-        _connection: &'call zbus::Connection,
+        _connection: &'call Connection,
         _msg: &'call Message,
         _name: MemberName<'call>,
-    ) -> DispatchResult2<'call> {
-        DispatchResult2::NotFound
+    ) -> DispatchResult<'call> {
+        DispatchResult::NotFound
     }
 
     fn introspect_to_writer(&self, writer: &mut dyn FmtWrite, _level: usize) {
@@ -201,10 +200,10 @@ impl Interface for MprisPlayer {
         &self,
         property_name: &str,
         _server: &ObjectServer,
-        _connection: &zbus::Connection,
+        _connection: &Connection,
         _header: Option<&Header<'_>>,
         _emitter: &SignalEmitter<'_>,
-    ) -> Option<fdo::Result<OwnedValue>> {
+    ) -> Option<Result<OwnedVariant, BoxDBusError>> {
         let guard = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
         player_property(&guard, property_name).map(Ok)
     }
@@ -212,10 +211,10 @@ impl Interface for MprisPlayer {
     async fn get_all(
         &self,
         _object_server: &ObjectServer,
-        _connection: &zbus::Connection,
+        _connection: &Connection,
         _header: Option<&Header<'_>>,
         _emitter: &SignalEmitter<'_>,
-    ) -> fdo::Result<HashMap<String, OwnedValue>> {
+    ) -> fdo::Result<HashMap<String, OwnedVariant>> {
         let guard = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(player_properties_map(&guard))
     }
@@ -223,12 +222,12 @@ impl Interface for MprisPlayer {
     async fn set_mut(
         &mut self,
         property_name: &str,
-        value: &Value<'_>,
+        value: &Variant<'_>,
         _object_server: &ObjectServer,
-        _connection: &zbus::Connection,
+        _connection: &Connection,
         _header: Option<&Header<'_>>,
         _emitter: &SignalEmitter<'_>,
-    ) -> Option<fdo::Result<()>> {
+    ) -> Option<Result<(), BoxDBusError>> {
         match property_name {
             "Volume" => {
                 if let Ok(volume) = f64::try_from(value) {
@@ -244,21 +243,21 @@ impl Interface for MprisPlayer {
     fn call<'call>(
         &'call self,
         _server: &'call ObjectServer,
-        connection: &'call zbus::Connection,
+        connection: &'call Connection,
         msg: &'call Message,
         name: MemberName<'call>,
-    ) -> DispatchResult2<'call> {
+    ) -> DispatchResult<'call> {
         dispatch_player_call(&self.shared, &self.handler, connection, msg, name.as_str())
     }
 
     fn call_mut<'call>(
         &'call mut self,
         _server: &'call ObjectServer,
-        _connection: &'call zbus::Connection,
+        _connection: &'call Connection,
         _msg: &'call Message,
         _name: MemberName<'call>,
-    ) -> DispatchResult2<'call> {
-        DispatchResult2::NotFound
+    ) -> DispatchResult<'call> {
+        DispatchResult::NotFound
     }
 
     fn introspect_to_writer(&self, writer: &mut dyn FmtWrite, _level: usize) {
@@ -281,10 +280,10 @@ fn track_matches_current(
 fn dispatch_player_call<'call>(
     shared: &Arc<Mutex<SharedPlayerState>>,
     handler: &ActionHandler,
-    connection: &'call zbus::Connection,
+    connection: &'call Connection,
     msg: &'call Message,
     name: &str,
-) -> DispatchResult2<'call> {
+) -> DispatchResult<'call> {
     let handler = Arc::clone(handler);
     let simple = match name {
         "Play" => Some(OsMediaAction::Play),
@@ -296,14 +295,14 @@ fn dispatch_player_call<'call>(
         _ => None,
     };
     if let Some(action) = simple {
-        return DispatchResult2::new_async(connection, msg, async move {
+        return DispatchResult::new_async(connection, msg, async move {
             handler(action);
             Ok::<(), fdo::Error>(())
         });
     }
     let shared = Arc::clone(shared);
     match name {
-        "Seek" => DispatchResult2::new_async(connection, msg, async move {
+        "Seek" => DispatchResult::new_async(connection, msg, async move {
             let offset_us: i64 = msg
                 .body()
                 .deserialize()
@@ -311,7 +310,7 @@ fn dispatch_player_call<'call>(
             handler(OsMediaAction::SeekDeltaUs(offset_us));
             Ok::<(), fdo::Error>(())
         }),
-        "SetPosition" => DispatchResult2::new_async(connection, msg, async move {
+        "SetPosition" => DispatchResult::new_async(connection, msg, async move {
             let (track_id, pos_us): (OwnedObjectPath, i64) = msg
                 .body()
                 .deserialize()
@@ -321,28 +320,26 @@ fn dispatch_player_call<'call>(
             }
             Ok::<(), fdo::Error>(())
         }),
-        "OpenUri" => {
-            DispatchResult2::new_async(connection, msg, async { Ok::<(), fdo::Error>(()) })
-        }
-        _ => DispatchResult2::NotFound,
+        "OpenUri" => DispatchResult::new_async(connection, msg, async { Ok::<(), fdo::Error>(()) }),
+        _ => DispatchResult::NotFound,
     }
 }
 
-fn to_owned_value(val: &Value<'_>) -> OwnedValue {
+fn to_owned_variant(val: &Variant<'_>) -> OwnedVariant {
     val.try_to_owned()
-        .unwrap_or_else(|_| OwnedValue::from(false))
+        .unwrap_or_else(|_| OwnedVariant::from(false))
 }
 
-fn root_property(name: &str) -> Option<OwnedValue> {
+fn root_property(name: &str) -> Option<OwnedVariant> {
     match name {
-        "Identity" => Some(to_owned_value(&Value::from("MediaFlick Desktop"))),
-        "DesktopEntry" => Some(to_owned_value(&Value::from(
+        "Identity" => Some(to_owned_variant(&Variant::from("MediaFlick Desktop"))),
+        "DesktopEntry" => Some(to_owned_variant(&Variant::from(
             "io.github.phob.MediaFlickDesktop",
         ))),
-        "CanQuit" | "CanSetFullscreen" | "HasTrackList" => Some(OwnedValue::from(false)),
-        "CanRaise" => Some(OwnedValue::from(true)),
+        "CanQuit" | "CanSetFullscreen" | "HasTrackList" => Some(OwnedVariant::from(false)),
+        "CanRaise" => Some(OwnedVariant::from(true)),
         "SupportedUriSchemes" | "SupportedMimeTypes" => {
-            Some(to_owned_value(&Value::from(Vec::<String>::new())))
+            Some(to_owned_variant(&Variant::from(Vec::<String>::new())))
         }
         _ => None,
     }
@@ -395,76 +392,76 @@ fn file_uri(path: &Path) -> Option<String> {
     Some(encoded)
 }
 
-fn build_metadata(meta: Option<&OsMediaMetadata>) -> HashMap<String, OwnedValue> {
+fn build_metadata(meta: Option<&OsMediaMetadata>) -> HashMap<String, OwnedVariant> {
     let mut map = HashMap::new();
     let Some(meta) = meta else {
         return map;
     };
     map.insert(
         "mpris:trackid".to_string(),
-        to_owned_value(&Value::from(safe_track_path(&meta.item_id))),
+        to_owned_variant(&Variant::from(safe_track_path(&meta.item_id))),
     );
     if meta.duration_us > 0 {
         map.insert(
             "mpris:length".to_string(),
-            OwnedValue::from(meta.duration_us),
+            OwnedVariant::from(meta.duration_us),
         );
     }
     map.insert(
         "xesam:title".to_string(),
-        to_owned_value(&Value::from(meta.title.as_str())),
+        to_owned_variant(&Variant::from(meta.title.as_str())),
     );
     if let Some(artist) = meta.artist.as_deref().filter(|s| !s.is_empty()) {
         map.insert(
             "xesam:artist".to_string(),
-            to_owned_value(&Value::from(vec![artist.to_string()])),
+            to_owned_variant(&Variant::from(vec![artist.to_string()])),
         );
     }
     if let Some(album) = meta.album.as_deref().filter(|s| !s.is_empty()) {
         map.insert(
             "xesam:album".to_string(),
-            to_owned_value(&Value::from(album)),
+            to_owned_variant(&Variant::from(album)),
         );
     }
     if let Some(url) = meta.artwork_path.as_deref().and_then(file_uri) {
         map.insert(
             "mpris:artUrl".to_string(),
-            to_owned_value(&Value::from(url)),
+            to_owned_variant(&Variant::from(url)),
         );
     }
     map
 }
 
-fn metadata_value(meta: Option<&OsMediaMetadata>) -> OwnedValue {
+fn metadata_value(meta: Option<&OsMediaMetadata>) -> OwnedVariant {
     let entries = build_metadata(meta);
-    to_owned_value(&Value::from(entries))
+    to_owned_variant(&Variant::from(entries))
 }
 
-fn player_property(state: &SharedPlayerState, name: &str) -> Option<OwnedValue> {
+fn player_property(state: &SharedPlayerState, name: &str) -> Option<OwnedVariant> {
     let media = &state.media;
     let has_media = media.metadata.is_some();
     match name {
-        "PlaybackStatus" => Some(to_owned_value(&Value::from(status_text(media.status)))),
-        "LoopStatus" => Some(to_owned_value(&Value::from("None"))),
-        "Rate" | "MinimumRate" | "MaximumRate" => Some(OwnedValue::from(1.0_f64)),
-        "Shuffle" => Some(OwnedValue::from(false)),
+        "PlaybackStatus" => Some(to_owned_variant(&Variant::from(status_text(media.status)))),
+        "LoopStatus" => Some(to_owned_variant(&Variant::from("None"))),
+        "Rate" | "MinimumRate" | "MaximumRate" => Some(OwnedVariant::from(1.0_f64)),
+        "Shuffle" => Some(OwnedVariant::from(false)),
         "Metadata" => Some(metadata_value(media.metadata.as_ref())),
-        "Volume" => Some(OwnedValue::from(media.volume)),
-        "Position" => Some(OwnedValue::from(state.extrapolated_position_us())),
-        "CanGoNext" => Some(OwnedValue::from(
+        "Volume" => Some(OwnedVariant::from(media.volume)),
+        "Position" => Some(OwnedVariant::from(state.extrapolated_position_us())),
+        "CanGoNext" => Some(OwnedVariant::from(
             media.metadata.as_ref().is_some_and(|m| m.can_go_next),
         )),
-        "CanGoPrevious" => Some(OwnedValue::from(
+        "CanGoPrevious" => Some(OwnedVariant::from(
             media.metadata.as_ref().is_some_and(|m| m.can_go_previous),
         )),
-        "CanPlay" | "CanPause" => Some(OwnedValue::from(has_media)),
-        "CanSeek" => Some(OwnedValue::from(media.can_seek)),
-        "CanControl" => Some(OwnedValue::from(true)),
+        "CanPlay" | "CanPause" => Some(OwnedVariant::from(has_media)),
+        "CanSeek" => Some(OwnedVariant::from(media.can_seek)),
+        "CanControl" => Some(OwnedVariant::from(true)),
         _ => None,
     }
 }
 
-fn player_properties_map(state: &SharedPlayerState) -> HashMap<String, OwnedValue> {
+fn player_properties_map(state: &SharedPlayerState) -> HashMap<String, OwnedVariant> {
     let mut map = HashMap::new();
     for key in [
         "PlaybackStatus",
@@ -499,7 +496,7 @@ struct MprisDiff {
 
 fn run_worker(rx: &mpsc::Receiver<WorkerMsg>, handler: ActionHandler) {
     let shared = Arc::new(Mutex::new(SharedPlayerState::default()));
-    let conn = match Connection::session() {
+    let conn = match zbus::block_on(Connection::session()) {
         Ok(conn) => conn,
         Err(error) => {
             tracing::debug!(target: "playback.os", "MPRIS2 session bus unavailable: {error}");
@@ -513,15 +510,20 @@ fn run_worker(rx: &mpsc::Receiver<WorkerMsg>, handler: ActionHandler) {
         shared: Arc::clone(&shared),
         handler,
     };
-    if conn.object_server().at(MPRIS_PATH, root).is_err()
-        || conn.object_server().at(MPRIS_PATH, player).is_err()
-    {
+    if !matches!(
+        zbus::block_on(conn.object_server().at(MPRIS_PATH, root)),
+        Ok(None)
+    ) || !matches!(
+        zbus::block_on(conn.object_server().at(MPRIS_PATH, player)),
+        Ok(None)
+    ) {
         tracing::warn!(target: "playback.os", "failed to register MPRIS2 interfaces");
+        let _ = zbus::block_on(conn.close());
         return;
     }
-    if conn.request_name(BUS_PREFIX).is_err() {
+    if zbus::block_on(conn.request_name(BUS_PREFIX)).is_err() {
         let fallback = format!("{BUS_PREFIX}.instance{}", std::process::id());
-        let _ = conn.request_name(fallback.as_str());
+        let _ = zbus::block_on(conn.request_name(fallback.as_str()));
     }
 
     let mut previous_pos_us = 0_i64;
@@ -574,52 +576,53 @@ fn run_worker(rx: &mpsc::Receiver<WorkerMsg>, handler: ActionHandler) {
         previous_status = next_status;
         previous_updated_at = now;
     }
+    let _ = zbus::block_on(conn.close());
 }
 
 fn emit_mpris_updates(conn: &Connection, next: &OsMediaState, diff: &MprisDiff) {
-    let mut changed: HashMap<&str, Value<'_>> = HashMap::new();
+    let mut changed: HashMap<&str, Variant<'_>> = HashMap::new();
     let owned_meta = diff
         .metadata
         .then(|| metadata_value(next.metadata.as_ref()));
     if diff.status {
-        changed.insert("PlaybackStatus", Value::from(status_text(next.status)));
+        changed.insert("PlaybackStatus", Variant::from(status_text(next.status)));
         let has_media = next.metadata.is_some();
-        changed.insert("CanPlay", Value::from(has_media));
-        changed.insert("CanPause", Value::from(has_media));
-        changed.insert("CanSeek", Value::from(next.can_seek));
+        changed.insert("CanPlay", Variant::from(has_media));
+        changed.insert("CanPause", Variant::from(has_media));
+        changed.insert("CanSeek", Variant::from(next.can_seek));
     }
     if diff.volume {
-        changed.insert("Volume", Value::from(next.volume));
+        changed.insert("Volume", Variant::from(next.volume));
     }
     if let Some(meta_val) = owned_meta {
-        changed.insert("Metadata", Value::from(meta_val));
+        changed.insert("Metadata", Variant::from(meta_val));
         changed.insert(
             "CanGoNext",
-            Value::from(next.metadata.as_ref().is_some_and(|m| m.can_go_next)),
+            Variant::from(next.metadata.as_ref().is_some_and(|m| m.can_go_next)),
         );
         changed.insert(
             "CanGoPrevious",
-            Value::from(next.metadata.as_ref().is_some_and(|m| m.can_go_previous)),
+            Variant::from(next.metadata.as_ref().is_some_and(|m| m.can_go_previous)),
         );
     }
     if !changed.is_empty() {
         let invalidated: Vec<&str> = Vec::new();
-        let _ = conn.emit_signal(
+        let _ = zbus::block_on(conn.emit_signal(
             None::<&str>,
             MPRIS_PATH,
             "org.freedesktop.DBus.Properties",
             "PropertiesChanged",
             &(PLAYER_IFACE, changed, invalidated),
-        );
+        ));
     }
     if diff.seeked {
-        let _ = conn.emit_signal(
+        let _ = zbus::block_on(conn.emit_signal(
             None::<&str>,
             MPRIS_PATH,
             PLAYER_IFACE,
             "Seeked",
             &(next.position_us,),
-        );
+        ));
     }
 }
 
