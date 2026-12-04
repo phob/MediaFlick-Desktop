@@ -482,4 +482,37 @@ describe("Strict scoped Save and Reset across split stores", () => {
       previewDelayMs: 900,
     }))
   })
+
+  test("General save preserves server startupDestination when cached viewing is stale", async () => {
+    const staleViewing: ViewingSettings = { ...makeRichViewing(), startupDestination: "home" }
+    const serverViewing: ViewingSettings = { ...staleViewing, startupDestination: { library: "movies-lib" } }
+    const { client } = renderSettings("/settings/general", { viewing: staleViewing })
+    client.setQueryData(queryKeys.libraries, {
+      libraries: [
+        {
+          id: "movies-lib",
+          name: "Movies",
+          kind: "movies",
+          membershipPending: false,
+          browse: { sorts: ["name"], filters: [], letterIndex: true },
+        },
+      ],
+    })
+    let currentViewing = serverViewing
+    vi.spyOn(api, "viewing").mockImplementation(async () => ({ ...currentViewing }))
+    const viewingPatch = vi.spyOn(api, "saveViewing").mockImplementation(async (patch) => {
+      currentViewing = { ...currentViewing, ...patch }
+      return currentViewing
+    })
+
+    fireEvent.click(screen.getByRole("switch", { name: "Hide watched by default" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(viewingPatch).toHaveBeenCalledTimes(1))
+    expect(viewingPatch.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ hideWatched: false }))
+    expect(viewingPatch.mock.calls[0]?.[0]).not.toHaveProperty("startupDestination")
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Startup destination" }).textContent).toContain("Movies"),
+    )
+  })
 })

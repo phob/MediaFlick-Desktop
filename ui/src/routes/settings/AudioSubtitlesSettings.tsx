@@ -58,6 +58,7 @@ type SubmittedAudioSubtitles = {
   audioPassthrough: boolean
   subtitleComfort: SubtitleComfortSlice
   viewing: AudioSubtitleViewingSlice | undefined
+  viewingBaseline: AudioSubtitleViewingSlice | undefined
   passthroughChanged: boolean
   comfortChanged: boolean
   viewingChanged: boolean
@@ -118,6 +119,7 @@ export default function AudioSubtitlesSettings() {
           account,
           t("settings.accountChanged"),
           submitted.viewing,
+          submitted.viewingBaseline,
         )
         acceptViewing(pickAudioSubtitleViewing(savedViewing), submitted.viewing)
         acceptAudio(savedViewing.audioLanguages.join(", "), submitted.viewing.audioLanguages.join(", "))
@@ -189,6 +191,7 @@ export default function AudioSubtitlesSettings() {
       audioPassthrough: passthroughDraft,
       subtitleComfort: comfortDraft,
       viewing: submittedViewing,
+      viewingBaseline: signedIn ? viewingSource : undefined,
       passthroughChanged: passthroughDirty,
       comfortChanged: comfortDirty,
       viewingChanged: viewingDirty,

@@ -79,6 +79,7 @@ type SubmittedPlayback = {
   playback: PlaybackDraft
   defaultFullscreen: FullscreenDraft
   viewing: PlaybackViewingSlice | undefined
+  viewingBaseline: PlaybackViewingSlice | undefined
   playbackChanged: boolean
   fullscreenChanged: boolean
   viewingChanged: boolean
@@ -126,6 +127,7 @@ export default function PlaybackSettings() {
           account,
           t("settings.accountChanged"),
           submitted.viewing,
+          submitted.viewingBaseline,
         )
         if (submitted.episodeOrderChanged) invalidateEpisodeOrderSurfaces(cache)
         acceptViewing(pickPlaybackViewing(savedViewing), submitted.viewing)
@@ -175,6 +177,7 @@ export default function PlaybackSettings() {
       playback: playbackDraft,
       defaultFullscreen: fullscreenDraft,
       viewing: signedIn ? viewingDraft : undefined,
+      viewingBaseline: signedIn ? viewingSource : undefined,
       playbackChanged: playbackDirty,
       fullscreenChanged: fullscreenDirty,
       viewingChanged: viewingDirty,

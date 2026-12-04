@@ -78,6 +78,7 @@ function startupOptions(
 type SubmittedGeneral = {
   application: GeneralApplicationSlice
   viewing: GeneralViewingSlice | undefined
+  viewingBaseline: GeneralViewingSlice | undefined
   applicationChanged: boolean
   viewingChanged: boolean
 }
@@ -121,6 +122,7 @@ export default function GeneralSettings() {
           account,
           t("settings.accountChanged"),
           submitted.viewing,
+          submitted.viewingBaseline,
         )
         acceptViewing(pickGeneralViewing(savedViewing), submitted.viewing)
       }
@@ -390,6 +392,7 @@ export default function GeneralSettings() {
           mutation.mutate({
             application: appDraft,
             viewing: signedIn ? viewingDraft : undefined,
+            viewingBaseline: signedIn ? viewingSource : undefined,
             applicationChanged: appDirty,
             viewingChanged: viewingDirty,
           })}

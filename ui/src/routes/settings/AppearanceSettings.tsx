@@ -254,6 +254,7 @@ function AppearancePreview({ appearance, previewDelay }: { appearance: Appearanc
 type SubmittedAppearance = {
   appearance: AppearanceSettings | undefined
   viewing: AppearanceViewingSlice | undefined
+  viewingBaseline: AppearanceViewingSlice | undefined
   showScrollbars: boolean
   appearanceChanged: boolean
   viewingChanged: boolean
@@ -307,6 +308,7 @@ export function Appearance() {
           account,
           t("settings.accountChanged"),
           submitted.viewing,
+          submitted.viewingBaseline,
         )
         acceptViewing(pickAppearanceViewing(savedViewing), submitted.viewing)
       }
@@ -597,6 +599,7 @@ export function Appearance() {
           mutation.mutate({
             appearance: signedIn ? draft : undefined,
             viewing: signedIn ? viewingDraft : undefined,
+            viewingBaseline: signedIn ? viewingSource : undefined,
             showScrollbars: scrollbarsDraft,
             appearanceChanged: appearanceDirty,
             viewingChanged: viewingDirty,

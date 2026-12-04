@@ -12,6 +12,7 @@ import {
   type Status,
   type ViewingSettings,
 } from "@/lib/api"
+import { sameJson } from "@/lib/json"
 import { queryKeys } from "@/lib/query-client"
 import { accountKey, useStatus } from "@/lib/session-queries"
 import { useSettings } from "@/lib/settings-queries"
@@ -231,16 +232,50 @@ export function useScopedSettingsContext<Slice>(pick: (viewing: ViewingSettings)
   }
 }
 
-export async function patchScopedViewing(
+function applyChangedViewing(
+  current: ViewingSettings,
+  patch: Partial<ViewingSettings>,
+  baseline?: Partial<ViewingSettings>,
+): ViewingSettings {
+  if (!baseline) return { ...current, ...patch }
+  const pick = <Key extends keyof ViewingSettings>(key: Key): ViewingSettings[Key] => {
+    const patchValue = patch[key]
+    return patchValue !== undefined && !sameJson(patchValue, baseline[key])
+      ? patchValue
+      : current[key]
+  }
+  return {
+    spoilerProtection: pick("spoilerProtection"),
+    nextEpisode: pick("nextEpisode"),
+    countdownSeconds: pick("countdownSeconds"),
+    episodeLimit: pick("episodeLimit"),
+    audioLanguages: pick("audioLanguages"),
+    subtitleLanguages: pick("subtitleLanguages"),
+    preferOriginalAudio: pick("preferOriginalAudio"),
+    subtitleMode: pick("subtitleMode"),
+    resumeRewindSeconds: pick("resumeRewindSeconds"),
+    textScale: pick("textScale"),
+    posterSize: pick("posterSize"),
+    previewDelayMs: pick("previewDelayMs"),
+    startupDestination: pick("startupDestination"),
+    rememberFilters: pick("rememberFilters"),
+    hideWatched: pick("hideWatched"),
+    playbackEpisodeOrder: pick("playbackEpisodeOrder"),
+    seriesNextUpOrder: pick("seriesNextUpOrder"),
+  }
+}
+
+export async function patchScopedViewing<Slice extends Partial<ViewingSettings>>(
   cache: QueryClient,
   account: string,
   accountChangedMessage: string,
-  patch: Partial<ViewingSettings>,
+  patch: Slice,
+  baseline?: Slice,
 ): Promise<ViewingSettings> {
   ensureAccountUnchanged(cache, account, accountChangedMessage)
   const current = await api.viewing()
   ensureAccountUnchanged(cache, account, accountChangedMessage)
-  const next: ViewingSettings = { ...current, ...patch }
+  const next = applyChangedViewing(current, patch, baseline)
   const saved = await api.saveViewing(viewingSettingsWrite(next, current))
   ensureAccountUnchanged(cache, account, accountChangedMessage)
   cache.setQueryData(queryKeys.viewing(account), saved)
