@@ -591,7 +591,7 @@ mod tests {
         (request_line, headers)
     }
 
-    fn read_request(stream: &mut std::net::TcpStream) -> String {
+    pub(super) fn read_request(stream: &mut std::net::TcpStream) -> String {
         read_request_with_headers(stream).0
     }
 

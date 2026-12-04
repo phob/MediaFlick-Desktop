@@ -3,7 +3,7 @@
 import type { Platform } from "./maintenance.player_setup.gen.ts"
 import type { AppearanceAccent, AppearanceDensity, CloseBehavior, FullscreenBehavior, PlayerBackend, SegmentSkipMode, StreamingQuality } from "./preferences.model.gen.ts"
 import type { AppearanceSettingsPatch, ApplicationSettingsPatch, PlaybackSettingsPatch, PlayerSettingsPatch, RestartRequired } from "./preferences.service.gen.ts"
-import type { NextEpisode, PlayerComfort, StartupView, SubtitleMode } from "./preferences.viewing.gen.ts"
+import type { EpisodeOrder, NextEpisode, PlayerComfort, StartupView, SubtitleMode } from "./preferences.viewing.gen.ts"
 
 export type AppearanceView = {
   accent: AppearanceAccent,
@@ -118,6 +118,8 @@ export type ViewingView = {
   startupDestination: StartupView,
   rememberFilters: boolean,
   hideWatched: boolean,
+  playbackEpisodeOrder: EpisodeOrder,
+  seriesNextUpOrder: EpisodeOrder,
 };
 
 export type WhatsNew = {

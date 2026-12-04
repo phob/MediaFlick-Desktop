@@ -2,6 +2,10 @@
 
 import type { LibraryId } from "./library.libraries.gen.ts"
 
+export type EpisodeOrder =
+  | "sequential"
+  | "unwatched";
+
 export type NextEpisode =
   | "off"
   | "ask"

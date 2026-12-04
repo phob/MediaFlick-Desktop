@@ -7,7 +7,10 @@ use crate::jellyfin::session::Live;
 
 use super::model::{CatalogKind, is_synced_kind};
 use super::session_store::save_meta;
-use super::{ItemRecord, Library, LibraryChangeBatch, UserDataRecord, normalize_ids, now_unix};
+use super::{
+    ItemRecord, Library, LibraryChangeBatch, UserDataRecord, format_utc_timestamp, normalize_ids,
+    now_unix,
+};
 
 const MAX_EPISODE_SPAN: i64 = 50;
 
@@ -363,10 +366,12 @@ impl Library {
         item_id: &str,
         played: bool,
     ) -> rusqlite::Result<()> {
+        let now = now_unix();
+        let last_played_date = played.then(|| format_utc_timestamp(now));
         self.db.with_connection(|connection| {
             connection.execute(
                 SET_LOCAL_PLAYED_SQL,
-                params![item_id, played, i64::from(played), now_unix()],
+                params![item_id, played, i64::from(played), last_played_date, now],
             )?;
             Ok(())
         })
@@ -454,14 +459,16 @@ fn delete_items_from_transaction(
     Ok(())
 }
 
-pub(crate) const SET_LOCAL_PLAYED_SQL: &str =
-    "INSERT INTO user_data (jellyfin_id, played, play_count, playback_position_ticks, updated_at)
-     VALUES (?1, ?2, ?3, 0, ?4)
+const SET_LOCAL_PLAYED_SQL: &str =
+    "INSERT INTO user_data (jellyfin_id, played, play_count, playback_position_ticks, last_played_date, updated_at)
+     VALUES (?1, ?2, ?3, 0, ?4, ?5)
      ON CONFLICT(jellyfin_id) DO UPDATE SET
          played = excluded.played,
          play_count = CASE WHEN excluded.played = 1
              THEN max(user_data.play_count, 1) ELSE 0 END,
          playback_position_ticks = 0,
+         last_played_date = CASE WHEN excluded.played = 1
+             THEN excluded.last_played_date ELSE user_data.last_played_date END,
          updated_at = excluded.updated_at";
 
 pub(crate) const UPSERT_USER_DATA_SQL: &str =
@@ -843,5 +850,70 @@ mod tests {
         let item = library.item("m1").expect("query").expect("item");
         assert!(item.summary.played);
         assert_eq!(item.summary.position_ticks, 0);
+    }
+
+    #[test]
+    fn local_played_sets_and_preserves_last_played_date_and_updates_series_aggregates() {
+        let library = seeded();
+        let live = crate::jellyfin::session::Live::for_test();
+        library.set_local_played(&live, "e1", true).expect("played");
+
+        let (played, play_count, position_ticks, played_date): (i64, i64, i64, Option<String>) =
+            library
+                .with_connection(|conn| {
+                    conn.query_row(
+                        "SELECT played, play_count, playback_position_ticks, last_played_date
+                         FROM user_data WHERE jellyfin_id = 'e1'",
+                        [],
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                    )
+                })
+                .expect("user_data after played");
+        assert_eq!(played, 1);
+        assert_eq!(play_count, 1);
+        assert_eq!(position_ticks, 0);
+        let stamped = played_date.expect("last_played_date set");
+        assert!(stamped.ends_with('Z'), "{stamped}");
+
+        let (latest_played, unplayed_count): (Option<String>, i64) = library
+            .with_connection(|conn| {
+                conn.query_row(
+                    "SELECT latest_episode_played, unplayed_present_count
+                     FROM series_aggregates WHERE series_id = 's1'",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+            })
+            .expect("series_aggregates after played");
+        assert_eq!(latest_played.as_deref(), Some(stamped.as_str()));
+        assert_eq!(unplayed_count, 1);
+
+        library
+            .set_local_played(&live, "e1", false)
+            .expect("unplayed");
+        let (unplayed_flag, unplayed_count_row, kept_date): (i64, i64, Option<String>) = library
+            .with_connection(|conn| {
+                conn.query_row(
+                    "SELECT played, play_count, last_played_date
+                     FROM user_data WHERE jellyfin_id = 'e1'",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+            })
+            .expect("user_data after unplayed");
+        assert_eq!(unplayed_flag, 0);
+        assert_eq!(unplayed_count_row, 0);
+        assert_eq!(kept_date.as_deref(), Some(stamped.as_str()));
+
+        let unplayed_after: i64 = library
+            .with_connection(|conn| {
+                conn.query_row(
+                    "SELECT unplayed_present_count FROM series_aggregates WHERE series_id = 's1'",
+                    [],
+                    |row| row.get(0),
+                )
+            })
+            .expect("series_aggregates after unplayed");
+        assert_eq!(unplayed_after, 2);
     }
 }

@@ -166,3 +166,45 @@ test("Viewing validates conditional subtitles and language codes inline before S
   expect(saveButton.disabled).toBe(true)
   expect(save).not.toHaveBeenCalled()
 })
+
+test("episode order settings support Discard, Save with cache invalidation, and Restore defaults", async () => {
+  seed()
+  queryClient.setQueryData(queryKeys.nextUp("series-1"), { item: null, sequentialNext: null })
+  queryClient.setQueryData(queryKeys.playbackNeighbors("episode-1"), { previous: null, next: null })
+  const save = vi.spyOn(api, "saveViewing").mockImplementation(async (value) => ({ ...DEFAULT_VIEWING, ...value }))
+  render(<TestProviders client={queryClient} initialEntries={["/settings/viewing"]}>
+    <Routes><Route path="/settings/*" element={<Settings />} /></Routes>
+  </TestProviders>)
+
+  const playbackCombo = screen.getByRole("combobox", { name: "Playback episode order" })
+  const nextUpCombo = screen.getByRole("combobox", { name: "Series Next Up order" })
+  expect(playbackCombo.textContent).toContain("Next in order")
+  expect(nextUpCombo.textContent).toContain("Next unwatched (Jellyfin default)")
+
+  fireEvent.pointerDown(playbackCombo, { button: 0, ctrlKey: false, pointerType: "mouse" })
+  fireEvent.click(await screen.findByRole("option", { name: "Next unwatched" }))
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }))
+  expect(playbackCombo.textContent).toContain("Next in order")
+  expect(save).not.toHaveBeenCalled()
+
+  fireEvent.pointerDown(playbackCombo, { button: 0, ctrlKey: false, pointerType: "mouse" })
+  fireEvent.click(await screen.findByRole("option", { name: "Next unwatched" }))
+  fireEvent.pointerDown(nextUpCombo, { button: 0, ctrlKey: false, pointerType: "mouse" })
+  fireEvent.click(await screen.findByRole("option", { name: "Next in order" }))
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+  await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+    playbackEpisodeOrder: "unwatched",
+    seriesNextUpOrder: "sequential",
+  })))
+  expect(queryClient.getQueryState(queryKeys.nextUp("series-1"))?.isInvalidated).toBe(true)
+  expect(queryClient.getQueryState(queryKeys.playbackNeighbors("episode-1"))?.isInvalidated).toBe(true)
+
+  await waitFor(() => expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true))
+  fireEvent.click(screen.getByRole("button", { name: "Restore defaults" }))
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith(expect.objectContaining({
+    playbackEpisodeOrder: "sequential",
+    seriesNextUpOrder: "unwatched",
+  })))
+})

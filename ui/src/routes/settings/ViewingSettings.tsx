@@ -10,7 +10,7 @@ import { toastFailure } from "@/lib/failure-toast"
 import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { useLibraries } from "@/lib/library-queries"
 import { accountKey, useStatus } from "@/lib/session-queries"
-import { queryKeys } from "@/lib/query-client"
+import { invalidateEpisodeOrderSurfaces, queryKeys } from "@/lib/query-client"
 import { DEFAULT_VIEWING, useViewing } from "@/lib/viewing"
 import { same } from "./helpers"
 import { parseLanguageList, validateViewingDraft } from "./viewing-validation"
@@ -86,6 +86,7 @@ export default function ViewingSettings() {
     mutationFn: (submitted: ViewingDraft) => api.saveViewing(viewingSettingsWrite(submitted, query.data)),
     onSuccess: (saved, submitted) => {
       cache.setQueryData(queryKeys.viewing(account), saved)
+      invalidateEpisodeOrderSurfaces(cache)
       acceptSaved(saved, submitted)
       acceptAudio(saved.audioLanguages.join(", "), submitted.audioLanguages.join(", "))
       acceptSubtitles(saved.subtitleLanguages.join(", "), submitted.subtitleLanguages.join(", "))
@@ -142,6 +143,40 @@ export default function ViewingSettings() {
               { value: "off", label: t("settings.viewing.nextEpisode.off") },
               { value: "ask", label: t("settings.viewing.nextEpisode.ask") },
               { value: "auto", label: t("settings.viewing.nextEpisode.auto") },
+            ]}
+          />
+        </SettingsRow>
+        <SettingsRow
+          controlId="settings-playback-episode-order"
+          title={t("settings.viewing.playbackEpisodeOrder.title")}
+          description={t("settings.viewing.playbackEpisodeOrder.description")}
+        >
+          <SelectField
+            id="settings-playback-episode-order"
+            label={t("settings.viewing.playbackEpisodeOrder.title")}
+            aria-describedby="settings-playback-episode-order-help"
+            value={draft.playbackEpisodeOrder}
+            onValueChange={(value) => update("playbackEpisodeOrder", value)}
+            options={[
+              { value: "sequential", label: t("settings.viewing.playbackEpisodeOrder.sequential") },
+              { value: "unwatched", label: t("settings.viewing.playbackEpisodeOrder.unwatched") },
+            ]}
+          />
+        </SettingsRow>
+        <SettingsRow
+          controlId="settings-series-next-up-order"
+          title={t("settings.viewing.seriesNextUpOrder.title")}
+          description={t("settings.viewing.seriesNextUpOrder.description")}
+        >
+          <SelectField
+            id="settings-series-next-up-order"
+            label={t("settings.viewing.seriesNextUpOrder.title")}
+            aria-describedby="settings-series-next-up-order-help"
+            value={draft.seriesNextUpOrder}
+            onValueChange={(value) => update("seriesNextUpOrder", value)}
+            options={[
+              { value: "unwatched", label: t("settings.viewing.seriesNextUpOrder.unwatched") },
+              { value: "sequential", label: t("settings.viewing.seriesNextUpOrder.sequential") },
             ]}
           />
         </SettingsRow>

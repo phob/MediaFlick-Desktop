@@ -1,5 +1,7 @@
 use crate::playback::{AudioStart, PlayerSnapshot};
+use crate::preferences::EpisodeOrder;
 
+use super::catalog::still_signed_in;
 use super::*;
 
 routes! {
@@ -141,7 +143,7 @@ fn play_item(
         quality: body.quality,
         ..Default::default()
     };
-    start_playback(services, &options)
+    start_playback_in_scope(services, &scope, &options)
 }
 
 fn play_queue(
@@ -208,13 +210,23 @@ fn play_next(
     body: Body<'_, ItemBody>,
 ) -> Result<PlayStarted, ApiResponse> {
     let item_id = item_id_of(body)?;
-    let next = match services.library.next_episode(&item_id) {
+    let scope = session_scope(services)?;
+    let order = services
+        .accounts
+        .viewing(scope.account())
+        .playback_episode_order;
+    let next = match services.library.next_episode_with_order(&item_id, order) {
         Ok(Some(next)) => next,
-        Ok(None) => return Ok(PlayStarted::NOT_STARTED),
+        Ok(None) => {
+            still_signed_in(services, &scope)?;
+            return Ok(PlayStarted::NOT_STARTED);
+        }
         Err(error) => return Err(storage_failure(&error)),
     };
-    start_playback(
+    still_signed_in(services, &scope)?;
+    start_playback_in_scope(
         services,
+        &scope,
         &PlayOptions {
             item_id: next.id,
             resume: true,
@@ -248,14 +260,24 @@ fn playback_neighbors(
     body: Body<'_, ItemBody>,
 ) -> Result<PlaybackNeighbors, ApiResponse> {
     let item_id = item_id_of(body)?;
+    let scope = services.session.scope().ok();
+    let order = scope.as_ref().map_or(EpisodeOrder::Sequential, |scope| {
+        services
+            .accounts
+            .viewing(scope.account())
+            .playback_episode_order
+    });
     let previous = match services.library.previous_episode(&item_id) {
         Ok(previous) => previous,
         Err(error) => return Err(storage_failure(&error)),
     };
-    let next = match services.library.next_episode(&item_id) {
+    let next = match services.library.next_episode_with_order(&item_id, order) {
         Ok(next) => next,
         Err(error) => return Err(storage_failure(&error)),
     };
+    if let Some(scope) = scope.as_ref() {
+        still_signed_in(services, scope)?;
+    }
     Ok(PlaybackNeighbors { previous, next })
 }
 
@@ -264,7 +286,15 @@ fn start_playback(
     options: &PlayOptions,
 ) -> Result<PlayStarted, ApiResponse> {
     let scope = session_scope(services)?;
-    match play::start(services, &scope, options, "own UI") {
+    start_playback_in_scope(services, &scope, options)
+}
+
+fn start_playback_in_scope(
+    services: &Arc<Services>,
+    scope: &SessionScope,
+    options: &PlayOptions,
+) -> Result<PlayStarted, ApiResponse> {
+    match play::start(services, scope, options, "own UI") {
         Ok(prepared) => Ok(PlayStarted {
             started: true,
             item_id: Some(options.item_id.clone()),
@@ -272,7 +302,7 @@ fn start_playback(
             media_source: Some(prepared.media_source_name),
             start_ticks: Some(prepared.request.start_time_ticks.unwrap_or(0)),
         }),
-        Err(error) => Err(start_failure(services, &scope, &options.item_id, error)),
+        Err(error) => Err(start_failure(services, scope, &options.item_id, error)),
     }
 }
 
@@ -441,3 +471,6 @@ fn player_command(
     playback.control(command);
     Ok(PlayerCommandAccepted { accepted: true })
 }
+
+#[cfg(test)]
+mod tests;

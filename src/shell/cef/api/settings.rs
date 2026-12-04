@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use crate::library::libraries::LibraryRegistry;
 use crate::preferences::{
-    NextEpisode, StartupView, SubtitleMode, ViewingSettings, ViewingWrite, startup_view,
+    EpisodeOrder, NextEpisode, StartupView, SubtitleMode, ViewingSettings, ViewingWrite,
+    startup_view,
 };
 
 use super::catalog::still_signed_in;
@@ -364,6 +365,8 @@ pub(super) struct ViewingView {
     startup_destination: StartupView,
     remember_filters: bool,
     hide_watched: bool,
+    playback_episode_order: EpisodeOrder,
+    series_next_up_order: EpisodeOrder,
 }
 
 fn viewing_view(settings: ViewingSettings, registry: &LibraryRegistry) -> ViewingView {
@@ -383,6 +386,8 @@ fn viewing_view(settings: ViewingSettings, registry: &LibraryRegistry) -> Viewin
         startup_destination,
         remember_filters,
         hide_watched,
+        playback_episode_order,
+        series_next_up_order,
     } = settings;
     ViewingView {
         spoiler_protection,
@@ -400,6 +405,8 @@ fn viewing_view(settings: ViewingSettings, registry: &LibraryRegistry) -> Viewin
         startup_destination: startup_view(&startup_destination, registry),
         remember_filters,
         hide_watched,
+        playback_episode_order,
+        series_next_up_order,
     }
 }
 

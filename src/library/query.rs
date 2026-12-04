@@ -10,8 +10,11 @@ use super::{
     ProviderIds, TmdbCandidate, WatchFilter,
 };
 
+mod episodes;
 mod fast;
 mod sql;
+
+pub use episodes::{SeriesNextUp, resolve_series_next_up, series_sequential_target};
 
 use sql::{ItemSql, QueryPlan, fts_match_expression, natural_order, query_base};
 
@@ -530,70 +533,6 @@ impl Library {
         })?;
         ratings.sort_by(|left, right| natural_order(left, right));
         Ok(ratings)
-    }
-
-    pub fn first_episode(&self, series_id: &str) -> rusqlite::Result<Option<ItemSummary>> {
-        self.db.with_connection(|connection| {
-            let mut statement = connection.prepare(&format!(
-                "SELECT {SUMMARY_COLUMNS} FROM items i
-                 LEFT JOIN user_data u ON u.jellyfin_id = i.jellyfin_id
-                 LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id
-                 WHERE i.kind = 'Episode' AND i.series_id = ?1
-                 ORDER BY i.parent_index_number ASC NULLS LAST,
-                          i.index_number ASC NULLS LAST,
-                          i.sort_name COLLATE NOCASE ASC
-                 LIMIT 1"
-            ))?;
-            let mut rows = statement.query(params![series_id])?;
-            match rows.next()? {
-                Some(row) => Ok(Some(summary_row(row)?)),
-                None => Ok(None),
-            }
-        })
-    }
-
-    pub fn previous_episode(&self, item_id: &str) -> rusqlite::Result<Option<ItemSummary>> {
-        self.db.with_connection(|connection| {
-            let mut statement = connection.prepare(&format!(
-                "SELECT {SUMMARY_COLUMNS} FROM items i
-                 LEFT JOIN user_data u ON u.jellyfin_id = i.jellyfin_id
-                 LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id
-                 JOIN items current ON current.jellyfin_id = ?1
-                 WHERE i.kind = 'Episode'
-                   AND i.series_id = current.series_id
-                   AND (COALESCE(i.parent_index_number, 0), COALESCE(i.index_number, 0))
-                       < (COALESCE(current.parent_index_number, 0), COALESCE(current.index_number, 0))
-                 ORDER BY i.parent_index_number DESC, i.index_number DESC
-                 LIMIT 1"
-            ))?;
-            let mut rows = statement.query(params![item_id])?;
-            match rows.next()? {
-                Some(row) => Ok(Some(summary_row(row)?)),
-                None => Ok(None),
-            }
-        })
-    }
-
-    pub fn next_episode(&self, item_id: &str) -> rusqlite::Result<Option<ItemSummary>> {
-        self.db.with_connection(|connection| {
-            let mut statement = connection.prepare(&format!(
-                "SELECT {SUMMARY_COLUMNS} FROM items i
-                 LEFT JOIN user_data u ON u.jellyfin_id = i.jellyfin_id
-                 LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id
-                 JOIN items current ON current.jellyfin_id = ?1
-                 WHERE i.kind = 'Episode'
-                   AND i.series_id = current.series_id
-                   AND (COALESCE(i.parent_index_number, 0), COALESCE(i.index_number, 0))
-                       > (COALESCE(current.parent_index_number, 0), COALESCE(current.index_number, 0))
-                 ORDER BY i.parent_index_number ASC, i.index_number ASC
-                 LIMIT 1"
-            ))?;
-            let mut rows = statement.query(params![item_id])?;
-            match rows.next()? {
-                Some(row) => Ok(Some(summary_row(row)?)),
-                None => Ok(None),
-            }
-        })
     }
 }
 
