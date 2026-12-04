@@ -1,5 +1,5 @@
 import { useViewing } from "@/lib/viewing"
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type AnimationEvent, type ReactNode } from "react"
 import { matchPath, useLocation } from "react-router-dom"
 import { AppSidebar } from "@/components/AppSidebar"
 import { ArrivalsWatcher } from "@/components/living/ArrivalsWatcher"
@@ -10,8 +10,18 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useSidebarHover } from "@/hooks/use-sidebar-hover"
 import { usePlaybackEventsBridge } from "@/lib/playback-events"
+import {
+  IRIS_ENTER_MS,
+  IRIS_EXIT_MS,
+  IRIS_FALLBACK_BUFFER_MS,
+  finishIrisPhase,
+  initialIrisPhase,
+  nextIrisPhase,
+  type IrisPhase,
+} from "@/lib/playback-iris"
 import { usePlaybackKeys } from "@/lib/playback-keys"
 import { usePlayerState } from "@/lib/playback-queries"
+import { usePrefersReducedMotion } from "@/lib/reduced-motion"
 import { useSettings } from "@/lib/settings-queries"
 import { READER_ROUTE } from "@/reader/route"
 import { RouteScrollContext } from "@/lib/route-scroll"
@@ -44,7 +54,7 @@ export function RouteScrollViewport({ children }: { children: ReactNode }) {
   )
 }
 
-function IntegratedPlayerOverlay({ paused }: { paused: boolean }) {
+function IntegratedPlayerOverlay({ paused, irisPhase }: { paused: boolean; irisPhase: IrisPhase }) {
   const [pointerIdle, setPointerIdle] = useState(false)
   const [playerMenuOpen, setPlayerMenuOpen] = useState(false)
   const [pointerOverBar, setPointerOverBar] = useState(false)
@@ -103,7 +113,10 @@ function IntegratedPlayerOverlay({ paused }: { paused: boolean }) {
   }, [chromeVisible])
 
   return (
-    <main className="libmpv-overlay pointer-events-none flex h-full min-w-0 flex-col justify-between overflow-hidden">
+    <main
+      className="libmpv-overlay pointer-events-none flex h-full min-w-0 flex-col justify-between overflow-hidden"
+      data-iris-phase={irisPhase}
+    >
       <div
         className="libmpv-overlay-brand libmpv-overlay-chrome"
         data-visible={chromeVisible}
@@ -147,47 +160,101 @@ export function AppShell({ children }: { children: ReactNode }) {
   const player = usePlayerState()
   const viewing = useViewing()
   const cardPreviews = settings.data?.appearance.cardPreviews !== false
+  const systemReducedMotion = usePrefersReducedMotion()
+  const reducedMotion = systemReducedMotion || settings.data?.appearance.reducedMotion === true
   const integratedPlayback = Boolean(
     settings.data?.capabilities.integratedLibmpvOverlay &&
       player.data?.active &&
       player.data.nowPlaying?.kind === "video",
   )
+  const [irisPhase, setIrisPhase] = useState<IrisPhase>(() => initialIrisPhase(integratedPlayback))
+  const nextPhase = nextIrisPhase(irisPhase, integratedPlayback, reducedMotion)
+  if (nextPhase !== irisPhase) {
+    setIrisPhase(nextPhase)
+  }
+  const irisGenerationRef = useRef(0)
+  const libmpvActive = irisPhase !== "idle"
   usePlaybackEventsBridge()
   usePlaybackKeys()
 
   useLayoutEffect(() => {
-    document.documentElement.toggleAttribute("data-libmpv-playback", integratedPlayback)
+    document.documentElement.toggleAttribute("data-libmpv-playback", libmpvActive)
     return () => document.documentElement.removeAttribute("data-libmpv-playback")
-  }, [integratedPlayback])
+  }, [libmpvActive])
 
-  if (integratedPlayback) {
-    return <IntegratedPlayerOverlay paused={Boolean(player.data?.paused)} />
+  useEffect(() => {
+    const generation = ++irisGenerationRef.current
+    if (irisPhase !== "entering" && irisPhase !== "exiting") return
+    const durationMs =
+      (irisPhase === "entering" ? IRIS_ENTER_MS : IRIS_EXIT_MS) + IRIS_FALLBACK_BUFFER_MS
+    const timer = window.setTimeout(() => {
+      if (irisGenerationRef.current !== generation) return
+      setIrisPhase((current) => finishIrisPhase(current))
+    }, durationMs)
+    return () => window.clearTimeout(timer)
+  }, [irisPhase])
+
+  const handleIrisAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return
+    const expected =
+      irisPhase === "entering"
+        ? "playback-iris-enter"
+        : irisPhase === "exiting"
+          ? "playback-iris-exit"
+          : null
+    if (expected === null || event.animationName !== expected) return
+    irisGenerationRef.current += 1
+    setIrisPhase((current) => (current === irisPhase ? finishIrisPhase(current) : current))
   }
 
-  if (matchPath(READER_ROUTE, location.pathname)) {
+  if (matchPath(READER_ROUTE, location.pathname) && irisPhase === "idle") {
     return <main className="h-full min-h-0 bg-background">{children}</main>
   }
 
+  const showBrowseShell = irisPhase !== "active"
+  const showOverlay = irisPhase === "entering" || irisPhase === "active"
+  const irisTransitioning = irisPhase === "entering" || irisPhase === "exiting"
+
   return (
-    <SettingsDraftGuard>
-      <ArrivalsWatcher />
-      <SidebarProvider
-        open={sidebarOpen}
-        data-sidebar-overlay={sidebarShouldOverlayContent(location.pathname) || undefined}
-        className="app-experience h-full min-w-0 overflow-hidden"
-      >
-        <AppSidebar
-          onPointerEnter={onPointerEnter}
-          onPointerLeave={onPointerLeave}
-          onUserMenuOpenChange={setUserMenuIsOpen}
-        />
-        <SidebarInset className="isolate min-h-0 min-w-0 overflow-hidden">
-          <RouteScrollViewport>
-            <PreviewProvider enabled={cardPreviews} delay={viewing.data?.previewDelayMs}>{children}</PreviewProvider>
-          </RouteScrollViewport>
-          <PlayerBar />
-        </SidebarInset>
-      </SidebarProvider>
-    </SettingsDraftGuard>
+    <>
+      {showBrowseShell ? (
+        <div
+          className={
+            irisTransitioning
+              ? "playback-iris-shell pointer-events-none h-full min-h-0 min-w-0"
+              : "playback-iris-shell h-full min-h-0 min-w-0"
+          }
+          data-playback-iris={irisTransitioning ? irisPhase : undefined}
+          inert={irisTransitioning}
+          onAnimationEnd={handleIrisAnimationEnd}
+        >
+          <SettingsDraftGuard>
+            <ArrivalsWatcher />
+            <SidebarProvider
+              open={sidebarOpen}
+              data-sidebar-overlay={sidebarShouldOverlayContent(location.pathname) || undefined}
+              className="app-experience h-full min-w-0 overflow-hidden"
+            >
+              <AppSidebar
+                onPointerEnter={onPointerEnter}
+                onPointerLeave={onPointerLeave}
+                onUserMenuOpenChange={setUserMenuIsOpen}
+              />
+              <SidebarInset className="isolate min-h-0 min-w-0 overflow-hidden">
+                <RouteScrollViewport>
+                  <PreviewProvider enabled={cardPreviews} delay={viewing.data?.previewDelayMs}>
+                    {children}
+                  </PreviewProvider>
+                </RouteScrollViewport>
+                {irisPhase === "idle" ? <PlayerBar /> : null}
+              </SidebarInset>
+            </SidebarProvider>
+          </SettingsDraftGuard>
+        </div>
+      ) : null}
+      {showOverlay ? (
+        <IntegratedPlayerOverlay paused={Boolean(player.data?.paused)} irisPhase={irisPhase} />
+      ) : null}
+    </>
   )
 }
