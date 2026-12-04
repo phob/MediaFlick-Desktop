@@ -55,19 +55,26 @@ Install the plugin from its Jellyfin repository by following [flick.media/compan
 
 ## Settings & shortcuts
 
-Settings are divided into **Client** (this machine, available before sign-in), **Account** (per signed-in user), and **Integrations** (MediaFlick Companion and Letterboxd). Every settings page edits a draft with **Save**, **Discard**, and **Restore defaults** (**Undo changes** on Collections), and prompts before leaving unsaved changes.
+Settings are organized by user intent into four groups—**Watching**, **Interface**, **Integrations**, and **App**—across nine tabs. **Playback**, **Audio & Subtitles**, **Player & Controls**, **Appearance**, and **General** are available before sign-in so device-local settings stay editable (with inline sign-in guidance where account-scoped settings live), while **Home**, **Collections**, **MediaFlick Companion**, and **Letterboxd** require sign-in. Every settings page edits a draft with **Save**, **Discard**, and **Restore defaults** (**Undo changes** on Collections) scoped strictly to that tab's own settings, and prompts before leaving unsaved changes.
 
-**Account (Viewing, Home, Appearance, Collections):**
+**Watching (Playback, Audio & Subtitles, Player & Controls):**
 
-- **Spoiler protection & up-next.** Viewing hides unwatched episode thumbnails, names, and summaries behind a Reveal button, and conceals upcoming calendar episode titles conservatively. Next-episode playback can be off, a cancellable countdown, or automatic, with an optional episode limit for continuous playback (starting a title manually begins a new session, and explicit Next stays available).
-- **Languages & resume.** Set ordered audio and subtitle language codes, prefer tracks explicitly labeled original, choose subtitle rules, and pick a 0, 5, 10, or 30-second resume rewind. Valid per-title track choices take priority.
-- **Browsing & appearance.** Viewing sets text size, preset poster widths, startup page (Home, any library, Releases, or last browsing page), and remembered per-library filters (overridden by explicit filtered links). Appearance controls accent color, density, artwork and backdrop intensity, reduced motion, rating sources, and **Cards** hover previews with a live-previewed hover delay.
+- **Playback.** Sets default streaming quality, fullscreen or windowed startup, and per-type segment-skipping rules on this device. When signed in, also configures resume rewind (0, 5, 10, or 30 seconds), spoiler protection (hiding unwatched episode thumbnails, names, and summaries behind a Reveal button and concealing upcoming calendar episode titles conservatively), next-episode mode and countdown, continuous episode limits (starting a title manually begins a new session, and explicit Next stays available), and playback / Series Next Up episode order.
+- **Audio & Subtitles.** Configures device-level audio passthrough and, for the built-in player, subtitle size, outline, background, and vertical position with a live preview (changes take effect on the next playback; bitmap or authored styles may limit styling). When signed in, also configures ordered comma-separated audio and subtitle language codes, preferring tracks explicitly labeled original, and automatic subtitle rules; valid per-title track choices take priority.
+- **Player & Controls.** Picks between the **Built-in player** and **External mpv** (with a local executable path never sent to Jellyfin and a Windows installer). For the built-in player, tunes seek intervals and conflict-checked keyboard shortcuts for pause, mute, fullscreen, seeking, stop, subtitle visibility, and mark-watched-and-play-next (`W` by default; clearing a shortcut disables it, `Space` always pauses, and `Left` / `Right` always use your saved seek intervals). External mpv keeps its own subtitle styling and native bindings and shows only the mark-watched-and-play-next binding.
 
-**Client (Player, Playback, Application):**
+**Interface (Appearance, Home, Collections):**
 
-- **Built-in player controls.** Player sets subtitle size, outline, background, and vertical position with a live preview. Subtitle appearance takes effect on the next playback, though bitmap or authored styles may limit it. You can also tune seek intervals and record conflict-checked shortcuts for pause, mute, fullscreen, seeking, stop, subtitle visibility, and mark-watched-and-play-next (`W` by default). Clearing a shortcut disables it; `Space` always pauses, and `Left` and `Right` always use your saved seek intervals.
-- **External mpv controls.** External mpv keeps its own subtitle styling and native key bindings. Settings shows only the mark-watched-and-play-next binding, which marks a movie watched or marks an episode watched and starts the next available item.
-- **Playback & Application.** Playback holds default streaming quality and per-type segment-skipping rules. Application controls window close behavior, scrollbars, and log level.
+- **Appearance.** Controls native scrollbars (`Show scrollbars`, editable on this device even before sign-in) and, when signed in, accent color, density, text size, preset poster widths, card hover previews with a live-previewed hover delay, media info, MDBList rating sources, artwork and backdrop intensity, and reduced motion.
+- **Home & Collections (signed-in).** Arrange Home's billboard and shelves, and manage Movie Franchises, My Collections templates and public MDBList lists, custom posters, or Jellyfin collection mode.
+
+**Integrations (MediaFlick Companion, Letterboxd — signed-in):**
+
+- View Companion plugin compatibility and connected services, and link public Letterboxd profiles for movie-page ratings and reviews.
+
+**App (General):**
+
+- Sets display language, window close behavior, diagnostics log level, and local recovery notices on this device. When signed in, also sets startup destination (Home, any library, Releases, or last browsing page), remembered per-library filters (overridden by explicit filtered links), hiding watched titles by default, and deleting local account data.
 
 ## Install
 

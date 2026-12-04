@@ -520,7 +520,12 @@ export function Appearance() {
           <AccountSectionSignInNote description={t("settings.appearance.accountSection.signInNote")} />
         </Section>
       )}
-      <Section title={t("settings.appearance.artworkMotion.title")} description={t("settings.appearance.artworkMotion.description")}>
+      <Section
+        title={t("settings.appearance.artworkMotion.title")}
+        description={signedIn
+          ? t("settings.appearance.artworkMotion.description")
+          : t("settings.appearance.artworkMotion.signedOutDescription")}
+      >
         {signedIn && (
           <>
             <SettingsRow

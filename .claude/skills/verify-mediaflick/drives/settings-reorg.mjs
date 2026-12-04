@@ -68,11 +68,42 @@ export default async function settingsReorg(ctx) {
       actualOrder,
     )
 
+    const playbackSignedOutText = await ctx.app.evaluate(`document.querySelector("main")?.textContent ?? ""`)
+    record(
+      playbackSignedOutText.includes("Sign in to your Jellyfin server to configure resume rewind, episode progression, and spoiler protection."),
+      "Signed-out Playback shows inline sign-in guidance while keeping device controls enabled",
+    )
+
+    await ctx.press({ role: "link", name: "Audio & Subtitles", within: NAV })
+    await ctx.until(async () => (await ctx.pathname()) === "/settings/audio-subtitles", "Audio & Subtitles reachable while signed out")
+    await ctx.find({ role: "switch", name: "Audio passthrough" }, { timeout: 15000 })
+    const audioSignedOutText = await ctx.app.evaluate(`document.querySelector("main")?.textContent ?? ""`)
+    record(
+      audioSignedOutText.includes("Sign in to your Jellyfin server to configure preferred audio languages.")
+        && audioSignedOutText.includes("Sign in to your Jellyfin server to configure preferred subtitle languages and automatic subtitles."),
+      "Signed-out Audio & Subtitles shows inline sign-in guidance while keeping Audio passthrough enabled",
+    )
+
+    await ctx.press({ role: "link", name: "General", within: NAV })
+    await ctx.until(async () => (await ctx.pathname()) === "/settings/general", "General reachable while signed out")
+    await ctx.find({ role: "combobox", name: "Close behavior" }, { timeout: 15000 })
+    const generalSignedOutText = await ctx.app.evaluate(`document.querySelector("main")?.textContent ?? ""`)
+    record(
+      generalSignedOutText.includes("Sign in to your Jellyfin server to configure startup destination and library browsing defaults."),
+      "Signed-out General shows inline sign-in guidance while keeping device controls enabled",
+    )
+
     await ctx.press({ role: "link", name: "Appearance", within: NAV })
     await ctx.until(async () => (await ctx.pathname()) === "/settings/appearance", "Appearance reachable while signed out")
     await ctx.find({ role: "switch", name: "Show scrollbars" }, { timeout: 15000 })
     const hasSignInLock = await ctx.exists({ role: "heading", name: "Sign in required" })
+    const appearanceSignedOutText = await ctx.app.evaluate(`document.querySelector("main")?.textContent ?? ""`)
     record(!hasSignInLock, "Appearance does not lock out signed-out users with Sign in required")
+    record(
+      appearanceSignedOutText.includes("Control how scrollbars appear on this device.")
+        && !appearanceSignedOutText.includes("Lower artwork intensity"),
+      "Signed-out Appearance shows scrollbar-specific section description",
+    )
     await ctx.press({ role: "switch", name: "Show scrollbars" })
     await ctx.press({ role: "button", name: "Save" })
     await ctx.until(() => ctx.readConfig("settings.json")?.show_scrollbars === true, "settings.json records show_scrollbars while signed out")

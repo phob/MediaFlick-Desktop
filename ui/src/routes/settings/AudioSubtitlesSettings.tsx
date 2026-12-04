@@ -211,13 +211,19 @@ export default function AudioSubtitlesSettings() {
         >
           {viewingDraft && (
             <>
-              <SettingsRow controlId="settings-audio-languages" title={t("settings.viewing.audioLanguages")}>
+              <SettingsRow
+                controlId="settings-audio-languages"
+                title={t("settings.viewing.audioLanguages")}
+                description={t("settings.audioSubtitles.languageCodesHint")}
+              >
                 <div className="w-80 max-w-full space-y-2">
                   <Input
                     id="settings-audio-languages"
                     aria-label={t("settings.viewing.audioLanguages")}
                     aria-invalid={Boolean(languageValidation.audioLanguagesError)}
-                    aria-describedby={languageValidation.audioLanguagesError ? "settings-audio-languages-error" : undefined}
+                    aria-describedby={languageValidation.audioLanguagesError
+                      ? "settings-audio-languages-help settings-audio-languages-error"
+                      : "settings-audio-languages-help"}
                     value={audioText ?? ""}
                     onChange={(event) => setAudioText(event.target.value)}
                   />
@@ -271,13 +277,19 @@ export default function AudioSubtitlesSettings() {
         >
           {viewingDraft && (
             <>
-              <SettingsRow controlId="settings-subtitle-languages" title={t("settings.viewing.subtitleLanguages")}>
+              <SettingsRow
+                controlId="settings-subtitle-languages"
+                title={t("settings.viewing.subtitleLanguages")}
+                description={t("settings.audioSubtitles.languageCodesHint")}
+              >
                 <div className="w-80 max-w-full space-y-2">
                   <Input
                     id="settings-subtitle-languages"
                     aria-label={t("settings.viewing.subtitleLanguages")}
                     aria-invalid={Boolean(languageValidation.subtitleLanguagesError)}
-                    aria-describedby={languageValidation.subtitleLanguagesError ? "settings-subtitle-languages-error" : undefined}
+                    aria-describedby={languageValidation.subtitleLanguagesError
+                      ? "settings-subtitle-languages-help settings-subtitle-languages-error"
+                      : "settings-subtitle-languages-help"}
                     value={subtitleText ?? ""}
                     onChange={(event) => setSubtitleText(event.target.value)}
                   />
