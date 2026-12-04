@@ -554,34 +554,10 @@ fn next_month(timestamp: i64) -> i64 {
     } else {
         (year, month + 1)
     };
-    let day = day.min(days_in_month(next_year, next_month));
-    days_from_civil(next_year, next_month, day)
+    let day = day.min(crate::library::days_in_month(next_year, next_month).unwrap_or(30));
+    crate::library::days_from_civil(next_year, next_month, day)
         .saturating_mul(86_400)
         .saturating_add(seconds)
-}
-
-fn days_in_month(year: i64, month: i64) -> i64 {
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if year.rem_euclid(4) == 0
-            && (year.rem_euclid(100) != 0 || year.rem_euclid(400) == 0) =>
-        {
-            29
-        }
-        2 => 28,
-        _ => 30,
-    }
-}
-
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let adjusted_year = year - i64::from(month <= 2);
-    let era = adjusted_year.div_euclid(400);
-    let year_of_era = adjusted_year - era * 400;
-    let adjusted_month = month + if month > 2 { -3 } else { 9 };
-    let day_of_year = (153 * adjusted_month + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
 }
 
 #[cfg(test)]

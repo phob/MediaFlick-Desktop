@@ -1,6 +1,6 @@
 use rusqlite::{OptionalExtension, params};
 
-use crate::library::{ItemSummary, Library};
+use crate::library::{ItemSummary, Library, days_from_civil, days_in_month};
 use crate::preferences::EpisodeOrder;
 
 use super::{SUMMARY_COLUMNS, summary_row_at};
@@ -79,29 +79,6 @@ fn parse_digits(bytes: &[u8]) -> Option<u32> {
     Some(value)
 }
 
-fn is_leap_year(year: i64) -> bool {
-    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
-}
-
-fn days_in_month(year: i64, month: u32) -> Option<u32> {
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => Some(31),
-        4 | 6 | 9 | 11 => Some(30),
-        2 => Some(if is_leap_year(year) { 29 } else { 28 }),
-        _ => None,
-    }
-}
-
-fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
-    let adjusted_year = year - i64::from(month <= 2);
-    let era = adjusted_year.div_euclid(400);
-    let year_of_era = adjusted_year - era * 400;
-    let shifted_month = i64::from(month) + if month > 2 { -3 } else { 9 };
-    let day_of_year = (153 * shifted_month + 2) / 5 + i64::from(day) - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
-}
-
 fn parse_fractional_nanos(rest: &[u8]) -> Option<(u32, &[u8])> {
     let Some(after_dot) = rest.strip_prefix(b".") else {
         return Some((0, rest));
@@ -154,8 +131,8 @@ pub fn parse_rfc3339_nanos(raw: &str) -> Option<i128> {
         return None;
     }
     let year = i64::from(parse_digits(bytes.get(0..4)?)?);
-    let month = parse_digits(bytes.get(5..7)?)?;
-    let day = parse_digits(bytes.get(8..10)?)?;
+    let month = i64::from(parse_digits(bytes.get(5..7)?)?);
+    let day = i64::from(parse_digits(bytes.get(8..10)?)?);
     let max_day = days_in_month(year, month)?;
     if day == 0 || day > max_day {
         return None;

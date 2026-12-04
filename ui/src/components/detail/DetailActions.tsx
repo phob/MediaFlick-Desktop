@@ -98,9 +98,7 @@ export function DetailActions({
   const resumable = Boolean(target && target.positionTicks > 0)
   const remaining = target ? formatRemaining(target.positionTicks, target.runtimeTicks, i18n) : null
   const progress = target ? progressFraction(target) : 0
-  const secondaryTarget = secondaryPlayTarget && (!target || secondaryPlayTarget.id !== target.id)
-    ? secondaryPlayTarget
-    : null
+  const secondaryTarget = secondaryPlayTarget ?? null
   const hideSecondarySpoiler = useSpoilerProtection(secondaryTarget ?? undefined)
   const secondaryResumable = Boolean(secondaryTarget && secondaryTarget.positionTicks > 0)
   const secondaryCode = secondaryTarget && secondaryTarget.parentIndexNumber != null && secondaryTarget.indexNumber != null

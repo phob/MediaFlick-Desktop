@@ -55,7 +55,7 @@ test("renders secondary Next in order button when distinct from primary target a
   await waitFor(() => expect(play).toHaveBeenCalledWith("ep-2", true, undefined))
 })
 
-test("omits secondary button when target matches primary or is null", () => {
+test("omits secondary button when secondaryPlayTarget is null", () => {
   const series = itemDetail({ id: "series-1", kind: "Series", name: "Pioneer One" })
   const episode = itemSummary({
     id: "ep-2",
@@ -66,21 +66,7 @@ test("omits secondary button when target matches primary or is null", () => {
     played: true,
   })
 
-  const { rerender } = render(
-    <TestProviders client={queryClient}>
-      <ViewingContext value={DEFAULT_VIEWING}>
-        <DetailActions
-          item={series}
-          playTarget={episode}
-          playLabel="Play S1E2"
-          secondaryPlayTarget={episode}
-        />
-      </ViewingContext>
-    </TestProviders>,
-  )
-  expect(screen.queryByRole("button", { name: /Next in order/ })).toBeNull()
-
-  rerender(
+  render(
     <TestProviders client={queryClient}>
       <ViewingContext value={DEFAULT_VIEWING}>
         <DetailActions

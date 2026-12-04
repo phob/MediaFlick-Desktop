@@ -316,6 +316,8 @@ export default async function episodeOrder(ctx) {
         || (spoilerInspection.ariaLabel ?? "").includes(ep2.Name)),
     )
     expect(Boolean(spoilerInspection) && !leaked, `spoiler protection hides unwatched sequential episode title (${ep2.Name}) from button text, aria-label, and tooltip`)
+    await ctx.park()
+    await ctx.screenshot("06-series-detail-spoiler-protected")
   } finally {
     ctx.writeEvidence("episode-order.json", report)
   }

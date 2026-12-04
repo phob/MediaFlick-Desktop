@@ -4,7 +4,17 @@ use std::path::PathBuf;
 use proptest::prelude::*;
 use rusqlite::{Connection, params};
 
-use crate::library::catalog::{SET_LOCAL_PLAYED_SQL, UPSERT_ITEM_SQL, UPSERT_USER_DATA_SQL};
+use crate::library::catalog::{UPSERT_ITEM_SQL, UPSERT_USER_DATA_SQL};
+
+const V0_2_0_SET_LOCAL_PLAYED_SQL: &str =
+    "INSERT INTO user_data (jellyfin_id, played, play_count, playback_position_ticks, updated_at)
+     VALUES (?1, ?2, ?3, 0, ?4)
+     ON CONFLICT(jellyfin_id) DO UPDATE SET
+         played = excluded.played,
+         play_count = CASE WHEN excluded.played = 1
+             THEN max(user_data.play_count, 1) ELSE 0 END,
+         playback_position_ticks = 0,
+         updated_at = excluded.updated_at";
 
 use super::configure;
 use super::migrate::{FIRST_RELEASED_SCHEMA, SCHEMA_VERSION, migrate, user_version};
@@ -421,15 +431,12 @@ proptest! {
                     .expect("upsert user_data");
                 }
                 LegacyWriteOp::SetLocalPlayed { target_id, played } => {
-                    let last_played_date =
-                        played.then(|| crate::library::format_utc_timestamp(now));
                     conn.execute(
-                        SET_LOCAL_PLAYED_SQL,
+                        V0_2_0_SET_LOCAL_PLAYED_SQL,
                         params![
                             target_jellyfin_id(target_id),
                             i64::from(played),
                             i64::from(played),
-                            last_played_date,
                             now
                         ],
                     )
