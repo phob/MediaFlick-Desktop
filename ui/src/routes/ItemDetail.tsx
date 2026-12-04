@@ -146,6 +146,8 @@ function TitleItemPage({
 
   const seasons = seasonRailOrder(childItems.filter((child) => child.kind === "Season"))
   const nextUpItem = isSeries ? (nextUp.data?.item ?? null) : null
+  const sequentialNextItem = isSeries ? (nextUp.data?.sequentialNext ?? null) : null
+  const secondaryPlayTarget = sequentialNextItem && sequentialNextItem.id !== nextUpItem?.id ? sequentialNextItem : null
   const tmdbId = Number(item.providerIds.tmdb ?? "") || null
   const living = useLivingSeries(isSeries ? Number(item.providerIds.tvdb ?? "") || null : null, isSeries ? tmdbId : null)
   const livingSeries = living.data?.tracked ? living.data : null
@@ -215,6 +217,7 @@ function TitleItemPage({
           item={item}
           playTarget={playTarget}
           playLabel={playLabelFor(item, playTarget ?? null, i18n)}
+          secondaryPlayTarget={secondaryPlayTarget}
         />
       </DetailHero>
 

@@ -29,7 +29,7 @@ pub use model::{
     ItemRecord, ItemSummary, KindFilter, LibraryStats, ProviderIds, TitleDetail, TitleKind,
     UserDataRecord, resolve_playback_preference,
 };
-pub use query::Facet;
+pub use query::{Facet, SeriesNextUp, resolve_series_next_up, series_sequential_target};
 
 pub const EARLIEST_RELEASE_DECADE: i64 = 1900;
 
@@ -524,6 +524,16 @@ impl Library {
 
 pub(crate) fn now_unix() -> i64 {
     crate::app::clock::since_epoch().as_secs() as i64
+}
+
+pub(crate) fn format_utc_timestamp(unix_seconds: i64) -> String {
+    let days = unix_seconds.div_euclid(86_400);
+    let seconds = unix_seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    let hour = seconds / 3_600;
+    let minute = (seconds % 3_600) / 60;
+    let second = seconds % 60;
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
 pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {

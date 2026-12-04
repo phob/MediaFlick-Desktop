@@ -196,10 +196,19 @@ fn video_metadata(
         .and_then(|tag| cached_artwork_path(item_id, tag));
     let is_episode = summary.kind == "Episode";
     let (can_go_next, can_go_previous) = if is_episode {
+        let order = services.session.scope().map_or(
+            crate::preferences::EpisodeOrder::Sequential,
+            |scope| {
+                services
+                    .accounts
+                    .viewing(scope.account())
+                    .playback_episode_order
+            },
+        );
         (
             services
                 .library
-                .next_episode(item_id)
+                .next_episode_with_order(item_id, order)
                 .ok()
                 .flatten()
                 .is_some(),

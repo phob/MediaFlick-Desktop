@@ -14,6 +14,29 @@ pub enum NextEpisode {
     Auto,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub enum EpisodeOrder {
+    Sequential,
+    Unwatched,
+}
+
+const fn default_playback_episode_order() -> EpisodeOrder {
+    EpisodeOrder::Sequential
+}
+
+const fn is_default_playback_episode_order(order: &EpisodeOrder) -> bool {
+    matches!(order, EpisodeOrder::Sequential)
+}
+
+const fn default_series_next_up_order() -> EpisodeOrder {
+    EpisodeOrder::Unwatched
+}
+
+const fn is_default_series_next_up_order(order: &EpisodeOrder) -> bool {
+    matches!(order, EpisodeOrder::Unwatched)
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum SubtitleMode {
@@ -142,6 +165,16 @@ pub struct ViewingSettings {
     pub startup_destination: StartupDestination,
     pub remember_filters: bool,
     pub hide_watched: bool,
+    #[serde(
+        default = "default_playback_episode_order",
+        skip_serializing_if = "is_default_playback_episode_order"
+    )]
+    pub playback_episode_order: EpisodeOrder,
+    #[serde(
+        default = "default_series_next_up_order",
+        skip_serializing_if = "is_default_series_next_up_order"
+    )]
+    pub series_next_up_order: EpisodeOrder,
 }
 
 impl Default for ViewingSettings {
@@ -162,6 +195,8 @@ impl Default for ViewingSettings {
             startup_destination: StartupDestination::Home,
             remember_filters: true,
             hide_watched: false,
+            playback_episode_order: default_playback_episode_order(),
+            series_next_up_order: default_series_next_up_order(),
         }
     }
 }
@@ -305,7 +340,8 @@ impl PlayerComfort {
 #[cfg(test)]
 mod tests {
     use super::{
-        PlayerComfort, StartupDestination, StartupView, ViewingSettings, ViewingWrite, startup_view,
+        EpisodeOrder, PlayerComfort, StartupDestination, StartupView, ViewingSettings,
+        ViewingWrite, startup_view,
     };
     use crate::jellyfin::api::model::UserViewDto;
     use crate::library::libraries::{LibraryId, LibraryRegistry, MediaLibrary};
@@ -521,6 +557,44 @@ mod tests {
         assert!(
             !serde_json::from_str::<ViewingSettings>(r#"{"rememberFilters":false}"#)?
                 .remember_filters
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn episode_order_defaults_are_omitted_and_non_defaults_round_trip()
+    -> Result<(), serde_json::Error> {
+        let defaults = ViewingSettings::default();
+        assert_eq!(defaults.playback_episode_order, EpisodeOrder::Sequential);
+        assert_eq!(defaults.series_next_up_order, EpisodeOrder::Unwatched);
+        let serialized_defaults = serde_json::to_value(&defaults)?;
+        assert!(serialized_defaults.get("playbackEpisodeOrder").is_none());
+        assert!(serialized_defaults.get("seriesNextUpOrder").is_none());
+
+        let parsed_empty = serde_json::from_str::<ViewingSettings>("{}")?;
+        assert_eq!(
+            parsed_empty.playback_episode_order,
+            EpisodeOrder::Sequential
+        );
+        assert_eq!(parsed_empty.series_next_up_order, EpisodeOrder::Unwatched);
+
+        let custom = ViewingSettings {
+            playback_episode_order: EpisodeOrder::Unwatched,
+            series_next_up_order: EpisodeOrder::Sequential,
+            ..ViewingSettings::default()
+        };
+        let serialized_custom = serde_json::to_value(&custom)?;
+        assert_eq!(serialized_custom["playbackEpisodeOrder"], "unwatched");
+        assert_eq!(serialized_custom["seriesNextUpOrder"], "sequential");
+        let reparsed: ViewingSettings = serde_json::from_value(serialized_custom)?;
+        assert_eq!(reparsed, custom);
+
+        assert!(
+            serde_json::from_str::<ViewingSettings>(r#"{"playbackEpisodeOrder":"random"}"#)
+                .is_err()
+        );
+        assert!(
+            serde_json::from_str::<ViewingSettings>(r#"{"seriesNextUpOrder":"newest"}"#).is_err()
         );
         Ok(())
     }

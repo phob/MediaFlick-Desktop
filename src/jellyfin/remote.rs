@@ -6,7 +6,6 @@ use crate::app::services::Services;
 use crate::library::CatalogKind;
 use crate::playback::{AudioStart, NowPlaying, PlayerCommand, TICKS_PER_MILLISECOND};
 
-use super::api::items;
 use super::play::{self, PlayOptions};
 use super::session::SessionScope;
 
@@ -228,26 +227,10 @@ fn resolve_playable(
         None
     });
     match kind {
-        Some(CatalogKind::Series) => {
-            let next_up =
-                match items::fetch_next_up(scope.client(), scope.user_id(), Some(item_id), 1) {
-                    Ok(response) => response.items.into_iter().next().map(|item| item.id),
-                    Err(error) => {
-                        services.session.note_scoped_error(scope, &error);
-                        None
-                    }
-                };
-            let episode = match next_up {
-                Some(id) => Some(id),
-                None => services
-                    .library
-                    .first_episode(item_id)
-                    .ok()
-                    .flatten()
-                    .map(|episode| episode.id),
-            };
-            episode.map(|id| (id, true))
-        }
+        Some(CatalogKind::Series) => super::next_up::resolve_for_scope(services, scope, item_id)
+            .ok()
+            .and_then(|resolved| resolved.item)
+            .map(|episode| (episode.id, true)),
         Some(CatalogKind::Season) => services
             .library
             .children(item_id)
@@ -303,7 +286,11 @@ pub(crate) fn skip(services: &Arc<Services>, scope: &SessionScope, next: bool) {
         return;
     };
     let neighbor = if next {
-        services.library.next_episode(&current)
+        let order = services
+            .accounts
+            .viewing(scope.account())
+            .playback_episode_order;
+        services.library.next_episode_with_order(&current, order)
     } else {
         services.library.previous_episode(&current)
     };

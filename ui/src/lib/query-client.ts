@@ -314,3 +314,12 @@ export function invalidateLibrariesChanged(client: QueryClient) {
 export function invalidateLibraryMemberships(client: QueryClient) {
   void client.invalidateQueries({ queryKey: queryKeys.libraries, exact: true })
 }
+
+export function invalidateEpisodeOrderSurfaces(client: QueryClient) {
+  void client.invalidateQueries({
+    predicate: (query) => {
+      const [root, second, third] = query.queryKey
+      return (root === "item" && third === "nextup") || (root === "player" && second === "neighbors")
+    },
+  })
+}

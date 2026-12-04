@@ -421,9 +421,17 @@ proptest! {
                     .expect("upsert user_data");
                 }
                 LegacyWriteOp::SetLocalPlayed { target_id, played } => {
+                    let last_played_date =
+                        played.then(|| crate::library::format_utc_timestamp(now));
                     conn.execute(
                         SET_LOCAL_PLAYED_SQL,
-                        params![target_jellyfin_id(target_id), i64::from(played), i64::from(played), now],
+                        params![
+                            target_jellyfin_id(target_id),
+                            i64::from(played),
+                            i64::from(played),
+                            last_played_date,
+                            now
+                        ],
                     )
                     .expect("set local played");
                 }

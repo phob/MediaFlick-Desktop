@@ -150,8 +150,10 @@ struct TrailerSummary {
 }
 
 #[derive(Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct NextUpResponse {
     item: Option<ItemSummary>,
+    sequential_next: Option<ItemSummary>,
 }
 
 #[derive(Serialize, ts_rs::TS)]
@@ -550,29 +552,23 @@ fn file_name_of(path: &str) -> Option<&str> {
 
 fn next_up(services: &Arc<Services>, item_id: &str) -> Result<NextUpResponse, ApiResponse> {
     if cached_kind(services, item_id)? != Some(CatalogKind::Series) {
-        return Ok(NextUpResponse { item: None });
+        return Ok(NextUpResponse {
+            item: None,
+            sequential_next: None,
+        });
     }
-    let from_server = match services.session.scope() {
-        Ok(scope) => match services.session.fetch_current(&scope, |client, user_id| {
-            items::fetch_next_up(client, user_id, Some(item_id), 1)
-        }) {
-            Ok(response) => response.items.first().map(ItemSummary::from_dto),
-            Err(ApiError::AccountChanged) => return Err(stale_account_response()),
-            Err(error) => {
-                tracing::debug!(target: "app.api", "Next Up unavailable for {item_id}: {error}");
-                None
-            }
-        },
-        Err(_) => None,
-    };
-    let item = match from_server {
-        Some(item) => Some(item),
-        None => services
-            .library
-            .first_episode(item_id)
-            .map_err(|error| storage_failure(&error))?,
-    };
-    Ok(NextUpResponse { item })
+    match crate::jellyfin::next_up::resolve_for_services(services, item_id) {
+        Ok(resolved) => Ok(NextUpResponse {
+            item: resolved.item,
+            sequential_next: resolved.sequential_next,
+        }),
+        Err(crate::jellyfin::next_up::SeriesNextUpError::AccountChanged) => {
+            Err(stale_account_response())
+        }
+        Err(crate::jellyfin::next_up::SeriesNextUpError::Storage(error)) => {
+            Err(storage_failure(&error))
+        }
+    }
 }
 
 fn similar_items(services: &Arc<Services>, item_id: &str) -> Result<SimilarItems, ApiResponse> {
@@ -709,93 +705,4 @@ fn trickplay_for_source(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn trailer_ranges_are_bounded_and_malformed_ranges_fall_back() {
-        assert_eq!(
-            bounded_byte_range(None, TRAILER_CHUNK_SIZE),
-            "bytes=0-4194303"
-        );
-        assert_eq!(
-            bounded_byte_range(Some("bytes=100-"), TRAILER_CHUNK_SIZE),
-            "bytes=100-4194403"
-        );
-        assert_eq!(
-            bounded_byte_range(Some("bytes=100-9999999"), TRAILER_CHUNK_SIZE),
-            "bytes=100-4194403"
-        );
-        assert_eq!(
-            bounded_byte_range(Some("bytes=100-200"), TRAILER_CHUNK_SIZE),
-            "bytes=100-200"
-        );
-        assert_eq!(
-            bounded_byte_range(Some("bytes=-9999999"), TRAILER_CHUNK_SIZE),
-            "bytes=-4194304"
-        );
-        assert_eq!(
-            bounded_byte_range(Some("not-a-range"), TRAILER_CHUNK_SIZE),
-            "bytes=0-4194303"
-        );
-    }
-
-    #[test]
-    fn only_plain_youtube_trailers_become_privacy_enhanced_embeds() {
-        let embed = youtube_embed_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&feature=share")
-            .expect("plain watch URL");
-        assert!(
-            embed.starts_with("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?"),
-            "{embed}"
-        );
-        assert!(youtube_embed_url("https://youtu.be/dQw4w9WgXcQ").is_some());
-        assert!(youtube_embed_url("http://www.youtube.com/watch?v=dQw4w9WgXcQ").is_none());
-        assert!(youtube_embed_url("https://example.com/embed/dQw4w9WgXcQ").is_none());
-        assert!(youtube_embed_url("https://youtu.be/not-valid").is_none());
-    }
-
-    #[test]
-    fn media_source_paths_that_are_not_file_names_are_dropped() {
-        assert_eq!(file_name_of("6967c5ef-2daf-4951-9d03-38db9a7f5351"), None);
-        assert_eq!(file_name_of("/mnt/media/Movies/The Matrix (1999)"), None);
-        assert_eq!(file_name_of(""), None);
-    }
-
-    #[test]
-    fn select_trickplay_variant_picks_closest_valid_width_to_target() {
-        use crate::jellyfin::api::model::TrickplayInfoDto;
-        let mut by_width = std::collections::BTreeMap::new();
-        by_width.insert(
-            "320".to_string(),
-            TrickplayInfoDto {
-                width: 320,
-                height: 180,
-                tile_width: 10,
-                tile_height: 10,
-                thumbnail_count: 100,
-                interval: 10_000,
-            },
-        );
-        by_width.insert(
-            "640".to_string(),
-            TrickplayInfoDto {
-                width: 640,
-                height: 360,
-                tile_width: 5,
-                tile_height: 5,
-                thumbnail_count: 100,
-                interval: 10_000,
-            },
-        );
-        by_width.insert("0".to_string(), TrickplayInfoDto::default());
-        let picked = super::select_trickplay_variant(&by_width, 320).expect("valid variant");
-        assert_eq!(picked.width, 320);
-
-        let near = super::select_trickplay_variant(&by_width, 520).expect("640 closest");
-        assert_eq!(near.width, 640);
-
-        let empty =
-            std::collections::BTreeMap::from([("bad".to_string(), TrickplayInfoDto::default())]);
-        assert!(super::select_trickplay_variant(&empty, 320).is_none());
-    }
-}
+mod tests;

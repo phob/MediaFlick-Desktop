@@ -10,6 +10,7 @@ export const DEFAULT_VIEWING: ViewingSettings = {
   audioLanguages: [], subtitleLanguages: [], preferOriginalAudio: false, subtitleMode: "server",
   resumeRewindSeconds: 0, textScale: 100, posterSize: 168, previewDelayMs: 550,
   startupDestination: "home", rememberFilters: true, hideWatched: false,
+  playbackEpisodeOrder: "sequential", seriesNextUpOrder: "unwatched",
 }
 
 export function useViewing() {

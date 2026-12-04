@@ -1,6 +1,7 @@
 pub mod api;
 pub mod bridge;
 pub mod media_segments;
+pub mod next_up;
 pub mod play;
 pub mod playback_reporter;
 pub mod playstate_outbox;

@@ -11,8 +11,8 @@ mod shortcuts;
 mod v0_1_6;
 mod viewing;
 pub use viewing::{
-    NextEpisode, PlayerComfort, StartupView, SubtitleMode, ViewingSettings, ViewingWrite,
-    startup_view,
+    EpisodeOrder, NextEpisode, PlayerComfort, StartupView, SubtitleMode, ViewingSettings,
+    ViewingWrite, startup_view,
 };
 pub mod service;
 pub mod store;

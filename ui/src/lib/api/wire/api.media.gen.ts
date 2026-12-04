@@ -68,6 +68,7 @@ export type MediaStreamView = {
 
 export type NextUpResponse = {
   item: ItemSummary | null,
+  sequentialNext: ItemSummary | null,
 };
 
 export type PlaybackPreferenceSaved = {

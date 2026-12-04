@@ -7,7 +7,10 @@ use crate::jellyfin::session::Live;
 
 use super::model::{CatalogKind, is_synced_kind};
 use super::session_store::save_meta;
-use super::{ItemRecord, Library, LibraryChangeBatch, UserDataRecord, normalize_ids, now_unix};
+use super::{
+    ItemRecord, Library, LibraryChangeBatch, UserDataRecord, format_utc_timestamp, normalize_ids,
+    now_unix,
+};
 
 const MAX_EPISODE_SPAN: i64 = 50;
 
@@ -363,10 +366,12 @@ impl Library {
         item_id: &str,
         played: bool,
     ) -> rusqlite::Result<()> {
+        let now = now_unix();
+        let last_played_date = played.then(|| format_utc_timestamp(now));
         self.db.with_connection(|connection| {
             connection.execute(
                 SET_LOCAL_PLAYED_SQL,
-                params![item_id, played, i64::from(played), now_unix()],
+                params![item_id, played, i64::from(played), last_played_date, now],
             )?;
             Ok(())
         })
@@ -455,13 +460,15 @@ fn delete_items_from_transaction(
 }
 
 pub(crate) const SET_LOCAL_PLAYED_SQL: &str =
-    "INSERT INTO user_data (jellyfin_id, played, play_count, playback_position_ticks, updated_at)
-     VALUES (?1, ?2, ?3, 0, ?4)
+    "INSERT INTO user_data (jellyfin_id, played, play_count, playback_position_ticks, last_played_date, updated_at)
+     VALUES (?1, ?2, ?3, 0, ?4, ?5)
      ON CONFLICT(jellyfin_id) DO UPDATE SET
          played = excluded.played,
          play_count = CASE WHEN excluded.played = 1
              THEN max(user_data.play_count, 1) ELSE 0 END,
          playback_position_ticks = 0,
+         last_played_date = CASE WHEN excluded.played = 1
+             THEN excluded.last_played_date ELSE user_data.last_played_date END,
          updated_at = excluded.updated_at";
 
 pub(crate) const UPSERT_USER_DATA_SQL: &str =

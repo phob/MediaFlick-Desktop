@@ -1,4 +1,4 @@
-import { Check, Heart, Play, RotateCcw } from "lucide-react"
+import { Check, Heart, Play, RotateCcw, SkipForward } from "lucide-react"
 import { toast } from "sonner"
 import { ExternalLinksMenu } from "@/components/detail/ExternalLinksMenu"
 import { RequestSeasonsButton } from "@/components/seerr/RequestSeasonsButton"
@@ -15,6 +15,7 @@ import {
   progressFraction,
   qualityLabel,
   type ItemDetail,
+  type ItemSummary,
 } from "@/lib/api"
 import { formatRemaining } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
@@ -22,6 +23,7 @@ import { setQualityOverride, useQualityOverride } from "@/lib/playback-quality"
 import { useOpenExternal, useSetFavorite, useSetPlayed } from "@/lib/item-queries"
 import { usePlay } from "@/lib/playback-queries"
 import { useSettings } from "@/lib/settings-queries"
+import { useSpoilerProtection } from "@/lib/viewing"
 
 const FROM_SETTINGS = "__settings__"
 
@@ -77,10 +79,12 @@ export function DetailActions({
   item,
   playTarget,
   playLabel,
+  secondaryPlayTarget,
 }: {
   item: ItemDetail
   playTarget?: { id: string; positionTicks: number; runtimeTicks: number | null } | null
   playLabel?: string
+  secondaryPlayTarget?: ItemSummary | null
 }) {
   const i18n = useI18n()
   const { t } = i18n
@@ -94,6 +98,20 @@ export function DetailActions({
   const resumable = Boolean(target && target.positionTicks > 0)
   const remaining = target ? formatRemaining(target.positionTicks, target.runtimeTicks, i18n) : null
   const progress = target ? progressFraction(target) : 0
+  const secondaryTarget = secondaryPlayTarget && (!target || secondaryPlayTarget.id !== target.id)
+    ? secondaryPlayTarget
+    : null
+  const hideSecondarySpoiler = useSpoilerProtection(secondaryTarget ?? undefined)
+  const secondaryResumable = Boolean(secondaryTarget && secondaryTarget.positionTicks > 0)
+  const secondaryCode = secondaryTarget && secondaryTarget.parentIndexNumber != null && secondaryTarget.indexNumber != null
+    ? `S${secondaryTarget.parentIndexNumber}E${secondaryTarget.indexNumber}`
+    : null
+  const secondaryLabel = secondaryCode
+    ? t("detail.nextInOrderEpisode", { code: secondaryCode })
+    : t("detail.nextInOrder")
+  const secondaryTitle = secondaryTarget && !hideSecondarySpoiler
+    ? [secondaryCode, secondaryTarget.name].filter(Boolean).join(" · ") || undefined
+    : undefined
 
   return (
     <div className="flex flex-col gap-3">
@@ -130,6 +148,19 @@ export function DetailActions({
           >
             <RotateCcw className="size-4" />
             {t("detail.fromStart")}
+          </Button>
+        )}
+        {secondaryTarget && (
+          <Button
+            variant="secondary"
+            size="lg"
+            className="hover:text-primary"
+            title={secondaryTitle}
+            disabled={play.isPending}
+            onClick={() => play.mutate({ id: secondaryTarget.id, resume: secondaryResumable, quality })}
+          >
+            <SkipForward className="size-4" />
+            {secondaryLabel}
           </Button>
         )}
         <Button
