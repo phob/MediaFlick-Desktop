@@ -116,7 +116,7 @@ wayland-client = "0.31"
 wayland-server = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "server", "staging", "unstable"] }
 xkbcommon-dl = "0.4"
-zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+zbus = { version = "6", default-features = false, features = ["default-rt", "service"] }
 
 [profile.release]
 opt-level = 3
