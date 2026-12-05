@@ -340,12 +340,23 @@ fn cancel_and_join(
     done: &Receiver<()>,
 ) {
     if let Some(closer) = closer {
-        while matches!(
-            done.recv_timeout(Duration::from_millis(10)),
-            Err(mpsc::RecvTimeoutError::Timeout)
-        ) {
-            closer.close();
-        }
+        cancel_until_done(thread, done, || closer.close());
+    } else {
+        let _ = thread.join();
+    }
+}
+
+fn cancel_until_done(
+    thread: thread::JoinHandle<()>,
+    done: &Receiver<()>,
+    mut cancel: impl FnMut(),
+) {
+    cancel();
+    while matches!(
+        done.recv_timeout(Duration::from_millis(10)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ) {
+        cancel();
     }
     let _ = thread.join();
 }

@@ -786,6 +786,7 @@ mod tests {
 
     #[test]
     fn a_request_without_a_body_takes_the_endpoint_defaults() {
+        let _guard = crate::jellyfin::playback_reporter::playstate_test_lock();
         let fixture = TestServices::signed_out();
         let response = send(&fixture, &post("/api/auth/logout", b""));
         assert_eq!(response.status, 200, "{}", error_of(&response));

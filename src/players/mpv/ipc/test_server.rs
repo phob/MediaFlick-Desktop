@@ -108,7 +108,6 @@ impl FakeMpv {
             }
             drop(listener);
             let _ = accept_done_tx.send(());
-            drop(accept_done_tx);
             for handle in command_threads {
                 let _ = handle.join();
             }

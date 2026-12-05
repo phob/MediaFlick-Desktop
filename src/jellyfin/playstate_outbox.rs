@@ -333,6 +333,11 @@ impl PlaystateOutbox {
     }
 
     pub fn wake_account(&self, account: &AccountKey) {
+        {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.paused_generations.remove(account);
+            state.wake_seq = state.wake_seq.saturating_add(1);
+        }
         let _ = self.library.with_connection(|connection| {
             connection.execute(
                 "UPDATE playstate_outbox SET next_retry_at = 0
@@ -340,11 +345,6 @@ impl PlaystateOutbox {
                 params![account.server_id(), account.user_id()],
             )
         });
-        {
-            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-            state.paused_generations.remove(account);
-            state.wake_seq = state.wake_seq.saturating_add(1);
-        }
         self.cvar.notify_all();
     }
 
