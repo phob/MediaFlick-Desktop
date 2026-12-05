@@ -102,10 +102,10 @@ fn configure_controls(
     >::new(move |_sender, args| {
         if let Some(args) = args.as_ref()
             && let Ok(ts) = args.RequestedPlaybackPosition()
-            && ts.Duration >= 0
+            && ts.duration >= 0
         {
             seek_handler(OsMediaAction::SetPositionMs(
-                (ts.Duration as f64) / 10_000.0,
+                (ts.duration as f64) / 10_000.0,
             ));
         }
         Ok(())
@@ -198,18 +198,18 @@ fn apply_state(
     apply_metadata_updater(controls, state.metadata.as_ref(), last_meta);
 
     if let Ok(timeline) = SystemMediaTransportControlsTimelineProperties::new() {
-        let _ = timeline.SetStartTime(TimeSpan { Duration: 0 });
-        let _ = timeline.SetMinSeekTime(TimeSpan { Duration: 0 });
+        let _ = timeline.SetStartTime(TimeSpan { duration: 0 });
+        let _ = timeline.SetMinSeekTime(TimeSpan { duration: 0 });
         let dur_100ns = state.duration_us.max(0).saturating_mul(10);
         let pos_100ns = state.position_us.max(0).saturating_mul(10);
         let _ = timeline.SetEndTime(TimeSpan {
-            Duration: dur_100ns,
+            duration: dur_100ns,
         });
         let _ = timeline.SetMaxSeekTime(TimeSpan {
-            Duration: dur_100ns,
+            duration: dur_100ns,
         });
         let _ = timeline.SetPosition(TimeSpan {
-            Duration: pos_100ns,
+            duration: pos_100ns,
         });
         let _ = controls.UpdateTimelineProperties(&timeline);
     }
