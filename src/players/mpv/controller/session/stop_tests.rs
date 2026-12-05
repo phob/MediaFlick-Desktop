@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::jellyfin::playback_reporter::{
-    PlaybackReporter, flush_playstate_reports, read_test_http_request,
+    PlaybackReporter, flush_playstate_reports, playstate_test_lock, read_test_http_request,
 };
 use crate::playback::{BackendEvent, HttpHeader, NativeWindowHandle, PlaybackRequest, StopReason};
 use crate::players::mpv::ipc::MpvEvent;
@@ -152,6 +152,7 @@ fn active_controller(
 
 #[test]
 fn stop_sync_queues_stopped_report_sends_mpv_stop_and_ignores_later_end_file() {
+    let _guard = playstate_test_lock();
     for runtime_kind in [MpvRuntimeKind::External, MpvRuntimeKind::Library] {
         let capture = PlaystateCapture::start();
         let stop_commands = Arc::new(AtomicUsize::new(0));
@@ -246,6 +247,7 @@ fn stop_sync_when_idle_acknowledges_without_starting_mpv() {
 
 #[test]
 fn stop_sync_queues_stopped_report_and_arms_pending_stop_when_libmpv_ipc_is_disconnected() {
+    let _guard = playstate_test_lock();
     let capture = PlaystateCapture::start();
     let (mut state, stopped, _event_rx) =
         active_controller(MpvRuntimeKind::Library, &capture.url, None);
@@ -264,6 +266,7 @@ fn stop_sync_queues_stopped_report_and_arms_pending_stop_when_libmpv_ipc_is_disc
 
 #[test]
 fn stop_sync_stops_external_runtime_when_ipc_writer_is_missing() {
+    let _guard = playstate_test_lock();
     let capture = PlaystateCapture::start();
     let (mut state, stopped, _event_rx) =
         active_controller(MpvRuntimeKind::External, &capture.url, None);
@@ -283,6 +286,7 @@ fn stop_sync_stops_external_runtime_when_ipc_writer_is_missing() {
 
 #[test]
 fn stop_sync_bounds_hung_libmpv_ipc_and_still_queues_stopped_report() {
+    let _guard = playstate_test_lock();
     let capture = PlaystateCapture::start();
     let stall_stop = Arc::new(AtomicBool::new(true));
     let stall_for_mpv = Arc::clone(&stall_stop);
@@ -327,6 +331,7 @@ fn stop_sync_bounds_hung_libmpv_ipc_and_still_queues_stopped_report() {
 
 #[test]
 fn apply_audio_passthrough_skips_external_mpv_and_configures_libmpv() {
+    let _guard = playstate_test_lock();
     let capture = PlaystateCapture::start();
     let seen = Arc::new(Mutex::new(Vec::<Value>::new()));
     let seen_cb = Arc::clone(&seen);
@@ -360,6 +365,7 @@ fn apply_audio_passthrough_skips_external_mpv_and_configures_libmpv() {
     } else {
         fake.stop();
     }
+    assert!(flush_playstate_reports(Duration::from_secs(2)));
 
     let spdif_values: Vec<String> = {
         let commands = seen.lock().expect("lock");

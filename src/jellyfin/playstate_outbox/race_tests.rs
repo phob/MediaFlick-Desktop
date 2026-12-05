@@ -12,6 +12,7 @@ use super::tests::{SECRET_TOKEN, TempDbDir, entry, row_count};
 use super::{OutboxKind, OutboxRow, PlaystateOutbox};
 use crate::app::services::ShellBridge;
 use crate::jellyfin::api::ApiError;
+use crate::jellyfin::playback_reporter::playstate_test_lock;
 use crate::jellyfin::session::Session;
 use crate::library::{Library, StoredCredentials};
 use crate::preferences::AccountKey;
@@ -103,6 +104,7 @@ fn accept_within(listener: &TcpListener, deadline: Instant) -> Option<std::net::
 
 #[test]
 fn in_flight_progress_ack_never_deletes_stopped_report() {
+    let _guard = playstate_test_lock();
     let tmp = TempDbDir::new("inflight-stop");
     let library = Arc::new(Library::open(&tmp.db_path()).expect("open"));
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -285,6 +287,7 @@ fn enqueue_start_and_progress_survive_concurrent_wal_writes() {
 
 #[test]
 fn late_playback_stop_after_account_deletion_never_enqueues_outbox_row() {
+    let _guard = playstate_test_lock();
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let server_url = format!("http://{}", listener.local_addr().expect("addr"));
     drop(listener);
@@ -446,6 +449,7 @@ impl Drop for MockAuthPlaystateServer {
 
 #[test]
 fn token_expiry_preserves_stopped_report_and_drains_after_reauth() {
+    let _guard = playstate_test_lock();
     let mut server = MockAuthPlaystateServer::start(None);
     let env = crate::app::services::test_support::TestServices::signed_in(&server.url);
     let old_scope = env.services.session.scope().expect("scope");
@@ -511,6 +515,7 @@ fn token_expiry_preserves_stopped_report_and_drains_after_reauth() {
 
 #[test]
 fn stale_401_from_old_token_does_not_pause_outbox_after_reauth() {
+    let _guard = playstate_test_lock();
     let (in_flight_tx, in_flight_rx) = std::sync::mpsc::channel();
     let gate = Arc::new((Mutex::new(false), Condvar::new()));
     let mut server = MockAuthPlaystateServer::start(Some((in_flight_tx, Arc::clone(&gate))));
@@ -559,6 +564,7 @@ fn stale_401_from_old_token_does_not_pause_outbox_after_reauth() {
 
 #[test]
 fn current_token_401_expires_session_while_403_does_not() {
+    let _guard = playstate_test_lock();
     let mut server = MockAuthPlaystateServer::start(None);
     let env = crate::app::services::test_support::TestServices::signed_in(&server.url);
     let scope = env.services.session.scope().expect("scope");
@@ -594,6 +600,7 @@ fn current_token_401_expires_session_while_403_does_not() {
 
 #[test]
 fn startup_with_pending_deletion_never_replays_queued_playstate() {
+    let _guard = playstate_test_lock();
     let mut server = MockAuthPlaystateServer::start(None);
     let tmp = TempDbDir::new("startup-pending-del");
     let library = Arc::new(Library::open(&tmp.db_path()).expect("open"));

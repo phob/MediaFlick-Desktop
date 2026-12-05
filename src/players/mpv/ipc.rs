@@ -119,6 +119,31 @@ impl StreamCloser {
     }
 }
 
+#[cfg(target_os = "windows")]
+struct StreamCloser(Arc<std::fs::File>);
+
+#[cfg(target_os = "windows")]
+impl StreamCloser {
+    fn close(&self) {
+        use std::os::windows::io::AsRawHandle;
+
+        // SAFETY: `self.0` holds an `Arc<std::fs::File>`, keeping the handle
+        // live for the call; a null OVERLAPPED cancels all pending
+        // synchronous I/O on this handle.
+        let _ = unsafe {
+            windows_sys::Win32::System::IO::CancelIoEx(self.0.as_raw_handle(), std::ptr::null())
+        };
+    }
+}
+
+struct DoneGuard(Sender<()>);
+
+impl Drop for DoneGuard {
+    fn drop(&mut self) {
+        let _ = self.0.send(());
+    }
+}
+
 pub(super) struct IpcWorker {
     path: String,
     command_tx: Sender<IpcCommand>,
@@ -126,10 +151,10 @@ pub(super) struct IpcWorker {
     writer_thread: thread::JoinHandle<()>,
     writer_alive: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
-    #[cfg(all(unix, not(target_os = "windows")))]
     reader_closer: Option<StreamCloser>,
-    #[cfg(all(unix, not(target_os = "windows")))]
     writer_closer: Option<StreamCloser>,
+    reader_done: Receiver<()>,
+    writer_done: Receiver<()>,
 }
 
 type IpcCommand = (Value, Duration, Sender<Result<Value, IpcCommandFailure>>);
@@ -186,11 +211,15 @@ impl IpcWorker {
         write_observe_commands(&mut reader)?;
         #[cfg(all(unix, not(target_os = "windows")))]
         let reader_closer = reader.try_clone().ok().map(StreamCloser);
+        #[cfg(target_os = "windows")]
+        let reader_closer = Some(reader.closer());
         tracing::trace!(target: "mpv.ipc", ipc_path = path, "connecting mpv IPC command writer");
         let command_stream =
             connect_ipc_for_commands_with_timeout(path, IPC_COMMAND_CONNECT_TIMEOUT)?;
         #[cfg(all(unix, not(target_os = "windows")))]
         let writer_closer = command_stream.try_clone().ok().map(StreamCloser);
+        #[cfg(target_os = "windows")]
+        let writer_closer = Some(command_stream.closer());
         let writer_alive = Arc::new(AtomicBool::new(true));
         let stop = Arc::new(AtomicBool::new(false));
         let writer = IpcCommandWriter {
@@ -199,13 +228,21 @@ impl IpcWorker {
         };
         let (event_tx, event_rx) = mpsc::channel();
         let (command_tx, command_rx) = mpsc::channel();
+        let (reader_done_tx, reader_done) = mpsc::channel();
+        let (writer_done_tx, writer_done) = mpsc::channel();
         let reader_stop = Arc::clone(&stop);
         let reader_thread = thread::Builder::new()
             .name("mpv-ipc-events".to_string())
-            .spawn(move || read_events(&reader, &event_tx, &reader_stop))?;
+            .spawn(move || {
+                let _done = DoneGuard(reader_done_tx);
+                read_events(&reader, &event_tx, &reader_stop);
+            })?;
         let writer_thread = thread::Builder::new()
             .name("mpv-ipc-commands".to_string())
-            .spawn(move || writer.write_commands(&command_rx))?;
+            .spawn(move || {
+                let _done = DoneGuard(writer_done_tx);
+                writer.write_commands(&command_rx);
+            })?;
         Ok((
             Self {
                 path: path.to_string(),
@@ -214,10 +251,10 @@ impl IpcWorker {
                 writer_thread,
                 writer_alive,
                 stop,
-                #[cfg(all(unix, not(target_os = "windows")))]
                 reader_closer,
-                #[cfg(all(unix, not(target_os = "windows")))]
                 writer_closer,
+                reader_done,
+                writer_done,
             },
             event_rx,
         ))
@@ -260,75 +297,76 @@ impl IpcWorker {
         }
     }
 
-    pub(super) fn disconnect(self) {
+    fn stop_workers(self) {
         let Self {
-            path,
+            path: _,
             command_tx,
             reader_thread,
             writer_thread,
             writer_alive,
             stop,
-            #[cfg(all(unix, not(target_os = "windows")))]
             reader_closer,
-            #[cfg(all(unix, not(target_os = "windows")))]
             writer_closer,
+            reader_done,
+            writer_done,
         } = self;
-        tracing::trace!(target: "mpv.ipc", ipc_path = %path, "disconnecting mpv IPC worker");
         stop.store(true, Ordering::SeqCst);
         writer_alive.store(false, Ordering::SeqCst);
         drop(command_tx);
-        #[cfg(all(unix, not(target_os = "windows")))]
-        {
-            if let Some(closer) = reader_closer {
-                closer.close();
-            }
-            if let Some(closer) = writer_closer {
-                closer.close();
-            }
-            let _ = writer_thread.join();
-            let _ = reader_thread.join();
+        if let Some(closer) = reader_closer.as_ref() {
+            closer.close();
         }
-        #[cfg(target_os = "windows")]
-        {
-            drop(writer_thread);
-            drop(reader_thread);
+        if let Some(closer) = writer_closer.as_ref() {
+            closer.close();
         }
+        cancel_and_join(writer_thread, writer_closer.as_ref(), &writer_done);
+        cancel_and_join(reader_thread, reader_closer.as_ref(), &reader_done);
+    }
+
+    pub(super) fn disconnect(self) {
+        tracing::trace!(target: "mpv.ipc", ipc_path = %self.path, "disconnecting mpv IPC worker");
+        self.stop_workers();
     }
 
     pub(super) fn shutdown(self) {
-        let Self {
-            path,
-            command_tx,
-            reader_thread,
-            writer_thread,
-            writer_alive,
-            stop,
-            #[cfg(all(unix, not(target_os = "windows")))]
-            reader_closer,
-            #[cfg(all(unix, not(target_os = "windows")))]
-            writer_closer,
-        } = self;
-        tracing::trace!(target: "mpv.ipc", ipc_path = %path, "joining mpv IPC reader thread");
-        stop.store(true, Ordering::SeqCst);
-        writer_alive.store(false, Ordering::SeqCst);
-        drop(command_tx);
-        #[cfg(all(unix, not(target_os = "windows")))]
-        {
-            if let Some(closer) = reader_closer {
-                closer.close();
-            }
-            if let Some(closer) = writer_closer {
-                closer.close();
-            }
-        }
-        let _ = writer_thread.join();
-        let _ = reader_thread.join();
+        tracing::trace!(target: "mpv.ipc", ipc_path = %self.path, "joining mpv IPC reader thread");
+        self.stop_workers();
     }
+}
+
+fn cancel_and_join(
+    thread: thread::JoinHandle<()>,
+    closer: Option<&StreamCloser>,
+    done: &Receiver<()>,
+) {
+    if let Some(closer) = closer {
+        cancel_until_done(thread, done, || closer.close());
+    } else {
+        let _ = thread.join();
+    }
+}
+
+fn cancel_until_done(
+    thread: thread::JoinHandle<()>,
+    done: &Receiver<()>,
+    mut cancel: impl FnMut(),
+) {
+    cancel();
+    while matches!(
+        done.recv_timeout(Duration::from_millis(10)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ) {
+        cancel();
+    }
+    let _ = thread.join();
 }
 
 impl IpcCommandWriter {
     fn write_commands(mut self, rx: &Receiver<IpcCommand>) {
         while let Ok((command, timeout, ack)) = rx.recv() {
+            if !self.alive.load(Ordering::SeqCst) {
+                break;
+            }
             tracing::trace!(
                 target: "mpv.ipc",
                 command = %logger::mpv_command_summary(&command),
@@ -376,6 +414,12 @@ impl IpcCommandWriter {
 
         let mut line = String::new();
         loop {
+            if !self.alive.load(Ordering::SeqCst) {
+                return Err(IpcCommandFailure::Transport(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    "mpv IPC writer stopped",
+                )));
+            }
             line.clear();
             match self.stream.read_line(&mut line) {
                 Ok(0) => {
@@ -656,7 +700,43 @@ pub(super) fn start_ipc_worker(
 }
 
 #[cfg(target_os = "windows")]
-type IpcConnection = std::fs::File;
+struct IpcConnection(Arc<std::fs::File>);
+
+#[cfg(target_os = "windows")]
+impl IpcConnection {
+    fn new(file: std::fs::File) -> Self {
+        Self(Arc::new(file))
+    }
+
+    fn closer(&self) -> StreamCloser {
+        StreamCloser(Arc::clone(&self.0))
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl io::Read for IpcConnection {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        io::Read::read(&mut &*self.0, buf)
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl io::Read for &IpcConnection {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        io::Read::read(&mut &*self.0, buf)
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl io::Write for IpcConnection {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        io::Write::write(&mut &*self.0, buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        io::Write::flush(&mut &*self.0)
+    }
+}
 
 #[cfg(target_os = "windows")]
 fn connect_ipc(path: &str) -> io::Result<IpcConnection> {
@@ -664,6 +744,7 @@ fn connect_ipc(path: &str) -> io::Result<IpcConnection> {
         .read(true)
         .write(true)
         .open(path)
+        .map(IpcConnection::new)
 }
 
 #[cfg(target_os = "windows")]
@@ -672,6 +753,7 @@ fn connect_ipc_for_commands(path: &str) -> io::Result<IpcConnection> {
         .read(true)
         .write(true)
         .open(path)
+        .map(IpcConnection::new)
 }
 
 #[cfg(target_os = "windows")]

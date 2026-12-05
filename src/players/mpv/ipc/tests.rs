@@ -116,6 +116,154 @@ fn disconnect_returns_promptly_while_server_keeps_streams_open() {
     fake.stop();
 }
 
+#[test]
+fn shutdown_returns_promptly_while_server_keeps_streams_open() {
+    let fake = FakeMpv::start(|command| {
+        vec![json!({ "request_id": command["request_id"].clone(), "error": "success" })]
+    });
+    let (worker, events) = fake.connect();
+    let ready = worker.send_with_timeout(
+        json!({ "command": ["get_property", "pause"], "request_id": 1 }),
+        Duration::from_secs(5),
+    );
+    assert!(ready.is_ok(), "command connection not ready: {ready:?}");
+    fake.send_event(&json!({ "event": "file-loaded" }));
+    let event = events
+        .recv_timeout(Duration::from_secs(5))
+        .expect("event through the reader connection");
+    assert_eq!(event.name, "file-loaded");
+
+    let started = std::time::Instant::now();
+    worker.shutdown();
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "shutdown blocked for {:?}",
+        started.elapsed()
+    );
+    let recv_after = events.try_recv();
+    assert!(
+        matches!(recv_after, Err(std::sync::mpsc::TryRecvError::Disconnected)),
+        "expected reader channel disconnected after shutdown, got {recv_after:?}"
+    );
+    fake.stop();
+}
+
+#[test]
+fn disconnect_stops_reader_thread_while_server_keeps_streams_open() {
+    let fake = FakeMpv::start(|command| {
+        vec![json!({ "request_id": command["request_id"].clone(), "error": "success" })]
+    });
+    let (worker, events) = fake.connect();
+    let ready = worker.send_with_timeout(
+        json!({ "command": ["get_property", "pause"], "request_id": 1 }),
+        Duration::from_secs(5),
+    );
+    assert!(ready.is_ok(), "command connection not ready: {ready:?}");
+    fake.send_event(&json!({ "event": "file-loaded" }));
+    let event = events
+        .recv_timeout(Duration::from_secs(5))
+        .expect("event through the reader connection");
+    assert_eq!(event.name, "file-loaded");
+
+    let started = std::time::Instant::now();
+    worker.disconnect();
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "disconnect blocked for {:?}",
+        started.elapsed()
+    );
+    let recv_after = events.try_recv();
+    assert!(
+        matches!(recv_after, Err(std::sync::mpsc::TryRecvError::Disconnected)),
+        "expected reader channel disconnected after disconnect, got {recv_after:?}"
+    );
+    fake.stop();
+}
+
+#[test]
+fn cancel_until_done_retries_when_first_cancel_precedes_blocking_io() {
+    use std::sync::{Arc, Condvar, Mutex, mpsc};
+
+    struct CancelState {
+        in_blocking_io: bool,
+        cancelled: bool,
+        calls: usize,
+    }
+
+    let shared = Arc::new((
+        Mutex::new(CancelState {
+            in_blocking_io: false,
+            cancelled: false,
+            calls: 0,
+        }),
+        Condvar::new(),
+    ));
+    let (done_tx, done_rx) = mpsc::channel();
+    let (first_cancel_tx, first_cancel_rx) = mpsc::channel();
+
+    let worker_shared = Arc::clone(&shared);
+    let worker = std::thread::spawn(move || {
+        let _done = super::DoneGuard(done_tx);
+        first_cancel_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("first cancel observed before entering blocking IO");
+        let (lock, cvar) = &*worker_shared;
+        let mut state = lock.lock().expect("lock cancel state");
+        state.in_blocking_io = true;
+        while !state.cancelled {
+            let (next, wait) = cvar
+                .wait_timeout(state, Duration::from_secs(5))
+                .expect("wait for retry cancel");
+            state = next;
+            if wait.timed_out() {
+                break;
+            }
+        }
+        drop(state);
+    });
+
+    let cancel_shared = Arc::clone(&shared);
+    let (joined_tx, joined_rx) = mpsc::channel();
+    let joiner = std::thread::spawn(move || {
+        super::cancel_until_done(worker, &done_rx, || {
+            let (lock, cvar) = &*cancel_shared;
+            let mut state = lock.lock().expect("lock cancel state");
+            state.calls += 1;
+            let is_first = state.calls == 1;
+            let should_notify = !is_first && state.in_blocking_io;
+            if should_notify {
+                state.cancelled = true;
+            }
+            drop(state);
+            if is_first {
+                let _ = first_cancel_tx.send(());
+            } else if should_notify {
+                cvar.notify_all();
+            }
+        });
+        let _ = joined_tx.send(());
+    });
+
+    let result = joined_rx.recv_timeout(Duration::from_secs(2));
+    if result.is_err() {
+        let (lock, cvar) = &*shared;
+        let mut state = lock.lock().expect("unlock stalled worker");
+        state.cancelled = true;
+        drop(state);
+        cvar.notify_all();
+    }
+    let _ = joiner.join();
+    assert!(
+        result.is_ok(),
+        "cancel_until_done stalled when first cancel preceded blocking IO"
+    );
+    let calls = shared.0.lock().expect("read cancel count").calls;
+    assert!(
+        calls >= 2,
+        "expected retry cancel after first missed blocking IO, got {calls} call(s)"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn unix_ipc_path_stays_under_sun_len_for_long_temp_dirs_and_preserves_short_dirs() {
