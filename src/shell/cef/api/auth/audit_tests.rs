@@ -1,13 +1,15 @@
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use crate::app::services::test_support::TestServices;
-use crate::jellyfin::playback_reporter::{PlaybackReporter, flush_playstate_reports};
+use crate::jellyfin::playback_reporter::{
+    PlaybackReporter, flush_playstate_reports, playstate_test_lock,
+};
 use crate::playback::PlaybackCoordinator;
 use crate::preferences::FullscreenBehavior;
 use crate::shell::cef::api::dispatch;
@@ -17,8 +19,8 @@ use crate::shell::cef::api::tests::{
 
 use super::logout_with_timeouts;
 use super::tests::{
-    AlwaysCurrentOwner, PLAYSTATE_TEST_LOCK, ReportingTestBackend, TokenRevokingServer,
-    playback_request, post_with_cancellation, spawn_login_server,
+    AlwaysCurrentOwner, ReportingTestBackend, TokenRevokingServer, playback_request,
+    post_with_cancellation, spawn_login_server,
 };
 
 #[test]
@@ -92,6 +94,7 @@ fn cancelling_an_in_flight_quick_connect_poll_does_not_complete_sign_in() {
 
 #[test]
 fn slow_api_logout_after_account_switch_keeps_the_new_session_and_preferences() {
+    let _guard = playstate_test_lock();
     let logout_listener = TcpListener::bind("127.0.0.1:0").expect("logout listener");
     let logout_url = server_url(&logout_listener);
     let login_listener = TcpListener::bind("127.0.0.1:0").expect("login listener");
@@ -143,9 +146,7 @@ fn slow_api_logout_after_account_switch_keeps_the_new_session_and_preferences() 
 
 #[test]
 fn logout_stalled_in_playstate_flush_does_not_clear_a_newer_session() {
-    let _guard = PLAYSTATE_TEST_LOCK
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _guard = playstate_test_lock();
     let (stalled_tx, stalled_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel::<()>();
     let release_rx = Arc::new(Mutex::new(release_rx));

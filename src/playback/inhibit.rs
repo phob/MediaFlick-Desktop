@@ -129,20 +129,20 @@ fn run_linux_inhibit_worker(rx: &std::sync::mpsc::Receiver<Option<InhibitLevel>>
             target = newer;
         }
         let Some(level) = target else {
-            worker.release();
+            worker.shutdown();
             return;
         };
         worker.apply(level);
     }
-    worker.release();
+    worker.shutdown();
 }
 
 #[cfg(target_os = "linux")]
 #[derive(Default)]
 struct LinuxInhibitorWorker {
-    system: Option<zbus::blocking::Connection>,
-    session: Option<zbus::blocking::Connection>,
-    logind_fd: Option<zbus::zvariant::OwnedFd>,
+    system: Option<zbus::Connection>,
+    session: Option<zbus::Connection>,
+    logind_fd: Option<zbus::OwnedFd>,
     screensaver_cookie: Option<u32>,
 }
 
@@ -153,40 +153,46 @@ impl LinuxInhibitorWorker {
         if let (Some(cookie), Some(session)) =
             (self.screensaver_cookie.take(), self.session.as_ref())
         {
-            let _ = session.call_method(
+            let _ = zbus::block_on(session.call_method(
                 Some("org.freedesktop.ScreenSaver"),
                 "/org/freedesktop/ScreenSaver",
                 Some("org.freedesktop.ScreenSaver"),
                 "UnInhibit",
                 &(cookie,),
-            );
+            ));
         }
     }
 
-    fn system_conn(&mut self) -> Option<&zbus::blocking::Connection> {
+    fn shutdown(mut self) {
+        self.release();
+        if let Some(session) = self.session.take() {
+            let _ = zbus::block_on(session.close());
+        }
+        if let Some(system) = self.system.take() {
+            let _ = zbus::block_on(system.close());
+        }
+    }
+
+    fn system_conn(&mut self) -> Option<&zbus::Connection> {
         if self.system.is_none() {
-            self.system = zbus::blocking::connection::Builder::system()
-                .ok()
-                .and_then(|builder| {
-                    builder
-                        .method_timeout(std::time::Duration::from_secs(2))
-                        .build()
-                        .ok()
-                });
+            self.system = zbus::block_on(
+                zbus::connection::Builder::system()
+                    .method_timeout(std::time::Duration::from_secs(2))
+                    .build(),
+            )
+            .ok();
         }
         self.system.as_ref()
     }
 
-    fn session_conn(&mut self) -> Option<&zbus::blocking::Connection> {
+    fn session_conn(&mut self) -> Option<&zbus::Connection> {
         if self.session.is_none() {
-            self.session = zbus::blocking::connection::Builder::session()
-                .ok()
-                .and_then(|builder| {
-                    builder
-                        .method_timeout(std::time::Duration::from_secs(2))
-                        .build()
-                        .ok()
-                });
+            self.session = zbus::block_on(
+                zbus::connection::Builder::session()
+                    .method_timeout(std::time::Duration::from_secs(2))
+                    .build(),
+            )
+            .ok();
         }
         self.session.as_ref()
     }
@@ -199,15 +205,15 @@ impl LinuxInhibitorWorker {
             InhibitLevel::DisplayAndIdle => ("idle:sleep", "Video playback in progress", true),
         };
         if let Some(conn) = self.system_conn() {
-            match conn.call_method(
+            match zbus::block_on(conn.call_method(
                 Some("org.freedesktop.login1"),
                 "/org/freedesktop/login1",
                 Some("org.freedesktop.login1.Manager"),
                 "Inhibit",
                 &(what, "MediaFlick Desktop", reason, "block"),
-            ) {
+            )) {
                 Ok(reply) => {
-                    self.logind_fd = reply.body().deserialize::<zbus::zvariant::OwnedFd>().ok();
+                    self.logind_fd = reply.body().deserialize::<zbus::OwnedFd>().ok();
                 }
                 Err(error) => {
                     tracing::debug!(target: "playback.os", "login1 Inhibit failed: {error}");
@@ -215,13 +221,13 @@ impl LinuxInhibitorWorker {
             }
         }
         if inhibit_screen && let Some(conn) = self.session_conn() {
-            match conn.call_method(
+            match zbus::block_on(conn.call_method(
                 Some("org.freedesktop.ScreenSaver"),
                 "/org/freedesktop/ScreenSaver",
                 Some("org.freedesktop.ScreenSaver"),
                 "Inhibit",
                 &("MediaFlick Desktop", reason),
-            ) {
+            )) {
                 Ok(reply) => {
                     self.screensaver_cookie = reply.body().deserialize::<u32>().ok();
                 }

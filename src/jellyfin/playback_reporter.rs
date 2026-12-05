@@ -608,6 +608,13 @@ fn unix_now_ticks() -> i64 {
 }
 
 #[cfg(test)]
+pub(crate) fn playstate_test_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(test)]
 pub(crate) struct TestHttpRequest {
     pub(crate) request_line: String,
     pub(crate) token: Option<String>,

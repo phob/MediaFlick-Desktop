@@ -66,7 +66,7 @@ syn = { version = "3", features = ["full", "visit"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 sevenz-rust2 = { version = "0.27", default-features = false, features = ["util"] }
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Foundation",
     "Media",
     "Media_Playback",
@@ -77,11 +77,13 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
 ] }
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_Security",
     "Win32_System_Com",
     "Win32_System_Environment",
+    "Win32_System_IO",
     "Win32_System_JobObjects",
     "Win32_System_LibraryLoader",
     "Win32_System_Power",
@@ -96,9 +98,7 @@ windows-sys = { version = "0.61", features = [
 
 # The fake mpv IPC server in tests creates named pipes.
 [target.'cfg(target_os = "windows")'.dev-dependencies]
-windows-sys = { version = "0.61", features = [
-    "Win32_Security",
-    "Win32_System_IO",
+windows-sys = { version = "0.101", features = [
     "Win32_System_Pipes",
 ] }
 
@@ -116,7 +116,7 @@ wayland-client = "0.31"
 wayland-server = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "server", "staging", "unstable"] }
 xkbcommon-dl = "0.4"
-zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+zbus = { version = "6", default-features = false, features = ["default-rt", "service"] }
 
 [profile.release]
 opt-level = 3

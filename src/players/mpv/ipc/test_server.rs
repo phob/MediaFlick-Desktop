@@ -23,6 +23,7 @@ pub(in crate::players::mpv) struct FakeMpv {
     events: Arc<Mutex<Option<Stream>>>,
     sessions: Arc<AtomicUsize>,
     stopping: Arc<AtomicBool>,
+    accept_done: Receiver<()>,
     server: thread::JoinHandle<()>,
 }
 
@@ -42,6 +43,7 @@ impl FakeMpv {
         let sessions = Arc::new(AtomicUsize::new(0));
         let stopping = Arc::new(AtomicBool::new(false));
         let (ready_tx, ready) = mpsc::channel();
+        let (accept_done_tx, accept_done) = mpsc::channel();
         let server_path = path.clone();
         let server_events = Arc::clone(&events);
         let server_sessions = Arc::clone(&sessions);
@@ -104,6 +106,8 @@ impl FakeMpv {
                     }
                 }));
             }
+            drop(listener);
+            let _ = accept_done_tx.send(());
             for handle in command_threads {
                 let _ = handle.join();
             }
@@ -117,6 +121,7 @@ impl FakeMpv {
             events,
             sessions,
             stopping,
+            accept_done,
             server,
         }
     }
@@ -159,15 +164,25 @@ impl FakeMpv {
         self.stopping.store(true, Ordering::SeqCst);
         self.events.lock().expect("event stream").take();
         worker.shutdown();
-        let _ = super::connect_ipc(&self.path);
-        let _ = self.server.join();
-        super::cleanup_ipc_path(&self.path);
+        self.stop_server();
     }
 
     pub(in crate::players::mpv) fn stop(self) {
         self.stopping.store(true, Ordering::SeqCst);
         self.events.lock().expect("event stream").take();
-        let _ = super::connect_ipc(&self.path);
+        self.stop_server();
+    }
+
+    fn stop_server(self) {
+        loop {
+            let _ = super::connect_ipc(&self.path);
+            if !matches!(
+                self.accept_done.recv_timeout(Duration::from_millis(10)),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ) {
+                break;
+            }
+        }
         let _ = self.server.join();
         super::cleanup_ipc_path(&self.path);
     }
@@ -266,9 +281,19 @@ impl Listener {
         // SAFETY: `stream` owns a live pipe instance; a null OVERLAPPED
         // makes this a blocking wait for one client.
         let connected = unsafe { ConnectNamedPipe(stream.as_raw_handle(), std::ptr::null_mut()) };
-        // SAFETY: reads this thread's last error, set by ConnectNamedPipe.
-        let already = connected == 0 && unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
-        assert!(connected != 0 || already, "accept fake mpv client");
-        (!stopping.load(Ordering::SeqCst)).then_some(stream)
+        let last_error = if connected == 0 {
+            // SAFETY: reads this thread's last error, set by ConnectNamedPipe.
+            unsafe { GetLastError() }
+        } else {
+            0
+        };
+        if stopping.load(Ordering::SeqCst) {
+            return None;
+        }
+        assert!(
+            connected != 0 || last_error == ERROR_PIPE_CONNECTED,
+            "accept fake mpv client"
+        );
+        Some(stream)
     }
 }
