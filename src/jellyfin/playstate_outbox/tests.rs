@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use super::{OutboxEntry, OutboxKind, PlaystateOutbox};
 use crate::app::services::ShellBridge;
 use crate::jellyfin::api::ApiError;
+use crate::jellyfin::playback_reporter::playstate_test_lock;
 use crate::jellyfin::session::Session;
 use crate::library::{Library, StoredCredentials};
 use crate::preferences::AccountKey;
@@ -339,6 +340,7 @@ impl StubJellyfin {
             while !stop_bg.load(std::sync::atomic::Ordering::Relaxed) {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
+                        let _ = stream.set_nonblocking(false);
                         let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
                         let req = read_raw_http(&mut stream);
                         if !req.path.is_empty() {
@@ -348,6 +350,7 @@ impl StubJellyfin {
                             "HTTP/1.1 {status} OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                         );
                         let _ = stream.write_all(resp.as_bytes());
+                        let _ = stream.flush();
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                         thread::sleep(Duration::from_millis(10));
@@ -468,6 +471,7 @@ fn save_creds(library: &Library, server_url: &str, server_id: &str, user_id: &st
 
 #[test]
 fn crash_and_restart_persists_stopped_and_drains_on_reopen() {
+    let _guard = playstate_test_lock();
     let dir = TempDbDir::new("crash");
     let port = free_closed_port();
     let url = format!("http://127.0.0.1:{port}");
@@ -498,7 +502,7 @@ fn crash_and_restart_persists_stopped_and_drains_on_reopen() {
         outbox.shutdown();
     }
 
-    let stub = StubJellyfin::start_on_port(port, 204);
+    let stub = StubJellyfin::start_on_port(0, 204);
     let library = Arc::new(Library::open(&dir.db_path()).expect("open 2"));
     save_creds(
         &library,
@@ -529,6 +533,7 @@ fn crash_and_restart_persists_stopped_and_drains_on_reopen() {
 
 #[test]
 fn account_switch_isolates_outbox_and_delete_removes_only_target() {
+    let _guard = playstate_test_lock();
     let dir = TempDbDir::new("switch");
     let stub_a = StubJellyfin::start_on_port(0, 500);
     let stub_b = StubJellyfin::start_on_port(0, 204);
@@ -605,6 +610,7 @@ fn account_switch_isolates_outbox_and_delete_removes_only_target() {
 
 #[test]
 fn transcode_stopped_sends_active_encodings_delete() {
+    let _guard = playstate_test_lock();
     let dir = TempDbDir::new("transcode");
     let stub = StubJellyfin::start_on_port(0, 204);
     let acc = AccountKey::new("srv-t", "usr-t").expect("acc t");

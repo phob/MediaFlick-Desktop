@@ -116,6 +116,33 @@ fn disconnect_returns_promptly_while_server_keeps_streams_open() {
     fake.stop();
 }
 
+#[test]
+fn shutdown_returns_promptly_while_server_keeps_streams_open() {
+    let fake = FakeMpv::start(|command| {
+        vec![json!({ "request_id": command["request_id"].clone(), "error": "success" })]
+    });
+    let (worker, events) = fake.connect();
+    let ready = worker.send_with_timeout(
+        json!({ "command": ["get_property", "pause"], "request_id": 1 }),
+        Duration::from_secs(5),
+    );
+    assert!(ready.is_ok(), "command connection not ready: {ready:?}");
+    fake.send_event(&json!({ "event": "file-loaded" }));
+    let event = events
+        .recv_timeout(Duration::from_secs(5))
+        .expect("event through the reader connection");
+    assert_eq!(event.name, "file-loaded");
+
+    let started = std::time::Instant::now();
+    worker.shutdown();
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "shutdown blocked for {:?}",
+        started.elapsed()
+    );
+    fake.stop();
+}
+
 #[cfg(unix)]
 #[test]
 fn unix_ipc_path_stays_under_sun_len_for_long_temp_dirs_and_preserves_short_dirs() {

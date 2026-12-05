@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 
 use crate::app::services::test_support::TestServices;
 use crate::jellyfin::playback_reporter::{
-    PlaybackReporter, TestHttpRequest, flush_playstate_reports, read_test_http_request,
+    PlaybackReporter, TestHttpRequest, flush_playstate_reports, playstate_test_lock,
+    read_test_http_request,
 };
 use crate::playback::{
     AudioDisplay, AudioKind, AudioPlan, AudioSource, AudioStart, AudioTrack, HttpHeader,
@@ -23,8 +24,6 @@ use crate::shell::cef::api::tests::{
 use crate::shell::cef::api::{ApiRequest, dispatch};
 
 use super::logout_with_timeouts;
-
-pub(super) static PLAYSTATE_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 pub(super) fn post_with_cancellation(
     path: &str,
@@ -555,9 +554,7 @@ impl PlayerBackend for BlockingStopBackend {
 
 #[test]
 fn sign_out_flushes_active_playback_stopped_report_before_revoking_token() {
-    let _guard = PLAYSTATE_TEST_LOCK
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _guard = playstate_test_lock();
     let server = TokenRevokingServer::start(|_| {});
     let fixture = TestServices::signed_in(&server.url);
     let request = playback_request(&server.url, "movie-393");
@@ -606,9 +603,7 @@ fn sign_out_flushes_active_playback_stopped_report_before_revoking_token() {
 
 #[test]
 fn sign_out_flushes_already_queued_stopped_report_before_revoking_token() {
-    let _guard = PLAYSTATE_TEST_LOCK
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _guard = playstate_test_lock();
     let (entered_tx, entered_rx) = mpsc::channel();
     let server = TokenRevokingServer::start(move |_| {
         let _ = entered_tx.send(());
@@ -655,9 +650,7 @@ fn sign_out_flushes_already_queued_stopped_report_before_revoking_token() {
 
 #[test]
 fn sign_out_does_not_hang_when_playstate_flush_stalls() {
-    let _guard = PLAYSTATE_TEST_LOCK
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _guard = playstate_test_lock();
     let (stalled_tx, stalled_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel::<()>();
     let release_rx = Arc::new(Mutex::new(release_rx));
@@ -715,9 +708,7 @@ fn sign_out_does_not_hang_when_playstate_flush_stalls() {
 
 #[test]
 fn sign_out_does_not_hang_when_player_stop_stalls() {
-    let _guard = PLAYSTATE_TEST_LOCK
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _guard = playstate_test_lock();
     let server = TokenRevokingServer::start(|_| {});
     let fixture = TestServices::signed_in(&server.url);
     let (entered_tx, entered_rx) = mpsc::channel();
@@ -788,9 +779,7 @@ impl AudioSource for ReadyAudioSource {
 
 #[test]
 fn sign_out_flushes_active_audio_playback_stopped_report_before_revoking_token() {
-    let _guard = PLAYSTATE_TEST_LOCK
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _guard = playstate_test_lock();
     let server = TokenRevokingServer::start(|_| {});
     let fixture = TestServices::signed_in(&server.url);
     let mut request = playback_request(&server.url, "audiobook-393");
