@@ -174,11 +174,25 @@ impl Dispatch<wp_viewport::WpViewport, ObjectId> for ServerState {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        if let wp_viewport::Request::SetDestination { width, height } = request {
-            state.record(|rec| {
-                rec.viewport_destinations
-                    .push((surface.clone(), width, height))
-            });
+        match request {
+            wp_viewport::Request::SetSource {
+                x,
+                y,
+                width,
+                height,
+            } => {
+                state.record(|rec| {
+                    rec.viewport_sources
+                        .push((surface.clone(), x, y, width, height))
+                });
+            }
+            wp_viewport::Request::SetDestination { width, height } => {
+                state.record(|rec| {
+                    rec.viewport_destinations
+                        .push((surface.clone(), width, height))
+                });
+            }
+            _ => {}
         }
     }
 }

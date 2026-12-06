@@ -838,6 +838,26 @@ impl GlobalDispatch<wp_viewporter::WpViewporter, ()> for AppState {
     }
 }
 
+const fn is_valid_viewport_destination(width: i32, height: i32) -> bool {
+    (width > 0 && height > 0) || (width == -1 && height == -1)
+}
+
+fn is_valid_viewport_source(x: f64, y: f64, width: f64, height: f64) -> bool {
+    let unset = (-1.0_f64).to_bits();
+    let all_unset = [x, y, width, height]
+        .into_iter()
+        .all(|value| value.to_bits() == unset);
+    let positive_box = x.is_finite()
+        && y.is_finite()
+        && width.is_finite()
+        && height.is_finite()
+        && x >= 0.0
+        && y >= 0.0
+        && width > 0.0
+        && height > 0.0;
+    all_unset || positive_box
+}
+
 impl Dispatch<wp_viewporter::WpViewporter, ()> for AppState {
     fn request(
         _: &mut Self,
@@ -848,22 +868,30 @@ impl Dispatch<wp_viewporter::WpViewporter, ()> for AppState {
         _: &DisplayHandle,
         data_init: &mut DataInit<'_, Self>,
     ) {
-        if let wp_viewporter::Request::GetViewport { id, .. } = request {
-            data_init.init(id, ());
+        if let wp_viewporter::Request::GetViewport { id, surface } = request {
+            data_init.init(id, surface.id());
         }
     }
 }
 
-impl Dispatch<wp_viewport::WpViewport, ()> for AppState {
+impl Dispatch<wp_viewport::WpViewport, wayland_server::backend::ObjectId> for AppState {
     fn request(
         state: &mut Self,
         _: &Client,
         _: &wp_viewport::WpViewport,
         request: wp_viewport::Request,
-        _: &(),
+        surface_id: &wayland_server::backend::ObjectId,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
+        let is_video = state
+            .bridge
+            .video_client_surface
+            .as_ref()
+            .is_some_and(|w| w.id() == *surface_id);
+        if !is_video {
+            return;
+        }
         let Some(s) = state.host.surfaces.as_ref() else {
             return;
         };
@@ -873,8 +901,12 @@ impl Dispatch<wp_viewport::WpViewport, ()> for AppState {
                 y,
                 width,
                 height,
-            } => s.video_viewport.set_source(x, y, width, height),
-            wp_viewport::Request::SetDestination { width, height } => {
+            } if is_valid_viewport_source(x, y, width, height) => {
+                s.video_viewport.set_source(x, y, width, height);
+            }
+            wp_viewport::Request::SetDestination { width, height }
+                if is_valid_viewport_destination(width, height) =>
+            {
                 s.video_viewport.set_destination(width, height);
             }
             wp_viewport::Request::Destroy => {

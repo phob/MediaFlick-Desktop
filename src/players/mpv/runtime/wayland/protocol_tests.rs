@@ -1,7 +1,18 @@
+use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::thread;
 use std::time::{Duration, Instant};
+
+use wayland_client::globals::{GlobalListContents, registry_queue_init};
+use wayland_client::protocol::{wl_compositor, wl_registry, wl_surface};
+use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
+use wayland_protocols::wp::viewporter::client::{
+    wp_viewport as c_wp_viewport, wp_viewporter as c_wp_viewporter,
+};
+use wayland_protocols::xdg::shell::client::{
+    xdg_surface as c_xdg_surface, xdg_toplevel as c_xdg_toplevel, xdg_wm_base as c_xdg_wm_base,
+};
 
 use super::test_server::{
     AttachState, BufferKind, DmaBufMode, TestServerHarness, dummy_dmabuf_plane, wait_ui_event,
@@ -277,5 +288,151 @@ fn hide_popup_before_late_dmabuf_failed_does_not_disable_view_dmabuf() {
                         && matches!(c.attached, AttachState::Attached(_, BufferKind::DmaBuf))
                 })
         },
+    );
+}
+
+#[derive(Default)]
+struct ViewportHelperClient;
+
+impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for ViewportHelperClient {
+    fn event(
+        _: &mut Self,
+        _: &wl_registry::WlRegistry,
+        _: wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+delegate_noop!(ViewportHelperClient: ignore wl_compositor::WlCompositor);
+delegate_noop!(ViewportHelperClient: ignore wl_surface::WlSurface);
+delegate_noop!(ViewportHelperClient: ignore c_xdg_wm_base::XdgWmBase);
+delegate_noop!(ViewportHelperClient: ignore c_xdg_surface::XdgSurface);
+delegate_noop!(ViewportHelperClient: ignore c_xdg_toplevel::XdgToplevel);
+delegate_noop!(ViewportHelperClient: ignore c_wp_viewporter::WpViewporter);
+delegate_noop!(ViewportHelperClient: ignore c_wp_viewport::WpViewport);
+
+fn approx_source(got: (f64, f64, f64, f64), expected: (f64, f64, f64, f64)) -> bool {
+    (got.0 - expected.0).abs() < 0.01
+        && (got.1 - expected.1).abs() < 0.01
+        && (got.2 - expected.2).abs() < 0.01
+        && (got.3 - expected.3).abs() < 0.01
+}
+
+fn send_helper_viewport_sequence(host: &super::WaylandHost) {
+    let socket = UnixStream::from(host.create_helper_socket().unwrap());
+    let conn = Connection::from_socket(socket).unwrap();
+    let (globals, mut queue) = registry_queue_init::<ViewportHelperClient>(&conn).unwrap();
+    let qh = queue.handle();
+    let mut client = ViewportHelperClient;
+
+    let compositor: wl_compositor::WlCompositor = globals.bind(&qh, 4..=4, ()).unwrap();
+    let wm_base: c_xdg_wm_base::XdgWmBase = globals.bind(&qh, 1..=1, ()).unwrap();
+    let viewporter: c_wp_viewporter::WpViewporter = globals.bind(&qh, 1..=1, ()).unwrap();
+
+    let video_surface = compositor.create_surface(&qh, ());
+    let video_vp = viewporter.get_viewport(&video_surface, &qh, ());
+    let cursor_surface = compositor.create_surface(&qh, ());
+    let cursor_vp = viewporter.get_viewport(&cursor_surface, &qh, ());
+    let xdg_surface = wm_base.get_xdg_surface(&video_surface, &qh, ());
+    let _toplevel = xdg_surface.get_toplevel(&qh, ());
+
+    video_vp.set_destination(0, 0);
+    video_vp.set_destination(-2, 100);
+    video_vp.set_destination(100, 0);
+    video_vp.set_source(0.0, 0.0, 0.0, 100.0);
+    video_vp.set_source(-1.0, 0.0, 100.0, 100.0);
+    cursor_vp.set_destination(24, 24);
+    cursor_vp.destroy();
+    video_vp.set_destination(1280, 720);
+    video_vp.set_source(0.0, 0.0, 1280.0, 720.0);
+    video_vp.set_destination(-1, -1);
+    video_vp.set_source(-1.0, -1.0, -1.0, -1.0);
+
+    queue.roundtrip(&mut client).unwrap();
+}
+
+#[test]
+fn helper_viewport_filters_invalid_bounds_and_non_video_surfaces() {
+    let (srv, host) = TestServerHarness::start(DmaBufMode::CreateImmediately, None);
+    let _ui = srv.ui_surface();
+    send_helper_viewport_sequence(&host);
+
+    srv.wait_for("video viewport unset forwarded", |r| {
+        r.viewport_destinations
+            .iter()
+            .position(|(_, w, h)| *w == 1280 && *h == 720)
+            .is_some_and(|idx| {
+                r.viewport_destinations[idx + 1..]
+                    .iter()
+                    .any(|(_, w, h)| *w == -1 && *h == -1)
+            })
+            && r.viewport_sources
+                .iter()
+                .position(|(_, x, y, w, h)| {
+                    approx_source((*x, *y, *w, *h), (0.0, 0.0, 1280.0, 720.0))
+                })
+                .is_some_and(|idx| {
+                    r.viewport_sources[idx + 1..].iter().any(|(_, x, y, w, h)| {
+                        approx_source((*x, *y, *w, *h), (-1.0, -1.0, -1.0, -1.0))
+                    })
+                })
+    });
+
+    let rec = srv.recorded.lock().unwrap();
+    let dests: Vec<(i32, i32)> = rec
+        .viewport_destinations
+        .iter()
+        .map(|(_, w, h)| (*w, *h))
+        .collect();
+    let sources: Vec<(f64, f64, f64, f64)> = rec
+        .viewport_sources
+        .iter()
+        .map(|(_, x, y, w, h)| (*x, *y, *w, *h))
+        .collect();
+    drop(rec);
+
+    assert!(dests.contains(&(1280, 720)));
+    assert!(dests.contains(&(-1, -1)));
+    assert!(
+        !dests.contains(&(0, 0)),
+        "zero destination must not reach host: {dests:?}"
+    );
+    assert!(
+        !dests.contains(&(-2, 100)),
+        "negative destination must not reach host: {dests:?}"
+    );
+    assert!(
+        !dests.contains(&(100, 0)),
+        "partial zero destination must not reach host: {dests:?}"
+    );
+    assert!(
+        !dests.contains(&(24, 24)),
+        "cursor viewport must not reach host video viewport: {dests:?}"
+    );
+    assert_eq!(
+        dests.iter().filter(|&&d| d == (-1, -1)).count(),
+        2,
+        "cursor viewport destroy must not reset host video viewport: {dests:?}"
+    );
+
+    assert!(
+        sources
+            .iter()
+            .any(|s| approx_source(*s, (0.0, 0.0, 1280.0, 720.0)))
+    );
+    assert!(
+        sources
+            .iter()
+            .any(|s| approx_source(*s, (-1.0, -1.0, -1.0, -1.0)))
+    );
+    assert!(
+        sources.iter().all(|s| {
+            approx_source(*s, (-1.0, -1.0, -1.0, -1.0))
+                || (s.0 >= 0.0 && s.1 >= 0.0 && s.2 > 0.0 && s.3 > 0.0)
+        }),
+        "invalid viewport source reached host: {sources:?}"
     );
 }

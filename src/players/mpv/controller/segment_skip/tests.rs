@@ -513,3 +513,135 @@ fn replacing_active_playback_emits_stopped_event_for_previous_item() {
     assert_eq!(current.playback_id, Some(2));
     fake.finish(state.ipc.worker.take().expect("worker"));
 }
+
+#[test]
+fn stale_pre_seek_playback_restart_does_not_skip_intro_on_resume() {
+    let (fake, mut state) = controller_with_segment(
+        Some(300_000_000),
+        SkipSegment {
+            segment_type: SegmentType::Intro,
+            start_ticks: 0,
+            end_ticks: 975_000_000,
+            triggered: false,
+        },
+    );
+    state.prepare_pending_playback_state();
+    state.handle_session_event(SESSION, &mpv_event("file-loaded", None, None));
+
+    state.startup_seek.as_mut().expect("startup seek").due_at = Instant::now();
+    state.maybe_send_startup_seek();
+    assert_eq!(
+        next_seek_command(&fake),
+        json!(["seek", 30.0, "absolute+exact"])
+    );
+
+    state.handle_session_event(SESSION, &mpv_event("playback-restart", None, None));
+    state.handle_session_event(SESSION, &mpv_event("seek", None, None));
+    time_pos(&mut state, 30.0);
+    state.handle_session_event(SESSION, &seeking_event(true));
+    state.handle_session_event(SESSION, &mpv_event("playback-restart", None, None));
+    state.handle_session_event(SESSION, &seeking_event(false));
+    time_pos(&mut state, 30.03);
+
+    assert!(
+        !first_segment_triggered(&state),
+        "stale pre-seek playback-restart must not cause startup seek to auto-skip intro"
+    );
+    assert_eq!(state.last_state.position_ticks, 300_300_000);
+
+    state.handle_session_event(SESSION, &mpv_event("seek", None, None));
+    state.handle_session_event(SESSION, &seeking_event(true));
+    time_pos(&mut state, 35.0);
+    state.handle_session_event(SESSION, &seeking_event(false));
+
+    assert!(
+        first_segment_triggered(&state),
+        "user forward seek after resume still skips the intro"
+    );
+    assert_eq!(
+        next_seek_command(&fake),
+        json!(["seek", 97.5, "absolute+exact"])
+    );
+    fake.finish(state.ipc.worker.take().expect("worker"));
+}
+
+fn capture_chapter_list_writes(
+    initial_chapters: Value,
+) -> (
+    FakeMpv,
+    ControllerState,
+    std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
+) {
+    let written = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let written_cb = std::sync::Arc::clone(&written);
+    let fake = FakeMpv::start(move |command| {
+        if command["command"][0] == "get_property" && command["command"][1] == "chapter-list" {
+            vec![json!({
+                "request_id": command["request_id"].clone(),
+                "error": "success",
+                "data": initial_chapters.clone(),
+            })]
+        } else {
+            if command["command"][0] == "set_property" && command["command"][1] == "chapter-list" {
+                written_cb
+                    .lock()
+                    .expect("written chapters")
+                    .push(command["command"][2].clone());
+            }
+            vec![json!({ "request_id": command["request_id"].clone(), "error": "success" })]
+        }
+    });
+    let (worker, _events) = fake.connect();
+    let mut state = controller_with_pending_load(None);
+    state.ipc.worker = Some(worker);
+    state.ipc.active_id = Some(SESSION);
+    state.skip_segments = vec![SkipSegment {
+        segment_type: SegmentType::Intro,
+        start_ticks: 0,
+        end_ticks: 975_000_000,
+        triggered: false,
+    }];
+    (fake, state, written)
+}
+
+#[test]
+fn chapterless_file_without_chapter_list_event_still_injects_segment_markers() {
+    let (fake, mut state, written) = capture_chapter_list_writes(json!([]));
+    state.handle_session_event(SESSION, &mpv_event("file-loaded", None, None));
+    state.handle_session_event(
+        SESSION,
+        &mpv_event("property-change", Some("duration"), Some(json!(2600.0))),
+    );
+    state.maybe_apply_chapter_markers();
+
+    let recorded = written.lock().expect("written").clone();
+    assert_eq!(
+        recorded,
+        vec![json!([
+            { "title": "Intro End", "time": 97.5 },
+        ])]
+    );
+    fake.finish(state.ipc.worker.take().expect("worker"));
+}
+
+#[test]
+fn embedded_chapters_queried_on_file_loaded_are_preserved_when_event_absent() {
+    let (fake, mut state, written) =
+        capture_chapter_list_writes(json!([{ "title": "Act 1", "time": 10.0 }]));
+    state.handle_session_event(SESSION, &mpv_event("file-loaded", None, None));
+    state.handle_session_event(
+        SESSION,
+        &mpv_event("property-change", Some("duration"), Some(json!(2600.0))),
+    );
+    state.maybe_apply_chapter_markers();
+
+    let recorded = written.lock().expect("written").clone();
+    assert_eq!(
+        recorded,
+        vec![json!([
+            { "title": "Act 1", "time": 10.0 },
+            { "title": "Intro End", "time": 97.5 },
+        ])]
+    );
+    fake.finish(state.ipc.worker.take().expect("worker"));
+}

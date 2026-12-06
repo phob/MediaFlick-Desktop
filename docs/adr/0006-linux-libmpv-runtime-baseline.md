@@ -41,8 +41,12 @@ does not move. The exact build profile is in
 - Moving the release runner is a deliberate support decision: it raises the
   oldest distribution the AppImage runs on, invalidates the libmpv build cache
   keyed on the runner, and changes the exact Ubuntu source packages collected
-  for the corresponding-source archive. The libplacebo patch also guards
-  Vulkan 1.4 code against Ubuntu 24.04's older Vulkan headers.
+  for the corresponding-source archive. The Linux libmpv build supplies
+  `libplacebo`'s bundled Vulkan 1.4 headers, pinned `wayland-protocols` and
+  host `wayland-scanner`, and a small Wayland version-floor and
+  `wl_display_create_queue` compatibility patch so mpv 0.42.0 builds on
+  Ubuntu 24.04 while still linking the runner's `libvulkan.so.1` and
+  `libwayland-client.so.0`.
 - A local build on a newer distribution is not evidence that the release
   artifact runs on the baseline.
 - Linux and Windows libmpv builds differ in licence (GPL and LGPL) and in

@@ -137,6 +137,23 @@ impl ControllerState {
         self.refresh_chapter_markers();
     }
 
+    pub(super) fn seed_chapter_list_if_missing(&mut self) {
+        if self.chapter_markers.original.is_some() || self.ipc.worker.is_none() {
+            return;
+        }
+        let command = json!({
+            "command": ["get_property", "chapter-list"],
+            "request_id": next_request_id(),
+        });
+        match self.send_mpv_query(command) {
+            Ok(Value::Array(chapters)) => self.capture_original_chapters(chapters),
+            Ok(_) => {}
+            Err(error) => {
+                tracing::debug!(target: "mpv.ipc", "could not read initial mpv chapter-list: {error}");
+            }
+        }
+    }
+
     pub(super) fn refresh_chapter_markers(&mut self) {
         if !self.mpv_playback_active {
             return;
@@ -263,11 +280,23 @@ impl ControllerState {
     }
 
     pub(super) fn handle_seek_event(&mut self) {
+        if let Some(seek) = &mut self.startup_seek {
+            seek.awaiting_seek_event = false;
+            self.playback_restarted = false;
+            self.seek_started_at_ticks = None;
+            tracing::trace!(
+                target: "playback",
+                playback_restarted = self.playback_restarted,
+                startup_seek_pending = true,
+                "ignored native seek event during startup"
+            );
+            return;
+        }
         if !self.allows_native_prompt_seek() {
             tracing::trace!(
                 target: "playback",
                 playback_restarted = self.playback_restarted,
-                startup_seek_pending = self.startup_seek.is_some(),
+                startup_seek_pending = false,
                 "ignored native seek event during startup"
             );
             return;

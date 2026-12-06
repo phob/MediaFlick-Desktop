@@ -896,6 +896,10 @@ impl ControllerState {
             .map(drop)
     }
 
+    pub(super) fn send_mpv_query(&self, command: Value) -> Result<Value, IpcCommandFailure> {
+        self.send_mpv_command_with_timeout(command, self.ipc_command_timeout())
+    }
+
     fn send_mpv_command_with_timeout(
         &self,
         command: Value,

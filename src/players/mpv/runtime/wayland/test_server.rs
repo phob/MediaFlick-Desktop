@@ -75,6 +75,7 @@ pub(super) struct RecordedServer {
     pub subsurface_positions: Vec<(ObjectId, i32, i32)>,
     pub placed_above: Vec<(ObjectId, ObjectId)>,
     pub viewport_destinations: Vec<(ObjectId, i32, i32)>,
+    pub viewport_sources: Vec<(ObjectId, f64, f64, f64, f64)>,
     pub shm_buffer_sizes: HashMap<u64, (i32, i32)>,
     pub commits: Vec<SurfaceCommit>,
     pub destroyed_buffers: Vec<u64>,

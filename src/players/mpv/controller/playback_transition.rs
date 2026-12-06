@@ -272,6 +272,7 @@ impl ControllerState {
         if !launch.content.is_audio() {
             self.schedule_mpv_raise("file-loaded");
             self.apply_library_default_fullscreen();
+            self.seed_chapter_list_if_missing();
         }
         self.stage_external_subtitle(&launch);
         self.kick_start_playback(&launch);

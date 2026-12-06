@@ -1,8 +1,8 @@
 # Third-party notices for the Linux libmpv runtime
 
-The private `libmpv.so.2` runtime includes mpv 0.41.0 (GPL-2.0-or-later, required
+The private `libmpv.so.2` runtime includes mpv 0.42.0 (GPL-2.0-or-later, required
 for upstream X11 support), FFmpeg 8.0.1 with GPL-only features disabled
-(LGPL-2.1-or-later), plus libplacebo 7.351.0
+(LGPL-2.1-or-later), plus libplacebo 7.387.0
 (LGPL-2.1-or-later) and its fast_float headers (Apache-2.0 or MIT).
 
 Upstream sources:
@@ -14,6 +14,9 @@ Upstream sources:
 - https://github.com/Dav1dde/glad (MIT/Apache-2.0; generated specifications have their own notices)
 - https://github.com/pallets/jinja (BSD-3-Clause; build-time code generator)
 - https://github.com/pallets/markupsafe (BSD-3-Clause; build-time code generator)
+- https://github.com/KhronosGroup/Vulkan-Headers (Apache-2.0 or MIT; Vulkan 1.4 headers only)
+- https://gitlab.freedesktop.org/wayland/wayland (MIT; build-time `wayland-scanner` tool only)
+- https://gitlab.freedesktop.org/wayland/wayland-protocols (MIT; build-time protocol XML definitions only)
 
 The payload also bundles distribution libraries needed for decoding, subtitles,
 font discovery, color management, compression, and GnuTLS HTTPS. glslang and
