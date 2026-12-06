@@ -13,7 +13,9 @@ is not bundled, so an installed SVP or VapourSynth runtime must provide
 `LOAD_LIBRARY_SEARCH_USER_DIRS` (honoring `AddDllDirectory` and `VSSCRIPT_PATH`)
 only when the VapourSynth filter starts, which keeps ordinary libmpv
 playback working when VapourSynth is not installed. The build disables libcurl
-and keeps FFmpeg network playback, Windows Schannel TLS, D3D11/D3D11VA,
+and keeps FFmpeg network playback, Windows Schannel TLS (with MediaFlick enabling
+`tls-verify=yes` on the built-in player so Schannel verifies HTTPS stream
+certificates against the Windows certificate store), D3D11/D3D11VA,
 OpenGL, libass subtitle rendering, ICC color management, and common software
 decoders. The baseline is x86-64 rather than x86-64-v3.
 

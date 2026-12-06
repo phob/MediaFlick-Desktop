@@ -14,9 +14,6 @@ Upstream sources:
 - https://github.com/Dav1dde/glad (MIT/Apache-2.0; generated specifications have their own notices)
 - https://github.com/pallets/jinja (BSD-3-Clause; build-time code generator)
 - https://github.com/pallets/markupsafe (BSD-3-Clause; build-time code generator)
-- https://github.com/KhronosGroup/Vulkan-Headers (Apache-2.0 or MIT; Vulkan 1.4 headers only)
-- https://gitlab.freedesktop.org/wayland/wayland (MIT; build-time `wayland-scanner` tool only)
-- https://gitlab.freedesktop.org/wayland/wayland-protocols (MIT; build-time protocol XML definitions only)
 
 The payload also bundles distribution libraries needed for decoding, subtitles,
 font discovery, color management, compression, and GnuTLS HTTPS. glslang and

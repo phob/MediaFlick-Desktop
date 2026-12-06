@@ -323,7 +323,7 @@ jobs:
 
   build-linux:
     name: Build Linux AppImage
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: prepare
 
     env:
@@ -417,7 +417,7 @@ jobs:
             git meson nasm pkg-config python3-jinja2 patchelf zstd \
             libass-dev liblcms2-dev libdav1d-dev libgnutls28-dev zlib1g-dev \
             libpulse-dev libegl1-mesa-dev libgl-dev libva-dev libdrm-dev libxpresent-dev libxss-dev \
-            libwayland-dev wayland-protocols libxkbcommon-dev libexpat1-dev \
+            libwayland-dev wayland-protocols libxkbcommon-dev \
             libvulkan-dev glslang-dev spirv-tools libffmpeg-nvenc-dev \
             xvfb xauth mesa-vulkan-drivers
 
@@ -425,7 +425,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.MEDIAFLICK_LIBMPV_WORK_DIR }}
-          key: libmpv-linux-x86_64-ubuntu-24.04-${{ hashFiles('distribution/libmpv/linux/**') }}
+          key: libmpv-linux-x86_64-ubuntu-26.04-${{ hashFiles('distribution/libmpv/linux/**') }}
 
       - name: Build Linux libmpv and corresponding sources
         run: bash distribution/libmpv/linux/build.sh

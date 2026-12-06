@@ -1,7 +1,8 @@
 # 0006. Linux AppImage libmpv keeps GPU paths and builds on Ubuntu 24.04
 
-Status: Accepted (2026-11-22). Decided in `a532c976` and `732c3239`
-(2026-09-13) and #382 (runner pin, 2026-11-21).
+Status: Superseded by [0023](0023-ubuntu-26-04-linux-appimage-baseline.md).
+Accepted (2026-11-22). Decided in `a532c976` and `732c3239` (2026-09-13) and
+#382 (runner pin, 2026-11-21).
 
 ## Context
 
@@ -41,12 +42,8 @@ does not move. The exact build profile is in
 - Moving the release runner is a deliberate support decision: it raises the
   oldest distribution the AppImage runs on, invalidates the libmpv build cache
   keyed on the runner, and changes the exact Ubuntu source packages collected
-  for the corresponding-source archive. The Linux libmpv build supplies
-  `libplacebo`'s bundled Vulkan 1.4 headers, pinned `wayland-protocols` and
-  host `wayland-scanner`, and a small Wayland version-floor and
-  `wl_display_create_queue` compatibility patch so mpv 0.42.0 builds on
-  Ubuntu 24.04 while still linking the runner's `libvulkan.so.1` and
-  `libwayland-client.so.0`.
+  for the corresponding-source archive. The libplacebo patch also guards
+  Vulkan 1.4 code against Ubuntu 24.04's older Vulkan headers.
 - A local build on a newer distribution is not evidence that the release
   artifact runs on the baseline.
 - Linux and Windows libmpv builds differ in licence (GPL and LGPL) and in

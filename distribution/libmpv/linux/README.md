@@ -21,23 +21,18 @@ libraries are limited to dav1d; encoders are limited to AC-3 (audio
 conversion/passthrough) and PNG/MJPEG (screenshots). FFmpeg's GPL-only features
 are disabled. mpv itself uses its GPL-2.0-or-later build because upstream gates
 X11 support on GPL; this differs from the Windows LGPL build. Linux has no SVP
-profile or Windows graphics/TLS dependencies. To build against Ubuntu 24.04's
-host ABI while satisfying mpv 0.42.0 and libplacebo 7.387.0 build-time
-requirements, the build installs `libplacebo`'s bundled `3rdparty/Vulkan-Headers`
-with a prefix `vulkan.pc` that still links the host `libvulkan.so.1`, builds
-pinned `wayland-protocols` 1.47 and a build-time `wayland-scanner` 1.23.1, and
-applies `mpv-wayland-compat.patch` so `mpv` accepts Ubuntu 24.04's
-`libwayland-dev` 1.22.0 and uses `wl_display_create_queue` instead of Wayland
-1.23's `wl_display_create_queue_with_name`. The patch checksum and patched source
-are included in the build records/archive.
-libplacebo 7.387.0 retains both OpenGL and Vulkan backends. MediaFlick's
+profile or Windows graphics/TLS dependencies. On Ubuntu 26.04, `mpv` 0.42.0 and
+`libplacebo` 7.387.0 build unpatched against the system `libvulkan-dev`,
+`libwayland-dev`, and `wayland-protocols` packages while retaining the host's
+Vulkan loader (`libvulkan.so.1`) and Wayland client (`libwayland-client.so.0`).
+`libplacebo` 7.387.0 retains both OpenGL and Vulkan backends. MediaFlick's
 embedded player uses `vo=gpu-next`, preferring native Wayland Vulkan (`waylandvk` / `waylandegl`) when running on a Wayland compositor and falling back to X11 Vulkan/EGL (`x11vk` / `x11egl`).
 FFmpeg's Vulkan Video decoding and
 NVENC encoding are not enabled; NVIDIA video decoding uses NVDEC.
 
 ## Build
 
-Release builds use Ubuntu 24.04 x86-64, with baseline x86-64 instructions and
+Release builds use Ubuntu 26.04 x86-64 (`glibc 2.43`), with baseline x86-64 instructions and
 runtime CPU detection. Native aarch64 builds are also accepted by the script;
 there is no cross-compilation or Linux arm64 release job. Building on a newer
 distribution raises the resulting runtime's host-library requirements.
@@ -52,7 +47,7 @@ sudo apt-get install -y build-essential git meson ninja-build nasm pkg-config \
   python3 python3-jinja2 patchelf zstd libass-dev liblcms2-dev libdav1d-dev \
   libgnutls28-dev zlib1g-dev libasound2-dev libpulse-dev libegl1-mesa-dev \
   libgl-dev libva-dev libdrm-dev libx11-dev libxext-dev libxpresent-dev libxrandr-dev libxss-dev \
-  libwayland-dev wayland-protocols libxkbcommon-dev libexpat1-dev \
+  libwayland-dev wayland-protocols libxkbcommon-dev \
   libvulkan-dev glslang-dev spirv-tools libffmpeg-nvenc-dev
 just libmpv
 ```

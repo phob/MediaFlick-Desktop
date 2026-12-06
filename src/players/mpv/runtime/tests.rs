@@ -341,14 +341,12 @@ fn resolve_ca_bundle_picks_first_existing_candidate_and_returns_none_when_absent
     );
 }
 
-#[cfg(target_os = "linux")]
 std::thread_local! {
-    static RECORDED_LINUX_OPTIONS: std::cell::RefCell<Vec<(String, String)>> =
+    static RECORDED_OPTIONS: std::cell::RefCell<Vec<(String, String)>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-#[cfg(target_os = "linux")]
-unsafe extern "C" fn record_linux_options(
+unsafe extern "C" fn record_options(
     _handle: *mut MpvHandle,
     name: *const c_char,
     value: *const c_char,
@@ -361,31 +359,45 @@ unsafe extern "C" fn record_linux_options(
     let val = unsafe { CStr::from_ptr(value) }
         .to_string_lossy()
         .into_owned();
-    RECORDED_LINUX_OPTIONS.with(|recorded| recorded.borrow_mut().push((key, val)));
+    RECORDED_OPTIONS.with(|recorded| recorded.borrow_mut().push((key, val)));
     0
 }
 
-#[cfg(target_os = "linux")]
+fn assert_tls_verify_enabled(
+    profile: LibmpvProfile,
+    #[cfg(target_os = "linux")] use_wayland: bool,
+) {
+    RECORDED_OPTIONS.with(|recorded| recorded.borrow_mut().clear());
+    let res = configure_libmpv_options(
+        std::ptr::null_mut(),
+        record_options,
+        test_error,
+        "test-ipc",
+        FullscreenBehavior::Windowed,
+        profile,
+        #[cfg(target_os = "linux")]
+        use_wayland,
+    );
+    assert!(res.is_ok(), "configure_libmpv_options failed: {res:?}");
+    let recorded = RECORDED_OPTIONS.with(|recorded| recorded.borrow().clone());
+    assert_eq!(
+        recorded
+            .iter()
+            .filter(|(k, v)| k == "tls-verify" && v == "yes")
+            .count(),
+        1,
+        "expected tls-verify=yes once for profile={profile:?}, got {recorded:?}"
+    );
+}
+
 #[test]
-fn linux_configure_libmpv_options_enables_tls_verify() {
-    for use_wayland in [false, true] {
-        RECORDED_LINUX_OPTIONS.with(|recorded| recorded.borrow_mut().clear());
-        let res = configure_libmpv_options(
-            std::ptr::null_mut(),
-            record_linux_options,
-            test_error,
-            "test-ipc",
-            FullscreenBehavior::Windowed,
-            LibmpvProfile::Standard,
-            use_wayland,
-        );
-        assert!(res.is_ok(), "configure_libmpv_options failed: {res:?}");
-        let recorded = RECORDED_LINUX_OPTIONS.with(|recorded| recorded.borrow().clone());
-        assert!(
-            recorded
-                .iter()
-                .any(|(k, v)| k == "tls-verify" && v == "yes"),
-            "expected tls-verify=yes for use_wayland={use_wayland}, got {recorded:?}"
-        );
+fn configure_libmpv_options_enables_tls_verify() {
+    for profile in [LibmpvProfile::Standard, LibmpvProfile::Svp] {
+        #[cfg(target_os = "linux")]
+        for use_wayland in [false, true] {
+            assert_tls_verify_enabled(profile, use_wayland);
+        }
+        #[cfg(not(target_os = "linux"))]
+        assert_tls_verify_enabled(profile);
     }
 }

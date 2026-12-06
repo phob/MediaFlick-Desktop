@@ -454,6 +454,7 @@ fn configure_libmpv_options(
         ("keepaspect-window", "no"),
         ("auto-window-resize", "no"),
         ("border", "yes"),
+        ("tls-verify", "yes"),
     ];
     #[cfg(target_os = "linux")]
     let platform = if use_wayland {
@@ -475,22 +476,19 @@ fn configure_libmpv_options(
         set_option(handle, set_option_string, error_string, name, value)?;
     }
     #[cfg(target_os = "linux")]
-    {
-        set_option(handle, set_option_string, error_string, "tls-verify", "yes")?;
-        if let Some(ca_bundle) = resolve_linux_ca_bundle() {
-            set_option(
-                handle,
-                set_option_string,
-                error_string,
-                "tls-ca-file",
-                &ca_bundle,
-            )?;
-            tracing::debug!(
-                target: "mpv.library",
-                tls_ca_file = %ca_bundle,
-                "configured libmpv tls-ca-file"
-            );
-        }
+    if let Some(ca_bundle) = resolve_linux_ca_bundle() {
+        set_option(
+            handle,
+            set_option_string,
+            error_string,
+            "tls-ca-file",
+            &ca_bundle,
+        )?;
+        tracing::debug!(
+            target: "mpv.library",
+            tls_ca_file = %ca_bundle,
+            "configured libmpv tls-ca-file"
+        );
     }
     Ok(())
 }
