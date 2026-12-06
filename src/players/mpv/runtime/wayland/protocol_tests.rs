@@ -321,7 +321,19 @@ fn approx_source(got: (f64, f64, f64, f64), expected: (f64, f64, f64, f64)) -> b
         && (got.3 - expected.3).abs() < 0.01
 }
 
-fn send_helper_viewport_sequence(host: &super::WaylandHost) {
+struct ViewportHelperHandles {
+    _conn: Connection,
+    _compositor: wl_compositor::WlCompositor,
+    _wm_base: c_xdg_wm_base::XdgWmBase,
+    _viewporter: c_wp_viewporter::WpViewporter,
+    _video_surface: wl_surface::WlSurface,
+    _video_vp: c_wp_viewport::WpViewport,
+    _cursor_surface: wl_surface::WlSurface,
+    _xdg_surface: c_xdg_surface::XdgSurface,
+    _toplevel: c_xdg_toplevel::XdgToplevel,
+}
+
+fn send_helper_viewport_sequence(host: &super::WaylandHost) -> ViewportHelperHandles {
     let socket = UnixStream::from(host.create_helper_socket().unwrap());
     let conn = Connection::from_socket(socket).unwrap();
     let (globals, mut queue) = registry_queue_init::<ViewportHelperClient>(&conn).unwrap();
@@ -337,38 +349,54 @@ fn send_helper_viewport_sequence(host: &super::WaylandHost) {
     let cursor_surface = compositor.create_surface(&qh, ());
     let cursor_vp = viewporter.get_viewport(&cursor_surface, &qh, ());
     let xdg_surface = wm_base.get_xdg_surface(&video_surface, &qh, ());
-    let _toplevel = xdg_surface.get_toplevel(&qh, ());
+    let toplevel = xdg_surface.get_toplevel(&qh, ());
 
     video_vp.set_destination(0, 0);
     video_vp.set_destination(-2, 100);
     video_vp.set_destination(100, 0);
     video_vp.set_source(0.0, 0.0, 0.0, 100.0);
     video_vp.set_source(-1.0, 0.0, 100.0, 100.0);
+    video_vp.set_destination(1280, 720);
     cursor_vp.set_destination(24, 24);
     cursor_vp.destroy();
-    video_vp.set_destination(1280, 720);
+    video_vp.set_destination(640, 360);
     video_vp.set_source(0.0, 0.0, 1280.0, 720.0);
     video_vp.set_destination(-1, -1);
     video_vp.set_source(-1.0, -1.0, -1.0, -1.0);
 
     queue.roundtrip(&mut client).unwrap();
+    ViewportHelperHandles {
+        _conn: conn,
+        _compositor: compositor,
+        _wm_base: wm_base,
+        _viewporter: viewporter,
+        _video_surface: video_surface,
+        _video_vp: video_vp,
+        _cursor_surface: cursor_surface,
+        _xdg_surface: xdg_surface,
+        _toplevel: toplevel,
+    }
 }
 
-#[test]
-fn helper_viewport_filters_invalid_bounds_and_non_video_surfaces() {
-    let (srv, host) = TestServerHarness::start(DmaBufMode::CreateImmediately, None);
-    let _ui = srv.ui_surface();
-    send_helper_viewport_sequence(&host);
-
+fn wait_for_helper_viewport_sequence(srv: &TestServerHarness) {
     srv.wait_for("video viewport unset forwarded", |r| {
-        r.viewport_destinations
+        let Some(video_surface) = r
+            .viewport_destinations
             .iter()
-            .position(|(_, w, h)| *w == 1280 && *h == 720)
-            .is_some_and(|idx| {
-                r.viewport_destinations[idx + 1..]
-                    .iter()
-                    .any(|(_, w, h)| *w == -1 && *h == -1)
-            })
+            .find(|(_, w, h)| *w == 640 && *h == 360)
+            .map(|(surface, _, _)| surface)
+        else {
+            return false;
+        };
+        let mut video_dests = r
+            .viewport_destinations
+            .iter()
+            .filter(|(surface, _, _)| surface == video_surface)
+            .map(|(_, w, h)| (*w, *h));
+        let dest_ok = video_dests.any(|d| d == (1280, 720))
+            && video_dests.any(|d| d == (640, 360))
+            && video_dests.any(|d| d == (-1, -1));
+        dest_ok
             && r.viewport_sources
                 .iter()
                 .position(|(_, x, y, w, h)| {
@@ -380,11 +408,31 @@ fn helper_viewport_filters_invalid_bounds_and_non_video_surfaces() {
                     })
                 })
     });
+}
+
+#[test]
+fn helper_viewport_filters_invalid_bounds_and_non_video_surfaces() {
+    let (srv, host) = TestServerHarness::start(DmaBufMode::CreateImmediately, None);
+    let _ui = srv.ui_surface();
+    let helper_client = send_helper_viewport_sequence(&host);
+    wait_for_helper_viewport_sequence(&srv);
 
     let rec = srv.recorded.lock().unwrap();
-    let dests: Vec<(i32, i32)> = rec
+    let all_dests: Vec<(i32, i32)> = rec
         .viewport_destinations
         .iter()
+        .map(|(_, w, h)| (*w, *h))
+        .collect();
+    let video_surface = rec
+        .viewport_destinations
+        .iter()
+        .find(|(_, w, h)| *w == 640 && *h == 360)
+        .map(|(surface, _, _)| surface.clone())
+        .expect("host video viewport destination (640, 360) missing");
+    let video_dests: Vec<(i32, i32)> = rec
+        .viewport_destinations
+        .iter()
+        .filter(|(surface, _, _)| *surface == video_surface)
         .map(|(_, w, h)| (*w, *h))
         .collect();
     let sources: Vec<(f64, f64, f64, f64)> = rec
@@ -393,29 +441,36 @@ fn helper_viewport_filters_invalid_bounds_and_non_video_surfaces() {
         .map(|(_, x, y, w, h)| (*x, *y, *w, *h))
         .collect();
     drop(rec);
+    drop(helper_client);
 
-    assert!(dests.contains(&(1280, 720)));
-    assert!(dests.contains(&(-1, -1)));
-    assert!(
-        !dests.contains(&(0, 0)),
-        "zero destination must not reach host: {dests:?}"
-    );
-    assert!(
-        !dests.contains(&(-2, 100)),
-        "negative destination must not reach host: {dests:?}"
-    );
-    assert!(
-        !dests.contains(&(100, 0)),
-        "partial zero destination must not reach host: {dests:?}"
-    );
-    assert!(
-        !dests.contains(&(24, 24)),
-        "cursor viewport must not reach host video viewport: {dests:?}"
-    );
+    let idx = video_dests
+        .iter()
+        .position(|&d| d == (1280, 720))
+        .expect("video viewport destination (1280, 720) missing");
     assert_eq!(
-        dests.iter().filter(|&&d| d == (-1, -1)).count(),
-        2,
-        "cursor viewport destroy must not reset host video viewport: {dests:?}"
+        video_dests.get(idx + 1),
+        Some(&(640, 360)),
+        "cursor viewport ops must not emit host video viewport updates: {video_dests:?}"
+    );
+    assert!(
+        video_dests[idx + 2..].contains(&(-1, -1)),
+        "explicit video viewport unset must reach host: {video_dests:?}"
+    );
+    assert!(
+        !all_dests.contains(&(0, 0)),
+        "zero destination must not reach host: {all_dests:?}"
+    );
+    assert!(
+        !all_dests.contains(&(-2, 100)),
+        "negative destination must not reach host: {all_dests:?}"
+    );
+    assert!(
+        !all_dests.contains(&(100, 0)),
+        "partial zero destination must not reach host: {all_dests:?}"
+    );
+    assert!(
+        !all_dests.contains(&(24, 24)),
+        "cursor viewport must not reach host video viewport: {all_dests:?}"
     );
 
     assert!(
