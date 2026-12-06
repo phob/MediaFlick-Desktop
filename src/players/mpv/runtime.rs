@@ -371,6 +371,40 @@ fn default_platform_options(
 }
 
 #[cfg(any(target_os = "linux", test))]
+const LINUX_CA_BUNDLE_CANDIDATES: &[&str] = &[
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+    "/etc/ssl/ca-bundle.pem",
+    "/etc/pki/tls/cacert.pem",
+    "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+    "/etc/ssl/cert.pem",
+];
+
+#[cfg(any(target_os = "linux", test))]
+fn resolve_ca_bundle_path(
+    env_override: Option<&std::ffi::OsStr>,
+    candidates: &[&str],
+) -> Option<String> {
+    if let Some(value) = env_override.filter(|value| !value.is_empty())
+        && Path::new(value).is_file()
+        && let Some(utf8) = value.to_str()
+    {
+        return Some(utf8.to_string());
+    }
+    candidates
+        .iter()
+        .copied()
+        .find(|candidate| Path::new(candidate).is_file())
+        .map(str::to_string)
+}
+
+#[cfg(target_os = "linux")]
+fn resolve_linux_ca_bundle() -> Option<String> {
+    let env_override = std::env::var_os("SSL_CERT_FILE");
+    resolve_ca_bundle_path(env_override.as_deref(), LINUX_CA_BUNDLE_CANDIDATES)
+}
+
+#[cfg(any(target_os = "linux", test))]
 const fn wayland_platform_options() -> &'static [(&'static str, &'static str)] {
     &[
         ("vo", "gpu-next"),
@@ -439,6 +473,24 @@ fn configure_libmpv_options(
     }
     for (name, value) in options {
         set_option(handle, set_option_string, error_string, name, value)?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        set_option(handle, set_option_string, error_string, "tls-verify", "yes")?;
+        if let Some(ca_bundle) = resolve_linux_ca_bundle() {
+            set_option(
+                handle,
+                set_option_string,
+                error_string,
+                "tls-ca-file",
+                &ca_bundle,
+            )?;
+            tracing::debug!(
+                target: "mpv.library",
+                tls_ca_file = %ca_bundle,
+                "configured libmpv tls-ca-file"
+            );
+        }
     }
     Ok(())
 }
@@ -705,6 +757,13 @@ impl LibMpvRuntime {
         self.renderer
             .as_ref()
             .map_or_else(String::new, |r| r.current_gpu_context(self.handle))
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn tls_ca_file(&self) -> String {
+        self.renderer
+            .as_ref()
+            .map_or_else(String::new, |r| r.property(self.handle, c"tls-ca-file"))
     }
 
     pub(crate) fn terminate(&mut self) {

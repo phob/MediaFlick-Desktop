@@ -102,7 +102,14 @@ The bundler stops at those interfaces instead of copying vendor drivers or
 private audio plugins. NVIDIA's `libcuda.so.1` and `libnvcuvid.so.1` are loaded
 on demand from the host driver, so they are not needed just to load libmpv on
 an AMD/Intel system. Fontconfig uses the host's font configuration/fonts;
-GnuTLS uses the host's certificate trust store. A working X11/XWayland desktop
+GnuTLS uses the host's certificate trust store: because upstream `mpv 0.42.0`
+only enables `tls-verify` by default when built with `libcurl` or
+`libavformat >= 63` (MediaFlick uses FFmpeg `n8.0.1`, `libavformat` 62),
+MediaFlick sets `tls-verify=yes` explicitly on Linux and probes `SSL_CERT_FILE`
+followed by standard distribution CA bundle paths for `tls-ca-file` so the
+bundled `libgnutls` verifies HTTPS streams on non-Debian distributions
+(Fedora/Bazzite/Nobara, openSUSE, Arch, Alpine, etc.) as well as Debian/Ubuntu.
+A working X11/XWayland desktop
 and Vulkan or EGL/OpenGL driver are still required. Built-in player is the Linux
 default; a saved External mpv choice or `mpv_path` is kept.
 
