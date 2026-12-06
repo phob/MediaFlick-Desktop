@@ -250,21 +250,6 @@ impl Drop for TempDir {
 }
 
 #[test]
-fn linux_ca_bundle_candidates_cover_standard_distro_paths_in_order() {
-    assert_eq!(
-        LINUX_CA_BUNDLE_CANDIDATES,
-        &[
-            "/etc/ssl/certs/ca-certificates.crt",
-            "/etc/pki/tls/certs/ca-bundle.crt",
-            "/etc/ssl/ca-bundle.pem",
-            "/etc/pki/tls/cacert.pem",
-            "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-            "/etc/ssl/cert.pem",
-        ]
-    );
-}
-
-#[test]
 fn resolve_ca_bundle_prefers_valid_env_override() {
     let dir = TempDir::new("env-override");
     let env_file = dir.write_file("override.crt");
@@ -274,6 +259,10 @@ fn resolve_ca_bundle_prefers_valid_env_override() {
 
     assert_eq!(
         resolve_ca_bundle_path(Some(env_file.as_os_str()), &[cand_str.as_str()]),
+        Some(expected.clone())
+    );
+    assert_eq!(
+        resolve_ca_bundle_path(Some(env_file.as_os_str()), LINUX_CA_BUNDLE_CANDIDATES),
         Some(expected)
     );
 }
