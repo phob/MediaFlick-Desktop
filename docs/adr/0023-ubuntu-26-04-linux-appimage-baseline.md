@@ -48,7 +48,10 @@ ADR 0006 GPU paths, `-Dlibcurl=disabled`, and host-driver boundaries. Keep
 - Minimum supported Linux host baseline for AppImage releases moves up from
   Ubuntu 24.04 (`glibc 2.39`, `libwayland-client` 1.22) to Ubuntu 26.04
   (`glibc >= 2.43`, `libwayland-client >= 1.23`), dropping compatibility with
-  older distributions such as Ubuntu 24.04 and Debian 12.
+  older distributions such as Ubuntu 24.04, Debian 12, Debian 13
+  (`glibc 2.41`), Fedora 43 (`glibc 2.42`), Linux Mint 22, and Pop!_OS 24.04
+  (Fedora/Bazzite/Nobara hosts require Fedora 44+ bases for the AppImage,
+  where MediaFlick's Fedora CA-bundle lookup applies).
 - The `build-linux` cache key moves to `libmpv-linux-x86_64-ubuntu-26.04-...`
   (invalidating old Ubuntu 24.04 caches), and corresponding-source archives
   (`mediaflick-libmpv-linux-<arch>-sources.tar.zst`) now record Ubuntu 26.04
