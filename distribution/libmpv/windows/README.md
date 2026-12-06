@@ -15,7 +15,7 @@ only when the VapourSynth filter starts, which keeps ordinary libmpv
 playback working when VapourSynth is not installed. The build disables libcurl
 and keeps FFmpeg network playback, Windows Schannel TLS (with MediaFlick enabling
 shared `tls-verify=yes` on the built-in player—which also applies to macOS
-built-in `libmpv` in `src/players/mod.rs`, untested alpha—so Schannel verifies
+built-in `libmpv` via `configure_libmpv_options` in `src/players/mpv/runtime.rs`, untested alpha—so Schannel verifies
 HTTPS stream certificates against the Windows certificate store using FFmpeg's
 `SCH_CRED_REVOCATION_CHECK_CHAIN` without ignore-offline or ignore-no-revocation
 flags), D3D11/D3D11VA, OpenGL, libass subtitle rendering, ICC color management,
