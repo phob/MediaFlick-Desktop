@@ -372,3 +372,76 @@ test("General preserves recovery and restart-required notices across Save and un
   await waitFor(() => expect(save).toHaveBeenCalledTimes(3))
   await waitFor(() => expect(screen.queryByText("Log-level changes apply after restarting MediaFlick.")).toBeNull())
 })
+
+test("Player settings displays detected libmpv version only when built-in libmpv is selected and detected", async () => {
+  page("/settings/player", "windows", (cached) => ({
+    ...cached,
+    capabilities: { ...cached.capabilities, libmpv: true, libmpvVersion: "0.42.0" },
+    client: { ...cached.client, player: { ...cached.client.player, playerBackend: "libmpv", mpvVersion: "0.41.0" } },
+  }))
+
+  expect(screen.getByText("libmpv version")).toBeTruthy()
+  expect(screen.getByText("0.42.0")).toBeTruthy()
+  expect(screen.queryByText("mpv version")).toBeNull()
+
+  fireEvent.click(screen.getByRole("combobox", { name: "Player backend" }))
+  fireEvent.click(await screen.findByRole("option", { name: "External mpv" }))
+
+  expect(screen.queryByText("libmpv version")).toBeNull()
+  expect(screen.getByText("mpv version")).toBeTruthy()
+  expect(screen.getByText("0.41.0")).toBeTruthy()
+})
+
+test("Player settings hides version rows when versions are null", async () => {
+  page("/settings/player", "windows", (cached) => ({
+    ...cached,
+    capabilities: { ...cached.capabilities, libmpv: true, libmpvVersion: null },
+    client: { ...cached.client, player: { ...cached.client.player, playerBackend: "libmpv", mpvVersion: null } },
+  }))
+
+  expect(screen.queryByText("libmpv version")).toBeNull()
+  fireEvent.click(screen.getByRole("combobox", { name: "Player backend" }))
+  fireEvent.click(await screen.findByRole("option", { name: "External mpv" }))
+  expect(screen.queryByText("mpv version")).toBeNull()
+})
+
+test("Player settings hides stale external mpv version while mpvPath draft is unsaved and updates after save", async () => {
+  const initial = page("/settings/player", "windows", (cached) => ({
+    ...cached,
+    client: {
+      ...cached.client,
+      player: {
+        ...cached.client.player,
+        playerBackend: "mpv",
+        mpvPath: "/usr/bin/mpv",
+        mpvVersion: "0.41.0",
+      },
+    },
+  }))
+  const save = vi.spyOn(api.settingsPatch, "player").mockImplementation(async (player) => ({
+    ...initial,
+    client: {
+      ...initial.client,
+      player: {
+        ...initial.client.player,
+        ...player,
+        comfort: player.comfort ?? initial.client.player.comfort,
+        mpvVersion: "0.42.0-custom",
+      },
+    },
+  }))
+
+  expect(screen.getByText("mpv version")).toBeTruthy()
+  expect(screen.getByText("0.41.0")).toBeTruthy()
+
+  fireEvent.change(screen.getByRole("textbox", { name: "mpv executable" }), {
+    target: { value: "/opt/mpv/bin/mpv" },
+  })
+  expect(screen.queryByText("mpv version")).toBeNull()
+  expect(screen.queryByText("0.41.0")).toBeNull()
+
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+  expect(await screen.findByText("mpv version")).toBeTruthy()
+  expect(screen.getByText("0.42.0-custom")).toBeTruthy()
+})

@@ -52,7 +52,7 @@ export function clientSettingsFixture(): ClientSettings {
   }
   return {
     client: {
-      player: { ...playerDefaults, playerConfigured: true, comfort: { ...DEFAULT_COMFORT } },
+      player: { ...playerDefaults, playerConfigured: true, mpvVersion: null, comfort: { ...DEFAULT_COMFORT } },
       playback: { ...playback },
       application: { ...application },
     },
@@ -65,7 +65,13 @@ export function clientSettingsFixture(): ClientSettings {
       },
       appearance: { ...appearance, ratingSources: [] },
     },
-    capabilities: { platform: "windows", libmpv: true, integratedLibmpvOverlay: false, mpvInstaller: true },
+    capabilities: {
+      platform: "windows",
+      libmpv: true,
+      libmpvVersion: null,
+      integratedLibmpvOverlay: false,
+      mpvInstaller: true,
+    },
     recoveries: [],
     restartRequired: { logLevel: false, playerBackend: false },
     serverUrl: "https://jellyfin.example",

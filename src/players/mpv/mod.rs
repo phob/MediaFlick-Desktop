@@ -9,6 +9,7 @@ mod svp;
 
 pub use controller::MpvController;
 pub use external::ExternalMpv;
+pub(crate) use runtime::load_symbol;
 #[cfg(target_os = "linux")]
 pub(crate) use runtime::wayland::{
     WaylandDmaBufPlane, WaylandFramePayload, WaylandModifiers, WaylandSlotLease,

@@ -102,7 +102,7 @@ fn run() -> i32 {
         cli.mpv_path
             .as_ref()
             .map(|path| path.to_string_lossy().into_owned()),
-        || default_mpv_path().map(|path| path.to_string_lossy().into_owned()),
+        || players::default_mpv_path().map(|path| path.to_string_lossy().into_owned()),
     );
 
     let player_path = crate::players::configured_player_path(&settings);
@@ -158,68 +158,4 @@ fn append_mesa_debug_token(var: &str, token: &str) {
     };
     // SAFETY: called at process entry in the single-threaded CEF zygote or GPU subprocess before CEF or Mesa starts threads.
     unsafe { std::env::set_var(var, updated) };
-}
-
-fn default_mpv_path() -> Option<std::path::PathBuf> {
-    bundled_mpv_path()
-        .or_else(downloaded_mpv_path)
-        .or_else(system_mpv_path)
-}
-
-fn downloaded_mpv_path() -> Option<std::path::PathBuf> {
-    let path = crate::maintenance::player_setup::installed_mpv_path();
-    path.is_file().then_some(path)
-}
-
-fn bundled_mpv_path() -> Option<std::path::PathBuf> {
-    let exe_path = std::env::current_exe().ok()?;
-    let app_dir = exe_path.parent()?;
-
-    #[cfg(target_os = "windows")]
-    let candidates = [app_dir.join("mpv").join("mpv.exe"), app_dir.join("mpv.exe")];
-
-    #[cfg(not(target_os = "windows"))]
-    let candidates = [app_dir.join("mpv").join("mpv"), app_dir.join("mpv")];
-
-    candidates.into_iter().find(|path| path.is_file())
-}
-
-#[cfg(target_os = "windows")]
-fn system_mpv_path() -> Option<std::path::PathBuf> {
-    None
-}
-
-#[cfg(not(target_os = "windows"))]
-fn system_mpv_path() -> Option<std::path::PathBuf> {
-    let mut search_dirs = Vec::new();
-    if let Some(path) = std::env::var_os("PATH") {
-        search_dirs.extend(std::env::split_paths(&path));
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        search_dirs.extend([
-            std::path::PathBuf::from("/opt/homebrew/bin"),
-            std::path::PathBuf::from("/usr/local/bin"),
-            std::path::PathBuf::from("/usr/bin"),
-            std::path::PathBuf::from("/Applications/mpv.app/Contents/MacOS"),
-        ]);
-        if let Some(home) = std::env::var_os("HOME") {
-            search_dirs
-                .push(std::path::PathBuf::from(home).join("Applications/mpv.app/Contents/MacOS"));
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    search_dirs.extend([
-        std::path::PathBuf::from("/usr/local/bin"),
-        std::path::PathBuf::from("/usr/bin"),
-        std::path::PathBuf::from("/bin"),
-        std::path::PathBuf::from("/snap/bin"),
-    ]);
-
-    search_dirs
-        .into_iter()
-        .map(|dir| dir.join("mpv"))
-        .find(|path| path.is_file())
 }

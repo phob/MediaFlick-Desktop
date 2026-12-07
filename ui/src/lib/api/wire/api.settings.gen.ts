@@ -37,6 +37,7 @@ export type BrowsingSaved = {
 export type Capabilities = {
   platform: Platform,
   libmpv: boolean,
+  libmpvVersion: string | null,
   integratedLibmpvOverlay: boolean,
   mpvInstaller: boolean,
 };
@@ -78,6 +79,7 @@ export type PlayerView = {
   comfort: PlayerComfort,
   audioPassthrough: boolean,
   playerConfigured: boolean,
+  mpvVersion: string | null,
 };
 
 export type Recovery = {

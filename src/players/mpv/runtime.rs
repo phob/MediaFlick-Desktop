@@ -868,7 +868,7 @@ fn validate_client_api(version: c_ulong) -> io::Result<(c_ulong, c_ulong)> {
     Ok((major, minor))
 }
 
-fn load_symbol<T>(library: &Library, name: &[u8]) -> io::Result<T>
+pub(crate) fn load_symbol<T>(library: &Library, name: &[u8]) -> io::Result<T>
 where
     T: Copy,
 {

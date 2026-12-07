@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import SaveBar from "@/components/SettingsSaveBar"
 import { ShortcutRecorder } from "@/components/ShortcutRecorder"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useSourceDraft } from "@/hooks/use-source-draft"
@@ -216,6 +217,16 @@ export default function PlayerSettings() {
             ]}
           />
         </SettingsRow>
+        {draft.playerBackend === "libmpv" && settings.capabilities.libmpv && settings.capabilities.libmpvVersion && (
+          <SettingsRow
+            title={t("settings.player.version.libmpvTitle")}
+            description={t("settings.player.version.libmpvDescription")}
+          >
+            <Badge variant="secondary" className="font-mono">
+              {settings.capabilities.libmpvVersion}
+            </Badge>
+          </SettingsRow>
+        )}
         {draft.playerBackend === "mpv" && (
           <>
             <SettingsRow
@@ -243,6 +254,16 @@ export default function PlayerSettings() {
                 </Button>
               </div>
             </SettingsRow>
+            {saved.mpvVersion && (draft.mpvPath ?? null) === (saved.mpvPath ?? null) && (
+              <SettingsRow
+                title={t("settings.player.version.mpvTitle")}
+                description={t("settings.player.version.mpvDescription")}
+              >
+                <Badge variant="secondary" className="font-mono">
+                  {saved.mpvVersion}
+                </Badge>
+              </SettingsRow>
+            )}
             {settings.capabilities.mpvInstaller ? (
               <SettingsRow
                 title={t("settings.player.install.button")}
