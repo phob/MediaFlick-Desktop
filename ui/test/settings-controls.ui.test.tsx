@@ -462,18 +462,26 @@ test("Player settings renders libmpv build flags collapsed by default, toggles c
   const toggle = screen.getByRole("button", { name: "Build flags" })
   expect(toggle.getAttribute("aria-expanded")).toBe("false")
   expect(toggle.getAttribute("aria-controls")).toBe("libmpv-build-flags")
-  expect(screen.queryByText(flags)).toBeNull()
+  expect(document.getElementById("libmpv-build-flags")).toBeNull()
   expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true)
 
   fireEvent.click(toggle)
   expect(toggle.getAttribute("aria-expanded")).toBe("true")
-  const panel = screen.getByText(flags)
-  expect(panel.id).toBe("libmpv-build-flags")
+  const panel = document.getElementById("libmpv-build-flags")
+  expect(panel).not.toBeNull()
+  expect(panel?.textContent).toBe(flags)
+  const tokens = [...(panel?.querySelectorAll("span") ?? [])]
+  expect(tokens.map((node) => node.textContent)).toEqual(flags.split(" "))
+  for (const token of tokens) {
+    expect(token.className).toContain("inline-block")
+    expect(token.className).toContain("max-w-full")
+    expect(token.className).toMatch(/wrap-anywhere|\[overflow-wrap:anywhere\]/)
+  }
   expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true)
 
   fireEvent.click(toggle)
   expect(toggle.getAttribute("aria-expanded")).toBe("false")
-  expect(screen.queryByText(flags)).toBeNull()
+  expect(document.getElementById("libmpv-build-flags")).toBeNull()
   expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true)
 
   fireEvent.click(screen.getByRole("combobox", { name: "Player backend" }))

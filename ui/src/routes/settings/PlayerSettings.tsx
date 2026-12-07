@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ChevronRight, Download, FolderOpen } from "lucide-react"
-import { useCallback, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import SaveBar from "@/components/SettingsSaveBar"
 import { ShortcutRecorder } from "@/components/ShortcutRecorder"
@@ -255,9 +255,14 @@ export default function PlayerSettings() {
                   {showBuildFlags && (
                     <div
                       id="libmpv-build-flags"
-                      className="rounded-md border border-border bg-muted/40 px-3 py-2.5 font-mono text-xs leading-relaxed text-muted-foreground break-words select-text"
+                      className="rounded-md border border-border bg-muted/40 px-3 py-2.5 font-mono text-xs leading-relaxed text-muted-foreground select-text"
                     >
-                      {settings.capabilities.libmpvBuildFlags}
+                      {settings.capabilities.libmpvBuildFlags.split(" ").map((token, index) => (
+                        <Fragment key={`${index}:${token}`}>
+                          {index > 0 ? " " : null}
+                          <span className="inline-block max-w-full wrap-anywhere">{token}</span>
+                        </Fragment>
+                      ))}
                     </div>
                   )}
                 </div>
