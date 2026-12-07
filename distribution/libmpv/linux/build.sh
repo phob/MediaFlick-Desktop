@@ -31,7 +31,6 @@ mkdir -p "$sources" "$prefix"
 
 checkout() {
     local name="$1" url="$2" revision="$3"
-    local source_patch="${4:-}"
     local dest="$sources/$name"
     if [[ ! -d "$dest" ]]; then
         git init "$dest"
@@ -39,23 +38,16 @@ checkout() {
         git -C "$dest" fetch --depth=1 origin "$revision"
         git -C "$dest" checkout --detach FETCH_HEAD
     fi
-    if [[ -n "$source_patch" ]] && git -C "$dest" apply --reverse --check "$source_patch" 2>/dev/null; then
-        git -C "$dest" apply --reverse "$source_patch"
-    fi
     if [[ "$(git -C "$dest" rev-parse HEAD)" != "$revision" ]] ||
         [[ -n "$(git -C "$dest" status --porcelain --untracked-files=no)" ]]; then
         echo "Unexpected or modified source tree: $dest; use a fresh work directory." >&2
         exit 1
     fi
-    if [[ -n "$source_patch" ]]; then
-        git -C "$dest" apply "$source_patch"
-    fi
 }
 
-checkout mpv https://github.com/mpv-player/mpv.git 41f6a645068483470267271e1d09966ca3b9f413
+checkout mpv https://github.com/mpv-player/mpv.git b0841e8c4d156b8403dc1876c4cbd9011eb583f3
 checkout ffmpeg https://github.com/FFmpeg/FFmpeg.git 894da5ca7d742e4429ffb2af534fcda0103ef593
-checkout libplacebo https://github.com/haasn/libplacebo.git 3188549fba13bbdf3a5a98de2a38c2e71f04e21e \
-    "$script_dir/libplacebo-compat.patch"
+checkout libplacebo https://github.com/haasn/libplacebo.git 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
 git -C "$sources/libplacebo" submodule update --init --depth=1 \
     3rdparty/fast_float 3rdparty/glad 3rdparty/jinja 3rdparty/markupsafe
 
@@ -91,7 +83,7 @@ meson setup --wipe "$work_dir/mpv-build" "$sources/mpv" \
     --wrap-mode=nodownload -Dauto_features=disabled \
     -Dlibmpv=true -Dcplayer=false -Dgpl=true -Dbuild-date=false -Db_lundef=true \
     -Dlua=disabled -Djavascript=disabled -Dvapoursynth=disabled \
-    -Ddvdnav=disabled -Dlibbluray=disabled -Dcdda=disabled \
+    -Ddvdnav=disabled -Dlibbluray=disabled -Dcdda=disabled -Dlibcurl=disabled \
     -Dgl=enabled -Dplain-gl=enabled -Degl=enabled -Degl-x11=enabled -Dx11=enabled \
     -Dwayland=enabled -Degl-wayland=enabled -Dvaapi-wayland=enabled -Ddmabuf-wayland=enabled \
     -Dvulkan=enabled -Dvaapi=enabled -Dvaapi-x11=enabled \
@@ -112,7 +104,7 @@ for project in mpv ffmpeg libplacebo; do
 done
 for project in fast_float glad jinja markupsafe; do
     mkdir -p "$output_dir/licenses/$project"
-    cp "$sources/libplacebo/3rdparty/$project"/LICENSE* "$output_dir/licenses/$project/"
+    cp -a "$sources/libplacebo/3rdparty/$project"/LICENSE* "$output_dir/licenses/$project/"
 done
 {
     printf 'MediaFlick Linux libmpv (%s)\n' "$arch"
@@ -120,8 +112,7 @@ done
         printf '%s %s\n' "$project" "$(git -C "$sources/$project" rev-parse HEAD)"
     done
     git -C "$sources/libplacebo" submodule status
-    printf '\nMediaFlick source patches (SHA-256):\n'
-    sha256sum "$script_dir/"*.patch
+    printf '\nMediaFlick source patches: none\n'
     printf '\nBuild system:\n'
     cat /etc/os-release
     cc --version
@@ -133,7 +124,7 @@ cp "$work_dir/ffmpeg-build/config.h" "$output_dir/FFMPEG-CONFIG.h"
 cp "$work_dir/ffmpeg-build/ffbuild/config.mak" "$output_dir/FFMPEG-CONFIG.mak"
 
 mkdir -p "$work_dir/recipe"
-cp "$script_dir"/*.sh "$script_dir"/*.py "$script_dir"/*.md "$script_dir"/*.patch "$work_dir/recipe/"
+cp "$script_dir"/*.sh "$script_dir"/*.py "$script_dir"/*.md "$work_dir/recipe/"
 cp "$output_dir/"*CONFIG* "$output_dir/SOURCE-REVISIONS.txt" \
     "$output_dir/SYSTEM-PACKAGES.txt" "$work_dir/recipe/"
 tar --zstd --exclude-vcs -cf "$output_dir/mediaflick-libmpv-linux-$arch-sources.tar.zst" \

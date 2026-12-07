@@ -118,7 +118,13 @@ impl ControllerState {
                     self.fullscreen_gate.video_ready = true;
                 }
                 if self.mpv_playback_active && self.phase.pending().is_none() {
-                    self.playback_restarted = true;
+                    if !self
+                        .startup_seek
+                        .as_ref()
+                        .is_some_and(|seek| seek.awaiting_seek_event)
+                    {
+                        self.playback_restarted = true;
+                    }
                     if let Some(seek) = &mut self.startup_seek
                         && seek.sent_at.is_none()
                     {

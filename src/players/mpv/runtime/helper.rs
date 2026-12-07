@@ -301,6 +301,7 @@ fn serve_helper_control(
         "event": "ready",
         "vo": runtime.current_vo(),
         "gpu_context": runtime.current_gpu_context(),
+        "tls_ca_file": runtime.tls_ca_file(),
     });
     writeln!(stream, "{ready}")?;
     stream.flush()?;
@@ -840,6 +841,17 @@ fn accept_helper(listener: &UnixListener, child: &mut Child) -> io::Result<UnixS
         context = gpu_context,
         "initialized out-of-process gpu-next player helper"
     );
+    if let Some(tls_ca_file) = ready
+        .get("tls_ca_file")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.is_empty())
+    {
+        tracing::debug!(
+            target: "mpv.library",
+            tls_ca_file,
+            "configured libmpv tls-ca-file"
+        );
+    }
     stream.set_read_timeout(Some(HELPER_OVERLAY_TIMEOUT))?;
     Ok(stream)
 }

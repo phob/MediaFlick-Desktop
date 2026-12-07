@@ -1,6 +1,8 @@
 use super::*;
 use serde_json::json;
-use std::sync::atomic::AtomicBool;
+use std::ffi::OsStr;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -208,5 +210,194 @@ fn wayland_platform_options_use_wayland_vulkan_pulse_and_hdr_hint() {
         ("clipboard-monitor", "no"),
     ] {
         assert!(opts.contains(&pair), "missing Wayland option {pair:?}");
+    }
+}
+
+struct TempDir {
+    path: PathBuf,
+}
+
+impl TempDir {
+    fn new(name: &str) -> Self {
+        static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "mf-runtime-test-{}-{}-{id}",
+            name,
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&path).expect("create temp dir");
+        Self { path }
+    }
+
+    fn write_file(&self, name: &str) -> PathBuf {
+        let file = self.path.join(name);
+        std::fs::File::create(&file).expect("create temp file");
+        file
+    }
+
+    fn create_dir(&self, name: &str) -> PathBuf {
+        let dir = self.path.join(name);
+        std::fs::create_dir_all(&dir).expect("create subdir");
+        dir
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+#[test]
+fn resolve_ca_bundle_prefers_valid_env_override() {
+    let dir = TempDir::new("env-override");
+    let env_file = dir.write_file("override.crt");
+    let cand_file = dir.write_file("candidate.crt");
+    let cand_str = cand_file.to_string_lossy().into_owned();
+    let expected = env_file.to_string_lossy().into_owned();
+
+    assert_eq!(
+        resolve_ca_bundle_path(Some(env_file.as_os_str()), &[cand_str.as_str()]),
+        Some(expected.clone())
+    );
+    assert_eq!(
+        resolve_ca_bundle_path(Some(env_file.as_os_str()), LINUX_CA_BUNDLE_CANDIDATES),
+        Some(expected)
+    );
+}
+
+#[test]
+fn resolve_ca_bundle_falls_back_when_env_override_is_empty_missing_directory_or_non_utf8() {
+    let dir = TempDir::new("env-fallback");
+    let missing_env = dir.path.join("missing-env.crt");
+    let dir_env = dir.create_dir("env-dir");
+    let missing_cand = dir.path.join("missing-cand.crt");
+    let dir_cand = dir.create_dir("cand-dir");
+    let valid_cand = dir.write_file("valid-cand.crt");
+
+    let missing_cand_str = missing_cand.to_string_lossy().into_owned();
+    let dir_cand_str = dir_cand.to_string_lossy().into_owned();
+    let valid_cand_str = valid_cand.to_string_lossy().into_owned();
+    let candidates = [
+        missing_cand_str.as_str(),
+        dir_cand_str.as_str(),
+        valid_cand_str.as_str(),
+    ];
+
+    assert_eq!(
+        resolve_ca_bundle_path(Some(OsStr::new("")), &candidates),
+        Some(valid_cand_str.clone())
+    );
+    assert_eq!(
+        resolve_ca_bundle_path(Some(missing_env.as_os_str()), &candidates),
+        Some(valid_cand_str.clone())
+    );
+    assert_eq!(
+        resolve_ca_bundle_path(Some(dir_env.as_os_str()), &candidates),
+        Some(valid_cand_str.clone())
+    );
+
+    #[cfg(unix)]
+    {
+        use std::ffi::OsString;
+        use std::os::unix::ffi::OsStringExt;
+        let non_utf8 = OsString::from_vec(vec![b'/', 0xff]);
+        assert_eq!(
+            resolve_ca_bundle_path(Some(non_utf8.as_os_str()), &candidates),
+            Some(valid_cand_str)
+        );
+    }
+}
+
+#[test]
+fn resolve_ca_bundle_picks_first_existing_candidate_and_returns_none_when_absent() {
+    let dir = TempDir::new("candidates");
+    let missing = dir.path.join("missing.crt");
+    let subdir = dir.create_dir("subdir");
+    let first = dir.write_file("first.crt");
+    let second = dir.write_file("second.crt");
+
+    let missing_str = missing.to_string_lossy().into_owned();
+    let subdir_str = subdir.to_string_lossy().into_owned();
+    let first_str = first.to_string_lossy().into_owned();
+    let second_str = second.to_string_lossy().into_owned();
+
+    assert_eq!(
+        resolve_ca_bundle_path(
+            None,
+            &[
+                missing_str.as_str(),
+                subdir_str.as_str(),
+                first_str.as_str(),
+                second_str.as_str(),
+            ]
+        ),
+        Some(first_str)
+    );
+    assert_eq!(
+        resolve_ca_bundle_path(None, &[missing_str.as_str(), subdir_str.as_str()]),
+        None
+    );
+}
+
+std::thread_local! {
+    static RECORDED_OPTIONS: std::cell::RefCell<Vec<(String, String)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+unsafe extern "C" fn record_options(
+    _handle: *mut MpvHandle,
+    name: *const c_char,
+    value: *const c_char,
+) -> c_int {
+    // SAFETY: configure_libmpv_options passes live, NUL-terminated CStrings.
+    let key = unsafe { CStr::from_ptr(name) }
+        .to_string_lossy()
+        .into_owned();
+    // SAFETY: configure_libmpv_options passes live, NUL-terminated CStrings.
+    let val = unsafe { CStr::from_ptr(value) }
+        .to_string_lossy()
+        .into_owned();
+    RECORDED_OPTIONS.with(|recorded| recorded.borrow_mut().push((key, val)));
+    0
+}
+
+fn assert_tls_verify_enabled(
+    profile: LibmpvProfile,
+    #[cfg(target_os = "linux")] use_wayland: bool,
+) {
+    RECORDED_OPTIONS.with(|recorded| recorded.borrow_mut().clear());
+    let res = configure_libmpv_options(
+        std::ptr::null_mut(),
+        record_options,
+        test_error,
+        "test-ipc",
+        FullscreenBehavior::Windowed,
+        profile,
+        #[cfg(target_os = "linux")]
+        use_wayland,
+    );
+    assert!(res.is_ok(), "configure_libmpv_options failed: {res:?}");
+    let recorded = RECORDED_OPTIONS.with(|recorded| recorded.borrow().clone());
+    assert_eq!(
+        recorded
+            .iter()
+            .filter(|(k, v)| k == "tls-verify" && v == "yes")
+            .count(),
+        1,
+        "expected tls-verify=yes once for profile={profile:?}, got {recorded:?}"
+    );
+}
+
+#[test]
+fn configure_libmpv_options_enables_tls_verify() {
+    for profile in [LibmpvProfile::Standard, LibmpvProfile::Svp] {
+        #[cfg(target_os = "linux")]
+        for use_wayland in [false, true] {
+            assert_tls_verify_enabled(profile, use_wayland);
+        }
+        #[cfg(not(target_os = "linux"))]
+        assert_tls_verify_enabled(profile);
     }
 }

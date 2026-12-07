@@ -63,7 +63,7 @@ def smoke_test(path, placebo_config, gpu_api=None):
         for option in (
             "-Dlibmpv=true", "-Dcplayer=false", "-Dgpl=true", "-Dauto_features=disabled",
             "-Dlua=disabled", "-Djavascript=disabled", "-Dvapoursynth=disabled",
-            "-Ddvdnav=disabled", "-Dlibbluray=disabled", "-Dcdda=disabled",
+            "-Ddvdnav=disabled", "-Dlibbluray=disabled", "-Dcdda=disabled", "-Dlibcurl=disabled",
             "-Dgl=enabled", "-Dplain-gl=enabled", "-Dvaapi=enabled",
             "-Dwayland=enabled", "-Degl-wayland=enabled", "-Dvaapi-wayland=enabled", "-Ddmabuf-wayland=enabled",
             "-Dvulkan=enabled", "-Dcuda-hwaccel=enabled", "-Dcuda-interop=enabled",

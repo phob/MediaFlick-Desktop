@@ -323,7 +323,7 @@ jobs:
 
   build-linux:
     name: Build Linux AppImage
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: prepare
 
     env:
@@ -425,7 +425,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.MEDIAFLICK_LIBMPV_WORK_DIR }}
-          key: libmpv-linux-x86_64-ubuntu-24.04-${{ hashFiles('distribution/libmpv/linux/**') }}
+          key: libmpv-linux-x86_64-ubuntu-26.04-${{ hashFiles('distribution/libmpv/linux/**') }}
 
       - name: Build Linux libmpv and corresponding sources
         run: bash distribution/libmpv/linux/build.sh

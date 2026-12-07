@@ -62,7 +62,7 @@ impl Compositor {
         Ok(compositor)
     }
 
-    fn property(&self, handle: *mut MpvHandle, name: &CStr) -> String {
+    pub(super) fn property(&self, handle: *mut MpvHandle, name: &CStr) -> String {
         // SAFETY: the runtime owns the handle/library throughout this call.
         // mpv allocates the returned string, which is released using mpv_free.
         let raw = unsafe { (self.property)(handle, name.as_ptr()) };

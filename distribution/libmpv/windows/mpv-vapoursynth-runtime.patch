@@ -1,5 +1,5 @@
 diff --git a/video/filter/vf_vapoursynth.c b/video/filter/vf_vapoursynth.c
-index d2ab9162..049ffd96 100644
+index 79b52db..629a1ce 100644
 --- a/video/filter/vf_vapoursynth.c
 +++ b/video/filter/vf_vapoursynth.c
 @@ -22,6 +22,10 @@
@@ -10,10 +10,31 @@ index d2ab9162..049ffd96 100644
 +#include <windows.h>
 +#endif
 +
- #include <VapourSynth4.h>
  #include <VSScript4.h>
  
-@@ -65,6 +69,9 @@ struct priv {
+ #include <libavutil/rational.h>
+@@ -42,10 +46,9 @@
+ #include "video/mp_image.h"
+ #include "video/sws_utils.h"
+ 
++#ifndef _WIN32
+ static const char *const vsscript_lib_names[] = {
+-#ifdef _WIN32
+-    "VSScript.dll",
+-#elif defined(__APPLE__)
++#ifdef __APPLE__
+     "libvsscript.dylib",
+     "libvapoursynth-script.dylib",
+ #else
+@@ -53,6 +56,7 @@ static const char *const vsscript_lib_names[] = {
+     "libvapoursynth-script.so",
+ #endif
+ };
++#endif
+ 
+ struct vapoursynth_opts {
+     char *file;
+@@ -77,6 +81,9 @@ struct priv {
      // drv_vss
      const VSSCRIPTAPI *vs_script_api;
      VSScript *vs_script;
@@ -23,42 +44,96 @@ index d2ab9162..049ffd96 100644
  
      struct mp_filter *f;
      struct mp_pin *in_pin;
-@@ -804,9 +811,34 @@ static const m_option_t vf_opts_fields[] = {
- 
+@@ -817,6 +824,59 @@ static const m_option_t vf_opts_fields[] = {
  static int drv_vss_init(struct priv *p)
  {
-+#ifdef _WIN32
-+    typedef const VSSCRIPTAPI *(VS_CC *get_vsscript_api_fn)(int version);
+     const char *vsscript_path = getenv("VSSCRIPT_PATH");
++    VS_CC const VSSCRIPTAPI *(*getVSScriptAPI_func)(int) = NULL;
++    VS_CC const char *(*getVSScriptAPILastError_func)(void) = NULL;
++    const char *unknown_error_msg = "Last error unknown";
 +
-+    p->vs_script_library = LoadLibraryExW(
-+        L"VSScript.dll", NULL,
-+        LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_USER_DIRS);
-+    if (!p->vs_script_library) {
-+        MP_FATAL(p, "Could not load VSScript.dll.\n");
++#ifdef _WIN32
++    DWORD win_err = 0;
++    if (vsscript_path && vsscript_path[0]) {
++        void *ta_ctx = talloc_new(NULL);
++        wchar_t *wpath = mp_from_utf8(ta_ctx, vsscript_path);
++        wchar_t *path = wpath;
++        DWORD flags = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_USER_DIRS;
++        if (wpath && (strchr(vsscript_path, '/') || strchr(vsscript_path, '\\'))) {
++            DWORD len = GetFullPathNameW(wpath, 0, NULL, NULL);
++            if (len) {
++                path = talloc_array(ta_ctx, wchar_t, len);
++                len = GetFullPathNameW(wpath, len, path, NULL);
++            }
++            if (len)
++                flags |= LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR;
++            else
++                path = NULL;
++        }
++        if (path)
++            p->vs_script_library = LoadLibraryExW(path, NULL, flags);
++        if (!p->vs_script_library)
++            win_err = GetLastError();
++        talloc_free(ta_ctx);
++    } else {
++        p->vs_script_library = LoadLibraryExW(
++            L"VSScript.dll", NULL,
++            LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_USER_DIRS);
++        if (!p->vs_script_library)
++            win_err = GetLastError();
++    }
++
++    if (p->vs_script_library) {
++        getVSScriptAPI_func = (void *)GetProcAddress(p->vs_script_library, "getVSScriptAPI");
++        if (!getVSScriptAPI_func)
++            win_err = GetLastError();
++        getVSScriptAPILastError_func =
++            (void *)GetProcAddress(p->vs_script_library, "getVSScriptAPILastError");
++    }
++
++    if (!getVSScriptAPI_func) {
++        MP_FATAL(p, "Failed to load VapourSynth VSScript library: Win32 error %lu\n",
++                 (unsigned long)win_err);
++        if (p->vs_script_library) {
++            FreeLibrary(p->vs_script_library);
++            p->vs_script_library = NULL;
++        }
 +        return -1;
 +    }
-+    get_vsscript_api_fn get_api =
-+        (void *)GetProcAddress(p->vs_script_library, "getVSScriptAPI");
-+    if (!get_api) {
-+        MP_FATAL(p, "VSScript.dll does not export getVSScriptAPI.\n");
-+        FreeLibrary(p->vs_script_library);
-+        p->vs_script_library = NULL;
-+        return -1;
-+    }
-+    p->vs_script_api = get_api(VSSCRIPT_API_VERSION);
 +#else
-     p->vs_script_api = getVSScriptAPI(VSSCRIPT_API_VERSION);
+     const int dl_mode = RTLD_NOW | RTLD_GLOBAL;
+     void *vsscript_lib = NULL;
+ 
+@@ -828,10 +888,6 @@ static int drv_vss_init(struct priv *p)
+         }
+     }
+ 
+-    VS_CC const VSSCRIPTAPI *(*getVSScriptAPI_func)(int) = NULL;
+-    VS_CC const char *(*getVSScriptAPILastError_func)(void) = NULL;
+-    const char *unknown_error_msg = "Last error unknown";
+-
+     if (vsscript_lib) {
+         getVSScriptAPI_func = (void *) dlsym(vsscript_lib, "getVSScriptAPI");
+         getVSScriptAPILastError_func = (void *) dlsym(vsscript_lib, "getVSScriptAPILastError");
+@@ -843,12 +899,17 @@ static int drv_vss_init(struct priv *p)
+         MP_FATAL(p, "Failed to load VapourSynth VSScript library: %s\n", last_error_msg);
+         return -1;
+     }
 +#endif
+ 
+     p->vs_script_api = getVSScriptAPI_func(VSSCRIPT_API_VERSION);
      if (!p->vs_script_api) {
-         MP_FATAL(p, "Could not initialize VapourSynth scripting.\n");
+         const char *vs_error_msg = getVSScriptAPILastError_func ? getVSScriptAPILastError_func() : NULL;
+         const char *last_error_msg = vs_error_msg ? vs_error_msg : unknown_error_msg;
+         MP_FATAL(p, "Failed to initialize VapourSynth VSScript library: %s\n", last_error_msg);
 +#ifdef _WIN32
 +        FreeLibrary(p->vs_script_library);
 +        p->vs_script_library = NULL;
 +#endif
          return -1;
      }
-     return 0;
-@@ -815,6 +847,11 @@ static int drv_vss_init(struct priv *p)
+ 
+@@ -858,6 +919,11 @@ static int drv_vss_init(struct priv *p)
  static void drv_vss_uninit(struct priv *p)
  {
      p->vs_script_api = NULL;

@@ -1,7 +1,8 @@
 # 0006. Linux AppImage libmpv keeps GPU paths and builds on Ubuntu 24.04
 
-Status: Accepted (2026-11-22). Decided in `a532c976` and `732c3239`
-(2026-09-13) and #382 (runner pin, 2026-11-21).
+Status: Superseded by [0023](0023-ubuntu-26-04-linux-appimage-baseline.md).
+Accepted (2026-11-22). Decided in `a532c976` and `732c3239` (2026-09-13) and
+#382 (runner pin, 2026-11-21).
 
 ## Context
 

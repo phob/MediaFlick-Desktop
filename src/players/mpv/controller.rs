@@ -335,6 +335,7 @@ struct StartupSeek {
     position_ms: f64,
     due_at: Instant,
     sent_at: Option<Instant>,
+    awaiting_seek_event: bool,
 }
 
 impl MpvController {
@@ -761,6 +762,7 @@ impl ControllerState {
                 position_ms,
                 due_at: Instant::now() + STARTUP_SEEK_DELAY,
                 sent_at: None,
+                awaiting_seek_event: false,
             });
             return;
         }
@@ -798,6 +800,7 @@ impl ControllerState {
                     if let Some(startup_seek) = &mut self.startup_seek {
                         startup_seek.sent_at = Some(now);
                         startup_seek.due_at = now + STARTUP_SEEK_RETRY_DELAY;
+                        startup_seek.awaiting_seek_event = true;
                     }
                 }
                 Err(IpcCommandFailure::Rejected(error)) => {

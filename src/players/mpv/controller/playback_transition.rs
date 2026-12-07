@@ -278,6 +278,9 @@ impl ControllerState {
         if self.startup_seek.is_none() {
             self.load_pending_external_subtitle();
         }
+        if !launch.content.is_audio() {
+            self.seed_chapter_list_if_missing();
+        }
         self.publish_snapshot();
     }
 

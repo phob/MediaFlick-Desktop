@@ -182,7 +182,7 @@ dist/windows/MediaFlickDesktop-Setup-<version>.exe
 
 ## Build Linux and macOS release packages
 
-Linux AppImages include a dedicated libmpv runtime without DVD, Lua, or
+Linux AppImages are built on Ubuntu 26.04 (`glibc 2.43`, [ADR 0023](docs/adr/0023-ubuntu-26-04-linux-appimage-baseline.md)) and include a dedicated unpatched libmpv 0.42.0 runtime without DVD, Lua, or
 VapourSynth support. For unpackaged Linux developer builds, install mpv 0.41 or
 newer with client API major 2, gpu-next, and X11 Vulkan/EGL backends (the runtime
 SONAME is `libmpv.so.2`), plus working X11 and Vulkan or EGL/OpenGL drivers, using

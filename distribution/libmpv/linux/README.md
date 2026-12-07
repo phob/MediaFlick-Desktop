@@ -1,6 +1,6 @@
 # MediaFlick Linux libmpv build
 
-Linux AppImages bundle a dedicated `libmpv.so.2`, built from the same mpv 0.41.0
+Linux AppImages bundle a dedicated `libmpv.so.2`, built from the same mpv 0.42.0
 and FFmpeg 8.0.1 revisions as Windows. The Linux profile keeps:
 
 - Common software video/audio decoders, including H.264, HEVC, VP9, AV1 through
@@ -15,25 +15,24 @@ and FFmpeg 8.0.1 revisions as Windows. The Linux profile keeps:
   software decoding remains available.
 
 It disables DVD, Blu-ray, CD audio, Lua, JavaScript, VapourSynth/SVP,
-archive support, Rubber Band, capture devices, and the standalone mpv/FFmpeg
-programs. FFmpeg external codec libraries are limited to dav1d; encoders are
-limited to AC-3 (audio conversion/passthrough) and PNG/MJPEG (screenshots).
-FFmpeg's GPL-only features are disabled. mpv itself uses its GPL-2.0-or-later
-build because upstream gates X11 support on GPL; this differs from the Windows
-LGPL build. Linux has no SVP profile or Windows graphics/TLS dependencies.
-The adjacent libplacebo compatibility patch fixes its Vulkan XML generator for
-Python 3.14 and guards Vulkan 1.4 shader-environment selection when building
-against Ubuntu 24.04's older Vulkan headers. Older headers retain the existing
-Vulkan 1.3 and earlier selection paths. The patch checksum and patched source
-are included in the build records/archive.
-libplacebo 7.351.0 retains both OpenGL and Vulkan backends. MediaFlick's
+archive support, Rubber Band, capture devices, libcurl (keeping FFmpeg's GnuTLS
+HTTP/HTTPS stack), and the standalone mpv/FFmpeg programs. FFmpeg external codec
+libraries are limited to dav1d; encoders are limited to AC-3 (audio
+conversion/passthrough) and PNG/MJPEG (screenshots). FFmpeg's GPL-only features
+are disabled. mpv itself uses its GPL-2.0-or-later build because upstream gates
+X11 support on GPL; this differs from the Windows LGPL build. Linux has no SVP
+profile or Windows graphics/TLS dependencies. On Ubuntu 26.04, `mpv` 0.42.0 and
+`libplacebo` 7.387.0 build unpatched against the system `libvulkan-dev`,
+`libwayland-dev`, and `wayland-protocols` packages while retaining the host's
+Vulkan loader (`libvulkan.so.1`) and Wayland client (`libwayland-client.so.0`).
+`libplacebo` 7.387.0 retains both OpenGL and Vulkan backends. MediaFlick's
 embedded player uses `vo=gpu-next`, preferring native Wayland Vulkan (`waylandvk` / `waylandegl`) when running on a Wayland compositor and falling back to X11 Vulkan/EGL (`x11vk` / `x11egl`).
 FFmpeg's Vulkan Video decoding and
 NVENC encoding are not enabled; NVIDIA video decoding uses NVDEC.
 
 ## Build
 
-Release builds use Ubuntu 24.04 x86-64, with baseline x86-64 instructions and
+Release builds use Ubuntu 26.04 x86-64 (`glibc 2.43`), with baseline x86-64 instructions and
 runtime CPU detection. Native aarch64 builds are also accepted by the script;
 there is no cross-compilation or Linux arm64 release job. Building on a newer
 distribution raises the resulting runtime's host-library requirements.
@@ -98,7 +97,14 @@ The bundler stops at those interfaces instead of copying vendor drivers or
 private audio plugins. NVIDIA's `libcuda.so.1` and `libnvcuvid.so.1` are loaded
 on demand from the host driver, so they are not needed just to load libmpv on
 an AMD/Intel system. Fontconfig uses the host's font configuration/fonts;
-GnuTLS uses the host's certificate trust store. A working X11/XWayland desktop
+GnuTLS uses the host's certificate trust store: because upstream `mpv 0.42.0`
+only enables `tls-verify` by default when built with `libcurl` or
+`libavformat >= 63` (MediaFlick uses FFmpeg `n8.0.1`, `libavformat` 62),
+MediaFlick sets `tls-verify=yes` explicitly on Linux and probes `SSL_CERT_FILE`
+followed by standard distribution CA bundle paths for `tls-ca-file` so the
+bundled `libgnutls` verifies HTTPS streams on non-Debian distributions
+(Fedora/Bazzite/Nobara, openSUSE, Arch, Alpine, etc.) as well as Debian/Ubuntu.
+A working X11/XWayland desktop
 and Vulkan or EGL/OpenGL driver are still required. Built-in player is the Linux
 default; a saved External mpv choice or `mpv_path` is kept.
 

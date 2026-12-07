@@ -1,8 +1,8 @@
 # Third-party notices for the Linux libmpv runtime
 
-The private `libmpv.so.2` runtime includes mpv 0.41.0 (GPL-2.0-or-later, required
+The private `libmpv.so.2` runtime includes mpv 0.42.0 (GPL-2.0-or-later, required
 for upstream X11 support), FFmpeg 8.0.1 with GPL-only features disabled
-(LGPL-2.1-or-later), plus libplacebo 7.351.0
+(LGPL-2.1-or-later), plus libplacebo 7.387.0
 (LGPL-2.1-or-later) and its fast_float headers (Apache-2.0 or MIT).
 
 Upstream sources:
