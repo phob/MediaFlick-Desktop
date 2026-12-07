@@ -16,16 +16,22 @@ const PROBE_TIMEOUT: Duration = Duration::from_millis(2500);
 const PROBE_POLL_INTERVAL: Duration = Duration::from_millis(10);
 const STDOUT_GRACE_TIMEOUT: Duration = Duration::from_millis(200);
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct LibmpvInfo {
+    pub version: Option<String>,
+    pub build_flags: Option<String>,
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 struct CacheKey {
     path: PathBuf,
     modified: Option<SystemTime>,
 }
 
-type VersionCache = OnceLock<Mutex<HashMap<CacheKey, Option<String>>>>;
+type ProbeCache<T> = OnceLock<Mutex<HashMap<CacheKey, T>>>;
 
-static LIBMPV_VERSION_CACHE: VersionCache = OnceLock::new();
-static EXTERNAL_MPV_VERSION_CACHE: VersionCache = OnceLock::new();
+static LIBMPV_INFO_CACHE: ProbeCache<LibmpvInfo> = OnceLock::new();
+static EXTERNAL_MPV_VERSION_CACHE: ProbeCache<Option<String>> = OnceLock::new();
 
 #[repr(C)]
 struct MpvHandle {
@@ -77,6 +83,94 @@ pub fn parse_mpv_version(raw: &str) -> Option<String> {
     is_valid_version_token(normalized).then(|| normalized.to_string())
 }
 
+enum PrefixKind {
+    None,
+    Inline,
+    SeparateValue,
+}
+
+pub fn parse_mpv_configuration(raw: &str) -> Option<String> {
+    let tokens = split_flag_tokens(raw);
+    let mut kept = Vec::with_capacity(tokens.len());
+    let mut skip_next = false;
+    for token in tokens {
+        if skip_next {
+            skip_next = false;
+            continue;
+        }
+        match classify_prefix_token(token) {
+            PrefixKind::Inline => {}
+            PrefixKind::SeparateValue => {
+                skip_next = true;
+            }
+            PrefixKind::None => kept.push(token),
+        }
+    }
+    (!kept.is_empty()).then(|| kept.join(" "))
+}
+
+fn split_flag_tokens(raw: &str) -> Vec<&str> {
+    let mut tokens = Vec::new();
+    let mut index = 0;
+    while index < raw.len() {
+        while let Some(ch) = raw[index..].chars().next() {
+            if !ch.is_whitespace() {
+                break;
+            }
+            index += ch.len_utf8();
+        }
+        if index >= raw.len() {
+            break;
+        }
+        let start = index;
+        let mut quote: Option<char> = None;
+        while let Some(ch) = raw[index..].chars().next() {
+            match quote {
+                Some(delim) => {
+                    if ch == delim {
+                        quote = None;
+                    }
+                    index += ch.len_utf8();
+                }
+                None => {
+                    if ch.is_whitespace() {
+                        break;
+                    }
+                    if ch == '\'' || ch == '"' {
+                        quote = Some(ch);
+                    }
+                    index += ch.len_utf8();
+                }
+            }
+        }
+        tokens.push(&raw[start..index]);
+    }
+    tokens
+}
+
+fn unquote_token(token: &str) -> &str {
+    let bytes = token.as_bytes();
+    if bytes.len() >= 2
+        && ((bytes[0] == b'\'' && bytes[bytes.len() - 1] == b'\'')
+            || (bytes[0] == b'"' && bytes[bytes.len() - 1] == b'"'))
+    {
+        &token[1..token.len() - 1]
+    } else {
+        token
+    }
+}
+
+fn classify_prefix_token(token: &str) -> PrefixKind {
+    let core = unquote_token(token);
+    if core.starts_with("--prefix=") || core.starts_with("-Dprefix=") {
+        PrefixKind::Inline
+    } else if core == "--prefix" || core == "-Dprefix" {
+        PrefixKind::SeparateValue
+    } else {
+        PrefixKind::None
+    }
+}
+
 fn is_valid_version_token(token: &str) -> bool {
     if token.is_empty()
         || token.len() > 64
@@ -102,9 +196,9 @@ fn is_valid_version_token(token: &str) -> bool {
         && bytes.get(digits + 1).is_some_and(u8::is_ascii_digit)
 }
 
-pub fn libmpv_version(path: &Path) -> Option<String> {
-    cached_probe(&LIBMPV_VERSION_CACHE, cache_key(path), || {
-        probe_libmpv_version(path)
+pub fn libmpv_info(path: &Path) -> LibmpvInfo {
+    cached_probe(&LIBMPV_INFO_CACHE, cache_key(path), || {
+        probe_libmpv_info(path)
     })
 }
 
@@ -126,11 +220,7 @@ fn cache_key(path: &Path) -> CacheKey {
     }
 }
 
-fn cached_probe(
-    cache: &VersionCache,
-    key: CacheKey,
-    probe: impl FnOnce() -> Option<String>,
-) -> Option<String> {
+fn cached_probe<T: Clone>(cache: &ProbeCache<T>, key: CacheKey, probe: impl FnOnce() -> T) -> T {
     let map = cache.get_or_init(|| Mutex::new(HashMap::new()));
     let hit = {
         let guard = map.lock().unwrap_or_else(PoisonError::into_inner);
@@ -147,23 +237,65 @@ fn cached_probe(
     detected
 }
 
-fn probe_libmpv_version(path: &Path) -> Option<String> {
+fn probe_libmpv_info(path: &Path) -> LibmpvInfo {
     // SAFETY: loads the same trusted libmpv library used by the player adapter; symbols below match libmpv's C ABI.
-    let library = unsafe { Library::new(path) }.ok()?;
-    let create: MpvCreate = super::mpv::load_symbol(&library, b"mpv_create\0").ok()?;
-    let get_property_string: MpvGetPropertyString =
-        super::mpv::load_symbol(&library, b"mpv_get_property_string\0").ok()?;
-    let free: MpvFree = super::mpv::load_symbol(&library, b"mpv_free\0").ok()?;
-    let destroy: MpvDestroy = super::mpv::load_symbol(&library, b"mpv_destroy\0").ok()?;
-    let guard = ProbeHandle::new(create, destroy)?;
+    let Ok(library) = (unsafe { Library::new(path) }) else {
+        return LibmpvInfo::default();
+    };
+    let Ok(create): Result<MpvCreate, _> = super::mpv::load_symbol(&library, b"mpv_create\0")
+    else {
+        return LibmpvInfo::default();
+    };
+    let Ok(get_property_string): Result<MpvGetPropertyString, _> =
+        super::mpv::load_symbol(&library, b"mpv_get_property_string\0")
+    else {
+        return LibmpvInfo::default();
+    };
+    let Ok(free): Result<MpvFree, _> = super::mpv::load_symbol(&library, b"mpv_free\0") else {
+        return LibmpvInfo::default();
+    };
+    let Ok(destroy): Result<MpvDestroy, _> = super::mpv::load_symbol(&library, b"mpv_destroy\0")
+    else {
+        return LibmpvInfo::default();
+    };
+    let Some(guard) = ProbeHandle::new(create, destroy) else {
+        return LibmpvInfo::default();
+    };
 
-    if let Some(version) = read_mpv_version_property(guard.handle, get_property_string, free) {
-        return Some(version);
+    let mut version =
+        read_mpv_property_string(guard.handle, c"mpv-version", get_property_string, free)
+            .and_then(|raw| parse_mpv_version(&raw));
+    let mut build_flags = read_mpv_property_string(
+        guard.handle,
+        c"mpv-configuration",
+        get_property_string,
+        free,
+    )
+    .and_then(|raw| parse_mpv_configuration(&raw));
+
+    if version.is_some() && build_flags.is_some() {
+        return LibmpvInfo {
+            version,
+            build_flags,
+        };
     }
 
-    let set_option_string: MpvSetOptionString =
-        super::mpv::load_symbol(&library, b"mpv_set_option_string\0").ok()?;
-    let initialize: MpvInitialize = super::mpv::load_symbol(&library, b"mpv_initialize\0").ok()?;
+    let Ok(set_option_string): Result<MpvSetOptionString, _> =
+        super::mpv::load_symbol(&library, b"mpv_set_option_string\0")
+    else {
+        return LibmpvInfo {
+            version,
+            build_flags,
+        };
+    };
+    let Ok(initialize): Result<MpvInitialize, _> =
+        super::mpv::load_symbol(&library, b"mpv_initialize\0")
+    else {
+        return LibmpvInfo {
+            version,
+            build_flags,
+        };
+    };
     for (name, value) in [
         (c"vo", c"null"),
         (c"ao", c"null"),
@@ -176,18 +308,38 @@ fn probe_libmpv_version(path: &Path) -> Option<String> {
     }
     // SAFETY: `guard.handle` is a live handle configured for headless probing; `guard` destroys it on drop.
     if unsafe { initialize(guard.handle) } < 0 {
-        return None;
+        return LibmpvInfo {
+            version,
+            build_flags,
+        };
     }
-    read_mpv_version_property(guard.handle, get_property_string, free)
+    if version.is_none() {
+        version = read_mpv_property_string(guard.handle, c"mpv-version", get_property_string, free)
+            .and_then(|raw| parse_mpv_version(&raw));
+    }
+    if build_flags.is_none() {
+        build_flags = read_mpv_property_string(
+            guard.handle,
+            c"mpv-configuration",
+            get_property_string,
+            free,
+        )
+        .and_then(|raw| parse_mpv_configuration(&raw));
+    }
+    LibmpvInfo {
+        version,
+        build_flags,
+    }
 }
 
-fn read_mpv_version_property(
+fn read_mpv_property_string(
     handle: *mut MpvHandle,
+    name: &CStr,
     get_property_string: MpvGetPropertyString,
     free: MpvFree,
 ) -> Option<String> {
-    // SAFETY: `handle` is live and `c"mpv-version"` is NUL-terminated; returned memory is freed via `mpv_free`.
-    let raw = unsafe { get_property_string(handle, c"mpv-version".as_ptr()) };
+    // SAFETY: `handle` is live and `name` is NUL-terminated; returned memory is freed via `mpv_free`.
+    let raw = unsafe { get_property_string(handle, name.as_ptr()) };
     if raw.is_null() {
         return None;
     }
@@ -197,7 +349,7 @@ fn read_mpv_version_property(
         .into_owned();
     // SAFETY: `raw` was allocated by `mpv_get_property_string` and is freed exactly once after copying.
     unsafe { free(raw.cast()) };
-    parse_mpv_version(&text)
+    Some(text)
 }
 
 fn resolve_external_mpv_path(configured: Option<&str>) -> Option<PathBuf> {
@@ -334,7 +486,10 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{CacheKey, cached_probe, parse_mpv_version, resolve_external_mpv_path};
+    use super::{
+        CacheKey, cached_probe, parse_mpv_configuration, parse_mpv_version,
+        resolve_external_mpv_path,
+    };
 
     #[test]
     fn parses_release_and_copyright_lines() {
@@ -402,6 +557,71 @@ mod tests {
             "MPV 0.42.0",
         ] {
             assert_eq!(parse_mpv_version(invalid), None, "input: {invalid:?}");
+        }
+    }
+
+    #[test]
+    fn sanitizes_real_bundled_and_system_mpv_configurations() {
+        let bundled = "-Dauto_features=disabled -Dlibmpv=true -Dcplayer=false -Dgpl=true -Dprefix=/home/pho/.cache/mediaflick/libmpv-linux-x86_64/prefix -Dlibdir=lib -Dvulkan=enabled";
+        assert_eq!(
+            parse_mpv_configuration(bundled),
+            Some(
+                "-Dauto_features=disabled -Dlibmpv=true -Dcplayer=false -Dgpl=true -Dlibdir=lib -Dvulkan=enabled"
+                    .to_string()
+            )
+        );
+
+        let system = "-Dpython.bytecompile=-1 -Dlibmpv=true -Dbuild-date=false -Dprefix=/usr -Dlibdir=lib/x86_64-linux-gnu -Dbuildtype=plain";
+        assert_eq!(
+            parse_mpv_configuration(system),
+            Some(
+                "-Dpython.bytecompile=-1 -Dlibmpv=true -Dbuild-date=false -Dlibdir=lib/x86_64-linux-gnu -Dbuildtype=plain"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn strips_ci_quoted_and_two_token_prefix_flags_and_collapses_whitespace() {
+        assert_eq!(
+            parse_mpv_configuration(
+                "  --prefix=/__w/MediaFlick/prefix   -Dlibmpv=true\t\n'-Dprefix=/home/my dir/prefix' -Dgl=enabled  "
+            ),
+            Some("-Dlibmpv=true -Dgl=enabled".to_string())
+        );
+        assert_eq!(
+            parse_mpv_configuration(
+                r#"-Dlibmpv=true -Dprefix="/__w/runner dir/prefix" "--prefix=/home/user/out" -Dvulkan=enabled"#
+            ),
+            Some("-Dlibmpv=true -Dvulkan=enabled".to_string())
+        );
+        assert_eq!(
+            parse_mpv_configuration(
+                "-Dlibmpv=true --prefix /opt/mpv/build -Dprefix '/home/my dir/out' -Dvaapi=enabled"
+            ),
+            Some("-Dlibmpv=true -Dvaapi=enabled".to_string())
+        );
+        assert_eq!(
+            parse_mpv_configuration("-Dc_args='-O2 -fPIC' -Dprefix=/tmp/out -Dprefix-custom=yes"),
+            Some("-Dc_args='-O2 -fPIC' -Dprefix-custom=yes".to_string())
+        );
+    }
+
+    #[test]
+    fn returns_none_for_empty_whitespace_or_prefix_only_configurations() {
+        for empty in [
+            "",
+            "   \t\n\r  ",
+            "--prefix=/usr",
+            "-Dprefix=/home/pho/prefix",
+            "'-Dprefix=/home/my dir/prefix'",
+            r#"-Dprefix="/__w/build/prefix""#,
+            "--prefix /opt/mpv",
+            "-Dprefix '/home/my dir'",
+            "--prefix",
+            "-Dprefix",
+        ] {
+            assert_eq!(parse_mpv_configuration(empty), None, "input: {empty:?}");
         }
     }
 
@@ -526,6 +746,31 @@ mod tests {
         ) {
             let raw = format!("{head} {rest}");
             prop_assert_eq!(parse_mpv_version(&raw), None);
+        }
+
+        #[test]
+        fn sanitized_configuration_never_retains_prefix_tokens_or_extra_spaces(
+            before in prop::collection::vec("-D[a-z_]{1,10}=(true|false|enabled|disabled)", 0..4),
+            prefix_style in 0u8..6,
+            path in "/[a-z0-9_./-]{1,24}",
+            after in prop::collection::vec("-D[a-z_]{1,10}=(true|false|enabled|disabled)", 0..4),
+        ) {
+            let prefix_part = match prefix_style {
+                0 => format!("-Dprefix={path}"),
+                1 => format!("--prefix={path}"),
+                2 => format!("'-Dprefix={path} dir'"),
+                3 => format!("-Dprefix=\"{path} dir\""),
+                4 => format!("--prefix {path}"),
+                _ => format!("-Dprefix '{path} dir'"),
+            };
+            let mut parts = before.clone();
+            parts.push(prefix_part);
+            parts.extend(after.clone());
+            let raw = format!("  {}  ", parts.join("   "));
+            let mut expected_parts = before;
+            expected_parts.extend(after);
+            let expected = (!expected_parts.is_empty()).then(|| expected_parts.join(" "));
+            prop_assert_eq!(parse_mpv_configuration(&raw), expected);
         }
     }
 }

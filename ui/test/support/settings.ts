@@ -69,6 +69,7 @@ export function clientSettingsFixture(): ClientSettings {
       platform: "windows",
       libmpv: true,
       libmpvVersion: null,
+      libmpvBuildFlags: null,
       integratedLibmpvOverlay: false,
       mpvInstaller: true,
     },

@@ -445,3 +445,54 @@ test("Player settings hides stale external mpv version while mpvPath draft is un
   expect(await screen.findByText("mpv version")).toBeTruthy()
   expect(screen.getByText("0.42.0-custom")).toBeTruthy()
 })
+
+test("Player settings renders libmpv build flags collapsed by default, toggles cleanly without dirtying the form, and hides for external mpv", async () => {
+  const flags = "-Dlibmpv=true -Dvulkan=enabled -Dcuda-hwaccel=enabled"
+  page("/settings/player", "windows", (cached) => ({
+    ...cached,
+    capabilities: {
+      ...cached.capabilities,
+      libmpv: true,
+      libmpvVersion: "0.42.0",
+      libmpvBuildFlags: flags,
+    },
+    client: { ...cached.client, player: { ...cached.client.player, playerBackend: "libmpv" } },
+  }))
+
+  const toggle = screen.getByRole("button", { name: "Build flags" })
+  expect(toggle.getAttribute("aria-expanded")).toBe("false")
+  expect(toggle.getAttribute("aria-controls")).toBe("libmpv-build-flags")
+  expect(screen.queryByText(flags)).toBeNull()
+  expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true)
+
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute("aria-expanded")).toBe("true")
+  const panel = screen.getByText(flags)
+  expect(panel.id).toBe("libmpv-build-flags")
+  expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true)
+
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute("aria-expanded")).toBe("false")
+  expect(screen.queryByText(flags)).toBeNull()
+  expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true)
+
+  fireEvent.click(screen.getByRole("combobox", { name: "Player backend" }))
+  fireEvent.click(await screen.findByRole("option", { name: "External mpv" }))
+  expect(screen.queryByRole("button", { name: "Build flags" })).toBeNull()
+})
+
+test("Player settings hides libmpv build flags when null or libmpv is unavailable", () => {
+  page("/settings/player", "windows", (cached) => ({
+    ...cached,
+    capabilities: { ...cached.capabilities, libmpv: true, libmpvVersion: "0.42.0", libmpvBuildFlags: null },
+    client: { ...cached.client, player: { ...cached.client.player, playerBackend: "libmpv" } },
+  }))
+  expect(screen.queryByRole("button", { name: "Build flags" })).toBeNull()
+  queryClient.clear()
+
+  page("/settings/player", "macos", (cached) => ({
+    ...cached,
+    capabilities: { ...cached.capabilities, libmpv: false, libmpvVersion: null, libmpvBuildFlags: "-Dlibmpv=true" },
+  }))
+  expect(screen.queryByRole("button", { name: "Build flags" })).toBeNull()
+})

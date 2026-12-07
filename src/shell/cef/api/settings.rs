@@ -200,6 +200,7 @@ struct Capabilities {
     platform: player_setup::Platform,
     libmpv: bool,
     libmpv_version: Option<String>,
+    libmpv_build_flags: Option<String>,
     integrated_libmpv_overlay: bool,
     mpv_installer: bool,
 }
@@ -273,9 +274,10 @@ fn settings_view(
 ) -> SettingsView {
     let libmpv_path = crate::players::bundled_libmpv_path();
     let libmpv = libmpv_path.is_some();
-    let libmpv_version = libmpv_path
+    let libmpv_info = libmpv_path
         .as_deref()
-        .and_then(crate::players::version::libmpv_version);
+        .map(crate::players::version::libmpv_info)
+        .unwrap_or_default();
     SettingsView {
         client: ClientView {
             player: PlayerView {
@@ -298,7 +300,8 @@ fn settings_view(
         capabilities: Capabilities {
             platform: player_setup::platform(),
             libmpv,
-            libmpv_version,
+            libmpv_version: libmpv_info.version,
+            libmpv_build_flags: libmpv_info.build_flags,
             integrated_libmpv_overlay: crate::shell::cef::libmpv_overlay::is_active(),
             mpv_installer: player_setup::supported(),
         },
@@ -550,6 +553,7 @@ mod tests {
             &[
                 "integratedLibmpvOverlay",
                 "libmpv",
+                "libmpvBuildFlags",
                 "libmpvVersion",
                 "mpvInstaller",
                 "platform",

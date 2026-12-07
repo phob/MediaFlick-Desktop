@@ -38,6 +38,7 @@ export type Capabilities = {
   platform: Platform,
   libmpv: boolean,
   libmpvVersion: string | null,
+  libmpvBuildFlags: string | null,
   integratedLibmpvOverlay: boolean,
   mpvInstaller: boolean,
 };
