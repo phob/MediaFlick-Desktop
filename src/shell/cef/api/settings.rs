@@ -159,6 +159,7 @@ struct PlayerView {
     comfort: crate::preferences::PlayerComfort,
     audio_passthrough: bool,
     player_configured: bool,
+    mpv_version: Option<String>,
 }
 
 #[derive(Serialize, ts_rs::TS)]
@@ -198,6 +199,8 @@ struct AppearanceView {
 struct Capabilities {
     platform: player_setup::Platform,
     libmpv: bool,
+    libmpv_version: Option<String>,
+    libmpv_build_flags: Option<String>,
     integrated_libmpv_overlay: bool,
     mpv_installer: bool,
 }
@@ -269,7 +272,12 @@ fn settings_view(
     recoveries: Vec<Recovery>,
     restart_required: crate::preferences::RestartRequired,
 ) -> SettingsView {
-    let libmpv = crate::players::bundled_libmpv_path().is_some();
+    let libmpv_path = crate::players::bundled_libmpv_path();
+    let libmpv = libmpv_path.is_some();
+    let libmpv_info = libmpv_path
+        .as_deref()
+        .map(crate::players::version::libmpv_info)
+        .unwrap_or_default();
     SettingsView {
         client: ClientView {
             player: PlayerView {
@@ -280,6 +288,9 @@ fn settings_view(
                 comfort: settings.comfort.clone(),
                 audio_passthrough: settings.audio_passthrough,
                 player_configured: crate::players::configured_player_path(settings).is_some(),
+                mpv_version: crate::players::version::external_mpv_version(
+                    settings.mpv_path.as_deref(),
+                ),
             },
             playback: playback_view(settings),
             application: application_view(settings),
@@ -289,6 +300,8 @@ fn settings_view(
         capabilities: Capabilities {
             platform: player_setup::platform(),
             libmpv,
+            libmpv_version: libmpv_info.version,
+            libmpv_build_flags: libmpv_info.build_flags,
             integrated_libmpv_overlay: crate::shell::cef::libmpv_overlay::is_active(),
             mpv_installer: player_setup::supported(),
         },
@@ -530,6 +543,7 @@ mod tests {
                 "defaultFullscreen",
                 "markWatchedNext",
                 "mpvPath",
+                "mpvVersion",
                 "playerBackend",
                 "playerConfigured",
             ],
@@ -539,6 +553,8 @@ mod tests {
             &[
                 "integratedLibmpvOverlay",
                 "libmpv",
+                "libmpvBuildFlags",
+                "libmpvVersion",
                 "mpvInstaller",
                 "platform",
             ],

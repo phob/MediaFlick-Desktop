@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Download, FolderOpen } from "lucide-react"
-import { useCallback, useMemo, useRef, useState } from "react"
+import { ChevronRight, Download, FolderOpen } from "lucide-react"
+import { Fragment, useCallback, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import SaveBar from "@/components/SettingsSaveBar"
 import { ShortcutRecorder } from "@/components/ShortcutRecorder"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useSourceDraft } from "@/hooks/use-source-draft"
@@ -15,6 +16,7 @@ import { queryKeys } from "@/lib/query-client"
 import { isSettingsNumberValid } from "@/lib/settings-numbers"
 import { useSettings } from "@/lib/settings-queries"
 import type { ShellEvent } from "@/lib/shell-events"
+import { cn } from "@/lib/utils"
 import { requestId, same, useShellEvents } from "./helpers"
 import {
   patchScopedPlayer,
@@ -62,6 +64,7 @@ export default function PlayerSettings() {
   const pendingPicker = useRef<string | null>(null)
   const pendingInstall = useRef<string | null>(null)
   const [picking, setPicking] = useState(false)
+  const [showBuildFlags, setShowBuildFlags] = useState(false)
 
   const mutation = useMutation({
     mutationFn: async (value: PlayerControlsSlice) => {
@@ -216,6 +219,56 @@ export default function PlayerSettings() {
             ]}
           />
         </SettingsRow>
+        {draft.playerBackend === "libmpv"
+          && settings.capabilities.libmpv
+          && (settings.capabilities.libmpvVersion || settings.capabilities.libmpvBuildFlags) && (
+            <div className="space-y-2.5">
+              {settings.capabilities.libmpvVersion && (
+                <SettingsRow
+                  title={t("settings.player.version.libmpvTitle")}
+                  description={t("settings.player.version.libmpvDescription")}
+                >
+                  <Badge variant="secondary" className="font-mono">
+                    {settings.capabilities.libmpvVersion}
+                  </Badge>
+                </SettingsRow>
+              )}
+              {settings.capabilities.libmpvBuildFlags && (
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="-ml-2.5 h-8 px-2.5 text-muted-foreground hover:text-foreground"
+                    aria-expanded={showBuildFlags}
+                    aria-controls="libmpv-build-flags"
+                    onClick={() => setShowBuildFlags((open) => !open)}
+                  >
+                    <ChevronRight
+                      className={cn(
+                        "size-4 transition-transform duration-150",
+                        showBuildFlags && "rotate-90",
+                      )}
+                    />
+                    {t("settings.player.version.buildFlags")}
+                  </Button>
+                  {showBuildFlags && (
+                    <div
+                      id="libmpv-build-flags"
+                      className="rounded-md border border-border bg-muted/40 px-3 py-2.5 font-mono text-xs leading-relaxed text-muted-foreground select-text"
+                    >
+                      {settings.capabilities.libmpvBuildFlags.split(" ").map((token, index) => (
+                        <Fragment key={`${index}:${token}`}>
+                          {index > 0 ? " " : null}
+                          <span className="inline-block max-w-full wrap-anywhere">{token}</span>
+                        </Fragment>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         {draft.playerBackend === "mpv" && (
           <>
             <SettingsRow
@@ -243,6 +296,16 @@ export default function PlayerSettings() {
                 </Button>
               </div>
             </SettingsRow>
+            {saved.mpvVersion && (draft.mpvPath ?? null) === (saved.mpvPath ?? null) && (
+              <SettingsRow
+                title={t("settings.player.version.mpvTitle")}
+                description={t("settings.player.version.mpvDescription")}
+              >
+                <Badge variant="secondary" className="font-mono">
+                  {saved.mpvVersion}
+                </Badge>
+              </SettingsRow>
+            )}
             {settings.capabilities.mpvInstaller ? (
               <SettingsRow
                 title={t("settings.player.install.button")}

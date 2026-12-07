@@ -167,7 +167,7 @@ export function ensureAccountUnchanged(
   }
 }
 
-export type ScopedPlayerPatch = Partial<Omit<PlayerSettings, "comfort" | "playerConfigured">> & {
+export type ScopedPlayerPatch = Partial<Omit<PlayerSettings, "comfort" | "playerConfigured" | "mpvVersion">> & {
   comfort?: Partial<PlayerComfort>
 }
 

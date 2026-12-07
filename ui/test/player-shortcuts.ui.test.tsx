@@ -19,7 +19,7 @@ test("shortcut normalization shares the native contract, including Command combi
 })
 
 test("the Player write contract sends all bindings together and omits computed fields", () => {
-  const settings = {...playerSettings, playerConfigured:true} as PlayerSettings
+  const settings = {...playerSettings, playerConfigured:true, mpvVersion:"0.41.0"} as PlayerSettings
   expect(playerSettingsWrite(settings)).toEqual(playerSettings)
 })
 

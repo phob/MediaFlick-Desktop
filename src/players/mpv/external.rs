@@ -72,7 +72,7 @@ fn configure_hidden_child_window(command: &mut Command) {
 fn configure_hidden_child_window(_command: &mut Command) {}
 
 #[cfg(target_os = "linux")]
-pub(super) fn remove_packaged_cef_preload(command: &mut Command) {
+pub(crate) fn remove_packaged_cef_preload(command: &mut Command) {
     remove_packaged_cef_preload_from(
         command,
         std::env::var_os("MEDIAFLICK_DESKTOP_CEF_PRELOAD").as_deref(),
@@ -99,7 +99,7 @@ fn remove_packaged_cef_preload_from(
 }
 
 #[cfg(not(target_os = "linux"))]
-fn remove_packaged_cef_preload(_command: &mut Command) {}
+pub(crate) fn remove_packaged_cef_preload(_command: &mut Command) {}
 
 #[cfg(target_os = "linux")]
 fn cleaned_ld_preload(current: &OsStr, cef_preload: &OsStr) -> Option<OsString> {

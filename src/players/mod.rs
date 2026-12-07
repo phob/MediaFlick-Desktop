@@ -1,5 +1,6 @@
 pub mod capabilities;
 pub mod mpv;
+pub mod version;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
@@ -100,4 +101,72 @@ fn libmpv_candidates(app_dir: &Path) -> [PathBuf; 3] {
         app_dir.join("libmpv.dylib"),
         app_dir.join("../Frameworks/libmpv.2.dylib"),
     ]
+}
+
+pub fn default_mpv_path() -> Option<PathBuf> {
+    bundled_mpv_path()
+        .or_else(downloaded_mpv_path)
+        .or_else(system_mpv_path)
+}
+
+fn downloaded_mpv_path() -> Option<PathBuf> {
+    let path = crate::maintenance::player_setup::installed_mpv_path();
+    path.is_file().then_some(path)
+}
+
+fn bundled_mpv_path() -> Option<PathBuf> {
+    let exe_path = std::env::current_exe().ok()?;
+    let app_dir = exe_path.parent()?;
+
+    #[cfg(target_os = "windows")]
+    let candidates = [app_dir.join("mpv").join("mpv.exe"), app_dir.join("mpv.exe")];
+
+    #[cfg(not(target_os = "windows"))]
+    let candidates = [app_dir.join("mpv").join("mpv"), app_dir.join("mpv")];
+
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+#[cfg(target_os = "windows")]
+fn system_mpv_path() -> Option<PathBuf> {
+    None
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn system_search_dirs() -> Vec<PathBuf> {
+    let mut search_dirs = Vec::new();
+    if let Some(path) = std::env::var_os("PATH") {
+        search_dirs.extend(std::env::split_paths(&path));
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        search_dirs.extend([
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+            PathBuf::from("/usr/bin"),
+            PathBuf::from("/Applications/mpv.app/Contents/MacOS"),
+        ]);
+        if let Some(home) = std::env::var_os("HOME") {
+            search_dirs.push(PathBuf::from(home).join("Applications/mpv.app/Contents/MacOS"));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    search_dirs.extend([
+        PathBuf::from("/usr/local/bin"),
+        PathBuf::from("/usr/bin"),
+        PathBuf::from("/bin"),
+        PathBuf::from("/snap/bin"),
+    ]);
+
+    search_dirs
+}
+
+#[cfg(not(target_os = "windows"))]
+fn system_mpv_path() -> Option<PathBuf> {
+    system_search_dirs()
+        .into_iter()
+        .map(|dir| dir.join("mpv"))
+        .find(|path| path.is_file())
 }
