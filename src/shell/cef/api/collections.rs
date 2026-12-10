@@ -150,18 +150,27 @@ fn jellyfin_detail(
         ));
     }
     let scope = session_scope(services)?;
-    let Some(set) = fetch_current(services, &scope, |client, user_id| {
-        items::fetch_item(client, user_id, id)
-    })?
-    else {
+    let (set_result, children_result) = std::thread::scope(|threads| {
+        let children_handle = threads.spawn(|| {
+            fetch_current(services, &scope, |client, user_id| {
+                items::fetch_box_set_children(client, user_id, id)
+            })
+        });
+        let set_result = fetch_current(services, &scope, |client, user_id| {
+            items::fetch_item(client, user_id, id)
+        });
+        let children_result = children_handle
+            .join()
+            .unwrap_or_else(|_| Err(ApiResponse::error(500, "collection fetch worker failed")));
+        (set_result, children_result)
+    });
+    let Some(set) = set_result? else {
         return Err(ApiResponse::error(
             404,
             "that Jellyfin collection does not exist",
         ));
     };
-    let children = fetch_current(services, &scope, |client, user_id| {
-        items::fetch_box_set_children(client, user_id, id)
-    })?;
+    let children = children_result?;
     Ok(JellyfinCollectionDetail {
         name: set.display_name().to_string(),
         primary_image_tag: set.primary_image_tag().map(str::to_string),
@@ -301,13 +310,10 @@ fn provider_artwork(
     let Some(path) = request.param("path") else {
         return Err(ApiResponse::error(400, "artwork path is required"));
     };
-    match services.companion.collection_artwork(&scope, &size, &path) {
-        Ok((bytes, content_type)) if content_type.starts_with("image/") => {
-            Ok(BinaryAnswer::bytes(content_type, bytes, IMMUTABLE_CACHE))
-        }
-        Ok(_) => Err(ApiResponse::error(502, "provider returned invalid artwork")),
-        Err(error) => Err(ApiResponse::from_api_error(&error)),
-    }
+    let Some(normalized_path) = tmdb_image_path(&size, &path) else {
+        return Err(ApiResponse::error(400, "invalid artwork path"));
+    };
+    images::tmdb_artwork(services, Some(&scope), &size, &normalized_path, request)
 }
 
 fn delete_local_account(

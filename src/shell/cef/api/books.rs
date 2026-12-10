@@ -49,17 +49,21 @@ fn book_manifest(
     request: &ApiRequest,
 ) -> Result<BookManifest, ApiResponse> {
     let scope = session_scope(services)?;
-    let item = fetch_current(services, &scope, |client, user_id| {
-        items::fetch_detailed_item(client, user_id, item_id)
-    })?
-    .filter(is_book)
-    .ok_or_else(|| ApiResponse::error(404, "the server has no book with that id"))?;
-    let head = read_range(
-        services,
-        &scope,
-        item_id,
-        &format!("bytes=0-{}", SNIFF_WINDOW - 1),
-    )?;
+    let head_range = format!("bytes=0-{}", SNIFF_WINDOW - 1);
+    let (item_result, head_result) = std::thread::scope(|threads| {
+        let head_handle = threads.spawn(|| read_range(services, &scope, item_id, &head_range));
+        let item_result = fetch_current(services, &scope, |client, user_id| {
+            items::fetch_detailed_item(client, user_id, item_id)
+        });
+        let head_result = head_handle
+            .join()
+            .unwrap_or_else(|_| Err(ApiResponse::error(500, "book sniff worker failed")));
+        (item_result, head_result)
+    });
+    let item = item_result?
+        .filter(is_book)
+        .ok_or_else(|| ApiResponse::error(404, "the server has no book with that id"))?;
+    let head = head_result?;
     let size = file_size(&head)?;
     let tail = if size > SNIFF_WINDOW {
         read_range(services, &scope, item_id, &format!("bytes=-{SNIFF_WINDOW}"))?.body

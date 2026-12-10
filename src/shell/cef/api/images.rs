@@ -1,6 +1,15 @@
-use std::io::Write;
+use std::borrow::Cow;
+use std::path::Path;
+use std::time::Duration;
 
 use super::*;
+
+mod cache;
+
+use cache::{
+    enqueue_store_image, ram_contains, ram_get, ram_insert, run_single_flight,
+    schedule_disownment_check,
+};
 
 routes! {
     |services, request|
@@ -10,28 +19,91 @@ routes! {
         trickplay_tile(services, &percent_decode(id), width, tile, request),
 }
 
-static IMAGE_WRITES: AtomicUsize = AtomicUsize::new(0);
-static IMAGE_TEMPORARIES: AtomicUsize = AtomicUsize::new(0);
-const IMAGE_CACHE_MAX_FILES: usize = 4_000;
-const IMAGE_CACHE_PRUNE_EVERY: usize = 200;
-const TRICKPLAY_CACHE_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
+const TRICKPLAY_CACHE_MAX_AGE: Duration = Duration::from_secs(6 * 3600);
 
-fn cached_image_response(cache_path: &std::path::Path) -> Option<BinaryAnswer> {
+pub(in crate::shell::cef) fn is_image_cached(
+    item_id: &str,
+    image_type: &str,
+    request: &ApiRequest,
+) -> bool {
+    let tag = request.param("tag").unwrap_or_default();
+    let max_width = request
+        .param("maxWidth")
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(0)
+        .min(4_000);
+    let key = cache_key(item_id, image_type, &tag, max_width);
+    ram_contains(&format!("img:{key}")) || crate::app::paths::image_cache_dir().join(&key).is_file()
+}
+
+pub(in crate::shell::cef) fn is_tmdb_cached(size: &str, file_or_path: &str) -> bool {
+    let Some(normalized) = tmdb_image_path(size, file_or_path) else {
+        return false;
+    };
+    let key = cache_key("tmdb", size, &normalized, 0);
+    ram_contains(&format!("tmdb:{key}"))
+        || crate::app::paths::image_cache_dir().join(&key).is_file()
+}
+
+fn cached_image_response(ram_key: &str, cache_path: &Path) -> Option<BinaryAnswer> {
+    if let Some((bytes, content_type)) = ram_get(ram_key, None) {
+        return Some(BinaryAnswer::shared_bytes(
+            content_type.into_owned(),
+            bytes,
+            IMMUTABLE_CACHE,
+        ));
+    }
     let bytes = std::fs::read(cache_path).ok()?;
-    (!bytes.is_empty()).then(|| BinaryAnswer::bytes(mime_for_image(&bytes), bytes, IMMUTABLE_CACHE))
+    if bytes.is_empty() {
+        return None;
+    }
+    let content_type = mime_cow_for_image(&bytes);
+    let shared: Arc<[u8]> = Arc::from(bytes);
+    ram_insert(
+        ram_key.to_string(),
+        Arc::clone(&shared),
+        content_type.clone(),
+    );
+    Some(BinaryAnswer::shared_bytes(
+        content_type.into_owned(),
+        shared,
+        IMMUTABLE_CACHE,
+    ))
 }
 
 fn cached_trickplay_response(
-    cache_path: &std::path::Path,
-    max_age: std::time::Duration,
+    ram_key: &str,
+    cache_path: &Path,
+    max_age: Duration,
 ) -> Option<BinaryAnswer> {
+    if let Some((bytes, content_type)) = ram_get(ram_key, Some(max_age)) {
+        return Some(BinaryAnswer::shared_bytes(
+            content_type.into_owned(),
+            bytes,
+            NO_STORE,
+        ));
+    }
     let modified = std::fs::metadata(cache_path).ok()?.modified().ok()?;
     let age = modified.elapsed().ok()?;
     if age > max_age {
         return None;
     }
     let bytes = std::fs::read(cache_path).ok()?;
-    (!bytes.is_empty()).then(|| BinaryAnswer::bytes(mime_for_image(&bytes), bytes, NO_STORE))
+    if bytes.is_empty() {
+        return None;
+    }
+    let content_type = mime_cow_for_image(&bytes);
+    let shared: Arc<[u8]> = Arc::from(bytes);
+    ram_insert(
+        ram_key.to_string(),
+        Arc::clone(&shared),
+        content_type.clone(),
+    );
+    Some(BinaryAnswer::shared_bytes(
+        content_type.into_owned(),
+        shared,
+        NO_STORE,
+    ))
 }
 
 fn account_hash_hex(account: &crate::preferences::AccountKey) -> String {
@@ -79,36 +151,113 @@ fn image(
         .unwrap_or(0)
         .min(4_000);
     let key = cache_key(item_id, image_type, &tag, max_width);
+    let ram_key = format!("img:{key}");
     let cache_path = crate::app::paths::image_cache_dir().join(&key);
 
-    if let Some(cached) = cached_image_response(&cache_path) {
+    if let Some(cached) = cached_image_response(&ram_key, &cache_path) {
         return Ok(cached);
     }
 
     let scope = session_scope(services)?;
-    let mut query = Vec::new();
-    if !tag.is_empty() {
-        query.push(("tag", tag));
-    }
-    if max_width > 0 {
-        query.push(("maxWidth", max_width.to_string()));
-    }
-    query.push(("quality", "90".to_string()));
+    let (bytes, content_type) = run_single_flight(services, &scope, request, &ram_key, || {
+        if let Some((bytes, content_type)) = ram_get(&ram_key, None) {
+            return Ok((bytes, content_type));
+        }
+        let mut query = Vec::new();
+        if !tag.is_empty() {
+            query.push(("tag", tag.clone()));
+        }
+        if max_width > 0 {
+            query.push(("maxWidth", max_width.to_string()));
+        }
+        query.push(("quality", "90".to_string()));
 
-    match scope.fetch(|client, _| client.get_bytes(&items::image_path(item_id, image_type), &query))
-    {
-        Ok(fetched) => {
-            let (bytes, content_type) = confirmed(services, fetched)?;
-            store_image(&cache_path, &bytes);
-            Ok(BinaryAnswer::bytes(content_type, bytes, IMMUTABLE_CACHE))
-        }
-        Err(error) => {
-            if matches!(error, ApiError::Status { status: 404 }) {
-                forget_if_server_disowns(services, &scope, item_id);
+        match scope
+            .fetch(|client, _| client.get_bytes(&items::image_path(item_id, image_type), &query))
+        {
+            Ok(fetched) => {
+                let (bytes, content_type) = confirmed(services, fetched)?;
+                let shared: Arc<[u8]> = Arc::from(bytes);
+                let content_type: Cow<'static, str> = Cow::Owned(content_type);
+                ram_insert(ram_key.clone(), Arc::clone(&shared), content_type.clone());
+                enqueue_store_image(cache_path.clone(), Arc::clone(&shared));
+                Ok((shared, content_type))
             }
-            Err(scoped_failure(services, &scope, &error))
+            Err(error) => {
+                if matches!(error, ApiError::Status { status: 404 }) {
+                    schedule_disownment_check(services, &scope, item_id);
+                }
+                Err(scoped_failure(services, &scope, &error))
+            }
         }
+    })?;
+    Ok(BinaryAnswer::shared_bytes(
+        content_type.into_owned(),
+        bytes,
+        IMMUTABLE_CACHE,
+    ))
+}
+
+pub(super) fn tmdb_artwork(
+    services: &Arc<Services>,
+    existing_scope: Option<&SessionScope>,
+    size: &str,
+    normalized_path: &str,
+    request: &ApiRequest,
+) -> Result<BinaryAnswer, ApiResponse> {
+    let key = cache_key("tmdb", size, normalized_path, 0);
+    let ram_key = format!("tmdb:{key}");
+    let cache_path = crate::app::paths::image_cache_dir().join(&key);
+
+    if let Some((bytes, content_type)) = ram_get(&ram_key, None) {
+        return Ok(BinaryAnswer::shared_bytes(
+            content_type.into_owned(),
+            bytes,
+            IMMUTABLE_CACHE,
+        ));
     }
+    if let Ok(bytes) = std::fs::read(&cache_path)
+        && let Some(content_type) = image_mime_type(&bytes)
+    {
+        let shared: Arc<[u8]> = Arc::from(bytes);
+        ram_insert(ram_key, Arc::clone(&shared), Cow::Borrowed(content_type));
+        return Ok(BinaryAnswer::shared_bytes(
+            content_type.to_string(),
+            shared,
+            IMMUTABLE_CACHE,
+        ));
+    }
+
+    let scope = match existing_scope {
+        Some(scope) => scope.clone(),
+        None => session_scope(services)?,
+    };
+    let (bytes, content_type) = run_single_flight(services, &scope, request, &ram_key, || {
+        if let Some((bytes, content_type)) = ram_get(&ram_key, None) {
+            return Ok((bytes, content_type));
+        }
+        match services
+            .companion
+            .collection_artwork(&scope, size, normalized_path)
+        {
+            Ok((bytes, _)) => {
+                let Some(content_type) = image_mime_type(&bytes) else {
+                    return Err(ApiResponse::error(502, "provider returned invalid artwork"));
+                };
+                let shared: Arc<[u8]> = Arc::from(bytes);
+                let content_type = Cow::Borrowed(content_type);
+                ram_insert(ram_key.clone(), Arc::clone(&shared), content_type.clone());
+                enqueue_store_image(cache_path.clone(), Arc::clone(&shared));
+                Ok((shared, content_type))
+            }
+            Err(error) => Err(ApiResponse::from_api_error(&error)),
+        }
+    })?;
+    Ok(BinaryAnswer::shared_bytes(
+        content_type.into_owned(),
+        bytes,
+        IMMUTABLE_CACHE,
+    ))
 }
 
 fn parse_trickplay_params(
@@ -165,31 +314,54 @@ fn trickplay_tile(
         tile_val,
         media_source_id.as_deref(),
     );
+    let ram_key = format!("tp:{key}");
     let cache_path = crate::app::paths::trickplay_cache_dir().join(&key);
 
-    if let Some(cached) = cached_trickplay_response(&cache_path, TRICKPLAY_CACHE_MAX_AGE) {
+    if let Some(cached) = cached_trickplay_response(&ram_key, &cache_path, TRICKPLAY_CACHE_MAX_AGE)
+    {
         if !services.session.scope_is_current(&scope) {
             return Err(stale_account_response());
         }
         return Ok(cached);
     }
 
-    let mut query = Vec::new();
-    if let Some(source_id) = media_source_id {
-        query.push(("mediaSourceId", source_id));
-    }
-    let path = items::trickplay_tile_path(item_id, width_val, tile_val);
-    match scope.fetch(|client, _| client.get_bytes(&path, &query)) {
-        Ok(fetched) => services
-            .session
-            .commit_if_current(&scope, stale_account_response, |live| {
+    let (bytes, content_type) = run_single_flight(services, &scope, request, &ram_key, || {
+        if let Some((bytes, content_type)) = ram_get(&ram_key, Some(TRICKPLAY_CACHE_MAX_AGE)) {
+            if !services.session.scope_is_current(&scope) {
+                return Err(stale_account_response());
+            }
+            return Ok((bytes, content_type));
+        }
+        let mut query = Vec::new();
+        if let Some(source_id) = &media_source_id {
+            query.push(("mediaSourceId", source_id.clone()));
+        }
+        let path = items::trickplay_tile_path(item_id, width_val, tile_val);
+        match scope.fetch(|client, _| client.get_bytes(&path, &query)) {
+            Ok(fetched) => {
                 let (bytes, content_type) =
-                    live.open(fetched).map_err(|_| stale_account_response())?;
-                store_image(&cache_path, &bytes);
-                Ok(BinaryAnswer::bytes(content_type, bytes, NO_STORE))
-            }),
-        Err(error) => Err(scoped_failure(services, &scope, &error)),
+                    services
+                        .session
+                        .commit_if_current(&scope, stale_account_response, |live| {
+                            live.open(fetched).map_err(|_| stale_account_response())
+                        })?;
+                let shared: Arc<[u8]> = Arc::from(bytes);
+                let content_type: Cow<'static, str> = Cow::Owned(content_type);
+                ram_insert(ram_key.clone(), Arc::clone(&shared), content_type.clone());
+                enqueue_store_image(cache_path.clone(), Arc::clone(&shared));
+                Ok((shared, content_type))
+            }
+            Err(error) => Err(scoped_failure(services, &scope, &error)),
+        }
+    })?;
+    if !services.session.scope_is_current(&scope) {
+        return Err(stale_account_response());
     }
+    Ok(BinaryAnswer::shared_bytes(
+        content_type.into_owned(),
+        bytes,
+        NO_STORE,
+    ))
 }
 
 fn forget_if_server_disowns(services: &Arc<Services>, scope: &SessionScope, item_id: &str) {
@@ -224,61 +396,6 @@ pub(crate) fn cache_key(item_id: &str, image_type: &str, tag: &str, max_width: u
     )
 }
 
-pub(super) fn store_image(path: &std::path::Path, bytes: &[u8]) {
-    let Some(parent) = path.parent() else {
-        return;
-    };
-    if std::fs::create_dir_all(parent).is_err() || replace_cached(parent, path, bytes).is_err() {
-        return;
-    }
-    if IMAGE_WRITES
-        .fetch_add(1, Ordering::Relaxed)
-        .wrapping_add(1)
-        .is_multiple_of(IMAGE_CACHE_PRUNE_EVERY)
-    {
-        prune_image_cache(parent);
-    }
-}
-
-fn replace_cached(
-    parent: &std::path::Path,
-    path: &std::path::Path,
-    bytes: &[u8],
-) -> std::io::Result<()> {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let counter = IMAGE_TEMPORARIES.fetch_add(1, Ordering::Relaxed);
-    let temporary = parent.join(format!(".{name}.tmp-{}-{counter}", std::process::id()));
-    let result = std::fs::File::create_new(&temporary)
-        .and_then(|mut file| file.write_all(bytes))
-        .and_then(|()| std::fs::rename(&temporary, path));
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temporary);
-    }
-    result
-}
-
-fn prune_image_cache(directory: &std::path::Path) {
-    let Ok(entries) = std::fs::read_dir(directory) else {
-        return;
-    };
-    let mut files = entries
-        .flatten()
-        .filter_map(|entry| {
-            let modified = entry.metadata().ok()?.modified().ok()?;
-            Some((modified, entry.path()))
-        })
-        .collect::<Vec<_>>();
-    if files.len() <= IMAGE_CACHE_MAX_FILES {
-        return;
-    }
-    files.sort_by_key(|(modified, _)| *modified);
-    let remove = files.len() - IMAGE_CACHE_MAX_FILES * 3 / 4;
-    for (_, path) in files.into_iter().take(remove) {
-        let _ = std::fs::remove_file(path);
-    }
-    tracing::debug!(target: "app.api", removed = remove, "pruned the poster cache");
-}
-
 pub(super) fn image_mime_type(bytes: &[u8]) -> Option<&'static str> {
     match bytes {
         [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
@@ -289,14 +406,14 @@ pub(super) fn image_mime_type(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-pub(super) fn mime_for_image(bytes: &[u8]) -> String {
-    image_mime_type(bytes)
-        .unwrap_or("application/octet-stream")
-        .to_string()
+fn mime_cow_for_image(bytes: &[u8]) -> Cow<'static, str> {
+    Cow::Borrowed(image_mime_type(bytes).unwrap_or("application/octet-stream"))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicUsize;
+
     use super::*;
 
     struct CacheFileGuard(std::path::PathBuf);
@@ -305,6 +422,14 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_file(&self.0);
         }
+    }
+
+    fn store_image(path: &Path, bytes: &[u8]) {
+        let Some(parent) = path.parent() else {
+            return;
+        };
+        let _ = std::fs::create_dir_all(parent)
+            .and_then(|()| cache::replace_cached(parent, path, bytes));
     }
 
     #[test]
@@ -453,5 +578,176 @@ mod tests {
             parse_trickplay_params("320", "0", Some("../secret")).map_err(|r| r.status),
             Err(400)
         );
+    }
+
+    #[test]
+    fn memory_cache_evicts_least_recently_used_within_byte_budget() {
+        let mut lru = cache::ImageMemoryCache::with_limits(10, 6);
+        lru.insert(
+            "a".to_string(),
+            Arc::from(&[1u8; 4][..]),
+            Cow::Borrowed("image/png"),
+        );
+        lru.insert(
+            "b".to_string(),
+            Arc::from(&[2u8; 4][..]),
+            Cow::Borrowed("image/png"),
+        );
+        assert!(lru.get("a", None).is_some());
+        lru.insert(
+            "c".to_string(),
+            Arc::from(&[3u8; 4][..]),
+            Cow::Borrowed("image/png"),
+        );
+        assert!(lru.contains("a"));
+        assert!(!lru.contains("b"));
+        assert!(lru.contains("c"));
+        lru.insert(
+            "too-big".to_string(),
+            Arc::from(&[4u8; 7][..]),
+            Cow::Borrowed("image/png"),
+        );
+        assert!(!lru.contains("too-big"));
+    }
+
+    #[test]
+    fn single_flight_collapses_concurrent_fetches_into_one_upstream_call() {
+        let fixture =
+            crate::app::services::test_support::TestServices::signed_in("http://127.0.0.1:1");
+        let scope = fixture.services.session.scope().expect("scope");
+        let coordinator = Arc::new(cache::InFlightImages::default());
+        let calls = Arc::new(AtomicUsize::new(0));
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let release_rx = Arc::new(std::sync::Mutex::new(release_rx));
+
+        let request = ApiRequest {
+            method: "GET".to_string(),
+            path: "/api/image/x/Primary".to_string(),
+            query: String::new(),
+            body: RawBody::new(Vec::new()),
+            range: None,
+            cancelled: Default::default(),
+        };
+
+        let c1 = Arc::clone(&coordinator);
+        let s1 = Arc::clone(&fixture.services);
+        let sc1 = scope.clone();
+        let r1 = request.clone();
+        let calls1 = Arc::clone(&calls);
+        let rx1 = Arc::clone(&release_rx);
+        let leader = std::thread::spawn(move || {
+            c1.run(&s1, &sc1, &r1, "img:shared", || {
+                calls1.fetch_add(1, Ordering::SeqCst);
+                let _ = entered_tx.send(());
+                let _ = rx1.lock().expect("rx").recv();
+                Ok((Arc::from(&b"DATA"[..]), Cow::Borrowed("image/jpeg")))
+            })
+        });
+
+        entered_rx
+            .recv_timeout(Duration::from_secs(3))
+            .expect("leader entered");
+
+        let mut waiters = Vec::new();
+        for _ in 0..4 {
+            let c = Arc::clone(&coordinator);
+            let s = Arc::clone(&fixture.services);
+            let sc = scope.clone();
+            let r = request.clone();
+            let calls_w = Arc::clone(&calls);
+            waiters.push(std::thread::spawn(move || {
+                c.run(&s, &sc, &r, "img:shared", || {
+                    calls_w.fetch_add(1, Ordering::SeqCst);
+                    Ok((Arc::from(&b"DUP"[..]), Cow::Borrowed("image/jpeg")))
+                })
+            }));
+        }
+
+        std::thread::sleep(Duration::from_millis(20));
+        let _ = release_tx.send(());
+
+        let (leader_bytes, _) = leader.join().expect("leader").expect("leader ok");
+        assert_eq!(&*leader_bytes, b"DATA");
+        for waiter in waiters {
+            let (bytes, _) = waiter.join().expect("waiter").expect("waiter ok");
+            assert_eq!(&*bytes, b"DATA");
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn provider_artwork_rejects_invalid_paths_and_caches_warm_hits() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listener");
+        let url = format!("http://{}", listener.local_addr().expect("addr"));
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_srv = Arc::clone(&hits);
+        let png = b"\x89PNG\r\n\x1a\nPROVIDER_ART";
+        let server = std::thread::spawn(move || {
+            use std::io::{BufRead, BufReader, Write};
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let mut reader = BufReader::new(&mut stream);
+                let mut req = String::new();
+                let _ = reader.read_line(&mut req);
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                drop(reader);
+                if req.starts_with("GET /MediaFlick/info") {
+                    let body = r#"{"pluginVersion":"0.2.3","apiVersion":1,"capabilities":["collection-experience-v1"],"services":{"tmdb":true}}"#;
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                } else {
+                    hits_srv.fetch_add(1, Ordering::SeqCst);
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        png.len()
+                    );
+                    let _ = stream.write_all(png);
+                }
+            }
+        });
+
+        let fixture = crate::app::services::test_support::TestServices::signed_in(&url);
+        let bad = ApiRequest {
+            method: "GET".to_string(),
+            path: "/api/collections/provider-artwork".to_string(),
+            query: "size=w342&path=../../../etc/passwd".to_string(),
+            body: RawBody::new(Vec::new()),
+            range: None,
+            cancelled: Default::default(),
+        };
+        let bad_resp = crate::shell::cef::api::dispatch(&bad, || Ok(fixture.services.clone()));
+        assert_eq!(bad_resp.status, 400);
+
+        let unique = format!("/provtest{}.png", crate::app::ids::random_hex(6));
+        let disk_path =
+            crate::app::paths::image_cache_dir().join(cache_key("tmdb", "w342", &unique, 0));
+        let _guard = CacheFileGuard(disk_path);
+        let good = ApiRequest {
+            method: "GET".to_string(),
+            path: "/api/collections/provider-artwork".to_string(),
+            query: format!("size=w342&path={unique}"),
+            body: RawBody::new(Vec::new()),
+            range: None,
+            cancelled: Default::default(),
+        };
+        let first = crate::shell::cef::api::dispatch(&good, || Ok(fixture.services.clone()));
+        assert_eq!(first.status, 200);
+        assert_eq!(first.body.as_slice(), png);
+
+        let second = crate::shell::cef::api::dispatch(&good, || Ok(fixture.services.clone()));
+        assert_eq!(second.status, 200);
+        assert_eq!(second.body.as_slice(), png);
+        server.join().expect("server");
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 }

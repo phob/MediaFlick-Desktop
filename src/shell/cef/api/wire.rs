@@ -231,7 +231,7 @@ impl ApiResponse {
         Self {
             status,
             content_type: "application/json; charset=utf-8".to_string(),
-            body,
+            body: body.into(),
             cache_control: NO_STORE,
             headers: Vec::new(),
         }

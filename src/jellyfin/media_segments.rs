@@ -1,13 +1,11 @@
 use std::collections::HashSet;
-use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::jellyfin::api::client::shared_playstate_agent;
 use crate::jellyfin::playback_reporter::PlaybackSession;
 use crate::playback::PlaybackRequest;
 pub use crate::playback::segments::{SegmentType, SkipSegment};
-
-const HTTP_TIMEOUT: Duration = Duration::from_secs(5);
 
 impl SegmentType {
     fn from_jellyfin(value: &str) -> Option<Self> {
@@ -41,11 +39,7 @@ struct MediaSegmentDto {
 pub fn fetch_for_launch(launch: &PlaybackRequest) -> Result<Vec<SkipSegment>, String> {
     let session = PlaybackSession::from_launch(launch)
         .ok_or_else(|| "missing Jellyfin session details for media segments".to_string())?;
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(HTTP_TIMEOUT))
-        .user_agent(format!("mediaflick-desktop/{}", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into();
+    let agent = shared_playstate_agent();
 
     let mut attempted = HashSet::<String>::new();
     let mut last_empty = None;
@@ -58,7 +52,7 @@ pub fn fetch_for_launch(launch: &PlaybackRequest) -> Result<Vec<SkipSegment>, St
         if !attempted.insert(item_id.to_string()) {
             continue;
         }
-        match fetch_segments(&agent, &session, item_id) {
+        match fetch_segments(agent, &session, item_id) {
             Ok(segments) if !segments.is_empty() => return Ok(segments),
             Ok(segments) => last_empty = Some(segments),
             Err(error) => last_error = Some(error),
@@ -94,6 +88,10 @@ fn fetch_segments(
     }
 
     let mut response = request.call().map_err(|error| error.to_string())?;
+    let status = response.status().as_u16();
+    if !(200..300).contains(&status) {
+        return Err(format!("HTTP {status}"));
+    }
     let body = response
         .body_mut()
         .read_json::<MediaSegmentsResponse>()

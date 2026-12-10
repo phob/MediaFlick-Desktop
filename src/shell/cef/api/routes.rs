@@ -104,7 +104,21 @@ impl BinaryAnswer {
         Self(ApiResponse {
             status: 200,
             content_type,
-            body,
+            body: body.into(),
+            cache_control,
+            headers: Vec::new(),
+        })
+    }
+
+    pub(super) fn shared_bytes(
+        content_type: String,
+        body: Arc<[u8]>,
+        cache_control: &'static str,
+    ) -> Self {
+        Self(ApiResponse {
+            status: 200,
+            content_type,
+            body: body.into(),
             cache_control,
             headers: Vec::new(),
         })
@@ -127,7 +141,7 @@ impl BinaryAnswer {
         Self(ApiResponse {
             status,
             content_type,
-            body,
+            body: body.into(),
             cache_control: NO_STORE,
             headers,
         })

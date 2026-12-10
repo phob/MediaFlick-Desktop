@@ -1,9 +1,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use cef::*;
 
 use super::api::{self, ApiRequest, ApiResponse, RawBody};
+use super::api_pool;
 
 pub const APP_SCHEME: &str = "mediaflick-desktop";
 pub const APP_HOST: &str = "app";
@@ -81,9 +82,9 @@ fn request_header(request: &Request, name: &str) -> Option<String> {
 }
 
 #[derive(Default)]
-struct ResponseState {
-    response: Option<ApiResponse>,
-    offset: usize,
+pub(super) struct ResponseState {
+    pub(super) response: Option<ApiResponse>,
+    pub(super) offset: usize,
 }
 
 wrap_scheme_handler_factory! {
@@ -113,38 +114,29 @@ wrap_scheme_handler_factory! {
                 api_request,
                 cancelled,
                 Arc::new(Mutex::new(ResponseState::default())),
+                Arc::new(Mutex::new(None)),
             ))
         }
     }
 }
 
-struct ResponseHead {
-    status: u16,
-    content_type: String,
-    cache_control: &'static str,
-    headers: Vec<(String, String)>,
-    length: usize,
-}
-
-impl ResponseHead {
-    fn of(response: &ApiResponse) -> Self {
-        Self {
-            status: response.status,
-            content_type: response.content_type.clone(),
-            cache_control: response.cache_control,
-            headers: response.headers.clone(),
-            length: response.body.len(),
-        }
+pub(super) fn store_response(
+    request: &ApiRequest,
+    state: &Mutex<ResponseState>,
+    response: ApiResponse,
+) {
+    if response.status >= 400 {
+        tracing::debug!(
+            target: "app.scheme",
+            method = %request.method,
+            path = %request.path,
+            status = response.status,
+            "app request failed"
+        );
     }
-
-    fn internal_error() -> Self {
-        Self {
-            status: 500,
-            content_type: "text/plain; charset=utf-8".to_string(),
-            cache_control: "no-store",
-            headers: Vec::new(),
-            length: 0,
-        }
+    if let Ok(mut guard) = state.lock() {
+        guard.response = Some(response);
+        guard.offset = 0;
     }
 }
 
@@ -153,39 +145,85 @@ wrap_resource_handler! {
         request: ApiRequest,
         cancelled: Arc<AtomicBool>,
         state: Arc<Mutex<ResponseState>>,
+        callback: Arc<Mutex<Option<Callback>>>,
     }
 
     impl ResourceHandler {
         fn cancel(&self) {
-            self.cancelled.store(true, Ordering::Relaxed);
+            self.cancelled.store(true, Ordering::Release);
+            let callback = self
+                .callback
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take();
+            if let Some(callback) = callback {
+                callback.cancel();
+            }
         }
 
         fn open(
             &self,
             _request: Option<&mut Request>,
             handle_request: Option<&mut i32>,
-            _callback: Option<&mut Callback>,
+            callback: Option<&mut Callback>,
         ) -> i32 {
             debug_assert_eq!(currently_on(ThreadId::UI), 0);
             debug_assert_eq!(currently_on(ThreadId::IO), 0);
 
-            let response = api::handle(&self.request);
-            if response.status >= 400 {
-                tracing::debug!(
-                    target: "app.scheme",
-                    method = %self.request.method,
-                    path = %self.request.path,
-                    status = response.status,
-                    "app request failed"
-                );
+            if let Some(response) = api::try_static_asset(&self.request.path) {
+                store_response(&self.request, &self.state, response);
+                if let Some(handle_request) = handle_request {
+                    *handle_request = 1;
+                }
+                return 1;
             }
-            if let Ok(mut state) = self.state.lock() {
-                state.response = Some(response);
-                state.offset = 0;
+
+            let Some(callback) = callback else {
+                let response = api::handle(&self.request);
+                store_response(&self.request, &self.state, response);
+                if let Some(handle_request) = handle_request {
+                    *handle_request = 1;
+                }
+                return 1;
+            };
+
+            if self.cancelled.load(Ordering::Acquire) {
+                if let Some(handle_request) = handle_request {
+                    *handle_request = 0;
+                }
+                return 0;
             }
+
+            {
+                let mut slot = self
+                    .callback
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                *slot = Some(callback.clone());
+            }
+            if self.cancelled.load(Ordering::Acquire) {
+                let pending = self
+                    .callback
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take();
+                if let Some(pending) = pending {
+                    pending.cancel();
+                }
+                if let Some(handle_request) = handle_request {
+                    *handle_request = 0;
+                }
+                return 0;
+            }
+
             if let Some(handle_request) = handle_request {
-                *handle_request = 1;
+                *handle_request = 0;
             }
+            api_pool::submit(api_pool::ApiJob {
+                request: self.request.clone(),
+                state: Arc::clone(&self.state),
+                callback: Arc::clone(&self.callback),
+            });
             1
         }
 
@@ -198,23 +236,35 @@ wrap_resource_handler! {
             let Some(response) = response else {
                 return;
             };
-            let prepared = self
-                .state
-                .lock()
-                .ok()
-                .and_then(|state| state.response.as_ref().map(ResponseHead::of))
-                .unwrap_or_else(ResponseHead::internal_error);
+            let guard = self.state.lock().ok();
+            let prepared = guard.as_deref().and_then(|state| state.response.as_ref());
+            let (status, content_type, cache_control, headers, length) = match prepared {
+                Some(prepared) => (
+                    prepared.status,
+                    prepared.content_type.as_str(),
+                    prepared.cache_control,
+                    prepared.headers.as_slice(),
+                    prepared.body.len(),
+                ),
+                None => (
+                    500,
+                    "text/plain; charset=utf-8",
+                    "no-store",
+                    [].as_slice(),
+                    0,
+                ),
+            };
 
-            response.set_status(i32::from(prepared.status));
-            response.set_status_text(Some(&CefString::from(status_text(prepared.status))));
-            let (mime_type, charset) = split_content_type(&prepared.content_type);
+            response.set_status(i32::from(status));
+            response.set_status_text(Some(&CefString::from(status_text(status))));
+            let (mime_type, charset) = split_content_type(content_type);
             response.set_mime_type(Some(&CefString::from(mime_type)));
             if let Some(charset) = charset {
                 response.set_charset(Some(&CefString::from(charset)));
             }
             response.set_header_by_name(
                 Some(&CefString::from("Cache-Control")),
-                Some(&CefString::from(prepared.cache_control)),
+                Some(&CefString::from(cache_control)),
                 1,
             );
             response.set_header_by_name(
@@ -222,15 +272,16 @@ wrap_resource_handler! {
                 Some(&CefString::from(CONTENT_SECURITY_POLICY)),
                 1,
             );
-            for (name, value) in &prepared.headers {
+            for (name, value) in headers {
                 response.set_header_by_name(
                     Some(&CefString::from(name.as_str())),
                     Some(&CefString::from(value.as_str())),
                     1,
                 );
             }
+            drop(guard);
             if let Some(response_length) = response_length {
-                *response_length = prepared.length as i64;
+                *response_length = length as i64;
             }
         }
 

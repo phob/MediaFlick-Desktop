@@ -24,6 +24,7 @@ use crate::shell::ui::{about, error_toast};
 use crate::windows::set_window_icon;
 
 pub mod api;
+mod api_pool;
 pub mod app_scheme;
 mod os_media;
 
@@ -53,6 +54,7 @@ fn guarded_post(shutting_down: &AtomicBool, post: impl FnOnce() -> bool) -> Post
 
 pub(super) fn mark_cef_shutting_down() {
     CEF_SHUTTING_DOWN.store(true, Ordering::SeqCst);
+    api_pool::shutdown();
 }
 
 #[cfg(target_os = "linux")]

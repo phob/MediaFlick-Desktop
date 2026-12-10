@@ -55,7 +55,7 @@ fn asset(content_type: &str, body: &'static [u8], cache_control: &'static str) -
     ApiResponse {
         status: 200,
         content_type: content_type.to_string(),
-        body: body.to_vec(),
+        body: ResponseBody::Static(body),
         cache_control,
         headers: Vec::new(),
     }
