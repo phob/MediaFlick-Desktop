@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { api, ApiError, type ItemRatings } from "./api"
 import { useCardBatches } from "./card-batches"
+import { createKeyedStore } from "./id-store"
 import { RatingsContext } from "./rating-context"
 import { queryKeys } from "./query-client"
 import { useRatingsStatus } from "./integration-queries"
@@ -20,15 +21,18 @@ export function RatingsProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const settings = useSettings()
   const status = useRatingsStatus()
-  const [items, setItems] = useState<ReadonlyMap<string, ItemRatings>>(new Map())
-  const itemsRef = useRef<ReadonlyMap<string, ItemRatings>>(items)
+  const [store] = useState(() => createKeyedStore<ItemRatings>())
   const generation = useRef(0)
   const config = useRef<RatingsConfiguration>({ available: false, selected: [] })
+  const statusRef = useRef(status.data)
+  useEffect(() => {
+    statusRef.current = status.data
+  }, [status.data])
 
   const { active, pending, inFlight, batches, schedule, register } = useCardBatches({
     enabled: () => config.current.available && config.current.selected.length > 0,
     wanted: (id) => {
-      const cached = itemsRef.current.get(id)
+      const cached = store.get(id)
       return !cached
         || cached.stale
         || Date.now() / 1000 - cached.fetchedAt >= CACHE_RECHECK_SECONDS
@@ -39,15 +43,20 @@ export function RatingsProvider({ children }: { children: ReactNode }) {
         const response = await api.ratings.batch(ids, signal)
         if (signal.aborted || currentGeneration !== generation.current) return
         if (response.items.length > 0) {
-          const next = new Map(itemsRef.current)
-          for (const item of response.items) next.set(item.id, item)
-          itemsRef.current = next
-          setItems(next)
+          store.setMany(response.items.map((item) => [item.id, item] as const))
         }
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.ratingsStatus,
-          refetchType: "active",
-        })
+        const currentStatus = statusRef.current
+        if (
+          response.available !== currentStatus?.available
+          || response.effectiveOrigin !== currentStatus?.effectiveOrigin
+          || response.retryAt !== null
+          || response.diagnostic !== null
+        ) {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.ratingsStatus,
+            refetchType: "active",
+          })
+        }
       } catch (error) {
         if (error instanceof ApiError && error.accountChanged) {
           for (const id of ids) if (active.has(id)) pending.add(id)
@@ -70,13 +79,12 @@ export function RatingsProvider({ children }: { children: ReactNode }) {
     batches.forEach((batch) => batch.controller.abort())
     batches.clear()
     inFlight.clear()
-    itemsRef.current = new Map()
-    setItems(itemsRef.current)
+    store.clear()
     if (available && selected.length > 0) {
       active.forEach((_count, id) => pending.add(id))
       schedule()
     }
-  }, [configurationKey, available, selected, active, batches, inFlight, pending, schedule])
+  }, [configurationKey, available, selected, active, batches, inFlight, pending, schedule, store])
 
   useEffect(() => {
     const receive = (event: Event) => {
@@ -96,8 +104,8 @@ export function RatingsProvider({ children }: { children: ReactNode }) {
     [status.data?.sources],
   )
   const value = useMemo(
-    () => ({ items, selected, definitions, register }),
-    [items, selected, definitions, register],
+    () => ({ get: store.get, subscribe: store.subscribe, selected, definitions, register }),
+    [store, selected, definitions, register],
   )
 
   return <RatingsContext.Provider value={value}>{children}</RatingsContext.Provider>

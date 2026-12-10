@@ -282,6 +282,8 @@ export function invalidateLibraryChanged(
   libraryIds: readonly string[] = [],
 ) {
   const { roots, home, grids, details, shelves } = LIBRARY_CHANGE_REFRESHES[scope]
+  const directItems = new Set(itemIds)
+  const contexts = new Set(contextIds)
   const relevant = new Set([...itemIds, ...contextIds])
   const namedLibraries = new Set(libraryIds)
   void client.invalidateQueries({
@@ -298,7 +300,13 @@ export function invalidateLibraryChanged(
           || (id.scope === "library" && namedLibraries.has(id.libraryId))
       }
       if (root === "item" && details === "all") return query.queryKey.length === 2 || part === "children"
-      return root === "item" && relevant.has(String(id))
+      if (root !== "item") return false
+      const itemId = String(id)
+      if (directItems.has(itemId)) return true
+      return (
+        contexts.has(itemId)
+        && (query.queryKey.length === 2 || part === "children" || part === "nextup")
+      )
     },
   })
 }

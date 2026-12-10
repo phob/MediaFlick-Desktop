@@ -25,6 +25,7 @@ import {
 import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { useReleaseCalendar } from "@/lib/integration-queries"
 import { usePlay } from "@/lib/playback-queries"
+import { useCompanionCapabilities } from "@/lib/companion"
 import { useSeerrStatus } from "@/lib/seerr-queries"
 import { localDate } from "@/lib/local-date"
 import { detailNavigationState } from "@/lib/navigation"
@@ -88,7 +89,8 @@ function EntryActions({ entry }: { entry: CalendarEntry }) {
   const location = useLocation()
   const navigationState = detailNavigationState(location, undefined, i18n)
   const play = usePlay()
-  const seerr = useSeerrStatus()
+  const companionSeerr = useCompanionCapabilities().has("seerr")
+  const seerr = useSeerrStatus(companionSeerr)
   const [requesting, setRequesting] = useState(false)
 
   if (entry.libraryItemId) {

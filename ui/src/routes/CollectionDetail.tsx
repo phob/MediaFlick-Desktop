@@ -23,6 +23,7 @@ import {
   useJellyfinCollection,
   useMyCollection,
 } from "@/lib/collection-queries"
+import { useCompanionCapabilities } from "@/lib/companion"
 import { useSeerrMedia, useSeerrStatus } from "@/lib/seerr-queries"
 import { toastFailure } from "@/lib/failure-toast"
 import { useI18n } from "@/lib/i18n"
@@ -208,10 +209,6 @@ function MissingCard({
   )
 }
 
-function TitleGrid({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-wrap gap-[var(--card-gap)]">{children}</div>
-}
-
 function SnapshotSections({
   owned,
   missing,
@@ -227,7 +224,8 @@ function SnapshotSections({
 }) {
   const { t } = useI18n()
   const [expanded, setExpanded] = useState(false)
-  const seerr = useSeerrStatus(ownershipAvailable && missing.length > 0)
+  const companionSeerr = useCompanionCapabilities().has("seerr")
+  const seerr = useSeerrStatus(ownershipAvailable && missing.length > 0 && companionSeerr)
   const visibleMissing = expanded ? missing : missing.slice(0, 24)
   const libraryById = useMemo(
     () => new Map(libraryItems.map((item) => [item.id, item])),
@@ -404,7 +402,11 @@ export function JellyfinCollectionDetail() {
       <section className="flex flex-col gap-4 px-6 sm:px-10 lg:px-14">
         <h2 className="section-title">{t("collections.detail.itemsHeading")}</h2>
         {data && (
-          <TitleGrid>{data.items.map((item) => <MediaCard key={item.id} item={item} className="catalog-card" />)}</TitleGrid>
+          <CollectionTitleGrid
+            items={data.items}
+            itemKey={(item) => item.id}
+            renderItem={(item) => <MediaCard item={item} className="catalog-card" />}
+          />
         )}
       </section>
     </CollectionShell>

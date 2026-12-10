@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { api, ApiError, type MediaStream } from "./api"
 import { useCardBatches } from "./card-batches"
+import { createKeyedStore } from "./id-store"
 import { useSettings } from "./settings-queries"
 import { readShellEvent } from "./shell-events"
 import { TechnicalContext } from "./technical-context"
 
 const TECHNICAL_STALE_MS = 15 * 60_000
 const STALE_SCAN_MS = 60_000
+const EMPTY_STREAMS: MediaStream[] = []
 
 function isAbortError(cause: unknown) {
   return cause instanceof DOMException && cause.name === "AbortError"
@@ -14,7 +16,7 @@ function isAbortError(cause: unknown) {
 
 export function TechnicalProvider({ children }: { children: ReactNode }) {
   const settings = useSettings()
-  const [items, setItems] = useState<ReadonlyMap<string, MediaStream[]>>(new Map())
+  const [store] = useState(() => createKeyedStore<MediaStream[]>())
   const checkedAt = useRef(new Map<string, number>())
   const enabled = useRef(false)
 
@@ -36,11 +38,7 @@ export function TechnicalProvider({ children }: { children: ReactNode }) {
         const response = await api.technical.batch(ids, signal)
         if (signal.aborted) return
         const returned = new Map(response.items.map((item) => [item.id, item.mediaStreams]))
-        setItems((current) => {
-          const next = new Map(current)
-          for (const id of ids) next.set(id, returned.get(id) ?? [])
-          return next
-        })
+        store.setMany(ids.map((id) => [id, returned.get(id) ?? EMPTY_STREAMS] as const))
         markChecked(ids)
       } catch (error) {
         if (error instanceof ApiError && error.accountChanged) {
@@ -88,12 +86,7 @@ export function TechnicalProvider({ children }: { children: ReactNode }) {
       if (changed.length === 0) return
 
       for (const id of changed) checkedAt.current.delete(id)
-      setItems((current) => {
-        if (!changed.some((id) => current.has(id))) return current
-        const next = new Map(current)
-        for (const id of changed) next.delete(id)
-        return next
-      })
+      store.deleteMany(changed)
       for (const batch of batches) {
         if (!changed.some((id) => batch.ids.has(id))) continue
         batch.controller.abort()
@@ -108,9 +101,12 @@ export function TechnicalProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener("mediaflick-desktop-shell", receive)
     return () => window.removeEventListener("mediaflick-desktop-shell", receive)
-  }, [active, batches, pending, schedule])
+  }, [active, batches, pending, schedule, store])
 
-  const value = useMemo(() => ({ items, register }), [items, register])
+  const value = useMemo(
+    () => ({ get: store.get, subscribe: store.subscribe, register }),
+    [store, register],
+  )
 
   return <TechnicalContext.Provider value={value}>{children}</TechnicalContext.Provider>
 }

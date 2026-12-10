@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react"
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react"
 import { Link } from "react-router-dom"
 import { useT } from "@/lib/i18n"
 import type { LibraryNavigationState } from "@/lib/libraries"
@@ -14,6 +14,9 @@ export function MediaRail({
   className,
   itemCount,
   resetKey,
+  deferred = false,
+  landscape = false,
+  placeholderRef,
 }: {
   title: string
   viewAll?: string
@@ -22,6 +25,9 @@ export function MediaRail({
   className?: string
   itemCount?: number
   resetKey?: string
+  deferred?: boolean
+  landscape?: boolean
+  placeholderRef?: Ref<HTMLDivElement>
 }) {
   const t = useT()
   const rail = useRef<HTMLDivElement>(null)
@@ -31,22 +37,24 @@ export function MediaRail({
   const measure = useCallback(() => {
     const node = rail.current
     if (!node) return
-    setEdges({
-      start: node.scrollLeft <= 2,
-      end: node.scrollLeft + node.clientWidth >= node.scrollWidth - 2,
-    })
+    const start = node.scrollLeft <= 2
+    const end = node.scrollLeft + node.clientWidth >= node.scrollWidth - 2
+    setEdges((previous) => (previous.start === start && previous.end === end ? previous : { start, end }))
   }, [])
 
   useEffect(() => {
+    if (deferred) return
     const node = rail.current
     if (!node) return
-    measure()
     const observer = new ResizeObserver(measure)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [measure, itemCount])
+  }, [deferred, measure, itemCount])
 
+  const previousResetKey = useRef(resetKey)
   useLayoutEffect(() => {
+    if (previousResetKey.current === resetKey) return
+    previousResetKey.current = resetKey
     const node = rail.current
     if (node && node.scrollLeft !== 0) node.scrollLeft = 0
   }, [resetKey])
@@ -55,6 +63,16 @@ export function MediaRail({
     const node = rail.current
     if (!node) return
     node.scrollBy({ left: direction * node.clientWidth * 0.85, behavior: "smooth" })
+  }
+
+  if (deferred) {
+    return (
+      <div
+        ref={placeholderRef}
+        aria-hidden="true"
+        className={landscape ? "h-[calc(var(--landscape-height)+7.125rem)]" : "h-[calc(var(--card-height)+3.25rem)]"}
+      />
+    )
   }
 
   return (
@@ -124,9 +142,11 @@ function RailArrow({
       disabled={hidden}
       onClick={onClick}
       className={cn(
-        "absolute top-1/2 z-20 flex h-24 w-8 -translate-y-1/2 items-center justify-center rounded-media border border-edge bg-background/85 text-foreground/80 backdrop-blur-sm transition hover:border-primary/60 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none",
+        "absolute top-1/2 z-20 flex h-24 w-8 -translate-y-1/2 items-center justify-center rounded-media border border-edge bg-background/85 text-foreground/80 transition hover:border-primary/60 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none",
         side === "start" ? "left-1 sm:left-2" : "right-1 sm:right-2",
-        hidden ? "opacity-0" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
+        hidden
+          ? "opacity-0"
+          : "opacity-0 group-hover/row:opacity-100 group-hover/row:backdrop-blur-sm focus-visible:opacity-100 focus-visible:backdrop-blur-sm",
       )}
     >
       <Icon className="size-7" />

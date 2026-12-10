@@ -1,5 +1,5 @@
 import { concealEpisode, useSpoilerProtection } from "@/lib/viewing"
-import { memo, useEffect, useId, useState } from "react"
+import { memo, useId, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { CardInlineActions } from "@/components/CardInlineActions"
 import { CardTechnicalReadout } from "@/components/CardTechnicalReadout"
@@ -17,26 +17,6 @@ import { usePreview } from "@/lib/preview"
 import { isCatalogKind } from "@/lib/libraries"
 import { useDetailNavigationState } from "@/hooks/use-detail-navigation-state"
 import { cn } from "@/lib/utils"
-
-const TECHNICAL_PREFETCH_MARGIN = "160px"
-
-function useTechnicalVisibility() {
-  const intersectionSupported = globalThis.IntersectionObserver !== undefined
-  const [element, setElement] = useState<HTMLElement | null>(null)
-  const [visible, setVisible] = useState(!intersectionSupported)
-
-  useEffect(() => {
-    if (!element || !intersectionSupported) return
-    const observer = new IntersectionObserver(
-      (entries) => setVisible(entries.some((entry) => entry.isIntersecting)),
-      { rootMargin: TECHNICAL_PREFETCH_MARGIN },
-    )
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [element, intersectionSupported])
-
-  return { observe: setElement, visible }
-}
 
 function subtitleFor(item: ItemSummary, i18n: Translator) {
   if (item.kind === "Episode") {
@@ -58,6 +38,7 @@ export const MediaCard = memo(function MediaCard({
   ribbon,
   preview = true,
   interactive = true,
+  lazyImage = false,
 }: {
   item: ItemSummary
   className?: string
@@ -65,6 +46,7 @@ export const MediaCard = memo(function MediaCard({
   ribbon?: string
   preview?: boolean
   interactive?: boolean
+  lazyImage?: boolean
 }) {
   const i18n = useI18n()
   const { locale, t, tPlural } = i18n
@@ -73,7 +55,7 @@ export const MediaCard = memo(function MediaCard({
   const navigationState = useDetailNavigationState()
   const catalogItem = isCatalogKind(item.kind)
   const { handlers, expanded, previewsEnabled } = usePreview(item, preview && catalogItem)
-  const { observe: observeTechnical, visible: technicalVisible } = useTechnicalVisibility()
+  const cardRef = useRef<HTMLElement | null>(null)
   const progress = progressFraction(item)
   const subtitle = subtitleFor(item, i18n)
   const remaining = landscape ? formatRemaining(item.positionTicks, item.runtimeTicks, i18n) : null
@@ -87,6 +69,7 @@ export const MediaCard = memo(function MediaCard({
   const unplayed = item.kind === "Series" ? item.unplayedCount ?? 0 : 0
   const unplayedId = useId()
   const detailPath = `/item/${encodeURIComponent(item.id)}`
+  const hasInlineActions = catalogItem && !previewsEnabled
 
   const artwork = (
     <>
@@ -95,6 +78,7 @@ export const MediaCard = memo(function MediaCard({
           src={image}
           alt=""
           decoding="async"
+          loading={lazyImage ? "lazy" : undefined}
           onError={() => setImageIndex((current) => current + 1)}
           className={cn(
             "media-artwork-image h-full w-full",
@@ -129,7 +113,7 @@ export const MediaCard = memo(function MediaCard({
           )}
         </div>
       )}
-      <CardTechnicalReadout item={item} active={technicalVisible} />
+      <CardTechnicalReadout item={item} targetRef={cardRef} />
       {(progress > 0 || item.played) && (
         <div
           className="absolute inset-x-0 bottom-0 z-[7] h-[3px] bg-scrim/65"
@@ -162,9 +146,10 @@ export const MediaCard = memo(function MediaCard({
 
   return (
     <article
-      ref={observeTechnical}
+      ref={cardRef}
       {...handlers}
       data-expanded={expanded || undefined}
+      data-inline-actions={hasInlineActions || undefined}
       className={cn(
         "signal-card group flex flex-col gap-2",
         landscape ? "w-landscape-w" : "w-poster-w",
@@ -190,7 +175,7 @@ export const MediaCard = memo(function MediaCard({
         ) : (
           <div className="absolute inset-0">{artwork}</div>
         )}
-        {catalogItem && !previewsEnabled && <CardInlineActions item={item} interactive={interactive} />}
+        {hasInlineActions && <CardInlineActions item={item} interactive={interactive} />}
       </div>
       {interactive ? (
         <Link

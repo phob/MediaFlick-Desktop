@@ -133,6 +133,7 @@ function EpisodeCard({
     <li
       {...handlers}
       data-expanded={expanded || undefined}
+      data-inline-actions={!previewsEnabled || undefined}
       data-next-up={nextUp || undefined}
       className="signal-card catalog-card group flex flex-col gap-2"
     >

@@ -191,6 +191,56 @@ describe("live card technical channel", () => {
     expect(screen.getByText("movie-2:av1")).toBeTruthy()
   })
 
+  test("batch arrival only re-renders subscribers for the returned ids", async () => {
+    vi.useFakeTimers()
+    const renders = new Map<string, number>()
+    function CountingProbe({ id, visible = true }: { id: string; visible?: boolean }) {
+      renders.set(id, (renders.get(id) ?? 0) + 1)
+      const streams = useCardTechnical(id, visible)
+      return <span>{streams ? `${id}:${streams[0]?.codec}` : `${id}:pending`}</span>
+    }
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const ids = requestIds(init)
+      return new Response(
+        JSON.stringify({
+          items: ids.map((id) => ({ id, mediaStreams: [{ index: 0, type: "Video", codec: "hevc" }] })),
+        }),
+        { status: 200 },
+      )
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const client = testQueryClient()
+    client.setQueryData(queryKeys.settings, clientSettings)
+    const view = (secondVisible: boolean) => (
+      <QueryClientProvider client={client}>
+        <TechnicalProvider>
+          <CountingProbe id="movie-a" />
+          <CountingProbe id="movie-b" visible={secondVisible} />
+        </TechnicalProvider>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view(false))
+    await act(async () => {
+      vi.advanceTimersByTime(80)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(screen.getByText("movie-a:hevc")).toBeTruthy()
+    const aRendersBeforeSecondBatch = renders.get("movie-a")
+
+    rerender(view(true))
+    const aRendersAfterRerender = renders.get("movie-a")
+    await act(async () => {
+      vi.advanceTimersByTime(80)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(screen.getByText("movie-b:hevc")).toBeTruthy()
+    expect(aRendersBeforeSecondBatch).toBeGreaterThan(0)
+    expect(renders.get("movie-a")).toBe(aRendersAfterRerender)
+  })
+
   test("hidden media info fetches nothing", async () => {
     vi.useFakeTimers()
     const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }))

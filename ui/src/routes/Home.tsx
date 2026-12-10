@@ -1,5 +1,5 @@
 import { Check, CircleAlert, Film, Settings2, Tv } from "lucide-react"
-import { Fragment, useMemo, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation } from "react-router-dom"
 import { Billboard } from "@/components/Billboard"
 import { MediaCard } from "@/components/MediaCard"
@@ -18,6 +18,7 @@ import {
   type LibrarySortId,
 } from "@/lib/api"
 import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
+import { isIntersectionObserverSupported, observeIntersection } from "@/lib/intersection"
 import { detailNavigationState } from "@/lib/navigation"
 import { EPHEMERAL_LIBRARY_STATE, firstLibraryOf, libraryPath } from "@/lib/libraries"
 import { useBillboard, useHome, useHomeResume, useLibraryShelves } from "@/lib/home-queries"
@@ -30,6 +31,8 @@ const UPCOMING_DAYS = 90
 const RECENT_DAYS = 30
 const UPCOMING_LIMIT = 24
 const RECENT_SHARE = 0.3
+const EAGER_RAIL_CARDS = 8
+const SHELF_REVEAL_MARGIN = "500px 0px"
 
 type ReleaseStatus = "downloaded" | "missing"
 
@@ -37,6 +40,29 @@ interface UpcomingShelfEntry {
   entry: CalendarEntry
   past: boolean
   status: ReleaseStatus | null
+}
+
+function useShelfReveal(defer: boolean) {
+  const [revealed, setRevealed] = useState(() => !defer || !isIntersectionObserverSupported())
+  if (!defer && !revealed) setRevealed(true)
+  const placeholderRef = useRef<HTMLDivElement | null>(null)
+  const active = revealed || !defer
+
+  useEffect(() => {
+    if (active) return
+    const node = placeholderRef.current
+    if (!node) return
+    const stop = observeIntersection(node, SHELF_REVEAL_MARGIN, (isIntersecting) => {
+      if (isIntersecting) setRevealed(true)
+    })
+    if (!stop) {
+      setRevealed(true)
+      return
+    }
+    return stop
+  }, [active])
+
+  return { placeholderRef, revealed: active }
 }
 
 function isoDate(date: Date) {
@@ -136,7 +162,7 @@ const STATUS_LABEL_KEYS: Record<ReleaseStatus, TranslationKey> = {
   missing: "home.release.missing",
 }
 
-function UpcomingCard({ entry, past, status }: UpcomingShelfEntry) {
+function UpcomingCard({ entry, past, status, lazyImage }: UpcomingShelfEntry & { lazyImage: boolean }) {
   const i18n = useI18n()
   const { t, locale } = i18n
   const location = useLocation()
@@ -168,7 +194,7 @@ function UpcomingCard({ entry, past, status }: UpcomingShelfEntry) {
     <article className="signal-card home-media-card group flex w-poster-w shrink-0 snap-start flex-col gap-2">
       <div className="media-frame relative h-poster-h w-poster-w overflow-hidden rounded-media bg-card ring-1 ring-hairline">
         <Link to={destination} state={navState} aria-label={t("home.release.openAria", { name: linkName })} className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-          {image ? <img src={image} alt="" decoding="async" onError={() => setImageIndex((current) => current + 1)} className="media-artwork-image h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center px-3 text-center text-xs text-muted-foreground">{title}</span>}
+          {image ? <img src={image} alt="" decoding="async" loading={lazyImage ? "lazy" : undefined} onError={() => setImageIndex((current) => current + 1)} className="media-artwork-image h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center px-3 text-center text-xs text-muted-foreground">{title}</span>}
           {statusLabel && (
             <span title={statusLabel} className={cn("absolute top-0 left-0 z-[4] grid size-6 place-items-center", status === "missing" ? "bg-destructive text-white" : "bg-primary text-primary-foreground")}>
               <StatusIcon className="size-3.5" aria-hidden />
@@ -196,19 +222,35 @@ function TodayMark() {
   )
 }
 
-function UpcomingRow({ entries }: { entries: UpcomingShelfEntry[] }) {
+function UpcomingRow({
+  entries,
+  defer,
+  lazyOffscreen,
+}: {
+  entries: UpcomingShelfEntry[]
+  defer: boolean
+  lazyOffscreen: boolean
+}) {
   const { t } = useI18n()
+  const { placeholderRef, revealed } = useShelfReveal(defer)
   if (!entries.length) return null
   const first = entries[0].entry
   const todayIndex = entries.findIndex((item) => !item.past)
   return (
-    <MediaRail title={t("home.release.heading")} viewAll="/calendar" itemCount={entries.length} resetKey={`${first.kind}-${first.date}`}>
-      {entries.map(({ entry, past, status }, index) => (
+    <MediaRail
+      title={t("home.release.heading")}
+      viewAll="/calendar"
+      itemCount={entries.length}
+      resetKey={`${first.kind}-${first.date}`}
+      deferred={!revealed}
+      placeholderRef={placeholderRef}
+    >
+      {revealed ? entries.map(({ entry, past, status }, index) => (
         <Fragment key={`${entry.kind}-${entry.dateKind}-${entry.date}-${entry.tmdbId ?? entry.tvdbId ?? entry.title}-${index}`}>
           {index > 0 && index === todayIndex && <TodayMark />}
-          <UpcomingCard entry={entry} past={past} status={status} />
+          <UpcomingCard entry={entry} past={past} status={status} lazyImage={lazyOffscreen || index >= EAGER_RAIL_CARDS} />
         </Fragment>
-      ))}
+      )) : null}
     </MediaRail>
   )
 }
@@ -243,7 +285,18 @@ function rowViewAll(row: ShelfRow) {
   }
 }
 
-function Row({ row, landscape = false }: { row: ShelfRow; landscape?: boolean }) {
+function Row({
+  row,
+  landscape = false,
+  defer = false,
+  lazyOffscreen = false,
+}: {
+  row: ShelfRow
+  landscape?: boolean
+  defer?: boolean
+  lazyOffscreen?: boolean
+}) {
+  const { placeholderRef, revealed } = useShelfReveal(defer)
   if (!row.items.length) return null
   return (
     <MediaRail
@@ -252,36 +305,46 @@ function Row({ row, landscape = false }: { row: ShelfRow; landscape?: boolean })
       viewAllState={row.kind === "library" ? EPHEMERAL_LIBRARY_STATE : undefined}
       itemCount={row.items.length}
       resetKey={row.items[0]?.id}
+      deferred={!revealed}
+      landscape={landscape}
+      placeholderRef={placeholderRef}
     >
-      {row.items.map((item) => <MediaCard key={item.id} item={item} landscape={landscape} className="home-media-card shrink-0 snap-start" />)}
+      {revealed ? row.items.map((item, index) => (
+        <MediaCard
+          key={item.id}
+          item={item}
+          landscape={landscape}
+          lazyImage={lazyOffscreen || index >= EAGER_RAIL_CARDS}
+          className="home-media-card shrink-0 snap-start"
+        />
+      )) : null}
     </MediaRail>
   )
 }
 
-function LibraryShelf({ element, latest, pending }: { element: HomeElement; latest: LibraryLatest | undefined; pending: boolean }) {
-  if (pending) return <RowSkeleton />
-  return latest ? <Row row={{ kind: "library", id: element.id, title: element.label, items: latest.items, sort: latest.sort }} /> : null
-}
-
-function WatchingRows({
-  continueWatching,
-  nextUp,
-  combine,
+function LibraryShelf({
+  element,
+  latest,
+  pending,
+  defer,
+  lazyOffscreen,
 }: {
-  continueWatching: ItemSummary[]
-  nextUp: ItemSummary[]
-  combine: boolean
+  element: HomeElement
+  latest: LibraryLatest | undefined
+  pending: boolean
+  defer: boolean
+  lazyOffscreen: boolean
 }) {
-  const { t } = useI18n()
-  if (combine) {
-    return <Row landscape row={{ kind: "watching", title: t("home.row.watching"), items: [...continueWatching, ...nextUp] }} />
-  }
-  return (
-    <>
-      <Row landscape row={{ kind: "watching", title: t("home.row.continueWatching"), items: continueWatching }} />
-      <Row landscape row={{ kind: "watching", title: t("home.row.nextUp"), items: nextUp }} />
-    </>
-  )
+  if (pending) return <RowSkeleton />
+  return latest
+    ? (
+      <Row
+        row={{ kind: "library", id: element.id, title: element.label, items: latest.items, sort: latest.sort }}
+        defer={defer}
+        lazyOffscreen={lazyOffscreen}
+      />
+    )
+    : null
 }
 
 function RowSkeleton({ landscape = false }: { landscape?: boolean }) {
@@ -309,6 +372,82 @@ function matches(row: HomeRow, element: HomeElement) {
   return row.kind === element.kind && row.id === element.id
 }
 
+type RenderableShelf =
+  | { kind: "row"; key: string; row: ShelfRow; landscape: boolean }
+  | { kind: "upcoming"; key: string; entries: UpcomingShelfEntry[] }
+  | { kind: "library"; key: string; element: HomeElement; latest: LibraryLatest | undefined; pending: boolean }
+
+function HomeShelves({
+  renderable,
+  eagerShelfCount,
+  hasBillboard,
+}: {
+  renderable: RenderableShelf[]
+  eagerShelfCount: number
+  hasBillboard: boolean
+}) {
+  const deferredCount = Math.max(0, renderable.length - eagerShelfCount)
+  const [idleRevealed, setIdleRevealed] = useState(0)
+
+  useEffect(() => {
+    if (idleRevealed >= deferredCount || !isIntersectionObserverSupported()) return
+    let cancelled = false
+    let cancelInner: (() => void) | null = null
+    const rafId = window.requestAnimationFrame(() => {
+      if (cancelled) return
+      const revealNext = () => {
+        if (!cancelled) setIdleRevealed((count) => count + 1)
+      }
+      if (typeof window.requestIdleCallback === "function") {
+        const idleId = window.requestIdleCallback(revealNext, { timeout: 120 })
+        cancelInner = () => window.cancelIdleCallback(idleId)
+      } else {
+        const timerId = window.setTimeout(revealNext, 32)
+        cancelInner = () => window.clearTimeout(timerId)
+      }
+    })
+    return () => {
+      cancelled = true
+      window.cancelAnimationFrame(rafId)
+      cancelInner?.()
+    }
+  }, [idleRevealed, deferredCount])
+
+  return (
+    <div className={cn("relative z-10 flex flex-col gap-9 pb-12", hasBillboard && "-mt-20")}>
+      {renderable.map((entry, index) => {
+        const offFold = index >= eagerShelfCount
+        const defer = index >= eagerShelfCount + idleRevealed
+        switch (entry.kind) {
+          case "upcoming":
+            return <UpcomingRow key={entry.key} entries={entry.entries} defer={defer} lazyOffscreen={offFold} />
+          case "library":
+            return (
+              <LibraryShelf
+                key={entry.key}
+                element={entry.element}
+                latest={entry.latest}
+                pending={entry.pending}
+                defer={defer}
+                lazyOffscreen={offFold}
+              />
+            )
+          case "row":
+            return (
+              <Row
+                key={entry.key}
+                row={entry.row}
+                landscape={entry.landscape}
+                defer={defer}
+                lazyOffscreen={offFold}
+              />
+            )
+        }
+      })}
+    </div>
+  )
+}
+
 export default function Home() {
   const { t } = useI18n()
   const home = useHome()
@@ -323,7 +462,11 @@ export default function Home() {
   const billboardEnabled = Boolean(configuration?.billboard)
   const billboard = useBillboard(billboardEnabled)
   const [releaseWindow] = useState(upcomingWindow)
-  const calendar = useReleaseCalendar(releaseWindow.start, releaseWindow.end, Boolean(upcomingElement?.enabled))
+  const calendar = useReleaseCalendar(
+    releaseWindow.start,
+    releaseWindow.end,
+    Boolean(upcomingElement?.enabled && upcomingElement.available),
+  )
   const upcoming = useMemo(() => upcomingEntries(calendar.data?.entries ?? [], releaseWindow.today), [calendar.data?.entries, releaseWindow.today])
 
   if (home.error && !home.data) return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title={t("home.error.title")} description={home.error.message} action={<Button variant="outline" onClick={() => void home.refetch()}>{t("common.tryAgain")}</Button>} /></div>
@@ -342,16 +485,60 @@ export default function Home() {
   const hasRows = home.data.rows.length > 0 || continueWatching.length > 0 || nextUp.length > 0 || upcoming.length > 0 || hasShelves
   if (!featured.length && !hasRows && !shelvesPending) return <EmptyHome />
 
-  return <div className="home-page flex h-full flex-col">{featured.length > 0 && <Billboard items={featured} />}<div className={cn("relative z-10 flex flex-col gap-9 pb-12", featured.length > 0 && "-mt-20")}>
-    {shown.map((element) => {
-      if (element.kind === "builtIn" && element.id === "watching") return <WatchingRows key="watching" continueWatching={continueWatching} nextUp={nextUp} combine={configuration.watching.combine} />
-      if (element.kind === "builtIn" && element.id === "upcoming") return <UpcomingRow key="upcoming" entries={upcoming} />
-      if (element.kind === "library") {
-        const shelf = shelves.get(element.id)
-        return <LibraryShelf key={`library:${element.id}`} element={element} latest={shelf?.data} pending={Boolean(shelf?.isPending)} />
+  const renderable: RenderableShelf[] = []
+  for (const element of shown) {
+    if (element.kind === "builtIn" && element.id === "watching") {
+      if (configuration.watching.combine) {
+        const combined = [...continueWatching, ...nextUp]
+        if (combined.length > 0) {
+          renderable.push({ kind: "row", key: "watching", row: { kind: "watching", title: t("home.row.watching"), items: combined }, landscape: true })
+        }
+      } else {
+        if (continueWatching.length > 0) {
+          renderable.push({ kind: "row", key: "watching:continue", row: { kind: "watching", title: t("home.row.continueWatching"), items: continueWatching }, landscape: true })
+        }
+        if (nextUp.length > 0) {
+          renderable.push({ kind: "row", key: "watching:nextup", row: { kind: "watching", title: t("home.row.nextUp"), items: nextUp }, landscape: true })
+        }
       }
-      const row = home.data.rows.find((candidate) => matches(candidate, element))
-      return row ? <Row key={`${element.kind}:${element.id}`} row={row} landscape={row.kind === "builtIn" && row.id === "recentlyAddedShows"} /> : null
-    })}
-  </div></div>
+      continue
+    }
+    if (element.kind === "builtIn" && element.id === "upcoming") {
+      if (upcoming.length > 0) {
+        renderable.push({ kind: "upcoming", key: "upcoming", entries: upcoming })
+      }
+      continue
+    }
+    if (element.kind === "library") {
+      const shelf = shelves.get(element.id)
+      if (shelf?.isPending || shelf?.data?.items.length) {
+        renderable.push({
+          kind: "library",
+          key: `library:${element.id}`,
+          element,
+          latest: shelf?.data,
+          pending: Boolean(shelf?.isPending),
+        })
+      }
+      continue
+    }
+    const row = home.data.rows.find((candidate) => matches(candidate, element))
+    if (row && row.items.length > 0) {
+      renderable.push({
+        kind: "row",
+        key: `${element.kind}:${element.id}`,
+        row,
+        landscape: row.kind === "builtIn" && row.id === "recentlyAddedShows",
+      })
+    }
+  }
+
+  const eagerShelfCount = featured.length > 0 ? 3 : 4
+
+  return (
+    <div className="home-page flex h-full flex-col">
+      {featured.length > 0 && <Billboard items={featured} />}
+      <HomeShelves renderable={renderable} eagerShelfCount={eagerShelfCount} hasBillboard={featured.length > 0} />
+    </div>
+  )
 }
