@@ -39,7 +39,7 @@
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^6.0.5",
     "jscpd": "5.4.3",
-    "jsdom": "31.0.1",
+    "jsdom": "31.1.0",
     "knip": "6.52.0",
     "oxlint": "^1.78.0",
     "typescript": "~7.0.2",
