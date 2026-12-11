@@ -342,6 +342,10 @@ struct IndexedSort {
     nulls_last: bool,
 }
 
+fn sort_index_name(key: SortKey) -> String {
+    format!("items_kind_{}", key.id())
+}
+
 fn sort_indexes() -> String {
     SortKey::ALL
         .into_iter()
@@ -358,8 +362,8 @@ fn sort_indexes() -> String {
                 .collect::<Vec<_>>()
                 .join(", ");
             Some(format!(
-                "CREATE INDEX items_kind_{} ON items (kind, {keys}, {});\n",
-                key.id(),
+                "CREATE INDEX {} ON items (kind, {keys}, {});\n",
+                sort_index_name(key),
                 indexed.tiebreak
             ))
         })

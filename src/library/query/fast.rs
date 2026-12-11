@@ -4,6 +4,7 @@ use rusqlite::{Connection, params_from_iter};
 use super::{ItemSql, SUMMARY_COLUMNS, fts_match_expression, summary_row, summary_row_at};
 use crate::library::{
     CatalogKind, ItemPage, ItemQuery, ItemSort, ItemSummary, SortDirection, WatchFilter,
+    sort_index_name,
 };
 
 pub(super) fn uses_single_pass_query(query: &ItemQuery) -> bool {
@@ -431,19 +432,20 @@ fn fetch_date_played_page(
         .collect()
 }
 
-fn reverse_indexed_spec(sort: ItemSort) -> Option<(&'static str, &'static str)> {
-    match sort {
-        ItemSort::ReleaseDate => Some(("items_kind_year", "year")),
-        ItemSort::CommunityRating => Some(("items_kind_rating", "community_rating")),
-        ItemSort::Runtime => Some(("items_kind_runtime", "runtime_ticks")),
-        ItemSort::DateAdded => Some(("items_kind_added", "date_created")),
-        _ => None,
-    }
+fn reverse_indexed_spec(sort: ItemSort) -> Option<(String, &'static str)> {
+    let column = match sort {
+        ItemSort::ReleaseDate => "year",
+        ItemSort::CommunityRating => "community_rating",
+        ItemSort::Runtime => "runtime_ticks",
+        ItemSort::DateAdded => "date_created",
+        _ => return None,
+    };
+    Some((sort_index_name(sort.key()), column))
 }
 
 struct ReverseSortQuery<'a> {
     library: Option<&'a str>,
-    index_name: &'static str,
+    index_name: String,
     kind: &'static str,
     column: &'static str,
     lib_filter: &'static str,
