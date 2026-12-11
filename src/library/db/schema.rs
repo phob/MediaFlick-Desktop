@@ -662,6 +662,21 @@ CREATE INDEX items_jellyfin_cover
 pub(super) const SCHEMA_V25_ADDITIONS: &str =
     "ALTER TABLE items ADD COLUMN index_number_end INTEGER;";
 
+pub(super) const SCHEMA_V26_ADDITIONS: &str = r#"
+CREATE INDEX IF NOT EXISTS series_aggregates_in_progress
+    ON series_aggregates (series_id)
+    WHERE started_episode_count > 0 AND unplayed_present_count > 0;
+CREATE INDEX IF NOT EXISTS items_top_kind_tmdb
+    ON items (kind, tmdb_id)
+    WHERE kind IN ('Movie', 'Series') AND tmdb_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS items_top_missing_tmdb
+    ON items (kind, imdb_id, tvdb_id)
+    WHERE kind IN ('Movie', 'Series') AND tmdb_id IS NULL;
+CREATE INDEX IF NOT EXISTS user_data_last_played_desc
+    ON user_data (last_played_date DESC, jellyfin_id)
+    WHERE last_played_date IS NOT NULL;
+"#;
+
 pub(super) const V24_BACKFILL_SQL: &str = "
 INSERT INTO series_aggregates (
     series_id,

@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use proptest::prelude::*;
 use rusqlite::{Connection, params};
 
-use crate::library::catalog::{UPSERT_ITEM_SQL, UPSERT_USER_DATA_SQL};
+use crate::library::catalog::UPSERT_USER_DATA_SQL;
+
+const V0_2_0_UPSERT_ITEM_SQL: &str = "INSERT INTO items (jellyfin_id, kind, name, original_title, sort_name, year, premiere_date, runtime_ticks, community_rating, official_rating, parent_id, series_id, series_name, season_id, index_number, parent_index_number, child_count, tmdb_id, imdb_id, tvdb_id, genres, studios, tags, image_tags, primary_image_tag, backdrop_image_tag, search_genres, date_created, date_last_saved, series_status, is_virtual, synced_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32) ON CONFLICT(jellyfin_id) DO UPDATE SET kind = excluded.kind, name = excluded.name, original_title = excluded.original_title, sort_name = excluded.sort_name, year = excluded.year, premiere_date = excluded.premiere_date, runtime_ticks = excluded.runtime_ticks, community_rating = excluded.community_rating, official_rating = excluded.official_rating, parent_id = excluded.parent_id, series_id = excluded.series_id, series_name = excluded.series_name, season_id = excluded.season_id, index_number = excluded.index_number, parent_index_number = excluded.parent_index_number, child_count = excluded.child_count, tmdb_id = excluded.tmdb_id, imdb_id = excluded.imdb_id, tvdb_id = excluded.tvdb_id, genres = excluded.genres, studios = excluded.studios, tags = excluded.tags, image_tags = excluded.image_tags, primary_image_tag = excluded.primary_image_tag, backdrop_image_tag = excluded.backdrop_image_tag, search_genres = excluded.search_genres, date_created = excluded.date_created, date_last_saved = excluded.date_last_saved, series_status = excluded.series_status, is_virtual = excluded.is_virtual, synced_at = excluded.synced_at WHERE kind IS NOT excluded.kind OR name IS NOT excluded.name OR original_title IS NOT excluded.original_title OR sort_name IS NOT excluded.sort_name OR year IS NOT excluded.year OR premiere_date IS NOT excluded.premiere_date OR runtime_ticks IS NOT excluded.runtime_ticks OR community_rating IS NOT excluded.community_rating OR official_rating IS NOT excluded.official_rating OR parent_id IS NOT excluded.parent_id OR series_id IS NOT excluded.series_id OR series_name IS NOT excluded.series_name OR season_id IS NOT excluded.season_id OR index_number IS NOT excluded.index_number OR parent_index_number IS NOT excluded.parent_index_number OR child_count IS NOT excluded.child_count OR tmdb_id IS NOT excluded.tmdb_id OR imdb_id IS NOT excluded.imdb_id OR tvdb_id IS NOT excluded.tvdb_id OR genres IS NOT excluded.genres OR studios IS NOT excluded.studios OR tags IS NOT excluded.tags OR image_tags IS NOT excluded.image_tags OR primary_image_tag IS NOT excluded.primary_image_tag OR backdrop_image_tag IS NOT excluded.backdrop_image_tag OR search_genres IS NOT excluded.search_genres OR date_created IS NOT excluded.date_created OR date_last_saved IS NOT excluded.date_last_saved OR series_status IS NOT excluded.series_status OR is_virtual IS NOT excluded.is_virtual";
 
 const V0_2_0_SET_LOCAL_PLAYED_SQL: &str =
     "INSERT INTO user_data (jellyfin_id, played, play_count, playback_position_ticks, updated_at)
@@ -315,7 +317,7 @@ proptest! {
                     let word = words[usize::from(word_idx) % words.len()];
                     let genre = genres[usize::from(genre_idx) % genres.len()];
                     conn.execute(
-                        UPSERT_ITEM_SQL,
+                        V0_2_0_UPSERT_ITEM_SQL,
                         params![
                             id,
                             kind,
@@ -363,7 +365,7 @@ proptest! {
                     let series_id = format!("compat-top-{series_slot}");
                     let created = dates[usize::from(date_idx) % dates.len()];
                     conn.execute(
-                        UPSERT_ITEM_SQL,
+                        V0_2_0_UPSERT_ITEM_SQL,
                         params![
                             id,
                             "Episode",

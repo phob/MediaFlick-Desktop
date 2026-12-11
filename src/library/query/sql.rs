@@ -12,6 +12,35 @@ const SERIES_HAS_UNWATCHED_PRESENT_EPISODE: &str = "COALESCE(sa.unplayed_present
 const MOVIE_IN_PROGRESS: &str =
     "COALESCE(u.playback_position_ticks, 0) > 0 AND COALESCE(u.played, 0) = 0";
 
+const MIXED_IN_PROGRESS_IDS: &str = "i.jellyfin_id IN (
+    SELECT jellyfin_id FROM user_data WHERE playback_position_ticks > 0 AND played = 0
+    UNION
+    SELECT series_id FROM series_aggregates
+    WHERE started_episode_count > 0 AND unplayed_present_count > 0
+)";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InProgressMode {
+    None,
+    NonSeriesOnly,
+    SeriesOnly,
+    Mixed,
+}
+
+fn in_progress_mode(query: &ItemQuery, kinds: &[CatalogKind]) -> InProgressMode {
+    if !matches!(query.watched, Some(WatchFilter::InProgress)) {
+        return InProgressMode::None;
+    }
+    let has_series = kinds.contains(&CatalogKind::Series);
+    let has_non_series = kinds.iter().any(|kind| *kind != CatalogKind::Series);
+    match (has_series, has_non_series) {
+        (false, true) => InProgressMode::NonSeriesOnly,
+        (true, false) => InProgressMode::SeriesOnly,
+        (true, true) => InProgressMode::Mixed,
+        (false, false) => InProgressMode::None,
+    }
+}
+
 fn in_progress() -> String {
     format!(
         "CASE WHEN i.kind = 'Series' THEN {SERIES_HAS_STARTED_EPISODE} \
@@ -51,68 +80,23 @@ pub(super) fn query_base(query: &ItemQuery, plan: QueryPlan) -> ItemSql {
 
     let search = query.search.as_deref().and_then(fts_match_expression);
     let has_search = search.is_some();
-    let join_library = !has_search && plan.drive_by_library && query.library.is_some();
-    let use_browse_cover = !has_search
-        && !join_library
-        && !plan.letter_cover
-        && matches!(query.sort, ItemSort::Name)
-        && matches!(
-            query
-                .direction
-                .unwrap_or_else(|| query.sort.natural_direction()),
-            SortDirection::Ascending
-        )
-        && top_level_only
-        && kinds.len() == 1
-        && query.favorite.is_none()
-        && query.watched.is_none()
-        && query.genre.is_none()
-        && query.studio.is_none()
-        && query.tag.is_none()
-        && query.official_rating.is_none()
-        && query.release_decade.is_none()
-        && query.series_status.is_none();
-    let (mut from_clause, order) = if has_search {
-        (
-            format!("FROM {fts_table} JOIN items i ON i.id = {fts_table}.rowid"),
-            format!("bm25({fts_table}), i.id ASC"),
-        )
-    } else if join_library {
-        (
-            "FROM item_libraries l JOIN items i ON i.jellyfin_id = l.item_id".to_string(),
-            query.sort.order_clause(
-                query
-                    .direction
-                    .unwrap_or_else(|| query.sort.natural_direction()),
-            ),
-        )
-    } else {
-        let indexed = if plan.letter_cover {
-            "FROM items i INDEXED BY items_top_letter_cover"
-        } else if use_browse_cover {
-            "FROM items i INDEXED BY items_browse_cover"
-        } else {
-            "FROM items i"
-        };
-        (
-            indexed.to_string(),
-            query.sort.order_clause(
-                query
-                    .direction
-                    .unwrap_or_else(|| query.sort.natural_direction()),
-            ),
-        )
-    };
-    let inner_user_join =
-        query.favorite == Some(true) || matches!(query.watched, Some(WatchFilter::Watched));
-    if inner_user_join {
-        from_clause.push_str(" JOIN user_data u ON u.jellyfin_id = i.jellyfin_id");
-    } else if plan.user_data {
-        from_clause.push_str(" LEFT JOIN user_data u ON u.jellyfin_id = i.jellyfin_id");
-    }
-    if plan.series_aggregates {
-        from_clause.push_str(" LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id");
-    }
+    let in_progress = in_progress_mode(query, &kinds);
+    let join_library = !has_search
+        && plan.drive_by_library
+        && query.library.is_some()
+        && in_progress == InProgressMode::None;
+    let (from_clause, order) = build_from_and_order(
+        query,
+        FromContext {
+            plan,
+            kinds: &kinds,
+            top_level_only,
+            fts_table,
+            has_search,
+            in_progress,
+            join_library,
+        },
+    );
     if let Some(search) = search {
         conditions.push(format!("{fts_table} MATCH ?"));
         arguments.push(SqlValue::Text(search));
@@ -120,7 +104,15 @@ pub(super) fn query_base(query: &ItemQuery, plan: QueryPlan) -> ItemSql {
         conditions.push("0".to_string());
     }
 
-    push_item_filters(query, &kinds, join_library, &mut conditions, &mut arguments);
+    push_item_filters(
+        query,
+        &kinds,
+        join_library,
+        in_progress,
+        has_search,
+        &mut conditions,
+        &mut arguments,
+    );
 
     let where_clause = format!(" WHERE {}", conditions.join(" AND "));
     ItemSql {
@@ -132,10 +124,109 @@ pub(super) fn query_base(query: &ItemQuery, plan: QueryPlan) -> ItemSql {
     }
 }
 
+#[derive(Clone, Copy)]
+struct FromContext<'a> {
+    plan: QueryPlan,
+    kinds: &'a [CatalogKind],
+    top_level_only: bool,
+    fts_table: &'static str,
+    has_search: bool,
+    in_progress: InProgressMode,
+    join_library: bool,
+}
+
+fn build_from_and_order(query: &ItemQuery, ctx: FromContext<'_>) -> (String, String) {
+    let direction = query
+        .direction
+        .unwrap_or_else(|| query.sort.natural_direction());
+    let use_browse_cover = !ctx.has_search
+        && !ctx.join_library
+        && !ctx.plan.letter_cover
+        && matches!(query.sort, ItemSort::Name)
+        && matches!(direction, SortDirection::Ascending)
+        && ctx.top_level_only
+        && ctx.kinds.len() == 1
+        && query.favorite.is_none()
+        && query.watched.is_none()
+        && query.genre.is_none()
+        && query.studio.is_none()
+        && query.tag.is_none()
+        && query.official_rating.is_none()
+        && query.release_decade.is_none()
+        && query.series_status.is_none();
+    let inner_user_join = query.favorite == Some(true)
+        || matches!(query.watched, Some(WatchFilter::Watched))
+        || ctx.in_progress == InProgressMode::NonSeriesOnly;
+    let inner_series_join = ctx.in_progress == InProgressMode::SeriesOnly;
+    let (mut from_clause, order, joined_user, joined_series) = if ctx.has_search {
+        (
+            format!(
+                "FROM {} JOIN items i ON i.id = {}.rowid",
+                ctx.fts_table, ctx.fts_table
+            ),
+            format!("bm25({}), i.id ASC", ctx.fts_table),
+            false,
+            false,
+        )
+    } else if ctx.in_progress == InProgressMode::NonSeriesOnly {
+        (
+            "FROM user_data u JOIN items i ON i.jellyfin_id = u.jellyfin_id".to_string(),
+            query.sort.order_clause(direction),
+            true,
+            false,
+        )
+    } else if ctx.in_progress == InProgressMode::SeriesOnly {
+        (
+            "FROM series_aggregates sa JOIN items i ON i.jellyfin_id = sa.series_id".to_string(),
+            query.sort.order_clause(direction),
+            false,
+            true,
+        )
+    } else if ctx.join_library {
+        (
+            "FROM item_libraries l JOIN items i ON i.jellyfin_id = l.item_id".to_string(),
+            query.sort.order_clause(direction),
+            false,
+            false,
+        )
+    } else {
+        let indexed = if ctx.plan.letter_cover {
+            "FROM items i INDEXED BY items_top_letter_cover"
+        } else if use_browse_cover {
+            "FROM items i INDEXED BY items_browse_cover"
+        } else {
+            "FROM items i"
+        };
+        (
+            indexed.to_string(),
+            query.sort.order_clause(direction),
+            false,
+            false,
+        )
+    };
+    if !joined_user {
+        if inner_user_join {
+            from_clause.push_str(" JOIN user_data u ON u.jellyfin_id = i.jellyfin_id");
+        } else if ctx.plan.user_data {
+            from_clause.push_str(" LEFT JOIN user_data u ON u.jellyfin_id = i.jellyfin_id");
+        }
+    }
+    if !joined_series {
+        if inner_series_join {
+            from_clause.push_str(" JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id");
+        } else if ctx.plan.series_aggregates {
+            from_clause.push_str(" LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id");
+        }
+    }
+    (from_clause, order)
+}
+
 fn push_item_filters(
     query: &ItemQuery,
     kinds: &[CatalogKind],
     join_library: bool,
+    in_progress_mode: InProgressMode,
+    has_search: bool,
     conditions: &mut Vec<String>,
     arguments: &mut Vec<SqlValue>,
 ) {
@@ -183,11 +274,28 @@ fn push_item_filters(
         arguments.push(SqlValue::Integer(decade.saturating_add(10)));
     }
     if let Some(watched) = query.watched {
-        conditions.push(match watched {
-            WatchFilter::Unwatched => "COALESCE(u.played, 0) = 0".to_string(),
-            WatchFilter::Watched => "u.played = 1".to_string(),
-            WatchFilter::InProgress => in_progress(),
-        });
+        match watched {
+            WatchFilter::Unwatched => conditions.push("COALESCE(u.played, 0) = 0".to_string()),
+            WatchFilter::Watched => conditions.push("u.played = 1".to_string()),
+            WatchFilter::InProgress => match in_progress_mode {
+                InProgressMode::NonSeriesOnly => {
+                    conditions.push("u.playback_position_ticks > 0 AND u.played = 0".to_string());
+                }
+                InProgressMode::SeriesOnly => {
+                    conditions.push(
+                        "sa.started_episode_count > 0 AND sa.unplayed_present_count > 0"
+                            .to_string(),
+                    );
+                }
+                InProgressMode::Mixed => {
+                    if !has_search {
+                        conditions.push(MIXED_IN_PROGRESS_IDS.to_string());
+                    }
+                    conditions.push(in_progress());
+                }
+                InProgressMode::None => {}
+            },
+        }
     }
     if let Some(rating) = &query.official_rating {
         conditions.push("i.official_rating = ?".to_string());

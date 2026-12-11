@@ -1,0 +1,7 @@
+### Changed
+
+- Optimized local SQLite (`library.db`) query plans, indexing, and connection pool concurrency while preserving expand-only schema compatibility (schema v26) with MediaFlick `0.2.0`+:
+  - Added four expand-only partial indexes (`series_aggregates_in_progress`, `items_top_kind_tmdb`, `items_top_missing_tmdb`, and `user_data_last_played_desc`); older releases open v26 databases normally and maintain these indexes transparently on writes.
+  - Eliminated full-catalog scans on **In progress** browse filters (Movies, Series, and combined top-level views), reversed ascending sorts (**Release date**, **Community rating**, **Runtime**, and **Date added**), Home random picks (`random_played_movie_with_genre` and `random_billboard_titles`), episode number lookups (`episode_ids_by_number`), franchise lookups (`GET /api/collections/movie/{tmdb_id}`), and collection ownership matching (`local_item_map`, `unresolved_secondary_identities`, `owned_tmdb_ids`).
+  - Added an indexed cutoff fast path for **Date played** descending on movies and hoisted cached prepared statements across batch sync and collection writes (`apply_user_data`, `technical_stream_sources`, `commit_franchise_resolution`, `commit_profile`, `commit_catalog_page`, `save_rating_cache`).
+  - Raised the idle SQLite connection pool from 4 to 8 connections with a 128-entry prepared statement cache per connection, moved persistent WAL setup to database open, and switched write transactions to `IMMEDIATE` locking while keeping read-only library queries `DEFERRED`.

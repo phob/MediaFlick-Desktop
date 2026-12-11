@@ -401,16 +401,19 @@ fn commit_catalog_page(
     page: &crate::jellyfin::api::model::ItemsResponse,
     offset: i64,
 ) -> Result<LibraryChangeBatch, ApiError> {
+    let next_offset = (offset + page.items.len() as i64).to_string();
+    let total = page
+        .total_record_count
+        .filter(|total| *total > 0 || offset == 0)
+        .map(|total| total.max(0).to_string());
+    let mut meta = Vec::with_capacity(3);
+    if let Some(total) = total.as_deref() {
+        meta.push((META_BOOTSTRAP_TOTAL, total));
+    }
+    meta.push((META_CATALOG_READY, "1"));
+    meta.push((META_BOOTSTRAP_OFFSET, next_offset.as_str()));
     commit(session, scope, |live| {
-        let changes = library.ingest_page(live, &page.items)?;
-        store_bootstrap_total(library, live, page.total_record_count, offset)?;
-        library.set_meta(live, META_CATALOG_READY, "1")?;
-        library.set_meta(
-            live,
-            META_BOOTSTRAP_OFFSET,
-            &(offset + page.items.len() as i64).to_string(),
-        )?;
-        Ok(changes)
+        Ok(library.ingest_page_with_meta(live, &page.items, &meta)?)
     })
 }
 

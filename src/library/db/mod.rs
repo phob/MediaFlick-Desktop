@@ -14,7 +14,8 @@ mod tests;
 #[cfg(test)]
 mod v24_compat_tests;
 
-const MAX_IDLE_CONNECTIONS: usize = 4;
+const MAX_IDLE_CONNECTIONS: usize = 8;
+const STATEMENT_CACHE_CAPACITY: usize = 128;
 
 #[derive(Debug)]
 pub enum OpenError {
@@ -93,6 +94,7 @@ impl Database {
         }
         let connection = Connection::open_with_flags(&database.path, database.open_flags)?;
         configure(&connection)?;
+        connection.pragma_update(None, "journal_mode", "WAL")?;
         migrate::migrate(&connection)?;
         database.release(connection);
         Ok(database)
@@ -175,6 +177,13 @@ impl Database {
         &self,
         work: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<T>,
     ) -> rusqlite::Result<T> {
+        self.with_transaction_behavior(rusqlite::TransactionBehavior::Immediate, work)
+    }
+
+    pub fn with_read_transaction<T>(
+        &self,
+        work: impl FnOnce(&rusqlite::Transaction<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
         self.with_transaction_behavior(rusqlite::TransactionBehavior::Deferred, work)
     }
 
@@ -209,13 +218,13 @@ fn read_write_flags() -> OpenFlags {
 }
 
 fn configure(connection: &Connection) -> rusqlite::Result<()> {
-    connection.pragma_update(None, "journal_mode", "WAL")?;
+    connection.busy_timeout(std::time::Duration::from_secs(5))?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
     connection.pragma_update(None, "cache_size", -32_768)?;
     connection.pragma_update(None, "temp_store", "MEMORY")?;
     connection.pragma_update(None, "mmap_size", 134_217_280)?;
-    connection.busy_timeout(std::time::Duration::from_secs(5))?;
+    connection.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
     super::query::register_functions(connection)
 }
 
