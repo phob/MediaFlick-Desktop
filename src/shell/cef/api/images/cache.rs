@@ -256,6 +256,8 @@ struct InFlightMap {
 #[derive(Default)]
 pub(super) struct InFlightImages {
     active: Mutex<InFlightMap>,
+    #[cfg(test)]
+    waiter_claims: (Mutex<usize>, Condvar),
 }
 
 struct ImageFlightGuard<'a> {
@@ -309,6 +311,17 @@ impl InFlightImages {
         if let Some(existing) = active.entries.get(&key) {
             let flight = Arc::clone(existing);
             drop(active);
+            #[cfg(test)]
+            {
+                let mut count = self
+                    .waiter_claims
+                    .0
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                *count += 1;
+                drop(count);
+                self.waiter_claims.1.notify_all();
+            }
             return FlightClaim::Waiter(flight);
         }
         active.next_id = active.next_id.wrapping_add(1);
@@ -367,6 +380,31 @@ impl InFlightImages {
         }
         fetch()
     }
+
+    #[cfg(test)]
+    pub(super) fn wait_for_waiters(&self, expected: usize, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        let mut count = self
+            .waiter_claims
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        while *count < expected {
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                return false;
+            };
+            let (next, result) = self
+                .waiter_claims
+                .1
+                .wait_timeout(count, remaining)
+                .unwrap_or_else(PoisonError::into_inner);
+            count = next;
+            if result.timed_out() && *count < expected {
+                return false;
+            }
+        }
+        true
+    }
 }
 
 static IN_FLIGHT_IMAGES: LazyLock<InFlightImages> = LazyLock::new(InFlightImages::default);
@@ -384,12 +422,19 @@ pub(super) fn run_single_flight(
 struct ImageWriteJob {
     path: PathBuf,
     bytes: Arc<[u8]>,
+    #[cfg(test)]
+    ack: Option<SyncSender<()>>,
 }
 
 static IMAGE_WRITER: LazyLock<SyncSender<ImageWriteJob>> = LazyLock::new(|| {
     let (sender, receiver) = mpsc::sync_channel::<ImageWriteJob>(IMAGE_WRITER_QUEUE_CAP);
     crate::app::threads::spawn_named("image-cache-writer", move || {
         while let Ok(job) = receiver.recv() {
+            #[cfg(test)]
+            if let Some(done) = job.ack {
+                let _ = done.send(());
+                continue;
+            }
             let Some(parent) = job.path.parent() else {
                 continue;
             };
@@ -432,7 +477,27 @@ fn trigger_async_prune(directory: PathBuf) {
 }
 
 pub(super) fn enqueue_store_image(path: PathBuf, bytes: Arc<[u8]>) {
-    let _ = IMAGE_WRITER.try_send(ImageWriteJob { path, bytes });
+    let _ = IMAGE_WRITER.try_send(ImageWriteJob {
+        path,
+        bytes,
+        #[cfg(test)]
+        ack: None,
+    });
+}
+
+#[cfg(test)]
+pub(super) fn flush_image_writer() {
+    let (tx, rx) = mpsc::sync_channel(1);
+    if IMAGE_WRITER
+        .send(ImageWriteJob {
+            path: PathBuf::new(),
+            bytes: Arc::from([]),
+            ack: Some(tx),
+        })
+        .is_ok()
+    {
+        let _ = rx.recv_timeout(Duration::from_secs(5));
+    }
 }
 
 pub(super) fn replace_cached(parent: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {

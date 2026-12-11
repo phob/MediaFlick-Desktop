@@ -189,7 +189,7 @@ wrap_resource_handler! {
 
             if self.cancelled.load(Ordering::Acquire) {
                 if let Some(handle_request) = handle_request {
-                    *handle_request = 0;
+                    *handle_request = 1;
                 }
                 return 0;
             }
@@ -211,7 +211,7 @@ wrap_resource_handler! {
                     pending.cancel();
                 }
                 if let Some(handle_request) = handle_request {
-                    *handle_request = 0;
+                    *handle_request = 1;
                 }
                 return 0;
             }

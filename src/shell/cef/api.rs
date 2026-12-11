@@ -225,7 +225,7 @@ fn dispatch(
     request: &ApiRequest,
     services: impl FnOnce() -> Result<Arc<Services>, String>,
 ) -> ApiResponse {
-    if let Some(response) = assets::static_asset(&request.path) {
+    if let Some(response) = try_static_asset(&request.path) {
         return response;
     }
     let Some(path) = request.path.strip_prefix("/api/") else {
@@ -267,6 +267,11 @@ mod catalog;
 mod collections;
 pub(in crate::shell::cef) mod i18n;
 pub(super) mod images;
+
+#[cfg(test)]
+pub(crate) fn flush_image_writer_for_tests() {
+    images::flush_image_writer_for_tests();
+}
 mod letterboxd;
 mod libraries;
 mod living;

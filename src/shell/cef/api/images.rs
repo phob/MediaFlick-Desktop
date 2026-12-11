@@ -21,6 +21,16 @@ routes! {
 
 const TRICKPLAY_CACHE_MAX_AGE: Duration = Duration::from_secs(6 * 3600);
 
+#[cfg(test)]
+pub(crate) fn flush_image_writer_for_tests() {
+    cache::flush_image_writer();
+}
+
+fn disk_image_exists(key: &str) -> bool {
+    crate::shell::locator::services()
+        .is_some_and(|services| services.image_cache_dir().join(key).is_file())
+}
+
 pub(in crate::shell::cef) fn is_image_cached(
     item_id: &str,
     image_type: &str,
@@ -33,7 +43,7 @@ pub(in crate::shell::cef) fn is_image_cached(
         .unwrap_or(0)
         .min(4_000);
     let key = cache_key(item_id, image_type, &tag, max_width);
-    ram_contains(&format!("img:{key}")) || crate::app::paths::image_cache_dir().join(&key).is_file()
+    ram_contains(&format!("img:{key}")) || disk_image_exists(&key)
 }
 
 pub(in crate::shell::cef) fn is_tmdb_cached(size: &str, file_or_path: &str) -> bool {
@@ -41,8 +51,7 @@ pub(in crate::shell::cef) fn is_tmdb_cached(size: &str, file_or_path: &str) -> b
         return false;
     };
     let key = cache_key("tmdb", size, &normalized, 0);
-    ram_contains(&format!("tmdb:{key}"))
-        || crate::app::paths::image_cache_dir().join(&key).is_file()
+    ram_contains(&format!("tmdb:{key}")) || disk_image_exists(&key)
 }
 
 fn cached_image_response(ram_key: &str, cache_path: &Path) -> Option<BinaryAnswer> {
@@ -152,7 +161,7 @@ fn image(
         .min(4_000);
     let key = cache_key(item_id, image_type, &tag, max_width);
     let ram_key = format!("img:{key}");
-    let cache_path = crate::app::paths::image_cache_dir().join(&key);
+    let cache_path = services.image_cache_dir().join(&key);
 
     if let Some(cached) = cached_image_response(&ram_key, &cache_path) {
         return Ok(cached);
@@ -207,7 +216,7 @@ pub(super) fn tmdb_artwork(
 ) -> Result<BinaryAnswer, ApiResponse> {
     let key = cache_key("tmdb", size, normalized_path, 0);
     let ram_key = format!("tmdb:{key}");
-    let cache_path = crate::app::paths::image_cache_dir().join(&key);
+    let cache_path = services.image_cache_dir().join(&key);
 
     if let Some((bytes, content_type)) = ram_get(&ram_key, None) {
         return Ok(BinaryAnswer::shared_bytes(
@@ -315,7 +324,7 @@ fn trickplay_tile(
         media_source_id.as_deref(),
     );
     let ram_key = format!("tp:{key}");
-    let cache_path = crate::app::paths::trickplay_cache_dir().join(&key);
+    let cache_path = services.trickplay_cache_dir().join(&key);
 
     if let Some(cached) = cached_trickplay_response(&ram_key, &cache_path, TRICKPLAY_CACHE_MAX_AGE)
     {
@@ -416,14 +425,6 @@ mod tests {
 
     use super::*;
 
-    struct CacheFileGuard(std::path::PathBuf);
-
-    impl Drop for CacheFileGuard {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_file(&self.0);
-        }
-    }
-
     fn store_image(path: &Path, bytes: &[u8]) {
         let Some(parent) = path.parent() else {
             return;
@@ -479,24 +480,27 @@ mod tests {
         let png_bob = b"\x89PNG\r\n\x1a\nBOB_TILE_BYTES";
 
         let trickplay_image_type = format!("tp{}-320-0", account_hash_hex(&alice));
-        let legacy_path = crate::app::paths::image_cache_dir().join(cache_key(
-            &item_id,
-            "Trickplay-320-0",
-            "",
-            320,
-        ));
-        let alice_path = crate::app::paths::trickplay_cache_dir()
-            .join(trickplay_cache_key(&alice, &item_id, 320, 0, None));
-        let bob_path = crate::app::paths::trickplay_cache_dir()
-            .join(trickplay_cache_key(&bob, &item_id, 320, 0, None));
-        let _guards = [
-            CacheFileGuard(legacy_path.clone()),
-            CacheFileGuard(alice_path.clone()),
-            CacheFileGuard(bob_path.clone()),
-        ];
-
-        store_image(&legacy_path, png_alice);
-        store_image(&alice_path, png_alice);
+        let legacy_key = cache_key(&item_id, "Trickplay-320-0", "", 320);
+        let alice_key = trickplay_cache_key(&alice, &item_id, 320, 0, None);
+        let bob_key = trickplay_cache_key(&bob, &item_id, 320, 0, None);
+        let signed_out = crate::app::services::test_support::TestServices::signed_out();
+        store_image(
+            &signed_out.services.image_cache_dir().join(&legacy_key),
+            png_alice,
+        );
+        store_image(
+            &signed_out.services.trickplay_cache_dir().join(&alice_key),
+            png_alice,
+        );
+        store_image(
+            &bob_fixture.services.image_cache_dir().join(&legacy_key),
+            png_alice,
+        );
+        store_image(
+            &bob_fixture.services.trickplay_cache_dir().join(&alice_key),
+            png_alice,
+        );
+        let bob_path = bob_fixture.services.trickplay_cache_dir().join(&bob_key);
 
         let request = crate::shell::cef::api::ApiRequest {
             method: "GET".to_string(),
@@ -515,7 +519,6 @@ mod tests {
             cancelled: Default::default(),
         };
 
-        let signed_out = crate::app::services::test_support::TestServices::signed_out();
         let unauth_resp =
             crate::shell::cef::api::dispatch(&request, || Ok(signed_out.services.clone()));
         assert_ne!(unauth_resp.status, 200);
@@ -664,7 +667,10 @@ mod tests {
             }));
         }
 
-        std::thread::sleep(Duration::from_millis(20));
+        assert!(
+            coordinator.wait_for_waiters(4, Duration::from_secs(3)),
+            "all waiters joined flight"
+        );
         let _ = release_tx.send(());
 
         let (leader_bytes, _) = leader.join().expect("leader").expect("leader ok");
@@ -729,9 +735,10 @@ mod tests {
         assert_eq!(bad_resp.status, 400);
 
         let unique = format!("/provtest{}.png", crate::app::ids::random_hex(6));
-        let disk_path =
-            crate::app::paths::image_cache_dir().join(cache_key("tmdb", "w342", &unique, 0));
-        let _guard = CacheFileGuard(disk_path);
+        let disk_path = fixture
+            .services
+            .image_cache_dir()
+            .join(cache_key("tmdb", "w342", &unique, 0));
         let good = ApiRequest {
             method: "GET".to_string(),
             path: "/api/collections/provider-artwork".to_string(),
@@ -743,6 +750,8 @@ mod tests {
         let first = crate::shell::cef::api::dispatch(&good, || Ok(fixture.services.clone()));
         assert_eq!(first.status, 200);
         assert_eq!(first.body.as_slice(), png);
+        cache::flush_image_writer();
+        assert!(disk_path.is_file());
 
         let second = crate::shell::cef::api::dispatch(&good, || Ok(fixture.services.clone()));
         assert_eq!(second.status, 200);

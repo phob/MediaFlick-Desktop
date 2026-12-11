@@ -206,14 +206,20 @@ pub(super) fn classify_lane(request: &ApiRequest) -> Lane {
             }
         }
         ["trickplay", ..] => Lane::BulkArtwork,
+        ["items"] => {
+            if request.param("personId").is_some() {
+                Lane::InteractiveUpstream
+            } else {
+                Lane::FastLocal
+            }
+        }
         ["status"]
         | ["startup"]
         | ["home"]
         | ["billboard"]
-        | ["items"]
         | ["items", ..]
         | ["libraries"]
-        | ["libraries", _, "letters" | "options" | "latest"]
+        | ["libraries", _, "items" | "letters" | "options" | "latest"]
         | ["settings"]
         | ["settings", ..]
         | ["shell", ..]
@@ -274,7 +280,27 @@ mod tests {
             Lane::FastLocal
         );
         assert_eq!(
+            classify_lane(&request("GET", "/api/items", "personId=person-1&limit=60")),
+            Lane::InteractiveUpstream
+        );
+        assert_eq!(
             classify_lane(&request("GET", "/api/libraries", "")),
+            Lane::FastLocal
+        );
+        assert_eq!(
+            classify_lane(&request("GET", "/api/libraries/lib-1/items", "limit=60")),
+            Lane::FastLocal
+        );
+        assert_eq!(
+            classify_lane(&request("GET", "/api/libraries/lib-1/letters", "")),
+            Lane::FastLocal
+        );
+        assert_eq!(
+            classify_lane(&request("GET", "/api/libraries/lib-1/options", "")),
+            Lane::FastLocal
+        );
+        assert_eq!(
+            classify_lane(&request("GET", "/api/libraries/lib-1/latest", "limit=24")),
             Lane::FastLocal
         );
         assert_eq!(

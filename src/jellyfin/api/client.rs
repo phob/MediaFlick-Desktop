@@ -128,7 +128,6 @@ impl From<rusqlite::Error> for ApiError {
 #[derive(Clone)]
 pub struct JellyfinClient {
     agent: ureq::Agent,
-    companion_agent: ureq::Agent,
     playstate_agent: ureq::Agent,
     base_url: String,
     device_id: String,
@@ -169,7 +168,6 @@ impl JellyfinClient {
     pub fn new(base_url: &str, device_id: &str, token: Option<&str>) -> Self {
         Self {
             agent: SHARED_AGENTS.core.clone(),
-            companion_agent: SHARED_AGENTS.core.clone(),
             playstate_agent: SHARED_AGENTS.playstate.clone(),
             base_url: base_url.trim_end_matches('/').to_string(),
             device_id: device_id.to_string(),
@@ -367,7 +365,7 @@ impl JellyfinClient {
         let url = self.url(path, query);
         let response =
             self.companion_send(path, Attempts::Retried, Diagnostics::Relayed, || {
-                self.json(self.companion_agent.get(url.as_str())).call()
+                self.json(self.agent.get(url.as_str())).call()
             })?;
         read_json(response, Diagnostics::Relayed)
     }
@@ -380,7 +378,7 @@ impl JellyfinClient {
         let url = self.url(path, query);
         let mut response =
             self.companion_send(path, Attempts::Retried, Diagnostics::Relayed, || {
-                self.companion_agent
+                self.agent
                     .get(url.as_str())
                     .header("Authorization", self.authorization_header())
                     .call()
@@ -397,8 +395,7 @@ impl JellyfinClient {
     ) -> Result<T, ApiError> {
         let url = self.url(path, &[]);
         let response = self.companion_send(path, Attempts::Once, Diagnostics::Relayed, || {
-            self.json(self.companion_agent.post(url.as_str()))
-                .send_json(body)
+            self.json(self.agent.post(url.as_str())).send_json(body)
         })?;
         read_json(response, Diagnostics::Relayed)
     }
@@ -410,8 +407,7 @@ impl JellyfinClient {
     ) -> Result<T, ApiError> {
         let url = self.url(path, &[]);
         let response = self.companion_send(path, Attempts::Once, Diagnostics::Withheld, || {
-            self.json(self.companion_agent.post(url.as_str()))
-                .send_json(body)
+            self.json(self.agent.post(url.as_str())).send_json(body)
         })?;
         read_json(response, Diagnostics::Withheld)
     }
@@ -420,7 +416,7 @@ impl JellyfinClient {
         let url = self.url(path, &[]);
         let response =
             self.companion_send(path, Attempts::Retried, Diagnostics::Withheld, || {
-                self.json(self.companion_agent.get(url.as_str())).call()
+                self.json(self.agent.get(url.as_str())).call()
             })?;
         read_json(response, Diagnostics::Withheld)
     }
@@ -428,7 +424,7 @@ impl JellyfinClient {
     pub fn companion_delete_once(&self, path: &str) -> Result<(), ApiError> {
         let url = self.url(path, &[]);
         self.companion_send(path, Attempts::Once, Diagnostics::Relayed, || {
-            self.json(self.companion_agent.delete(url.as_str())).call()
+            self.json(self.agent.delete(url.as_str())).call()
         })
         .map(|_| ())
     }

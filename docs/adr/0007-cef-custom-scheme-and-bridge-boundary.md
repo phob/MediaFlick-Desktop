@@ -1,6 +1,6 @@
 # 0007. Embedded UI runs on a custom CEF scheme with strict origin, CSP, and thread boundaries
 
-Status: Accepted (2026-11-22). Consolidated from codebase audit of `src/shell/cef/`, `src/app/`, `src/windows/`, and `ui/src/`.
+Status: Accepted (2026-11-22); app-scheme threading and cancellation superseded by [0024](0024-async-three-lane-cef-scheme-pool.md). Consolidated from codebase audit of `src/shell/cef/`, `src/app/`, `src/windows/`, and `ui/src/`.
 
 ## Context
 

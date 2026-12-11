@@ -44,6 +44,8 @@ pub struct Services {
     pub home_watched: Mutex<HashMap<AccountKey, crate::library::ItemDetail>>,
     pub children_sources: ChildrenSources,
     pub open_books: OpenBooks,
+    image_cache_dir: PathBuf,
+    trickplay_cache_dir: PathBuf,
     playback: RwLock<Option<Arc<PlaybackCoordinator>>>,
 }
 
@@ -168,6 +170,14 @@ impl Services {
     pub fn playback(&self) -> Option<Arc<PlaybackCoordinator>> {
         self.playback.read().ok().and_then(|slot| slot.clone())
     }
+
+    pub fn image_cache_dir(&self) -> &Path {
+        &self.image_cache_dir
+    }
+
+    pub fn trickplay_cache_dir(&self) -> &Path {
+        &self.trickplay_cache_dir
+    }
 }
 
 pub struct StartupFailure {
@@ -283,6 +293,8 @@ pub fn open(
         home_watched: Mutex::new(HashMap::new()),
         children_sources: ChildrenSources::default(),
         open_books: OpenBooks::default(),
+        image_cache_dir: paths::image_cache_dir(),
+        trickplay_cache_dir: paths::trickplay_cache_dir(),
         playback: RwLock::new(None),
     });
     connect_app_hooks(&services);
@@ -608,6 +620,8 @@ pub(crate) mod test_support {
                 home_watched: Mutex::new(HashMap::new()),
                 children_sources: ChildrenSources::default(),
                 open_books: OpenBooks::default(),
+                image_cache_dir: directory.join("image-cache"),
+                trickplay_cache_dir: directory.join("trickplay-cache"),
                 playback: RwLock::new(None),
                 library,
                 session,
@@ -622,6 +636,7 @@ pub(crate) mod test_support {
 
     impl Drop for TestServices {
         fn drop(&mut self) {
+            crate::shell::cef::api::flush_image_writer_for_tests();
             let _ = std::fs::remove_dir_all(&self.directory);
         }
     }
