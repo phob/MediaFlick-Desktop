@@ -385,21 +385,11 @@ pub(super) fn movie_franchise(
     let account = active_account(services)?;
     let repository = SnapshotRepository::new(&services.library);
     let collection = repository
-        .franchises(&account)
-        .map_err(|error| storage_failure(&error))?
-        .into_iter()
-        .find(|franchise| {
-            franchise
-                .items
-                .iter()
-                .any(|item| item.identity.tmdb_id == tmdb_id)
-        });
+        .franchise_for_movie(&account, tmdb_id)
+        .map_err(|error| storage_failure(&error))?;
     Ok(MovieCollection {
         tmdb_id,
-        collection: collection.map(|item| MovieFranchise {
-            id: item.collection_id,
-            name: item.name,
-        }),
+        collection: collection.map(|(id, name)| MovieFranchise { id, name }),
     })
 }
 

@@ -75,7 +75,7 @@ impl Library {
         targets: &[RatingTarget],
     ) -> rusqlite::Result<HashMap<String, CachedRatings>> {
         self.db.with_connection(|connection| {
-            let mut statement = connection.prepare(
+            let mut statement = connection.prepare_cached(
                 "SELECT ratings, source_updated_at, fetched_at, stale_at, expires_at,
                         schema_version
                  FROM rating_cache
@@ -112,8 +112,8 @@ impl Library {
         entries: &[(RatingTarget, CachedRatings)],
     ) -> rusqlite::Result<()> {
         self.db.with_transaction(|transaction| {
-            for (target, cached) in entries {
-                transaction.execute(
+            {
+                let mut upsert = transaction.prepare_cached(
                     "INSERT INTO rating_cache (
                          provider, provider_id, media_type, ratings, source_updated_at,
                          fetched_at, stale_at, expires_at, schema_version
@@ -125,7 +125,9 @@ impl Library {
                          stale_at = excluded.stale_at,
                          expires_at = excluded.expires_at,
                          schema_version = excluded.schema_version",
-                    params![
+                )?;
+                for (target, cached) in entries {
+                    upsert.execute(params![
                         target.provider,
                         target.provider_id,
                         target.media_type,
@@ -135,13 +137,12 @@ impl Library {
                         cached.stale_at,
                         cached.expires_at,
                         cached.schema_version,
-                    ],
-                )?;
+                    ])?;
+                }
             }
-            transaction.execute(
-                "DELETE FROM rating_cache WHERE expires_at < ?1",
-                params![now_unix()],
-            )?;
+            transaction
+                .prepare_cached("DELETE FROM rating_cache WHERE expires_at < ?1")?
+                .execute(params![now_unix()])?;
             Ok(())
         })
     }

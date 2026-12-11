@@ -13,6 +13,7 @@ use super::{
 };
 
 const MAX_EPISODE_SPAN: i64 = 50;
+const SQL_ID_CHUNK: usize = 400;
 
 fn record_change(changes: &mut LibraryChangeBatch, dto: &BaseItemDto) {
     record_change_identity(
@@ -42,8 +43,17 @@ fn record_change_identity(
 impl Library {
     pub fn ingest_page(
         &self,
+        live: &Live,
+        dtos: &[BaseItemDto],
+    ) -> rusqlite::Result<LibraryChangeBatch> {
+        self.ingest_page_with_meta(live, dtos, &[])
+    }
+
+    pub(crate) fn ingest_page_with_meta(
+        &self,
         _live: &Live,
         dtos: &[BaseItemDto],
+        meta: &[(&str, &str)],
     ) -> rusqlite::Result<LibraryChangeBatch> {
         self.db.with_transaction(|transaction| {
             let mut changes = LibraryChangeBatch::default();
@@ -63,6 +73,9 @@ impl Library {
                     record_change(&mut changes, dto);
                 }
             }
+            for (key, value) in meta {
+                save_meta(transaction, key, value)?;
+            }
             normalize_ids(&mut changes.item_ids);
             normalize_ids(&mut changes.context_ids);
             Ok(changes)
@@ -81,24 +94,42 @@ impl Library {
     ) -> rusqlite::Result<LibraryChangeBatch> {
         self.db.with_transaction(|transaction| {
             let mut changes = LibraryChangeBatch::default();
+            let now = now_unix();
+            let mut exists_stmt =
+                transaction.prepare_cached("SELECT 1 FROM items WHERE jellyfin_id = ?1")?;
+            let mut upsert_stmt = transaction.prepare_cached(UPSERT_USER_DATA_SQL)?;
+            let mut context_stmt = transaction.prepare_cached(
+                "SELECT parent_id, series_id, season_id FROM items WHERE jellyfin_id = ?1",
+            )?;
             for record in records {
-                let contexts = transaction
-                    .query_row(
-                        "SELECT parent_id, series_id, season_id FROM items WHERE jellyfin_id = ?1",
-                        params![record.jellyfin_id],
-                        |row| {
+                if exists_stmt
+                    .query_row(params![record.jellyfin_id], |_| Ok(()))
+                    .optional()?
+                    .is_none()
+                {
+                    continue;
+                }
+                let written = upsert_stmt.execute(params![
+                    record.jellyfin_id,
+                    record.played,
+                    record.play_count,
+                    record.playback_position_ticks,
+                    record.is_favorite,
+                    record.played_percentage,
+                    record.last_played_date,
+                    now,
+                ])?;
+                if written > 0
+                    && let Some((parent_id, series_id, season_id)) = context_stmt
+                        .query_row(params![record.jellyfin_id], |row| {
                             Ok((
                                 row.get::<_, Option<String>>(0)?,
                                 row.get::<_, Option<String>>(1)?,
                                 row.get::<_, Option<String>>(2)?,
                             ))
-                        },
-                    )
-                    .optional()?;
-                let Some((parent_id, series_id, season_id)) = contexts else {
-                    continue;
-                };
-                if upsert_user_data(transaction, record)? {
+                        })
+                        .optional()?
+                {
                     record_change_identity(
                         &mut changes,
                         &record.jellyfin_id,
@@ -175,36 +206,61 @@ impl Library {
         &self,
         ids: &[String],
     ) -> rusqlite::Result<Vec<(String, String)>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
         self.db.with_connection(|connection| {
+            let mut seen = HashSet::new();
+            let unique = ids
+                .iter()
+                .filter(|id| seen.insert(id.as_str()))
+                .collect::<Vec<_>>();
+            let mut kinds = HashMap::with_capacity(unique.len());
+            for chunk in unique.chunks(SQL_ID_CHUNK) {
+                let placeholders = vec!["?"; chunk.len()].join(", ");
+                let mut stmt = connection.prepare(&format!(
+                    "SELECT jellyfin_id, kind FROM items WHERE jellyfin_id IN ({placeholders})"
+                ))?;
+                let rows = stmt.query_map(params_from_iter(chunk.iter()), |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })?;
+                for row in rows {
+                    let (item_id, kind) = row?;
+                    kinds.insert(item_id, kind);
+                }
+            }
+            let mut series_regular = connection.prepare_cached(
+                "SELECT jellyfin_id FROM items INDEXED BY items_series
+                 WHERE series_id = ?1 AND kind = 'Episode' AND parent_index_number >= 1
+                 ORDER BY parent_index_number ASC, index_number ASC
+                 LIMIT 1",
+            )?;
+            let mut series_fallback = connection.prepare_cached(
+                "SELECT jellyfin_id FROM items
+                 WHERE kind = 'Episode' AND series_id = ?1
+                 ORDER BY parent_index_number IS NULL OR parent_index_number < 1,
+                          parent_index_number, index_number
+                 LIMIT 1",
+            )?;
+            let mut season_stmt = connection.prepare_cached(
+                "SELECT jellyfin_id FROM items
+                 WHERE kind = 'Episode' AND (parent_id = ?1 OR season_id = ?1)
+                 ORDER BY index_number LIMIT 1",
+            )?;
             let mut sources = Vec::with_capacity(ids.len());
             for id in ids {
-                let kind = connection
-                    .query_row(
-                        "SELECT kind FROM items WHERE jellyfin_id = ?1",
-                        params![id],
-                        |row| row.get::<_, String>(0),
-                    )
-                    .optional()?;
-                let source = match kind.as_deref() {
-                    Some("Series") => connection
-                        .query_row(
-                            "SELECT jellyfin_id FROM items
-                             WHERE kind = 'Episode' AND series_id = ?1
-                             ORDER BY parent_index_number IS NULL OR parent_index_number < 1,
-                                      parent_index_number, index_number
-                             LIMIT 1",
-                            params![id],
-                            |row| row.get::<_, String>(0),
-                        )
-                        .optional()?,
-                    Some("Season") => connection
-                        .query_row(
-                            "SELECT jellyfin_id FROM items
-                             WHERE kind = 'Episode' AND (parent_id = ?1 OR season_id = ?1)
-                             ORDER BY index_number LIMIT 1",
-                            params![id],
-                            |row| row.get::<_, String>(0),
-                        )
+                let source = match kinds.get(id).map(String::as_str) {
+                    Some("Series") => match series_regular
+                        .query_row(params![id], |row| row.get::<_, String>(0))
+                        .optional()?
+                    {
+                        Some(episode_id) => Some(episode_id),
+                        None => series_fallback
+                            .query_row(params![id], |row| row.get::<_, String>(0))
+                            .optional()?,
+                    },
+                    Some("Season") => season_stmt
+                        .query_row(params![id], |row| row.get::<_, String>(0))
                         .optional()?,
                     _ => Some(id.clone()),
                 };
@@ -280,32 +336,34 @@ impl Library {
             return Ok(HashMap::new());
         }
         self.db.with_connection(|connection| {
-            let placeholders = vec!["?"; series_ids.len()].join(", ");
-            let mut statement = connection.prepare(&format!(
-                "SELECT series_id, parent_index_number, index_number, index_number_end, jellyfin_id
-                 FROM items
-                 WHERE kind = 'Episode' AND is_virtual = 0
-                   AND parent_index_number IS NOT NULL AND index_number IS NOT NULL
-                   AND series_id IN ({placeholders})"
-            ))?;
-            let rows = statement
-                .query_map(params_from_iter(series_ids), |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, i64>(1)?,
-                        row.get::<_, i64>(2)?,
-                        row.get::<_, Option<i64>>(3)?,
-                        row.get::<_, String>(4)?,
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
             let mut episodes = HashMap::new();
-            for (series_id, season, first, end, id) in rows {
-                let last = end
-                    .filter(|end| *end > first)
-                    .map_or(first, |end| end.min(first + MAX_EPISODE_SPAN));
-                for number in first..=last {
-                    episodes.insert((series_id.clone(), season, number), id.clone());
+            for chunk in series_ids.chunks(SQL_ID_CHUNK) {
+                let placeholders = vec!["?"; chunk.len()].join(", ");
+                let mut statement = connection.prepare(&format!(
+                    "SELECT series_id, parent_index_number, index_number, index_number_end, jellyfin_id
+                     FROM items INDEXED BY items_series_episodes
+                     WHERE kind = 'Episode' AND is_virtual = 0
+                       AND parent_index_number IS NOT NULL AND index_number IS NOT NULL
+                       AND series_id IN ({placeholders})"
+                ))?;
+                let rows = statement
+                    .query_map(params_from_iter(chunk), |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, i64>(1)?,
+                            row.get::<_, i64>(2)?,
+                            row.get::<_, Option<i64>>(3)?,
+                            row.get::<_, String>(4)?,
+                        ))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                for (series_id, season, first, end, id) in rows {
+                    let last = end
+                        .filter(|end| *end > first)
+                        .map_or(first, |end| end.min(first + MAX_EPISODE_SPAN));
+                    for number in first..=last {
+                        episodes.insert((series_id.clone(), season, number), id.clone());
+                    }
                 }
             }
             Ok(episodes)
@@ -489,16 +547,16 @@ pub(crate) const UPSERT_USER_DATA_SQL: &str =
          OR played_percentage IS NOT excluded.played_percentage
          OR last_played_date IS NOT excluded.last_played_date";
 
-pub(crate) const UPSERT_ITEM_SQL: &str = "INSERT INTO items (
+const UPSERT_ITEM_FULL_SQL: &str = "INSERT INTO items (
         jellyfin_id, kind, name, original_title, sort_name, year, premiere_date,
         runtime_ticks, community_rating, official_rating, parent_id, series_id,
-        series_name, season_id, index_number, parent_index_number, child_count,
-        tmdb_id, imdb_id, tvdb_id, genres, studios, tags, image_tags, primary_image_tag,
-        backdrop_image_tag, search_genres, date_created, date_last_saved, series_status,
-        is_virtual, synced_at
+        series_name, season_id, index_number, index_number_end, parent_index_number,
+        child_count, tmdb_id, imdb_id, tvdb_id, genres, studios, tags, image_tags,
+        primary_image_tag, backdrop_image_tag, search_genres, date_created,
+        date_last_saved, series_status, is_virtual, synced_at
     ) VALUES (
         ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
-        ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32
+        ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33
     )
     ON CONFLICT(jellyfin_id) DO UPDATE SET
         kind = excluded.kind,
@@ -515,6 +573,7 @@ pub(crate) const UPSERT_ITEM_SQL: &str = "INSERT INTO items (
         series_name = excluded.series_name,
         season_id = excluded.season_id,
         index_number = excluded.index_number,
+        index_number_end = excluded.index_number_end,
         parent_index_number = excluded.parent_index_number,
         child_count = excluded.child_count,
         tmdb_id = excluded.tmdb_id,
@@ -546,6 +605,7 @@ pub(crate) const UPSERT_ITEM_SQL: &str = "INSERT INTO items (
         OR series_name IS NOT excluded.series_name
         OR season_id IS NOT excluded.season_id
         OR index_number IS NOT excluded.index_number
+        OR index_number_end IS NOT excluded.index_number_end
         OR parent_index_number IS NOT excluded.parent_index_number
         OR child_count IS NOT excluded.child_count
         OR tmdb_id IS NOT excluded.tmdb_id
@@ -565,7 +625,7 @@ pub(crate) const UPSERT_ITEM_SQL: &str = "INSERT INTO items (
 
 fn upsert_item_if_changed(connection: &Connection, record: &ItemRecord) -> rusqlite::Result<bool> {
     let written = connection
-        .prepare_cached(UPSERT_ITEM_SQL)?
+        .prepare_cached(UPSERT_ITEM_FULL_SQL)?
         .execute(params![
             record.jellyfin_id,
             record.kind,
@@ -582,6 +642,7 @@ fn upsert_item_if_changed(connection: &Connection, record: &ItemRecord) -> rusql
             record.series_name,
             record.season_id,
             record.index_number,
+            record.index_number_end,
             record.parent_index_number,
             record.child_count,
             record.tmdb_id,
@@ -600,13 +661,7 @@ fn upsert_item_if_changed(connection: &Connection, record: &ItemRecord) -> rusql
             record.is_virtual,
             now_unix(),
         ])?;
-    let ranged = connection
-        .prepare_cached(
-            "UPDATE items SET index_number_end = ?2
-             WHERE jellyfin_id = ?1 AND index_number_end IS NOT ?2",
-        )?
-        .execute(params![record.jellyfin_id, record.index_number_end])?;
-    Ok(written > 0 || ranged > 0)
+    Ok(written > 0)
 }
 
 fn upsert_user_data(connection: &Connection, record: &UserDataRecord) -> rusqlite::Result<bool> {

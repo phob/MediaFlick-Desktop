@@ -398,3 +398,474 @@ fn civil_dates_convert_at_known_epochs() {
     assert_eq!(civil_from_days(0), (1970, 1, 1));
     assert_eq!(civil_from_days(19_723), (2024, 1, 1));
 }
+
+fn seed_reverse_sort_library() -> (Library, crate::library::libraries::LibraryId) {
+    use crate::library::libraries::{LibraryId, MediaLibrary, Membership};
+
+    let library = Library::open_in_memory().expect("library");
+    let live = crate::jellyfin::session::Live::for_test();
+    library
+        .upsert_page(
+            &live,
+            &[
+                dto(
+                    r#"{"Id":"m1","Name":"Beta","Type":"Movie","ProductionYear":1999,
+                        "PremiereDate":"1999-05-01T00:00:00Z","CommunityRating":7.5,
+                        "RunTimeTicks":600,"DateCreated":"2024-01-02T00:00:00Z"}"#,
+                ),
+                dto(
+                    r#"{"Id":"m2","Name":"alpha","Type":"Movie","ProductionYear":1999,
+                        "PremiereDate":"1999-05-01T00:00:00Z","CommunityRating":7.5,
+                        "RunTimeTicks":600,"DateCreated":"2024-01-02T00:00:00Z"}"#,
+                ),
+                dto(
+                    r#"{"Id":"m3","Name":"Gamma","Type":"Movie","ProductionYear":1999,
+                        "CommunityRating":9.1,"RunTimeTicks":900,
+                        "DateCreated":"2024-03-01T00:00:00Z"}"#,
+                ),
+                dto(
+                    r#"{"Id":"m4","Name":"Delta","Type":"Movie","ProductionYear":1990,
+                        "PremiereDate":"1990-01-01T00:00:00Z","CommunityRating":5.0,
+                        "RunTimeTicks":300,"DateCreated":"2024-01-01T00:00:00Z"}"#,
+                ),
+                dto(r#"{"Id":"m5","Name":"Zeta Null","Type":"Movie"}"#),
+                dto(r#"{"Id":"m6","Name":"Aardvark Null","Type":"Movie"}"#),
+                dto(
+                    r#"{"Id":"m7","Name":"Outside Lib","Type":"Movie","ProductionYear":1980,
+                        "CommunityRating":4.0,"RunTimeTicks":200,
+                        "DateCreated":"2023-01-01T00:00:00Z"}"#,
+                ),
+            ],
+        )
+        .expect("seed");
+    let lib_id = LibraryId::for_test("lib-movies");
+    library
+        .replace_libraries(
+            &live,
+            &[MediaLibrary {
+                id: lib_id.clone(),
+                name: "Movies".to_string(),
+                collection_type: Some("movies".to_string()),
+                primary_image_tag: None,
+                membership: Membership::Unwalked,
+            }],
+        )
+        .expect("libraries");
+    let member_ids: HashSet<String> = ["m1", "m2", "m3", "m4", "m5", "m6"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    library
+        .replace_membership(&live, &lib_id, &member_ids)
+        .expect("membership");
+    (library, lib_id)
+}
+
+#[test]
+fn reverse_indexed_sorts_match_full_nulls_last_order_across_all_offsets() {
+    use crate::library::SortDirection;
+
+    let (library, lib_id) = seed_reverse_sort_library();
+
+    for sort in [
+        ItemSort::ReleaseDate,
+        ItemSort::CommunityRating,
+        ItemSort::Runtime,
+        ItemSort::DateAdded,
+    ] {
+        let order = sort.order_clause(SortDirection::Ascending);
+        for lib_filter in [None, Some(lib_id.clone())] {
+            let reference: Vec<String> = library
+                .with_connection(|conn| {
+                    let sql = if lib_filter.is_some() {
+                        format!(
+                            "SELECT i.jellyfin_id FROM items i
+                             WHERE i.kind = 'Movie'
+                               AND EXISTS (SELECT 1 FROM item_libraries l
+                                           WHERE l.library_id = 'lib-movies'
+                                             AND l.item_id = i.jellyfin_id)
+                             ORDER BY {order}"
+                        )
+                    } else {
+                        format!(
+                            "SELECT i.jellyfin_id FROM items i
+                             WHERE i.kind = 'Movie'
+                             ORDER BY {order}"
+                        )
+                    };
+                    let mut stmt = conn.prepare(&sql)?;
+                    stmt.query_map([], |row| row.get(0))?.collect()
+                })
+                .expect("reference");
+            for limit in [1_i64, 2, 3, 5, 10] {
+                for offset in 0..=(reference.len() as i64 + 1) {
+                    let page = library
+                        .query(&ItemQuery {
+                            kinds: KindFilter::one(CatalogKind::Movie),
+                            library: lib_filter.clone(),
+                            sort,
+                            direction: Some(SortDirection::Ascending),
+                            offset,
+                            limit,
+                            ..Default::default()
+                        })
+                        .expect("query");
+                    assert_eq!(page.total, reference.len() as i64);
+                    let actual: Vec<String> = page.items.into_iter().map(|item| item.id).collect();
+                    let start = usize::try_from(offset)
+                        .unwrap_or(reference.len())
+                        .min(reference.len());
+                    let end = start
+                        .saturating_add(usize::try_from(limit).unwrap_or(0))
+                        .min(reference.len());
+                    assert_eq!(
+                        actual,
+                        &reference[start..end],
+                        "sort={sort:?} lib={lib_filter:?} offset={offset} limit={limit}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn seed_in_progress_library() -> (Library, crate::library::libraries::LibraryId) {
+    use crate::library::libraries::{LibraryId, MediaLibrary, Membership};
+    use crate::library::model::UserDataRecord;
+
+    let library = Library::open_in_memory().expect("library");
+    let live = crate::jellyfin::session::Live::for_test();
+    library
+        .upsert_page(
+            &live,
+            &[
+                dto(r#"{"Id":"m-prog","Name":"Movie Progress","Type":"Movie",
+                        "UserData":{"Played":false,"PlaybackPositionTicks":500}}"#),
+                dto(
+                    r#"{"Id":"m-played-ticks","Name":"Movie Done With Ticks","Type":"Movie",
+                        "UserData":{"Played":true,"PlaybackPositionTicks":500}}"#,
+                ),
+                dto(r#"{"Id":"m-unwatched","Name":"Movie Fresh","Type":"Movie",
+                        "UserData":{"Played":false,"PlaybackPositionTicks":0}}"#),
+                dto(r#"{"Id":"s-prog","Name":"Series Progress","Type":"Series"}"#),
+                dto(
+                    r#"{"Id":"e-sp-1","Name":"Ep 1","Type":"Episode","SeriesId":"s-prog",
+                        "ParentIndexNumber":1,"IndexNumber":1,"UserData":{"Played":true}}"#,
+                ),
+                dto(
+                    r#"{"Id":"e-sp-2","Name":"Ep 2","Type":"Episode","SeriesId":"s-prog",
+                        "ParentIndexNumber":1,"IndexNumber":2,"UserData":{"Played":false}}"#,
+                ),
+                dto(r#"{"Id":"s-done","Name":"Series Done","Type":"Series"}"#),
+                dto(
+                    r#"{"Id":"e-sd-1","Name":"Ep 1","Type":"Episode","SeriesId":"s-done",
+                        "ParentIndexNumber":1,"IndexNumber":1,"UserData":{"Played":true}}"#,
+                ),
+                dto(
+                    r#"{"Id":"e-sd-virt","Name":"Upcoming","Type":"Episode","SeriesId":"s-done",
+                        "ParentIndexNumber":1,"IndexNumber":2,"LocationType":"Virtual"}"#,
+                ),
+                dto(r#"{"Id":"s-bogus-ud","Name":"Series Bogus UserData","Type":"Series"}"#),
+                dto(
+                    r#"{"Id":"e-sb-1","Name":"Ep 1","Type":"Episode","SeriesId":"s-bogus-ud",
+                        "ParentIndexNumber":1,"IndexNumber":1,"UserData":{"Played":false}}"#,
+                ),
+            ],
+        )
+        .expect("seed");
+    library
+        .apply_user_data(
+            &live,
+            &[UserDataRecord {
+                jellyfin_id: "s-bogus-ud".to_string(),
+                played: false,
+                play_count: 0,
+                playback_position_ticks: 999,
+                is_favorite: false,
+                played_percentage: None,
+                last_played_date: None,
+            }],
+        )
+        .expect("bogus series user_data");
+    let lib_id = LibraryId::for_test("lib-all");
+    library
+        .replace_libraries(
+            &live,
+            &[MediaLibrary {
+                id: lib_id.clone(),
+                name: "All".to_string(),
+                collection_type: Some("movies".to_string()),
+                primary_image_tag: None,
+                membership: Membership::Unwalked,
+            }],
+        )
+        .expect("libs");
+    library
+        .replace_membership(
+            &live,
+            &lib_id,
+            &HashSet::from([
+                "m-prog".to_string(),
+                "m-played-ticks".to_string(),
+                "s-prog".to_string(),
+                "s-bogus-ud".to_string(),
+            ]),
+        )
+        .expect("membership");
+    (library, lib_id)
+}
+
+#[test]
+fn in_progress_filter_matches_exact_movie_series_and_top_level_semantics() {
+    let (library, lib_id) = seed_in_progress_library();
+
+    let movie_only = library
+        .query(&ItemQuery {
+            kinds: KindFilter::one(CatalogKind::Movie),
+            library: Some(lib_id.clone()),
+            watched: Some(WatchFilter::InProgress),
+            limit: 10,
+            ..Default::default()
+        })
+        .expect("movie in progress");
+    assert_eq!(movie_only.total, 1);
+    assert_eq!(
+        movie_only
+            .items
+            .iter()
+            .map(|i| i.id.as_str())
+            .collect::<Vec<_>>(),
+        ["m-prog"]
+    );
+
+    let series_only = library
+        .query(&ItemQuery {
+            kinds: KindFilter::one(CatalogKind::Series),
+            library: Some(lib_id),
+            watched: Some(WatchFilter::InProgress),
+            limit: 10,
+            ..Default::default()
+        })
+        .expect("series in progress");
+    assert_eq!(series_only.total, 1);
+    assert_eq!(
+        series_only
+            .items
+            .iter()
+            .map(|i| i.id.as_str())
+            .collect::<Vec<_>>(),
+        ["s-prog"]
+    );
+
+    let top_level = library
+        .query(&ItemQuery {
+            kinds: KindFilter::TopLevel,
+            watched: Some(WatchFilter::InProgress),
+            limit: 10,
+            ..Default::default()
+        })
+        .expect("top level in progress");
+    assert_eq!(top_level.total, 2);
+    assert_eq!(
+        top_level
+            .items
+            .iter()
+            .map(|i| i.id.as_str())
+            .collect::<Vec<_>>(),
+        ["m-prog", "s-prog"]
+    );
+    assert_eq!(
+        library
+            .letter_index(&ItemQuery {
+                kinds: KindFilter::TopLevel,
+                watched: Some(WatchFilter::InProgress),
+                limit: 10,
+                ..Default::default()
+            })
+            .expect("letters"),
+        vec![("M".to_string(), 0), ("S".to_string(), 1)]
+    );
+}
+
+#[test]
+fn date_played_desc_fast_path_preserves_tie_breaking_and_null_tail() {
+    use crate::library::model::UserDataRecord;
+
+    let library = Library::open_in_memory().expect("library");
+    let live = crate::jellyfin::session::Live::for_test();
+    library
+        .upsert_page(
+            &live,
+            &[
+                dto(r#"{"Id":"m1","Name":"Beta","Type":"Movie"}"#),
+                dto(r#"{"Id":"m2","Name":"alpha","Type":"Movie"}"#),
+                dto(r#"{"Id":"m3","Name":"Gamma","Type":"Movie"}"#),
+                dto(r#"{"Id":"m4","Name":"Delta","Type":"Movie"}"#),
+                dto(r#"{"Id":"m5","Name":"Epsilon","Type":"Movie"}"#),
+            ],
+        )
+        .expect("seed");
+    let ud = |id: &str, ts: &str| UserDataRecord {
+        jellyfin_id: id.to_string(),
+        played: true,
+        play_count: 1,
+        playback_position_ticks: 0,
+        is_favorite: false,
+        played_percentage: Some(100.0),
+        last_played_date: Some(ts.to_string()),
+    };
+    library
+        .apply_user_data(
+            &live,
+            &[
+                ud("m1", "2026-03-01T00:00:00Z"),
+                ud("m2", "2026-03-01T00:00:00Z"),
+                ud("m3", "2026-02-01T00:00:00Z"),
+            ],
+        )
+        .expect("user data");
+
+    let expected = ["m2", "m1", "m3", "m4", "m5"];
+    for limit in [1_i64, 2, 3, 5] {
+        for offset in 0..=6_i64 {
+            let page = library
+                .query(&ItemQuery {
+                    kinds: KindFilter::one(CatalogKind::Movie),
+                    sort: ItemSort::DatePlayed,
+                    offset,
+                    limit,
+                    ..Default::default()
+                })
+                .expect("query");
+            assert_eq!(page.total, 5);
+            let actual: Vec<String> = page.items.into_iter().map(|i| i.id).collect();
+            let start = usize::try_from(offset)
+                .unwrap_or(expected.len())
+                .min(expected.len());
+            let end = start
+                .saturating_add(usize::try_from(limit).unwrap_or(0))
+                .min(expected.len());
+            assert_eq!(
+                actual,
+                &expected[start..end],
+                "offset={offset} limit={limit}"
+            );
+        }
+    }
+}
+
+#[test]
+fn random_played_movie_and_billboard_use_existing_indexes_and_fallbacks() {
+    let library = seeded();
+    let picked = library
+        .random_played_movie_with_genre()
+        .expect("played movie")
+        .expect("m2");
+    assert_eq!(picked.summary.id, "m2");
+
+    let billboard = library.random_billboard_titles(5).expect("billboard");
+    let ids: HashSet<&str> = billboard.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(ids, HashSet::from(["m1", "s1"]));
+}
+
+#[test]
+fn technical_stream_sources_and_apply_user_data_preserve_exact_semantics() {
+    use crate::library::model::UserDataRecord;
+
+    let library = Library::open_in_memory().expect("library");
+    let live = crate::jellyfin::session::Live::for_test();
+    library
+        .upsert_page(
+            &live,
+            &[
+                dto(r#"{"Id":"mov","Name":"Film","Type":"Movie"}"#),
+                dto(r#"{"Id":"s-reg","Name":"Regular Show","Type":"Series"}"#),
+                dto(
+                    r#"{"Id":"ep-special","Name":"Special","Type":"Episode","SeriesId":"s-reg",
+                        "ParentIndexNumber":0,"IndexNumber":1}"#,
+                ),
+                dto(
+                    r#"{"Id":"ep-s1e2","Name":"S1E2","Type":"Episode","SeriesId":"s-reg",
+                        "ParentIndexNumber":1,"IndexNumber":2}"#,
+                ),
+                dto(
+                    r#"{"Id":"ep-s1e1","Name":"S1E1","Type":"Episode","SeriesId":"s-reg",
+                        "ParentIndexNumber":1,"IndexNumber":1}"#,
+                ),
+                dto(r#"{"Id":"s-spec","Name":"Specials Only","Type":"Series"}"#),
+                dto(
+                    r#"{"Id":"ep-only-spec","Name":"Special 1","Type":"Episode","SeriesId":"s-spec",
+                        "ParentIndexNumber":0,"IndexNumber":1}"#,
+                ),
+                dto(r#"{"Id":"s-empty","Name":"Empty Show","Type":"Series"}"#),
+                dto(r#"{"Id":"sea-1","Name":"Season 1","Type":"Season","SeriesId":"s-reg"}"#),
+                dto(
+                    r#"{"Id":"ep-sea-2","Name":"S2","Type":"Episode","SeriesId":"s-reg",
+                        "SeasonId":"sea-1","ParentId":"sea-1","ParentIndexNumber":2,"IndexNumber":2}"#,
+                ),
+                dto(
+                    r#"{"Id":"ep-sea-1","Name":"S1","Type":"Episode","SeriesId":"s-reg",
+                        "SeasonId":"sea-1","ParentId":"sea-1","ParentIndexNumber":2,"IndexNumber":1}"#,
+                ),
+            ],
+        )
+        .expect("seed");
+
+    let resolved = library
+        .technical_stream_sources(&[
+            "mov".to_string(),
+            "s-reg".to_string(),
+            "s-spec".to_string(),
+            "s-empty".to_string(),
+            "sea-1".to_string(),
+            "unknown-id".to_string(),
+        ])
+        .expect("sources");
+    assert_eq!(
+        resolved,
+        vec![
+            ("mov".to_string(), "mov".to_string()),
+            ("s-reg".to_string(), "ep-s1e1".to_string()),
+            ("s-spec".to_string(), "ep-only-spec".to_string()),
+            ("sea-1".to_string(), "ep-sea-1".to_string()),
+            ("unknown-id".to_string(), "unknown-id".to_string()),
+        ]
+    );
+
+    let record = UserDataRecord {
+        jellyfin_id: "ep-sea-1".to_string(),
+        played: true,
+        play_count: 1,
+        playback_position_ticks: 0,
+        is_favorite: false,
+        played_percentage: Some(100.0),
+        last_played_date: Some("2026-03-01T00:00:00Z".to_string()),
+    };
+    let first = library
+        .apply_user_data(&live, std::slice::from_ref(&record))
+        .expect("first apply");
+    assert_eq!(first.item_ids, vec!["ep-sea-1"]);
+    assert_eq!(first.context_ids, vec!["s-reg", "sea-1"]);
+
+    let unchanged = library
+        .apply_user_data(&live, &[record])
+        .expect("unchanged apply");
+    assert!(unchanged.is_empty());
+    assert!(unchanged.context_ids.is_empty());
+
+    let missing = library
+        .apply_user_data(
+            &live,
+            &[UserDataRecord {
+                jellyfin_id: "does-not-exist".to_string(),
+                played: true,
+                play_count: 1,
+                playback_position_ticks: 0,
+                is_favorite: false,
+                played_percentage: Some(100.0),
+                last_played_date: None,
+            }],
+        )
+        .expect("missing item");
+    assert!(missing.is_empty());
+}

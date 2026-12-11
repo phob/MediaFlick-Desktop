@@ -41,10 +41,10 @@ pub fn unresolved_secondary_identities(
     library: &Library,
 ) -> rusqlite::Result<Vec<SecondaryIdentityRequest>> {
     library.with_connection(|connection| {
-        let mut statement = connection.prepare(
+        let mut statement = connection.prepare_cached(
             "SELECT CASE items.kind WHEN 'Movie' THEN 'movie' ELSE 'series' END,
                     'imdb', items.imdb_id
-             FROM items
+             FROM items INDEXED BY items_top_missing_tmdb
              WHERE items.kind IN ('Movie', 'Series')
                AND items.tmdb_id IS NULL
                AND items.imdb_id IS NOT NULL
@@ -57,7 +57,7 @@ pub fn unresolved_secondary_identities(
              UNION ALL
              SELECT CASE items.kind WHEN 'Movie' THEN 'movie' ELSE 'series' END,
                     'tvdb', items.tvdb_id
-             FROM items
+             FROM items INDEXED BY items_top_missing_tmdb
              WHERE items.kind IN ('Movie', 'Series')
                AND items.tmdb_id IS NULL
                AND items.tvdb_id IS NOT NULL
@@ -146,19 +146,35 @@ pub fn owned_tmdb_ids(library: &Library, media_type: MediaType) -> rusqlite::Res
         MediaType::Mixed => return Ok(Vec::new()),
     };
     library.with_connection(|connection| {
-        let mut statement = connection.prepare(
-            "SELECT DISTINCT tmdb_id FROM (
-                SELECT CAST(items.tmdb_id AS TEXT) AS tmdb_id
-                FROM items
-                WHERE items.kind = ?1 AND items.tmdb_id IS NOT NULL
+        let mut statement = connection.prepare_cached(
+            "SELECT tmdb_id FROM (
+                SELECT items.tmdb_id AS tmdb_id
+                FROM items INDEXED BY items_top_kind_tmdb
+                WHERE items.kind IN ('Movie', 'Series')
+                  AND items.kind = ?1
+                  AND items.tmdb_id IS NOT NULL
                 UNION
                 SELECT CAST(mappings.tmdb_id AS TEXT) AS tmdb_id
-                FROM items
+                FROM items INDEXED BY items_top_missing_tmdb
                 JOIN provider_identity_map mappings
                   ON mappings.media_type = ?2
-                 AND ((mappings.provider = 'imdb' AND mappings.provider_id = items.imdb_id)
-                      OR (mappings.provider = 'tvdb' AND mappings.provider_id = items.tvdb_id))
-                WHERE items.kind = ?1 AND items.tmdb_id IS NULL
+                 AND mappings.provider = 'imdb'
+                 AND mappings.provider_id = items.imdb_id
+                WHERE items.kind IN ('Movie', 'Series')
+                  AND items.kind = ?1
+                  AND items.tmdb_id IS NULL
+                  AND items.imdb_id IS NOT NULL
+                UNION
+                SELECT CAST(mappings.tmdb_id AS TEXT) AS tmdb_id
+                FROM items INDEXED BY items_top_missing_tmdb
+                JOIN provider_identity_map mappings
+                  ON mappings.media_type = ?2
+                 AND mappings.provider = 'tvdb'
+                 AND mappings.provider_id = items.tvdb_id
+                WHERE items.kind IN ('Movie', 'Series')
+                  AND items.kind = ?1
+                  AND items.tmdb_id IS NULL
+                  AND items.tvdb_id IS NOT NULL
              ) ORDER BY CAST(tmdb_id AS INTEGER)",
         )?;
         let values = statement
@@ -246,48 +262,59 @@ pub(crate) fn local_item_map(
         })
         .collect::<Vec<_>>();
     wanted.sort_by_key(|(identity, _)| (media_type_key(identity.media_type), identity.tmdb_id));
+    if wanted.is_empty() {
+        return Ok(HashMap::new());
+    }
 
     library.with_connection(|connection| {
+        let has_secondary_mappings: bool = connection
+            .prepare_cached("SELECT EXISTS(SELECT 1 FROM provider_identity_map)")?
+            .query_row([], |row| row.get(0))?;
         let mut result: HashMap<CanonicalIdentity, Vec<LocalItem>> = HashMap::new();
         for chunk in wanted.chunks(MATCH_CHUNK_SIZE) {
             let values = vec!["(?, ?)"; chunk.len()].join(", ");
+            let secondary_unions = if has_secondary_mappings {
+                "UNION
+                 SELECT wanted.media_type, wanted.tmdb_id, items.jellyfin_id
+                 FROM wanted
+                 JOIN provider_identity_map mappings
+                   ON mappings.media_type = wanted.media_type
+                  AND mappings.tmdb_id = wanted.tmdb_id
+                  AND mappings.provider = 'imdb'
+                 JOIN items
+                   ON items.kind = CASE wanted.media_type
+                        WHEN 'movie' THEN 'Movie' ELSE 'Series' END
+                  AND items.imdb_id = mappings.provider_id
+                 UNION
+                 SELECT wanted.media_type, wanted.tmdb_id, items.jellyfin_id
+                 FROM wanted
+                 JOIN provider_identity_map mappings
+                   ON mappings.media_type = wanted.media_type
+                  AND mappings.tmdb_id = wanted.tmdb_id
+                  AND mappings.provider = 'tvdb'
+                 JOIN items
+                   ON items.kind = CASE wanted.media_type
+                        WHEN 'movie' THEN 'Movie' ELSE 'Series' END
+                  AND items.tvdb_id = mappings.provider_id"
+            } else {
+                ""
+            };
             let sql = format!(
                 "WITH wanted(media_type, tmdb_id) AS (VALUES {values}),
-                 candidates(media_type, tmdb_id, jellyfin_id) AS (
+                 candidates(media_type, tmdb_id, jellyfin_id) AS MATERIALIZED (
                     SELECT wanted.media_type, wanted.tmdb_id, items.jellyfin_id
                     FROM wanted
                     JOIN items
                       ON items.kind = CASE wanted.media_type
                            WHEN 'movie' THEN 'Movie' ELSE 'Series' END
                      AND items.tmdb_id = CAST(wanted.tmdb_id AS TEXT)
-                    UNION
-                    SELECT wanted.media_type, wanted.tmdb_id, items.jellyfin_id
-                    FROM wanted
-                    JOIN provider_identity_map mappings
-                      ON mappings.media_type = wanted.media_type
-                     AND mappings.tmdb_id = wanted.tmdb_id
-                     AND mappings.provider = 'imdb'
-                    JOIN items
-                      ON items.kind = CASE wanted.media_type
-                           WHEN 'movie' THEN 'Movie' ELSE 'Series' END
-                     AND items.imdb_id = mappings.provider_id
-                    UNION
-                    SELECT wanted.media_type, wanted.tmdb_id, items.jellyfin_id
-                    FROM wanted
-                    JOIN provider_identity_map mappings
-                      ON mappings.media_type = wanted.media_type
-                     AND mappings.tmdb_id = wanted.tmdb_id
-                     AND mappings.provider = 'tvdb'
-                    JOIN items
-                      ON items.kind = CASE wanted.media_type
-                           WHEN 'movie' THEN 'Movie' ELSE 'Series' END
-                     AND items.tvdb_id = mappings.provider_id
+                    {secondary_unions}
                  )
                  SELECT candidates.media_type, candidates.tmdb_id,
                         items.jellyfin_id, items.name, items.kind,
                         COALESCE(user_data.played, 0)
                  FROM candidates
-                 JOIN items ON items.jellyfin_id = candidates.jellyfin_id
+                 CROSS JOIN items ON items.jellyfin_id = candidates.jellyfin_id
                  LEFT JOIN user_data ON user_data.jellyfin_id = items.jellyfin_id
                  ORDER BY candidates.media_type, candidates.tmdb_id, items.jellyfin_id"
             );
@@ -501,6 +528,62 @@ mod tests {
             unresolved_secondary_identities(&library)
                 .expect("resolved")
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn owned_tmdb_ids_merges_direct_imdb_and_tvdb_deduplicated_and_sorted() {
+        let library = Library::open_in_memory().expect("library");
+        let live = crate::jellyfin::session::Live::for_test();
+        let items = [
+            serde_json::from_str::<BaseItemDto>(
+                r#"{"Id":"m-direct","Name":"Direct","Type":"Movie","ProviderIds":{"Tmdb":"200"}}"#,
+            )
+            .expect("direct"),
+            serde_json::from_str::<BaseItemDto>(
+                r#"{"Id":"m-imdb","Name":"Imdb","Type":"Movie","ProviderIds":{"Imdb":"tt0000100"}}"#,
+            )
+            .expect("imdb"),
+            serde_json::from_str::<BaseItemDto>(
+                r#"{"Id":"m-tvdb","Name":"Tvdb","Type":"Movie","ProviderIds":{"Tvdb":"555"}}"#,
+            )
+            .expect("tvdb"),
+            serde_json::from_str::<BaseItemDto>(
+                r#"{"Id":"s-direct","Name":"Show","Type":"Series","ProviderIds":{"Tmdb":"50"}}"#,
+            )
+            .expect("series"),
+            serde_json::from_str::<BaseItemDto>(
+                r#"{"Id":"ep-ignored","Name":"Ep","Type":"Episode","ProviderIds":{"Tmdb":"1"}}"#,
+            )
+            .expect("episode"),
+        ];
+        library.upsert_page(&live, &items).expect("seed");
+        save_identity_mappings(
+            &library,
+            &[
+                ResolvedIdentityMapping {
+                    media_type: MediaType::Movie,
+                    provider: "imdb".to_string(),
+                    provider_id: "tt0000100".to_string(),
+                    tmdb_id: 42,
+                },
+                ResolvedIdentityMapping {
+                    media_type: MediaType::Movie,
+                    provider: "tvdb".to_string(),
+                    provider_id: "555".to_string(),
+                    tmdb_id: 200,
+                },
+            ],
+        )
+        .expect("mappings");
+
+        assert_eq!(
+            owned_tmdb_ids(&library, MediaType::Movie).expect("movies"),
+            vec![42, 200]
+        );
+        assert_eq!(
+            owned_tmdb_ids(&library, MediaType::Series).expect("series"),
+            vec![50]
         );
     }
 }

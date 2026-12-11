@@ -71,8 +71,30 @@ impl<'a> SnapshotRepository<'a> {
                     items.len() as i64
                 ],
             )?;
+            let mut insert_item = transaction.prepare_cached(
+                "INSERT INTO collection_snapshot_items (
+                    server_id, user_id, profile_id, revision, media_type, tmdb_id, title,
+                    original_title, year, overview, release_date, source_order, poster_path,
+                    backdrop_path, adult
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 0)",
+            )?;
             for item in &items {
-                insert_profile_item(transaction, account, snapshot, item)?;
+                insert_item.execute(params![
+                    account.server_id(),
+                    account.user_id(),
+                    snapshot.profile_id,
+                    snapshot.revision,
+                    item.identity.media_type.identity_name(),
+                    i64_from_id(item.identity.tmdb_id)?,
+                    item.title,
+                    item.original_title,
+                    item.year,
+                    item.overview,
+                    item.release_date,
+                    item.source_order,
+                    item.poster_path,
+                    item.backdrop_path
+                ])?;
             }
             Ok(())
         })
@@ -227,16 +249,21 @@ impl<'a> SnapshotRepository<'a> {
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             drop(statement);
             let mut removed = 0;
+            let mut delete_stmt = transaction.prepare_cached(
+                "DELETE FROM collection_snapshots
+                 WHERE server_id = ?1 AND user_id = ?2
+                   AND profile_id = ?3 AND revision = ?4",
+            )?;
             for (profile_id, revision) in rows {
                 if active.get(&profile_id) == Some(&revision) {
                     continue;
                 }
-                removed += transaction.execute(
-                    "DELETE FROM collection_snapshots
-                     WHERE server_id = ?1 AND user_id = ?2
-                       AND profile_id = ?3 AND revision = ?4",
-                    params![account.server_id(), account.user_id(), profile_id, revision],
-                )?;
+                removed += delete_stmt.execute(params![
+                    account.server_id(),
+                    account.user_id(),
+                    profile_id,
+                    revision
+                ])?;
             }
             Ok(removed)
         })
@@ -362,29 +389,72 @@ impl<'a> SnapshotRepository<'a> {
         refreshed_at: i64,
     ) -> rusqlite::Result<()> {
         self.library.with_transaction(|transaction| {
-            for membership in memberships {
-                transaction.execute(
+            {
+                let mut membership_stmt = transaction.prepare_cached(
                     "INSERT INTO franchise_movie_membership (
                          server_id, user_id, tmdb_id, collection_id, resolved_at
                      ) VALUES (?1, ?2, ?3, ?4, ?5)
                      ON CONFLICT(server_id, user_id, tmdb_id) DO UPDATE SET
                          collection_id = excluded.collection_id,
                          resolved_at = excluded.resolved_at",
-                    params![
+                )?;
+                for membership in memberships {
+                    membership_stmt.execute(params![
                         account.server_id(),
                         account.user_id(),
                         i64_from_id(membership.tmdb_id)?,
                         membership.collection_id.map(i64_from_id).transpose()?,
                         refreshed_at,
-                    ],
-                )?;
+                    ])?;
+                }
             }
-            transaction.execute(
-                "DELETE FROM franchise_snapshots WHERE server_id = ?1 AND user_id = ?2",
-                params![account.server_id(), account.user_id()],
-            )?;
-            for snapshot in snapshots {
-                insert_franchise(transaction, account, snapshot)?;
+            transaction
+                .prepare_cached(
+                    "DELETE FROM franchise_snapshots WHERE server_id = ?1 AND user_id = ?2",
+                )?
+                .execute(params![account.server_id(), account.user_id()])?;
+            {
+                let mut header_stmt = transaction.prepare_cached(
+                    "INSERT INTO franchise_snapshots (
+                        server_id, user_id, tmdb_collection_id, name, poster_path,
+                        backdrop_path, committed_at
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                )?;
+                let mut item_stmt = transaction.prepare_cached(
+                    "INSERT INTO franchise_snapshot_items (
+                        server_id, user_id, tmdb_collection_id, media_type, tmdb_id, title,
+                        original_title, year, overview, release_date, source_order, poster_path,
+                        backdrop_path, adult
+                     ) VALUES (?1, ?2, ?3, 'movie', ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0)",
+                )?;
+                for snapshot in snapshots {
+                    let collection_id = i64_from_id(snapshot.collection_id)?;
+                    header_stmt.execute(params![
+                        account.server_id(),
+                        account.user_id(),
+                        collection_id,
+                        snapshot.name,
+                        snapshot.poster_path,
+                        snapshot.backdrop_path,
+                        snapshot.committed_at
+                    ])?;
+                    for item in normalized_items(&snapshot.items) {
+                        item_stmt.execute(params![
+                            account.server_id(),
+                            account.user_id(),
+                            collection_id,
+                            i64_from_id(item.identity.tmdb_id)?,
+                            item.title,
+                            item.original_title,
+                            item.year,
+                            item.overview,
+                            item.release_date,
+                            item.source_order,
+                            item.poster_path,
+                            item.backdrop_path
+                        ])?;
+                    }
+                }
             }
             upsert_refresh_state(
                 transaction,
@@ -399,6 +469,39 @@ impl<'a> SnapshotRepository<'a> {
                 },
             )?;
             Ok(())
+        })
+    }
+
+    pub fn franchise_for_movie(
+        &self,
+        account: &AccountKey,
+        tmdb_id: u64,
+    ) -> rusqlite::Result<Option<(u64, String)>> {
+        let tmdb_id = i64_from_id(tmdb_id)?;
+        self.library.with_connection(|connection| {
+            let mut stmt = connection.prepare_cached(
+                "SELECT f.tmdb_collection_id, f.name
+                 FROM franchise_snapshot_items fi
+                 JOIN franchise_snapshots f
+                   ON f.server_id = fi.server_id
+                  AND f.user_id = fi.user_id
+                  AND f.tmdb_collection_id = fi.tmdb_collection_id
+                 WHERE fi.server_id = ?1
+                   AND fi.user_id = ?2
+                   AND fi.media_type = 'movie'
+                   AND fi.tmdb_id = ?3
+                 ORDER BY f.name COLLATE NOCASE, f.tmdb_collection_id
+                 LIMIT 1",
+            )?;
+            let found = stmt
+                .query_row(
+                    params![account.server_id(), account.user_id(), tmdb_id],
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+                )
+                .optional()?;
+            found
+                .map(|(collection_id, name)| Ok((u64_from_sql(collection_id)?, name)))
+                .transpose()
         })
     }
 
@@ -578,91 +681,6 @@ fn normalized_items(items: &[NormalizedTitle]) -> Vec<NormalizedTitle> {
     items
 }
 
-fn insert_profile_item(
-    transaction: &rusqlite::Transaction<'_>,
-    account: &AccountKey,
-    snapshot: &CollectionSnapshot,
-    item: &NormalizedTitle,
-) -> rusqlite::Result<()> {
-    transaction.execute(
-        "INSERT INTO collection_snapshot_items (
-            server_id, user_id, profile_id, revision, media_type, tmdb_id, title,
-            original_title, year, overview, release_date, source_order, poster_path,
-            backdrop_path, adult
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 0)",
-        params![
-            account.server_id(),
-            account.user_id(),
-            snapshot.profile_id,
-            snapshot.revision,
-            item.identity.media_type.identity_name(),
-            i64_from_id(item.identity.tmdb_id)?,
-            item.title,
-            item.original_title,
-            item.year,
-            item.overview,
-            item.release_date,
-            item.source_order,
-            item.poster_path,
-            item.backdrop_path
-        ],
-    )?;
-    Ok(())
-}
-
-fn insert_franchise(
-    transaction: &rusqlite::Transaction<'_>,
-    account: &AccountKey,
-    snapshot: &FranchiseSnapshot,
-) -> rusqlite::Result<()> {
-    let collection_id = i64_from_id(snapshot.collection_id)?;
-    transaction.execute(
-        "INSERT INTO franchise_snapshots (
-            server_id, user_id, tmdb_collection_id, name, poster_path, backdrop_path, committed_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![
-            account.server_id(),
-            account.user_id(),
-            collection_id,
-            snapshot.name,
-            snapshot.poster_path,
-            snapshot.backdrop_path,
-            snapshot.committed_at
-        ],
-    )?;
-    let profile = CollectionSnapshot {
-        profile_id: "0".repeat(16),
-        revision: "0".repeat(16),
-        committed_at: snapshot.committed_at,
-        items: Vec::new(),
-    };
-    for item in normalized_items(&snapshot.items) {
-        transaction.execute(
-            "INSERT INTO franchise_snapshot_items (
-                server_id, user_id, tmdb_collection_id, media_type, tmdb_id, title,
-                original_title, year, overview, release_date, source_order, poster_path,
-                backdrop_path, adult
-             ) VALUES (?1, ?2, ?3, 'movie', ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0)",
-            params![
-                account.server_id(),
-                account.user_id(),
-                collection_id,
-                i64_from_id(item.identity.tmdb_id)?,
-                item.title,
-                item.original_title,
-                item.year,
-                item.overview,
-                item.release_date,
-                item.source_order,
-                item.poster_path,
-                item.backdrop_path
-            ],
-        )?;
-    }
-    drop(profile);
-    Ok(())
-}
-
 fn title_from_row(row: &Row<'_>) -> rusqlite::Result<NormalizedTitle> {
     title_from_row_at(row, 0)
 }
@@ -778,6 +796,72 @@ mod tests {
                 )
                 .expect("isolated lookup")
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn franchise_for_movie_matches_full_scan_and_account_isolation() {
+        let library = Library::open_in_memory().expect("library");
+        let repository = SnapshotRepository::new(&library);
+        let snapshots = vec![
+            FranchiseSnapshot {
+                collection_id: 20,
+                name: "Zulu Collection".to_string(),
+                poster_path: None,
+                backdrop_path: None,
+                committed_at: 10,
+                items: vec![title(603, 0, false), title(604, 1, false)],
+            },
+            FranchiseSnapshot {
+                collection_id: 10,
+                name: "alpha collection".to_string(),
+                poster_path: None,
+                backdrop_path: None,
+                committed_at: 10,
+                items: vec![title(603, 0, false)],
+            },
+        ];
+        repository
+            .commit_franchise_resolution(
+                &account(),
+                &snapshots,
+                &[
+                    FranchiseMembership {
+                        tmdb_id: 603,
+                        collection_id: Some(10),
+                    },
+                    FranchiseMembership {
+                        tmdb_id: 999,
+                        collection_id: None,
+                    },
+                ],
+                10,
+            )
+            .expect("commit franchises");
+
+        assert_eq!(
+            repository
+                .franchise_for_movie(&account(), 603)
+                .expect("shared movie"),
+            Some((10, "alpha collection".to_string()))
+        );
+        assert_eq!(
+            repository
+                .franchise_for_movie(&account(), 604)
+                .expect("second movie"),
+            Some((20, "Zulu Collection".to_string()))
+        );
+        assert_eq!(
+            repository
+                .franchise_for_movie(&account(), 999)
+                .expect("unmatched"),
+            None
+        );
+        assert_eq!(
+            repository
+                .franchise_for_movie(&AccountKey::new("server", "other").expect("other"), 603)
+                .expect("other account"),
+            None
         );
     }
 }

@@ -79,13 +79,17 @@ impl Library {
         if matches!(query.sort, ItemSort::Name) && query.search.is_none() {
             return self.letter_index_grouped(query);
         }
+        let kinds = query.kinds.kinds();
+        let has_series = kinds.contains(&CatalogKind::Series);
+        let has_non_series = kinds.iter().any(|kind| *kind != CatalogKind::Series);
+        let in_progress = matches!(query.watched, Some(WatchFilter::InProgress));
         let plan = QueryPlan {
-            user_data: query.watched.is_some()
+            user_data: (query.watched.is_some() && (!in_progress || has_non_series))
                 || query.favorite.is_some()
                 || matches!(query.sort, ItemSort::DatePlayed | ItemSort::PlayCount),
-            series_aggregates: matches!(query.watched, Some(WatchFilter::InProgress))
+            series_aggregates: (in_progress && has_series)
                 || matches!(query.sort, ItemSort::EpisodeAdded | ItemSort::DatePlayed),
-            drive_by_library: true,
+            drive_by_library: !in_progress,
             letter_cover: false,
         };
         let ItemSql {
@@ -129,10 +133,14 @@ impl Library {
             && query.official_rating.is_none()
             && query.release_decade.is_none()
             && query.series_status.is_none();
+        let has_series = kinds.contains(&CatalogKind::Series);
+        let has_non_series = kinds.iter().any(|kind| *kind != CatalogKind::Series);
+        let in_progress = matches!(query.watched, Some(WatchFilter::InProgress));
         let plan = QueryPlan {
-            user_data: query.watched.is_some() || query.favorite.is_some(),
-            series_aggregates: matches!(query.watched, Some(WatchFilter::InProgress)),
-            drive_by_library: !unfiltered_single_top_kind,
+            user_data: (query.watched.is_some() && (!in_progress || has_non_series))
+                || query.favorite.is_some(),
+            series_aggregates: in_progress && has_series,
+            drive_by_library: !unfiltered_single_top_kind && !in_progress,
             letter_cover: unfiltered_single_top_kind,
         };
         let ItemSql {
@@ -301,13 +309,13 @@ impl Library {
 
     pub fn random_played_movie_with_genre(&self) -> rusqlite::Result<Option<ItemDetail>> {
         self.db.with_connection(|connection| {
-            let (min_id, max_id): (Option<i64>, Option<i64>) = connection.query_row(
-                "SELECT
-                     (SELECT id FROM items WHERE kind = 'Movie' ORDER BY id ASC LIMIT 1),
-                     (SELECT id FROM items WHERE kind = 'Movie' ORDER BY id DESC LIMIT 1)",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )?;
+            let (min_id, max_id): (Option<i64>, Option<i64>) = connection
+                .prepare_cached(
+                    "SELECT
+                         (SELECT id FROM items INDEXED BY items_movie_id_cover WHERE kind = 'Movie' ORDER BY id ASC LIMIT 1),
+                         (SELECT id FROM items INDEXED BY items_movie_id_cover WHERE kind = 'Movie' ORDER BY id DESC LIMIT 1)",
+                )?
+                .query_row([], |row| Ok((row.get(0)?, row.get(1)?)))?;
             let (Some(min_id), Some(max_id)) = (min_id, max_id) else {
                 return Ok(None);
             };
@@ -316,7 +324,7 @@ impl Library {
             let span = (max_id - min_id + 1).max(1).cast_unsigned();
             let cursor = min_id + (u64::from_le_bytes(seed) % span).cast_signed();
             let mut upper = connection.prepare_cached(&format!(
-                "SELECT {DETAIL_COLUMNS} FROM items i
+                "SELECT {DETAIL_COLUMNS} FROM items i INDEXED BY items_movie_id_cover
                  CROSS JOIN user_data u ON u.jellyfin_id = i.jellyfin_id
                  LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id
                  WHERE i.kind = 'Movie' AND i.id >= ?1 AND u.played = 1
@@ -328,7 +336,7 @@ impl Library {
                 return Ok(Some(detail_row(row)?));
             }
             let mut lower = connection.prepare_cached(&format!(
-                "SELECT {DETAIL_COLUMNS} FROM items i
+                "SELECT {DETAIL_COLUMNS} FROM items i INDEXED BY items_movie_id_cover
                  CROSS JOIN user_data u ON u.jellyfin_id = i.jellyfin_id
                  LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id
                  WHERE i.kind = 'Movie' AND i.id < ?1 AND u.played = 1
@@ -370,22 +378,13 @@ impl Library {
     pub fn random_billboard_titles(&self, limit: i64) -> rusqlite::Result<Vec<ItemSummary>> {
         let limit = limit.clamp(1, 50);
         self.db.with_connection(|connection| {
-            let (m_min, m_max, s_min, s_max): (
-                Option<i64>,
-                Option<i64>,
-                Option<i64>,
-                Option<i64>,
-            ) = connection.query_row(
-                "SELECT
-                     (SELECT id FROM items WHERE kind = 'Movie' AND backdrop_image_tag IS NOT NULL AND backdrop_image_tag <> '' ORDER BY id ASC LIMIT 1),
-                     (SELECT id FROM items WHERE kind = 'Movie' AND backdrop_image_tag IS NOT NULL AND backdrop_image_tag <> '' ORDER BY id DESC LIMIT 1),
-                     (SELECT id FROM items WHERE kind = 'Series' AND backdrop_image_tag IS NOT NULL AND backdrop_image_tag <> '' ORDER BY id ASC LIMIT 1),
-                     (SELECT id FROM items WHERE kind = 'Series' AND backdrop_image_tag IS NOT NULL AND backdrop_image_tag <> '' ORDER BY id DESC LIMIT 1)",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-            )?;
-            let min_id = [m_min, s_min].into_iter().flatten().min();
-            let max_id = [m_max, s_max].into_iter().flatten().max();
+            let (min_id, max_id): (Option<i64>, Option<i64>) = connection
+                .prepare_cached(
+                    "SELECT
+                         (SELECT id FROM items INDEXED BY items_browse_backdrop WHERE kind IN ('Movie', 'Series') AND backdrop_image_tag IS NOT NULL AND backdrop_image_tag <> '' ORDER BY id ASC LIMIT 1),
+                         (SELECT id FROM items INDEXED BY items_browse_backdrop WHERE kind IN ('Movie', 'Series') AND backdrop_image_tag IS NOT NULL AND backdrop_image_tag <> '' ORDER BY id DESC LIMIT 1)",
+                )?
+                .query_row([], |row| Ok((row.get(0)?, row.get(1)?)))?;
             let mut items = Vec::new();
             if let (Some(min_id), Some(max_id)) = (min_id, max_id) {
                 let mut seed = [0u8; 8];
@@ -393,7 +392,7 @@ impl Library {
                 let span = (max_id - min_id + 1).max(1).cast_unsigned();
                 let start_id = min_id + (u64::from_le_bytes(seed) % span).cast_signed();
                 let mut upper = connection.prepare_cached(&format!(
-                    "SELECT {SUMMARY_COLUMNS} FROM items i
+                    "SELECT {SUMMARY_COLUMNS} FROM items i INDEXED BY items_browse_backdrop
                      LEFT JOIN user_data u ON u.jellyfin_id = i.jellyfin_id
                      LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id
                      WHERE i.kind IN ('Movie', 'Series')
@@ -410,7 +409,7 @@ impl Library {
                 let remaining = limit - i64::try_from(items.len()).unwrap_or(limit);
                 if remaining > 0 {
                     let mut lower = connection.prepare_cached(&format!(
-                        "SELECT {SUMMARY_COLUMNS} FROM items i
+                        "SELECT {SUMMARY_COLUMNS} FROM items i INDEXED BY items_browse_backdrop
                          LEFT JOIN user_data u ON u.jellyfin_id = i.jellyfin_id
                          LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id
                          WHERE i.kind IN ('Movie', 'Series')
@@ -629,36 +628,46 @@ fn parsed_json(raw: &str) -> Value {
 }
 
 pub(super) fn page_query_plan(query: &ItemQuery) -> QueryPlan {
+    let kinds = query.kinds.kinds();
+    let has_series = kinds.contains(&CatalogKind::Series);
+    let has_non_series = kinds.iter().any(|kind| *kind != CatalogKind::Series);
+    let in_progress = matches!(query.watched, Some(WatchFilter::InProgress));
     QueryPlan {
-        user_data: query.watched.is_some()
+        user_data: (query.watched.is_some() && (!in_progress || has_non_series))
             || query.favorite.is_some()
             || matches!(query.sort, ItemSort::DatePlayed | ItemSort::PlayCount),
-        series_aggregates: matches!(query.watched, Some(WatchFilter::InProgress))
+        series_aggregates: (in_progress && has_series)
             || matches!(query.sort, ItemSort::EpisodeAdded | ItemSort::DatePlayed),
-        drive_by_library: !matches!(
-            query.sort,
-            ItemSort::Name
-                | ItemSort::DateAdded
-                | ItemSort::ReleaseDate
-                | ItemSort::CommunityRating
-                | ItemSort::Runtime
-        ) || query.genre.is_some()
-            || query.studio.is_some()
-            || query.tag.is_some()
-            || query.official_rating.is_some()
-            || query.watched.is_some()
-            || query.favorite.is_some()
-            || query.release_decade.is_some()
-            || query.series_status.is_some(),
+        drive_by_library: !in_progress
+            && (!matches!(
+                query.sort,
+                ItemSort::Name
+                    | ItemSort::DateAdded
+                    | ItemSort::ReleaseDate
+                    | ItemSort::CommunityRating
+                    | ItemSort::Runtime
+            ) || query.genre.is_some()
+                || query.studio.is_some()
+                || query.tag.is_some()
+                || query.official_rating.is_some()
+                || query.watched.is_some()
+                || query.favorite.is_some()
+                || query.release_decade.is_some()
+                || query.series_status.is_some()),
         letter_cover: false,
     }
 }
 
 pub(super) fn count_items(connection: &Connection, query: &ItemQuery) -> rusqlite::Result<i64> {
+    let kinds = query.kinds.kinds();
+    let has_series = kinds.contains(&CatalogKind::Series);
+    let has_non_series = kinds.iter().any(|kind| *kind != CatalogKind::Series);
+    let in_progress = matches!(query.watched, Some(WatchFilter::InProgress));
     let plan = QueryPlan {
-        user_data: query.watched.is_some() || query.favorite.is_some(),
-        series_aggregates: matches!(query.watched, Some(WatchFilter::InProgress)),
-        drive_by_library: true,
+        user_data: (query.watched.is_some() && (!in_progress || has_non_series))
+            || query.favorite.is_some(),
+        series_aggregates: in_progress && has_series,
+        drive_by_library: !in_progress,
         letter_cover: false,
     };
     let ItemSql {
@@ -674,6 +683,12 @@ pub(super) fn count_items(connection: &Connection, query: &ItemQuery) -> rusqlit
 
 fn page_items(connection: &Connection, query: &ItemQuery) -> rusqlite::Result<Vec<ItemSummary>> {
     if let Some(items) = fast::try_play_count_desc_fast(connection, query)? {
+        return Ok(items);
+    }
+    if let Some(items) = fast::try_date_played_desc_fast(connection, query)? {
+        return Ok(items);
+    }
+    if let Some(items) = fast::try_reverse_indexed_sort_fast(connection, query)? {
         return Ok(items);
     }
     let (sql, arguments) = page_sql(query);

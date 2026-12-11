@@ -13,7 +13,7 @@ pub(super) const META_SWEEP_OWED: &str = "sync.sweep_owed";
 
 impl Library {
     pub fn libraries(&self) -> rusqlite::Result<LibraryRegistry> {
-        self.db.with_transaction(|transaction| {
+        self.db.with_read_transaction(|transaction| {
             if libraries_read(transaction)? {
                 stored_libraries(transaction).map(LibraryRegistry::Known)
             } else {
