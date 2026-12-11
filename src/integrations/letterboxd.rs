@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -9,8 +9,23 @@ const MAX_REVIEW_CHARS: usize = 6_000;
 const MAX_DISPLAY_NAME_CHARS: usize = 128;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
+const MAX_IDLE_CONNECTIONS: usize = 32;
+const MAX_IDLE_CONNECTIONS_PER_HOST: usize = 16;
+const MAX_IDLE_AGE: Duration = Duration::from_secs(90);
 const FEED_CACHE_TTL: Duration = Duration::from_secs(30 * 60);
 const MAX_CACHE_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+static LETTERBOXD_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    ureq::Agent::config_builder()
+        .timeout_connect(Some(CONNECT_TIMEOUT))
+        .timeout_global(Some(REQUEST_TIMEOUT))
+        .max_idle_connections(MAX_IDLE_CONNECTIONS)
+        .max_idle_connections_per_host(MAX_IDLE_CONNECTIONS_PER_HOST)
+        .max_idle_age(MAX_IDLE_AGE)
+        .user_agent(format!("mediaflick-desktop/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+        .into()
+});
 
 pub const MAX_CONNECTED_PROFILES: usize = 16;
 
@@ -296,14 +311,8 @@ fn fetch_profile_feed(profile: &ExternalProfile) -> Result<HashMap<String, Membe
 }
 
 fn fetch_rss(username: &str) -> Result<String, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(CONNECT_TIMEOUT))
-        .timeout_global(Some(REQUEST_TIMEOUT))
-        .user_agent(format!("mediaflick-desktop/{}", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into();
     let url = format!("https://letterboxd.com/{username}/rss/");
-    let mut response = agent
+    let mut response = LETTERBOXD_AGENT
         .get(&url)
         .call()
         .map_err(|_| "Letterboxd did not return a public feed".to_string())?;

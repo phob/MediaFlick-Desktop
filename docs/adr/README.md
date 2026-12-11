@@ -14,7 +14,7 @@ them.
 | [0004](0004-companion-trust-boundary.md) | Provider credentials and calls live only in the server-side Companion | Accepted |
 | [0005](0005-expand-only-persistence.md) | `library.db` evolves expand-only because older releases keep opening it; JSON formats only add defaulted fields | Accepted |
 | [0006](0006-linux-libmpv-runtime-baseline.md) | Linux AppImage libmpv keeps GPU paths and builds on Ubuntu 24.04 | Superseded by [0023](0023-ubuntu-26-04-linux-appimage-baseline.md) |
-| [0007](0007-cef-custom-scheme-and-bridge-boundary.md) | Embedded UI runs on a custom CEF scheme with strict origin, CSP, and thread boundaries | Accepted |
+| [0007](0007-cef-custom-scheme-and-bridge-boundary.md) | Embedded UI runs on a custom CEF scheme with strict origin, CSP, and thread boundaries | Accepted; app-scheme threading and cancellation superseded by [0024](0024-async-three-lane-cef-scheme-pool.md) |
 | [0008](0008-thin-sqlite-catalog-and-three-pass-sync.md) | Local SQLite is a thin catalog index refreshed by three-pass sync while rich metadata stays live | Accepted |
 | [0009](0009-type-enforced-account-scoping-and-session-lifecycle.md) | Account scoping, startup lifecycle, and single-writer persistence are enforced structurally | Accepted; playstate outbox scoping superseded by [0019](0019-durable-playstate-outbox-and-account-epoch-scoping.md) |
 | [0010](0010-generated-wire-contracts-and-embedded-ui-build.md) | Wire contracts are generated from Rust and the UI bundle is owned by Cargo builds | Accepted |
@@ -31,6 +31,7 @@ them.
 | [0021](0021-wayland-client-side-title-bar.md) | The native Wayland host draws its own title bar when the compositor does not | Accepted |
 | [0022](0022-release-candidate-versioning.md) | Release candidates are `X.Y.Z-rc.N` prereleases ordered by SemVer, rolled up into the final release's notes | Accepted |
 | [0023](0023-ubuntu-26-04-linux-appimage-baseline.md) | Linux AppImage builds unpatched libmpv 0.42.0 on Ubuntu 26.04 (glibc 2.43) | Accepted |
+| [0024](0024-async-three-lane-cef-scheme-pool.md) | App-scheme API requests run asynchronously on a three-lane Rust worker pool | Accepted |
 
 ## When to add a record
 

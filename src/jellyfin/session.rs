@@ -1,5 +1,5 @@
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -91,7 +91,7 @@ struct SessionCore {
     library: Arc<Library>,
     shell: Arc<ShellBridge>,
     state: RwLock<SessionState>,
-    operation_gate: Mutex<()>,
+    operation_gate: RwLock<()>,
 }
 
 pub struct Session {
@@ -226,7 +226,7 @@ impl SessionCore {
     ) -> Result<T, E> {
         let _gate = self
             .operation_gate
-            .lock()
+            .read()
             .unwrap_or_else(PoisonError::into_inner);
         if !self.read().matches(scope) {
             return Err(stale());
@@ -245,7 +245,7 @@ impl SessionCore {
     ) -> Result<T, E> {
         let _gate = self
             .operation_gate
-            .lock()
+            .read()
             .unwrap_or_else(PoisonError::into_inner);
         if !self.read().can_persist_playstate(scope) {
             return Err(stale());
@@ -265,7 +265,7 @@ impl SessionCore {
         else {
             let _gate = self
                 .operation_gate
-                .lock()
+                .read()
                 .unwrap_or_else(PoisonError::into_inner);
             let mut state = self.state.write().unwrap_or_else(PoisonError::into_inner);
             if state.matches(scope) && state.policy_state == PolicyState::Refreshing {
@@ -342,7 +342,7 @@ impl Session {
                 library,
                 shell,
                 state: RwLock::new(state),
-                operation_gate: Mutex::new(()),
+                operation_gate: RwLock::new(()),
             }),
         }
     }
@@ -377,7 +377,7 @@ impl Session {
             let _gate = self
                 .core
                 .operation_gate
-                .lock()
+                .read()
                 .unwrap_or_else(PoisonError::into_inner);
             let mut state = self
                 .core
@@ -404,7 +404,7 @@ impl Session {
         let _gate = self
             .core
             .operation_gate
-            .lock()
+            .read()
             .unwrap_or_else(PoisonError::into_inner);
         self.read().to_scope()
     }
@@ -413,7 +413,7 @@ impl Session {
         let _gate = self
             .core
             .operation_gate
-            .lock()
+            .read()
             .unwrap_or_else(PoisonError::into_inner);
         self.read().matches(scope)
     }
@@ -441,15 +441,36 @@ impl Session {
             let _gate = self
                 .core
                 .operation_gate
-                .lock()
+                .read()
                 .unwrap_or_else(PoisonError::into_inner);
-            let mut state = self
+            let state = self
                 .core
                 .state
-                .write()
+                .read()
                 .unwrap_or_else(PoisonError::into_inner);
-            let outcome = if state.is_current(scoped.generation, &scoped.account) {
-                let retry_scope = if state.policy_state == PolicyState::PendingRetry
+            let needs_retry = if state.is_current(scoped.generation, &scoped.account) {
+                state.policy_state == PolicyState::PendingRetry
+                    && state
+                        .next_policy_retry_at
+                        .is_none_or(|at| Instant::now() >= at)
+            } else {
+                let error = if state.expired_itself(scoped.generation, &scoped.account) {
+                    ApiError::Unauthorized
+                } else {
+                    ApiError::AccountChanged
+                };
+                drop(state);
+                return Err(error);
+            };
+            drop(state);
+            let retry_scope = if needs_retry {
+                let mut state = self
+                    .core
+                    .state
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner);
+                let retry = if state.is_current(scoped.generation, &scoped.account)
+                    && state.policy_state == PolicyState::PendingRetry
                     && state
                         .next_policy_retry_at
                         .is_none_or(|at| Instant::now() >= at)
@@ -464,14 +485,12 @@ impl Session {
                 } else {
                     None
                 };
-                (Ok(scoped.value), retry_scope)
-            } else if state.expired_itself(scoped.generation, &scoped.account) {
-                (Err(ApiError::Unauthorized), None)
+                drop(state);
+                retry
             } else {
-                (Err(ApiError::AccountChanged), None)
+                None
             };
-            drop(state);
-            outcome
+            (Ok(scoped.value), retry_scope)
         };
         if let Some(scope) = retry_scope {
             let core = Arc::clone(&self.core);
@@ -619,7 +638,7 @@ impl Session {
         let _gate = self
             .core
             .operation_gate
-            .lock()
+            .write()
             .unwrap_or_else(PoisonError::into_inner);
         if cancel_guard.is_some_and(JellyfinClient::is_cancelled) {
             return Err(ApiError::Cancelled);
@@ -683,7 +702,7 @@ impl Session {
         let _gate = self
             .core
             .operation_gate
-            .lock()
+            .read()
             .unwrap_or_else(PoisonError::into_inner);
         let state = self.read();
         let scope = state.to_scope().ok();
@@ -697,7 +716,7 @@ impl Session {
         let _gate = self
             .core
             .operation_gate
-            .lock()
+            .read()
             .unwrap_or_else(PoisonError::into_inner);
         self.read().matches_logout(target)
     }
@@ -715,7 +734,7 @@ impl Session {
             let _gate = self
                 .core
                 .operation_gate
-                .lock()
+                .write()
                 .unwrap_or_else(PoisonError::into_inner);
             if !self.read().matches_logout(target) {
                 return Err(ApiError::AccountChanged);
@@ -732,7 +751,7 @@ impl Session {
         let _gate = self
             .core
             .operation_gate
-            .lock()
+            .write()
             .unwrap_or_else(PoisonError::into_inner);
         self.core.clear_local_locked(forget_library)
     }
@@ -741,7 +760,7 @@ impl Session {
         let _gate = self
             .core
             .operation_gate
-            .lock()
+            .write()
             .unwrap_or_else(PoisonError::into_inner);
         let Ok(mut state) = self.core.state.write() else {
             return false;
@@ -760,11 +779,30 @@ impl Session {
     }
 
     pub fn scoped_error(&self, scope: &SessionScope, error: ApiError) -> ApiError {
+        if error != ApiError::Unauthorized {
+            let _gate = self
+                .core
+                .operation_gate
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
+            let state = self
+                .core
+                .state
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
+            let owns = state.owns_failure(scope);
+            drop(state);
+            return if owns {
+                error
+            } else {
+                ApiError::AccountChanged
+            };
+        }
         let expired = {
             let _gate = self
                 .core
                 .operation_gate
-                .lock()
+                .write()
                 .unwrap_or_else(PoisonError::into_inner);
             let Ok(mut state) = self.core.state.write() else {
                 return error;
@@ -772,7 +810,7 @@ impl Session {
             if !state.owns_failure(scope) {
                 return ApiError::AccountChanged;
             }
-            if error != ApiError::Unauthorized || state.expired {
+            if state.expired {
                 return error;
             }
             state.expired = true;

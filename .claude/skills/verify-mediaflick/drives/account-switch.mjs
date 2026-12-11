@@ -9,7 +9,7 @@ const SERVER = { role: "textbox", name: "Server" }
 const SETTINGS = { role: "link", name: "Settings" }
 const CARD = { css: 'main a[aria-label^="Open details for"]' }
 const STALE = "the Jellyfin account changed while the request was running"
-const MEDIA_FIELDS = "MediaSources,MediaStreams"
+const MEDIA_FIELDS = "MediaSources,MediaStreams,Trickplay"
 const ABOUT_FIELDS = "Overview,Tags,Studios,People,CriticRating"
 const SEERR_QUERY = "mediaflick account switch"
 const HOLD_ARRIVAL_MS = 15000

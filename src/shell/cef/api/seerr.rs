@@ -1,4 +1,4 @@
-use super::images::{cache_key, image_mime_type, store_image};
+use super::images::tmdb_artwork;
 use super::*;
 use crate::companion::{MAX_COMPANY_QUERY_CHARS, SeerrCompanyPage, SeerrNetworkList};
 
@@ -26,7 +26,7 @@ routes! {
     DELETE ["seerr", "request", id] -> SeerrRequestCancelled =
         seerr_cancel_request(services, &percent_decode(id)),
     GET ["seerr", "image", size, file] -> Binary =
-        seerr_image(services, &percent_decode(size), &percent_decode(file)),
+        seerr_image(services, &percent_decode(size), &percent_decode(file), request),
 }
 
 pub(super) fn companion_call<T>(
@@ -461,38 +461,12 @@ fn seerr_image(
     services: &Arc<Services>,
     size: &str,
     file: &str,
+    request: &ApiRequest,
 ) -> Result<BinaryAnswer, ApiResponse> {
     let Some(path) = tmdb_image_path(size, file) else {
         return Err(ApiResponse::error(404, "no such poster"));
     };
-    let key = cache_key("tmdb", size, file, 0);
-    let cache_path = crate::app::paths::image_cache_dir().join(&key);
-    if let Ok(bytes) = std::fs::read(&cache_path)
-        && let Some(content_type) = image_mime_type(&bytes)
-    {
-        return Ok(BinaryAnswer::bytes(
-            content_type.to_string(),
-            bytes,
-            IMMUTABLE_CACHE,
-        ));
-    }
-    let scope = session_scope(services)?;
-    match services.companion.collection_artwork(&scope, size, &path) {
-        Ok((bytes, _)) => {
-            let Some(content_type) = image_mime_type(&bytes) else {
-                return Err(ApiResponse::from_api_error(&ApiError::Decode(
-                    "the companion artwork response was not an image".to_string(),
-                )));
-            };
-            store_image(&cache_path, &bytes);
-            Ok(BinaryAnswer::bytes(
-                content_type.to_string(),
-                bytes,
-                IMMUTABLE_CACHE,
-            ))
-        }
-        Err(error) => Err(ApiResponse::from_api_error(&error)),
-    }
+    tmdb_artwork(services, None, size, &path, request)
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -50,7 +50,7 @@ pub struct ApiRequest {
 }
 
 impl ApiRequest {
-    fn param(&self, key: &str) -> Option<String> {
+    pub(in crate::shell::cef) fn param(&self, key: &str) -> Option<String> {
         query_param(&self.query, key).filter(|value| !value.trim().is_empty())
     }
 
@@ -64,10 +64,59 @@ impl ApiRequest {
 }
 
 #[derive(Debug, Clone)]
+pub enum ResponseBody {
+    Static(&'static [u8]),
+    Shared(Arc<[u8]>),
+    Owned(Vec<u8>),
+}
+
+impl ResponseBody {
+    pub fn as_slice(&self) -> &[u8] {
+        match self {
+            Self::Static(bytes) => bytes,
+            Self::Shared(bytes) => bytes,
+            Self::Owned(bytes) => bytes,
+        }
+    }
+}
+
+impl std::ops::Deref for ResponseBody {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        self.as_slice()
+    }
+}
+
+impl AsRef<[u8]> for ResponseBody {
+    fn as_ref(&self) -> &[u8] {
+        self.as_slice()
+    }
+}
+
+impl From<Vec<u8>> for ResponseBody {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self::Owned(bytes)
+    }
+}
+
+impl From<&'static [u8]> for ResponseBody {
+    fn from(bytes: &'static [u8]) -> Self {
+        Self::Static(bytes)
+    }
+}
+
+impl From<Arc<[u8]>> for ResponseBody {
+    fn from(bytes: Arc<[u8]>) -> Self {
+        Self::Shared(bytes)
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct ApiResponse {
     pub status: u16,
     pub content_type: String,
-    pub body: Vec<u8>,
+    pub body: ResponseBody,
     pub cache_control: &'static str,
     pub headers: Vec<(String, String)>,
 }
@@ -158,6 +207,16 @@ fn bounded_byte_range(value: Option<&str>, chunk: u64) -> String {
     fallback
 }
 
+pub(super) fn try_static_asset(path: &str) -> Option<ApiResponse> {
+    if let Some(response) = assets::static_asset(path) {
+        return Some(response);
+    }
+    if !path.starts_with("/api/") {
+        return Some(assets::index_html());
+    }
+    None
+}
+
 pub fn handle(request: &ApiRequest) -> ApiResponse {
     dispatch(request, locator::init)
 }
@@ -166,7 +225,7 @@ fn dispatch(
     request: &ApiRequest,
     services: impl FnOnce() -> Result<Arc<Services>, String>,
 ) -> ApiResponse {
-    if let Some(response) = assets::static_asset(&request.path) {
+    if let Some(response) = try_static_asset(&request.path) {
         return response;
     }
     let Some(path) = request.path.strip_prefix("/api/") else {
@@ -208,6 +267,11 @@ mod catalog;
 mod collections;
 pub(in crate::shell::cef) mod i18n;
 pub(super) mod images;
+
+#[cfg(test)]
+pub(crate) fn flush_image_writer_for_tests() {
+    images::flush_image_writer_for_tests();
+}
 mod letterboxd;
 mod libraries;
 mod living;
@@ -714,25 +778,43 @@ mod tests {
         let (reached_tx, reached_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
         let server = std::thread::spawn(move || {
-            let (mut stale, _) = listener.accept().expect("stale request");
-            let stale_line = read_request(&mut stale);
-            reached_tx.send(()).expect("signal");
-            let (mut info, _) = listener.accept().expect("public info request");
-            read_request(&mut info);
-            respond(
-                &mut info,
-                "200 OK",
-                include_str!("../../../fixtures/jellyfin/public-info/12.4.0.json"),
-            );
-            let (mut login, _) = listener.accept().expect("login request");
-            let login_line = read_request(&mut login);
-            respond(
-                &mut login,
-                "200 OK",
-                r#"{"AccessToken":"bob-token","ServerId":"server","User":{"Id":"bob","Name":"Bob","Policy":{"IsAdministrator":true}}}"#,
-            );
+            let mut held_stale = Vec::new();
+            let mut stale_line = String::new();
+            let mut login_line = String::new();
+            let mut signaled = false;
+            while stale_line.is_empty() || login_line.is_empty() || held_stale.len() < 2 {
+                let (mut stream, _) = listener.accept().expect("request");
+                let line = read_request(&mut stream);
+                if line.starts_with("GET /Items/") && line.contains("/LocalTrailers") {
+                    stale_line = line;
+                    held_stale.push(stream);
+                    if !signaled {
+                        signaled = true;
+                        reached_tx.send(()).expect("signal");
+                    }
+                } else if line.starts_with("GET /Items?") {
+                    held_stale.push(stream);
+                } else if line.starts_with("GET /System/Info/Public") {
+                    respond(
+                        &mut stream,
+                        "200 OK",
+                        include_str!("../../../fixtures/jellyfin/public-info/12.4.0.json"),
+                    );
+                } else if line.starts_with("POST /Users/AuthenticateByName") {
+                    login_line = line;
+                    respond(
+                        &mut stream,
+                        "200 OK",
+                        r#"{"AccessToken":"bob-token","ServerId":"server","User":{"Id":"bob","Name":"Bob","Policy":{"IsAdministrator":true}}}"#,
+                    );
+                } else {
+                    panic!("unexpected request in test: {line}");
+                }
+            }
             release_rx.recv().expect("release");
-            respond(&mut stale, "401 Unauthorized", "");
+            for mut stream in held_stale {
+                respond(&mut stream, "401 Unauthorized", "");
+            }
             (stale_line, login_line)
         });
         let services = fixture.services.clone();

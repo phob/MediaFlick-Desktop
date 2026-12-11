@@ -213,14 +213,56 @@ fn technical_batch(
         return Ok(TechnicalBatch { items: Vec::new() });
     }
     let scope = session_scope(services)?;
-    let mut results = Vec::new();
-    for chunk in source_ids.chunks(TECHNICAL_BATCH_SIZE) {
+    let chunks = source_ids.chunks(TECHNICAL_BATCH_SIZE).collect::<Vec<_>>();
+    let chunk_responses = if chunks.len() == 1 {
         if request.is_cancelled() {
             return Err(ApiResponse::error(499, "the browser abandoned the request"));
         }
-        let response = fetch_current(services, &scope, |client, user_id| {
-            items::fetch_media_stream_batch(client, user_id, chunk)
-        })?;
+        vec![fetch_current(services, &scope, |client, user_id| {
+            items::fetch_media_stream_batch(client, user_id, chunks[0])
+        })?]
+    } else {
+        if request.is_cancelled() {
+            return Err(ApiResponse::error(499, "the browser abandoned the request"));
+        }
+        let scope = &scope;
+        let outcomes = std::thread::scope(|threads| {
+            let handles = chunks[1..]
+                .iter()
+                .map(|chunk| {
+                    threads.spawn(move || {
+                        if request.is_cancelled() {
+                            return Err(ApiResponse::error(
+                                499,
+                                "the browser abandoned the request",
+                            ));
+                        }
+                        fetch_current(services, scope, |client, user_id| {
+                            items::fetch_media_stream_batch(client, user_id, chunk)
+                        })
+                    })
+                })
+                .collect::<Vec<_>>();
+            let first = fetch_current(services, scope, |client, user_id| {
+                items::fetch_media_stream_batch(client, user_id, chunks[0])
+            });
+            let mut responses = Vec::with_capacity(chunks.len());
+            responses.push(first);
+            for handle in handles {
+                responses.push(handle.join().unwrap_or_else(|_| {
+                    Err(ApiResponse::error(500, "technical batch worker failed"))
+                }));
+            }
+            responses
+        });
+        let mut responses = Vec::with_capacity(outcomes.len());
+        for outcome in outcomes {
+            responses.push(outcome?);
+        }
+        responses
+    };
+    let mut results = Vec::new();
+    for response in &chunk_responses {
         for dto in &response.items {
             let streams = technical_streams(&dto.media_streams);
             for card_id in cards_by_source.get(&dto.id).into_iter().flatten() {
@@ -389,9 +431,21 @@ fn set_item_playback_preference(
 
 fn trailer_info(services: &Arc<Services>, item_id: &str) -> Result<TrailerResponse, ApiResponse> {
     let scope = session_scope(services)?;
-    let trailers = fetch_current(services, &scope, |client, user_id| {
-        items::fetch_local_trailers(client, user_id, item_id)
-    })?;
+    let (local_result, remote_result) = std::thread::scope(|threads| {
+        let remote_handle = threads.spawn(|| {
+            fetch_current(services, &scope, |client, user_id| {
+                items::fetch_remote_trailers(client, user_id, item_id)
+            })
+        });
+        let local_result = fetch_current(services, &scope, |client, user_id| {
+            items::fetch_local_trailers(client, user_id, item_id)
+        });
+        let remote_result = remote_handle
+            .join()
+            .unwrap_or_else(|_| Err(ApiResponse::error(500, "trailer fetch worker failed")));
+        (local_result, remote_result)
+    });
+    let trailers = local_result?;
     match trailers
         .into_iter()
         .find(|trailer| !trailer.id.trim().is_empty())
@@ -403,26 +457,18 @@ fn trailer_info(services: &Arc<Services>, item_id: &str) -> Result<TrailerRespon
                 embed_url: None,
             }),
         }),
-        None => remote_trailer_info(services, &scope, item_id),
+        None => {
+            let trailers = remote_result?;
+            let trailer = trailers.into_iter().find_map(|trailer| {
+                youtube_embed_url(&trailer.url).map(|embed_url| TrailerSummary {
+                    id: None,
+                    name: trailer.name.unwrap_or_else(|| "Trailer".to_string()),
+                    embed_url: Some(embed_url),
+                })
+            });
+            Ok(TrailerResponse { trailer })
+        }
     }
-}
-
-fn remote_trailer_info(
-    services: &Arc<Services>,
-    scope: &SessionScope,
-    item_id: &str,
-) -> Result<TrailerResponse, ApiResponse> {
-    let trailers = fetch_current(services, scope, |client, user_id| {
-        items::fetch_remote_trailers(client, user_id, item_id)
-    })?;
-    let trailer = trailers.into_iter().find_map(|trailer| {
-        youtube_embed_url(&trailer.url).map(|embed_url| TrailerSummary {
-            id: None,
-            name: trailer.name.unwrap_or_else(|| "Trailer".to_string()),
-            embed_url: Some(embed_url),
-        })
-    });
-    Ok(TrailerResponse { trailer })
 }
 
 fn youtube_embed_url(value: &str) -> Option<String> {
