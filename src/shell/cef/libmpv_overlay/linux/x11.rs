@@ -18,6 +18,7 @@ use super::scale::Scale;
 use super::window::OverlayWindow;
 
 const SYNC_MS: i64 = 16;
+const INITIAL_PRESENT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(16);
 const PRESENT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(200);
 thread_local! {
     static SURFACE: RefCell<Weak<X11Surface>> = const { RefCell::new(Weak::new()) };
@@ -71,6 +72,7 @@ pub(super) struct X11Surface {
     transparent_pixels: Cell<usize>,
     transparent_tracked: Cell<bool>,
     painted: Cell<bool>,
+    revealed: Cell<bool>,
     window_settings: Cell<WebUiWindowSettings>,
     pressed: RefCell<HashSet<u8>>,
     last_click: Cell<(u8, u32, i16, i16, i32)>,
@@ -108,6 +110,7 @@ impl X11Surface {
             transparent_pixels: Cell::new(0),
             transparent_tracked: Cell::new(false),
             painted: Cell::new(false),
+            revealed: Cell::new(false),
             window_settings: Cell::new(settings.webui_window),
             pressed: RefCell::new(HashSet::new()),
             last_click: Cell::new((0, 0, 0, 0, 0)),
@@ -174,6 +177,10 @@ impl X11Surface {
     }
 
     fn reveal(&self) {
+        self.revealed.set(true);
+        if !self.drain_pending_overlay_before_reveal() || self.closing.get() {
+            return;
+        }
         if let Some(window) = self.window.borrow().as_ref() {
             let _ = window.conn.map_window(window.parent);
             let _ = window.activate();
@@ -189,6 +196,64 @@ impl X11Surface {
         if let Some(host) = self.browser_host() {
             host.set_focus(1);
         }
+    }
+
+    pub(super) fn drain_pending_overlay_before_reveal(&self) -> bool {
+        self.drain_pending_overlay_with_timeout(PRESENT_TIMEOUT)
+    }
+
+    pub(super) fn drain_pending_overlay_with_timeout(&self, budget: std::time::Duration) -> bool {
+        let deadline = std::time::Instant::now() + budget;
+        let pending = self.in_flight.borrow_mut().take();
+        if let Some(pending) = pending {
+            match pending.reply.recv_timeout(budget) {
+                Ok(Ok(frame)) => {
+                    if pending.return_to_frame {
+                        let mut current = self.frame.borrow_mut();
+                        if current.is_empty()
+                            && self.frame_size.get() == (frame.width, frame.height)
+                        {
+                            *current = frame.pixels;
+                        }
+                    }
+                }
+                Ok(Err(error)) => {
+                    tracing::error!(target: "cef.osr", "native UI composition failed: {error}");
+                    self.close();
+                    return false;
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    tracing::error!(
+                        target: "cef.osr",
+                        "native UI composition failed: native UI presentation did not complete: channel disconnected"
+                    );
+                    self.close();
+                    return false;
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    tracing::warn!(
+                        target: "cef.osr",
+                        "timed out waiting for pending pre-reveal native UI presentation; revealing anyway"
+                    );
+                    *self.in_flight.borrow_mut() = Some(pending);
+                    return true;
+                }
+            }
+        }
+        if self.deferred_present.replace(false) {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            let (width, height) = self.frame_size.get();
+            self.present_regions_with_timeout(
+                &[Rect {
+                    x: 0,
+                    y: 0,
+                    width: i32::from(width),
+                    height: i32::from(height),
+                }],
+                remaining,
+            );
+        }
+        !self.closing.get()
     }
 
     pub(super) fn set_title(&self, title: &str) {
@@ -671,7 +736,12 @@ impl X11Surface {
     }
 
     fn present_regions(&self, dirty: &[Rect]) {
-        self.present_regions_with_timeout(dirty, PRESENT_TIMEOUT);
+        let timeout = if self.revealed.get() {
+            PRESENT_TIMEOUT
+        } else {
+            INITIAL_PRESENT_TIMEOUT
+        };
+        self.present_regions_with_timeout(dirty, timeout);
     }
 
     pub(super) fn present_regions_with_timeout(
@@ -742,12 +812,21 @@ impl X11Surface {
                 self.deferred_present.set(false);
             }
             Ok(crate::playback::OverlayPresentation::TimedOut(reply)) => {
-                tracing::warn!(
-                    target: "cef.osr",
-                    width,
-                    height,
-                    "timed out waiting for native UI presentation; skipping frame"
-                );
+                if self.revealed.get() {
+                    tracing::warn!(
+                        target: "cef.osr",
+                        width,
+                        height,
+                        "timed out waiting for native UI presentation; skipping frame"
+                    );
+                } else {
+                    tracing::debug!(
+                        target: "cef.osr",
+                        width,
+                        height,
+                        "continuing pre-reveal native UI presentation asynchronously"
+                    );
+                }
                 *self.in_flight.borrow_mut() = Some(InFlightOverlay {
                     reply,
                     return_to_frame: !popup_visible,

@@ -3,6 +3,8 @@ use std::io;
 #[cfg(target_os = "linux")]
 use std::path::Path;
 #[cfg(target_os = "linux")]
+use std::sync::PoisonError;
+#[cfg(target_os = "linux")]
 use std::sync::atomic::Ordering;
 #[cfg(target_os = "linux")]
 use std::time::Instant;
@@ -89,9 +91,36 @@ impl LinuxHostWindow {
 }
 
 impl ControllerState {
+    #[cfg(target_os = "linux")]
+    fn install_host_window(&mut self, window: LinuxHostWindow) {
+        let handle = window.native_window();
+        self.host_window = Some(window);
+        *self
+            .host_window_handle
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = handle;
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn clear_host_window(&mut self) {
+        self.host_window = None;
+        *self
+            .host_window_handle
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
     pub(in crate::players::mpv::controller) fn native_window_handle(
-        &self,
+        &mut self,
     ) -> Option<NativeWindowHandle> {
+        #[cfg(target_os = "linux")]
+        if self.runtime_kind == MpvRuntimeKind::Library
+            && self.host_window.is_none()
+            && !use_native_wayland()
+            && let Ok(window) = HostWindow::new()
+        {
+            self.install_host_window(LinuxHostWindow::X11(Box::new(window)));
+        }
         #[cfg(target_os = "linux")]
         if let Some(handle) = self
             .host_window
@@ -112,7 +141,7 @@ impl ControllerState {
             && use_native_wayland()
             && let Ok(host) = WaylandHost::new()
         {
-            self.host_window = Some(LinuxHostWindow::Wayland(host));
+            self.install_host_window(LinuxHostWindow::Wayland(host));
         }
         self.host_window
             .as_ref()
@@ -134,11 +163,12 @@ impl ControllerState {
         fullscreen: FullscreenBehavior,
     ) -> io::Result<MpvRuntime> {
         if self.host_window.is_none() {
-            self.host_window = Some(if use_native_wayland() {
+            let window = if use_native_wayland() {
                 LinuxHostWindow::Wayland(WaylandHost::new()?)
             } else {
                 LinuxHostWindow::X11(Box::new(HostWindow::new()?))
-            });
+            };
+            self.install_host_window(window);
         }
         match self
             .host_window

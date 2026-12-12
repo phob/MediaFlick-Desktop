@@ -72,17 +72,105 @@ pub fn notify_already_running() {
     }
 }
 
+pub(super) struct PrewarmedPlayback {
+    pub(super) playback: Arc<PlaybackCoordinator>,
+    pub(super) events: Receiver<PlaybackEvent>,
+    pub(super) warmed: bool,
+}
+
+pub(super) type PrewarmedSlot = Arc<Mutex<Option<PrewarmedPlayback>>>;
+
+pub(super) fn should_prewarm_before_cef(settings: &AppSettings) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        libmpv_overlay::is_configured(settings) && !crate::players::mpv::use_native_wayland()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = settings;
+        false
+    }
+}
+
+pub(super) fn start_early_startup(config: &AppConfig, slot: &PrewarmedSlot) {
+    api::i18n::set_cli_locale_file(config.locale_file.clone());
+    let service_settings = config.settings.clone();
+    if let Err(error) = thread::Builder::new()
+        .name("services-init".to_string())
+        .spawn(move || {
+            #[cfg(target_os = "linux")]
+            crate::app::desktop::ensure_registered();
+            locator::init_with_settings(service_settings);
+        })
+    {
+        tracing::warn!(target: "main", "could not start services early: {error}");
+    }
+    start_prewarmed_playback(&config.settings, slot);
+}
+
+fn start_prewarmed_playback(settings: &AppSettings, slot: &PrewarmedSlot) {
+    if !should_prewarm_before_cef(settings) {
+        return;
+    }
+    let (playback_event_tx, playback_event_rx) = mpsc::channel();
+    let playback = Arc::new(PlaybackCoordinator::new(playback_event_tx, |events| {
+        build_backend(settings, events)
+    }));
+    let warm_playback = Arc::clone(&playback);
+    let warm_settings = settings.clone();
+    let warmed = thread::Builder::new()
+        .name("player-prewarm".to_string())
+        .spawn(move || {
+            warm_configured_player(&warm_playback, &warm_settings);
+        })
+        .is_ok();
+    if let Ok(mut guard) = slot.lock() {
+        *guard = Some(PrewarmedPlayback {
+            playback,
+            events: playback_event_rx,
+            warmed,
+        });
+    }
+}
+
+pub(super) fn take_or_create_playback(
+    settings: &AppSettings,
+    prewarmed: Option<PrewarmedPlayback>,
+) -> (Arc<PlaybackCoordinator>, Receiver<PlaybackEvent>, bool) {
+    match prewarmed {
+        Some(prewarmed) => (prewarmed.playback, prewarmed.events, prewarmed.warmed),
+        None => {
+            let (tx, rx) = mpsc::channel();
+            let playback = Arc::new(PlaybackCoordinator::new(tx, |events| {
+                build_backend(settings, events)
+            }));
+            (playback, rx, false)
+        }
+    }
+}
+
+pub(super) fn shutdown_unconsumed_prewarmed(slot: &PrewarmedSlot) {
+    let pending = slot.lock().ok().and_then(|mut guard| guard.take());
+    if let Some(prewarmed) = pending {
+        prewarmed.playback.shutdown();
+    }
+}
+
 wrap_app! {
     pub struct ShellApp {
         config: AppConfig,
+        prewarmed: PrewarmedSlot,
     }
 
     impl App {
         fn on_before_command_line_processing(
             &self,
-            _process_type: Option<&CefStringUtf16>,
+            process_type: Option<&CefStringUtf16>,
             command_line: Option<&mut CommandLine>,
         ) {
+            if process_type.is_some_and(|kind| !kind.to_string().is_empty()) {
+                return;
+            }
             let Some(command_line) = command_line else {
                 return;
             };
@@ -177,6 +265,7 @@ wrap_app! {
                 RefCell::new(None),
                 RefCell::new(None),
                 self.config.clone(),
+                Arc::clone(&self.prewarmed),
             ))
         }
     }
@@ -187,12 +276,15 @@ wrap_browser_process_handler! {
         client: RefCell<Option<Client>>,
         state: RefCell<Option<BrowserState>>,
         config: AppConfig,
+        prewarmed: PrewarmedSlot,
     }
 
     impl BrowserProcessHandler {
         fn on_context_initialized(&self) {
             debug_assert_ne!(currently_on(ThreadId::UI), 0);
 
+            #[cfg(target_os = "linux")]
+            crate::app::desktop::ensure_registered();
             app_scheme::register();
             locator::init_with_settings(self.config.settings.clone());
 
@@ -206,10 +298,17 @@ wrap_browser_process_handler! {
             let settings = locator::services()
                 .map(|services| services.preferences.snapshot())
                 .unwrap_or_else(|| self.config.settings.clone());
+            crate::players::version::warm_up(settings.mpv_path.clone());
+            let prewarmed = self
+                .prewarmed
+                .lock()
+                .ok()
+                .and_then(|mut guard| guard.take());
             let handler_state = new_browser_state(
                 self.config.title.clone(),
                 settings.clone(),
                 show_state,
+                prewarmed,
             );
             *self.state.borrow_mut() = Some(handler_state.clone());
             #[cfg(target_os = "macos")]
@@ -239,13 +338,14 @@ wrap_browser_process_handler! {
                     prepare_player_for_window(&handler_state);
                     result
                 } else {
-                    prepare_player_for_window(&handler_state);
-                    configured_player_native_window(
+                    let result = configured_player_native_window(
                         &handler_state,
                         std::time::Duration::from_secs(20),
                     )
                     .ok_or_else(|| "libmpv did not expose a native window".to_string())
-                    .and_then(|window| surface.bind(window))
+                    .and_then(|window| surface.bind(window));
+                    prepare_player_for_window(&handler_state);
+                    result
                 };
                 #[cfg(not(target_os = "linux"))]
                 let bind_result = {
@@ -512,5 +612,88 @@ wrap_window_delegate! {
         fn window_runtime_style(&self) -> RuntimeStyle {
             self.runtime_style
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex, mpsc};
+    use std::time::Duration;
+
+    use crate::playback::{
+        NativeWindowHandle, PlaybackCoordinator, PlaybackRequest, PlayerBackend as PlaybackBackend,
+        PlayerCommand, PlayerSnapshot,
+    };
+    use crate::players::build_backend;
+    use crate::preferences::{AppSettings, FullscreenBehavior, PlayerBackend, PlayerPreferences};
+
+    use super::{PrewarmedPlayback, PrewarmedSlot, shutdown_unconsumed_prewarmed};
+
+    struct ShutdownObservingBackend {
+        inner: Box<dyn PlaybackBackend>,
+        shutdown_called: Arc<AtomicBool>,
+    }
+
+    impl PlaybackBackend for ShutdownObservingBackend {
+        fn warm(&self, path: String, fullscreen: FullscreenBehavior) {
+            self.inner.warm(path, fullscreen);
+        }
+
+        fn native_window(&self, timeout: Duration) -> Option<NativeWindowHandle> {
+            self.inner.native_window(timeout)
+        }
+
+        fn load(&self, path: String, fullscreen: FullscreenBehavior, request: PlaybackRequest) {
+            self.inner.load(path, fullscreen, request);
+        }
+
+        fn control(&self, command: PlayerCommand) {
+            self.inner.control(command);
+        }
+
+        fn stop_and_wait(&self, timeout: Duration) -> bool {
+            self.inner.stop_and_wait(timeout)
+        }
+
+        fn set_preferences(&self, preferences: PlayerPreferences) {
+            self.inner.set_preferences(preferences);
+        }
+
+        fn snapshot(&self) -> PlayerSnapshot {
+            self.inner.snapshot()
+        }
+
+        fn shutdown(&self) {
+            self.shutdown_called.store(true, Ordering::SeqCst);
+            self.inner.shutdown();
+        }
+    }
+
+    #[test]
+    fn shutdown_unconsumed_prewarmed_shuts_down_backend_and_clears_slot() {
+        let settings = AppSettings {
+            player_backend: Some(PlayerBackend::Mpv),
+            ..AppSettings::default()
+        };
+        let shutdown_called = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&shutdown_called);
+        let (tx, rx) = mpsc::channel();
+        let playback = Arc::new(PlaybackCoordinator::new(tx, move |events| {
+            Box::new(ShutdownObservingBackend {
+                inner: build_backend(&settings, events),
+                shutdown_called: flag,
+            })
+        }));
+        let slot: PrewarmedSlot = Arc::new(Mutex::new(Some(PrewarmedPlayback {
+            playback,
+            events: rx,
+            warmed: true,
+        })));
+
+        shutdown_unconsumed_prewarmed(&slot);
+
+        assert!(shutdown_called.load(Ordering::SeqCst));
+        assert!(slot.lock().expect("slot lock").is_none());
     }
 }

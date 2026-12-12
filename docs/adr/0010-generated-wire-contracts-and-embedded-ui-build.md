@@ -1,6 +1,6 @@
 # 0010. Wire contracts are generated from Rust and the UI bundle is owned by Cargo builds
 
-Status: Accepted (2026-11-22). Consolidated from codebase audit of `build.rs`, `scripts/stage-app.mjs`, `src/shell/cef/api/`, `src/app/cli.rs`, `src/preferences/store.rs`, and `ui/`.
+Status: Accepted (2026-11-22); fixed unsplit `app.js`/`app.css` bundle superseded by [0027](0027-startup-overlap-non-blocking-probes-and-immutable-split-ui-assets.md). Consolidated from codebase audit of `build.rs`, `scripts/stage-app.mjs`, `src/shell/cef/api/`, `src/app/cli.rs`, `src/preferences/store.rs`, and `ui/`.
 
 ## Context
 

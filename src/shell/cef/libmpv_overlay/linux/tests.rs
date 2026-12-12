@@ -232,3 +232,158 @@ fn in_flight_overlay_error_closes_the_surface_on_poll() {
     assert!(!surface.flush_in_flight_overlay());
     assert!(surface.closing.get());
 }
+
+#[test]
+fn pre_reveal_present_does_not_block_for_present_timeout() {
+    let (surface, submissions) = test_surface();
+    set_frame(&surface, 10);
+
+    let start = std::time::Instant::now();
+    surface.present();
+    let elapsed = start.elapsed();
+
+    assert!(
+        elapsed < Duration::from_millis(50),
+        "pre-reveal present blocked UI thread for {elapsed:?}"
+    );
+    assert!(!surface.closing.get());
+    assert!(surface.in_flight.borrow().is_some());
+    let (frame, reply) = submissions
+        .recv_timeout(Duration::from_secs(1))
+        .expect("overlay submitted");
+    reply.send(Ok(frame)).expect("complete overlay");
+    assert!(surface.flush_in_flight_overlay());
+}
+
+#[test]
+fn reveal_drains_in_flight_and_flushes_deferred_frame() {
+    let (surface, submissions) = test_surface();
+    set_frame(&surface, 10);
+    surface.present();
+    set_frame(&surface, 20);
+    surface.present();
+    assert!(surface.deferred_present.get());
+
+    let responder = std::thread::spawn(move || {
+        let (first, first_reply) = submissions
+            .recv_timeout(Duration::from_secs(1))
+            .expect("first submitted");
+        assert_eq!(first.pixels[0], 10);
+        first_reply.send(Ok(first)).expect("complete first");
+        let (second, second_reply) = submissions
+            .recv_timeout(Duration::from_secs(1))
+            .expect("deferred submitted");
+        assert_eq!(second.pixels[0], 20);
+        second_reply.send(Ok(second)).expect("complete second");
+    });
+
+    assert!(surface.drain_pending_overlay_before_reveal());
+    responder.join().expect("responder finished");
+    assert!(!surface.closing.get());
+    assert!(!surface.deferred_present.get());
+}
+
+#[test]
+fn reveal_bounds_total_wait_to_single_budget_when_helper_delays_both_frames() {
+    let (surface, submissions) = test_surface();
+    set_frame(&surface, 10);
+    surface.present();
+    set_frame(&surface, 20);
+    surface.present();
+    assert!(surface.deferred_present.get());
+
+    let (second_seen_tx, second_seen_rx) = mpsc::channel();
+    let (release_second_tx, release_second_rx) = mpsc::channel();
+    let responder = std::thread::spawn(move || {
+        let (first, first_reply) = submissions
+            .recv_timeout(Duration::from_secs(1))
+            .expect("first submitted");
+        assert_eq!(first.pixels[0], 10);
+        std::thread::sleep(Duration::from_millis(80));
+        first_reply.send(Ok(first)).expect("complete first");
+
+        let (second, second_reply) = submissions
+            .recv_timeout(Duration::from_secs(1))
+            .expect("second submitted");
+        assert_eq!(second.pixels[0], 20);
+        second_seen_tx.send(()).expect("signal second seen");
+        release_second_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("release second");
+        second_reply.send(Ok(second)).expect("complete second");
+    });
+
+    let started = std::time::Instant::now();
+    let ok = surface.drain_pending_overlay_with_timeout(Duration::from_millis(120));
+    let elapsed = started.elapsed();
+
+    assert!(ok);
+    second_seen_rx
+        .recv_timeout(Duration::from_secs(1))
+        .expect("deferred frame submitted during reveal drain");
+    assert!(
+        elapsed < Duration::from_millis(175),
+        "reveal drain exceeded single shared budget: {elapsed:?}"
+    );
+    assert!(!surface.closing.get());
+    assert!(surface.in_flight.borrow().is_some());
+
+    release_second_tx.send(()).expect("allow second completion");
+    responder.join().expect("responder finished");
+    assert!(surface.flush_in_flight_overlay());
+    assert_eq!(surface.frame.borrow().first().copied(), Some(20));
+}
+
+#[test]
+fn reveal_preserves_in_flight_and_deferred_when_helper_exceeds_budget() {
+    let (surface, submissions) = test_surface();
+    set_frame(&surface, 10);
+    surface.present();
+    set_frame(&surface, 20);
+    surface.present();
+    assert!(surface.deferred_present.get());
+
+    let (release_first_tx, release_first_rx) = mpsc::channel();
+    let responder = std::thread::spawn(move || {
+        let (first, first_reply) = submissions
+            .recv_timeout(Duration::from_secs(1))
+            .expect("first submitted");
+        assert_eq!(first.pixels[0], 10);
+        release_first_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("release first");
+        first_reply.send(Ok(first)).expect("complete first");
+
+        let (second, second_reply) = submissions
+            .recv_timeout(Duration::from_secs(1))
+            .expect("deferred submitted after flush");
+        assert_eq!(second.pixels[0], 20);
+        second_reply.send(Ok(second)).expect("complete second");
+    });
+
+    let started = std::time::Instant::now();
+    let ok = surface.drain_pending_overlay_with_timeout(Duration::from_millis(40));
+    let elapsed = started.elapsed();
+
+    assert!(ok);
+    assert!(
+        elapsed < Duration::from_millis(120),
+        "reveal drain exceeded timeout budget: {elapsed:?}"
+    );
+    assert!(!surface.closing.get());
+    assert!(surface.in_flight.borrow().is_some());
+    assert!(surface.deferred_present.get());
+
+    release_first_tx.send(()).expect("allow first completion");
+    let flush_deadline = std::time::Instant::now() + Duration::from_secs(1);
+    while surface.in_flight.borrow().is_some() || surface.deferred_present.get() {
+        assert!(surface.flush_in_flight_overlay());
+        assert!(
+            std::time::Instant::now() < flush_deadline,
+            "timed out waiting for deferred frame flush"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    responder.join().expect("responder finished");
+    assert_eq!(surface.frame.borrow().first().copied(), Some(20));
+}

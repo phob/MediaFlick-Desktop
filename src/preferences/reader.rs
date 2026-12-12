@@ -10,8 +10,8 @@ use crate::jellyfin::session::Live;
 
 use super::AccountKey;
 use super::json_file::{
-    RecoveryNotice, invalid_data, load_versioned_with_recovery, replace_backup_with_primary,
-    save_with_backup,
+    RecoveryNotice, Versioned, invalid_data, load_versioned_with_recovery,
+    replace_backup_with_primary, save_with_backup,
 };
 use super::store::config_dir;
 
@@ -42,6 +42,12 @@ struct ReaderFile {
     version: u32,
     #[serde(default)]
     accounts: Vec<ReaderAccount>,
+}
+
+impl Versioned for ReaderFile {
+    fn document_version(&self) -> u32 {
+        self.version
+    }
 }
 
 impl Default for ReaderFile {

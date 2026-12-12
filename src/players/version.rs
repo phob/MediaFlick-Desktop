@@ -196,10 +196,23 @@ fn is_valid_version_token(token: &str) -> bool {
         && bytes.get(digits + 1).is_some_and(u8::is_ascii_digit)
 }
 
+pub fn warm_up(mpv_path: Option<String>) {
+    crate::app::threads::spawn_named("player-version-probe", move || {
+        if let Some(path) = super::bundled_libmpv_path() {
+            let _ = libmpv_info(&path);
+        }
+        let _ = external_mpv_version(mpv_path.as_deref());
+    });
+}
+
 pub fn libmpv_info(path: &Path) -> LibmpvInfo {
     cached_probe(&LIBMPV_INFO_CACHE, cache_key(path), || {
         probe_libmpv_info(path)
     })
+}
+
+pub fn cached_libmpv_info(path: &Path) -> Option<LibmpvInfo> {
+    cached_lookup(&LIBMPV_INFO_CACHE, &cache_key(path))
 }
 
 pub fn external_mpv_version(configured: Option<&str>) -> Option<String> {
@@ -207,6 +220,11 @@ pub fn external_mpv_version(configured: Option<&str>) -> Option<String> {
     cached_probe(&EXTERNAL_MPV_VERSION_CACHE, cache_key(&path), || {
         probe_external_mpv_version(&path, PROBE_TIMEOUT)
     })
+}
+
+pub fn cached_external_mpv_version(configured: Option<&str>) -> Option<String> {
+    let path = resolve_external_mpv_path(configured)?;
+    cached_lookup(&EXTERNAL_MPV_VERSION_CACHE, &cache_key(&path)).flatten()
 }
 
 fn cache_key(path: &Path) -> CacheKey {
@@ -218,6 +236,12 @@ fn cache_key(path: &Path) -> CacheKey {
         path: canonical,
         modified,
     }
+}
+
+fn cached_lookup<T: Clone>(cache: &ProbeCache<T>, key: &CacheKey) -> Option<T> {
+    let map = cache.get()?;
+    let guard = map.lock().unwrap_or_else(PoisonError::into_inner);
+    guard.get(key).cloned()
 }
 
 fn cached_probe<T: Clone>(cache: &ProbeCache<T>, key: CacheKey, probe: impl FnOnce() -> T) -> T {
@@ -238,23 +262,30 @@ fn cached_probe<T: Clone>(cache: &ProbeCache<T>, key: CacheKey, probe: impl FnOn
 }
 
 fn probe_libmpv_info(path: &Path) -> LibmpvInfo {
+    #[cfg(target_os = "linux")]
+    if let Some(library) = super::system_libmpv_library(path) {
+        return probe_libmpv_info_with_library(library);
+    }
     // SAFETY: loads the same trusted libmpv library used by the player adapter; symbols below match libmpv's C ABI.
     let Ok(library) = (unsafe { Library::new(path) }) else {
         return LibmpvInfo::default();
     };
-    let Ok(create): Result<MpvCreate, _> = super::mpv::load_symbol(&library, b"mpv_create\0")
-    else {
+    probe_libmpv_info_with_library(&library)
+}
+
+fn probe_libmpv_info_with_library(library: &Library) -> LibmpvInfo {
+    let Ok(create): Result<MpvCreate, _> = super::mpv::load_symbol(library, b"mpv_create\0") else {
         return LibmpvInfo::default();
     };
     let Ok(get_property_string): Result<MpvGetPropertyString, _> =
-        super::mpv::load_symbol(&library, b"mpv_get_property_string\0")
+        super::mpv::load_symbol(library, b"mpv_get_property_string\0")
     else {
         return LibmpvInfo::default();
     };
-    let Ok(free): Result<MpvFree, _> = super::mpv::load_symbol(&library, b"mpv_free\0") else {
+    let Ok(free): Result<MpvFree, _> = super::mpv::load_symbol(library, b"mpv_free\0") else {
         return LibmpvInfo::default();
     };
-    let Ok(destroy): Result<MpvDestroy, _> = super::mpv::load_symbol(&library, b"mpv_destroy\0")
+    let Ok(destroy): Result<MpvDestroy, _> = super::mpv::load_symbol(library, b"mpv_destroy\0")
     else {
         return LibmpvInfo::default();
     };
@@ -281,7 +312,7 @@ fn probe_libmpv_info(path: &Path) -> LibmpvInfo {
     }
 
     let Ok(set_option_string): Result<MpvSetOptionString, _> =
-        super::mpv::load_symbol(&library, b"mpv_set_option_string\0")
+        super::mpv::load_symbol(library, b"mpv_set_option_string\0")
     else {
         return LibmpvInfo {
             version,
@@ -289,7 +320,7 @@ fn probe_libmpv_info(path: &Path) -> LibmpvInfo {
         };
     };
     let Ok(initialize): Result<MpvInitialize, _> =
-        super::mpv::load_symbol(&library, b"mpv_initialize\0")
+        super::mpv::load_symbol(library, b"mpv_initialize\0")
     else {
         return LibmpvInfo {
             version,

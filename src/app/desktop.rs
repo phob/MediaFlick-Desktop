@@ -1,5 +1,6 @@
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use super::build_info::APP_DESKTOP_ID;
 use crate::preferences::store::atomic_write;
@@ -8,6 +9,15 @@ const ENTRY: &str =
     include_str!("../../distribution/linux/io.github.phob.MediaFlickDesktop.desktop");
 const ICON: &[u8] = include_bytes!("../../distribution/app-icon.svg");
 const MARKER: &str = "X-MediaFlick-Generated=true";
+static REGISTERED: OnceLock<()> = OnceLock::new();
+
+pub fn ensure_registered() {
+    REGISTERED.get_or_init(|| {
+        if let Err(error) = register() {
+            tracing::warn!(target: "main", "failed to register Linux desktop identity: {error}");
+        }
+    });
+}
 
 pub fn register() -> io::Result<()> {
     let data_home = super::paths::platform_data_dir();

@@ -9,7 +9,7 @@ use crate::library::ItemPlaybackPreference;
 
 use super::AccountKey;
 use super::json_file::{
-    RecoveryNotice, invalid_data, load_versioned_with_recovery, save_with_backup,
+    RecoveryNotice, Versioned, invalid_data, load_versioned_with_recovery, save_with_backup,
 };
 use super::store::config_dir;
 
@@ -39,6 +39,12 @@ struct PlaybackPreferenceFile {
     version: u32,
     #[serde(default)]
     accounts: Vec<PlaybackAccount>,
+}
+
+impl Versioned for PlaybackPreferenceFile {
+    fn document_version(&self) -> u32 {
+        self.version
+    }
 }
 
 impl Default for PlaybackPreferenceFile {
