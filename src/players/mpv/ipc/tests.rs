@@ -298,3 +298,71 @@ fn unix_ipc_path_stays_under_sun_len_for_long_temp_dirs_and_preserves_short_dirs
     super::cleanup_ipc_path(&bounded);
     assert!(!std::path::Path::new(&bounded).exists());
 }
+
+#[test]
+fn send_batch_pipelines_commands_on_single_persistent_writer() {
+    let fake = FakeMpv::start(|command| {
+        let id = command["request_id"].clone();
+        match command["command"][0].as_str() {
+            Some("reject") => vec![json!({ "request_id": id, "error": "property unavailable" })],
+            _ => vec![json!({ "request_id": id, "error": "success", "data": id })],
+        }
+    });
+    let (worker, _events) = fake.connect();
+    let results = worker
+        .send_batch_with_timeout(
+            vec![
+                json!({ "command": ["first"], "request_id": 10 }),
+                json!({ "command": ["reject"], "request_id": 11 }),
+                json!({ "command": ["third"], "request_id": 12 }),
+            ],
+            Duration::from_secs(5),
+        )
+        .expect("batch transport succeeds");
+    assert_eq!(results.len(), 3);
+    assert_eq!(results[0].as_ref().expect("first ok"), &json!(10));
+    assert!(matches!(results[1], Err(IpcCommandFailure::Rejected(_))));
+    assert_eq!(results[2].as_ref().expect("third ok"), &json!(12));
+    assert!(worker.is_writer_alive());
+    for expected in ["first", "reject", "third"] {
+        assert_eq!(
+            fake.next_command_on(COMMAND_CONNECTION)["command"][0],
+            expected
+        );
+    }
+    fake.finish(worker);
+}
+
+#[test]
+fn send_batch_rejects_duplicate_request_ids_without_hanging() {
+    let fake = FakeMpv::start(|command| {
+        let id = command["request_id"].clone();
+        vec![json!({ "request_id": id, "error": "success", "data": id })]
+    });
+    let (worker, _events) = fake.connect();
+    let result = worker.send_batch_with_timeout(
+        vec![
+            json!({ "command": ["first"], "request_id": 42 }),
+            json!({ "command": ["second"], "request_id": 42 }),
+        ],
+        Duration::from_millis(200),
+    );
+    match result {
+        Err(IpcCommandFailure::Rejected(err)) => {
+            assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+        }
+        other => panic!("expected Rejected(InvalidInput) for duplicate request_id, got {other:?}"),
+    }
+    assert!(
+        worker.is_writer_alive(),
+        "rejected batch must keep persistent writer alive"
+    );
+    let follow_up = worker
+        .send_with_timeout(
+            json!({ "command": ["ping"], "request_id": 43 }),
+            Duration::from_secs(2),
+        )
+        .expect("subsequent command succeeds on same persistent writer");
+    assert_eq!(follow_up, json!(43));
+    fake.finish(worker);
+}

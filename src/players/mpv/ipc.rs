@@ -157,7 +157,18 @@ pub(super) struct IpcWorker {
     writer_done: Receiver<()>,
 }
 
-type IpcCommand = (Value, Duration, Sender<Result<Value, IpcCommandFailure>>);
+enum IpcCommand {
+    Single {
+        command: Value,
+        timeout: Duration,
+        ack: Sender<Result<Value, IpcCommandFailure>>,
+    },
+    Batch {
+        commands: Vec<Value>,
+        timeout: Duration,
+        ack: Sender<Result<Vec<Result<Value, IpcCommandFailure>>, IpcCommandFailure>>,
+    },
+}
 
 #[derive(Debug)]
 pub(super) enum IpcCommandFailure {
@@ -276,12 +287,18 @@ impl IpcWorker {
             )));
         }
         let (ack, ack_rx) = mpsc::channel();
-        self.command_tx.send((command, timeout, ack)).map_err(|_| {
-            IpcCommandFailure::Transport(io::Error::new(
-                io::ErrorKind::BrokenPipe,
-                "mpv IPC writer stopped",
-            ))
-        })?;
+        self.command_tx
+            .send(IpcCommand::Single {
+                command,
+                timeout,
+                ack,
+            })
+            .map_err(|_| {
+                IpcCommandFailure::Transport(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    "mpv IPC writer stopped",
+                ))
+            })?;
         match ack_rx.recv_timeout(timeout) {
             Ok(result) => result,
             Err(_) => {
@@ -290,6 +307,48 @@ impl IpcWorker {
                     io::ErrorKind::TimedOut,
                     format!(
                         "mpv IPC command reply timed out after {}ms",
+                        timeout.as_millis()
+                    ),
+                )))
+            }
+        }
+    }
+
+    pub(super) fn send_batch_with_timeout(
+        &self,
+        commands: Vec<Value>,
+        timeout: Duration,
+    ) -> Result<Vec<Result<Value, IpcCommandFailure>>, IpcCommandFailure> {
+        if commands.is_empty() {
+            return Ok(Vec::new());
+        }
+        if !self.writer_alive.load(Ordering::SeqCst) {
+            return Err(IpcCommandFailure::Transport(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "mpv IPC writer stopped",
+            )));
+        }
+        let (ack, ack_rx) = mpsc::channel();
+        self.command_tx
+            .send(IpcCommand::Batch {
+                commands,
+                timeout,
+                ack,
+            })
+            .map_err(|_| {
+                IpcCommandFailure::Transport(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    "mpv IPC writer stopped",
+                ))
+            })?;
+        match ack_rx.recv_timeout(timeout) {
+            Ok(result) => result,
+            Err(_) => {
+                self.writer_alive.store(false, Ordering::SeqCst);
+                Err(IpcCommandFailure::Transport(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!(
+                        "mpv IPC command batch timed out after {}ms",
                         timeout.as_millis()
                     ),
                 )))
@@ -363,40 +422,148 @@ fn cancel_until_done(
 
 impl IpcCommandWriter {
     fn write_commands(mut self, rx: &Receiver<IpcCommand>) {
-        while let Ok((command, timeout, ack)) = rx.recv() {
+        while let Ok(message) = rx.recv() {
             if !self.alive.load(Ordering::SeqCst) {
                 break;
             }
-            tracing::trace!(
-                target: "mpv.ipc",
-                command = %logger::mpv_command_summary(&command),
-                "writing mpv IPC command"
-            );
-            let asynchronous = command
-                .get("async")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            let result = if asynchronous {
-                write_command(self.stream.get_mut(), &command)
-                    .map(|()| Value::Null)
-                    .map_err(IpcCommandFailure::Transport)
-            } else {
-                self.write_command_and_wait_for_reply(&command, timeout)
-            };
-            match result {
-                Ok(data) => {
-                    let _ = ack.send(Ok(data));
+            match message {
+                IpcCommand::Single {
+                    command,
+                    timeout,
+                    ack,
+                } => {
+                    tracing::trace!(
+                        target: "mpv.ipc",
+                        command = %logger::mpv_command_summary(&command),
+                        "writing mpv IPC command"
+                    );
+                    let asynchronous = command
+                        .get("async")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
+                    let result = if asynchronous {
+                        write_command(self.stream.get_mut(), &command)
+                            .map(|()| Value::Null)
+                            .map_err(IpcCommandFailure::Transport)
+                    } else {
+                        self.write_command_and_wait_for_reply(&command, timeout)
+                    };
+                    let transport_failed = matches!(result, Err(IpcCommandFailure::Transport(_)));
+                    let _ = ack.send(result);
+                    if transport_failed {
+                        break;
+                    }
                 }
-                Err(IpcCommandFailure::Rejected(error)) => {
-                    let _ = ack.send(Err(IpcCommandFailure::Rejected(error)));
-                }
-                Err(IpcCommandFailure::Transport(error)) => {
-                    let _ = ack.send(Err(IpcCommandFailure::Transport(error)));
-                    break;
+                IpcCommand::Batch {
+                    commands,
+                    timeout,
+                    ack,
+                } => {
+                    let result = self.write_batch_and_wait_for_replies(&commands, timeout);
+                    let transport_failed = matches!(result, Err(IpcCommandFailure::Transport(_)));
+                    let _ = ack.send(result);
+                    if transport_failed {
+                        break;
+                    }
                 }
             }
         }
         tracing::trace!(target: "mpv.ipc", "mpv IPC writer stopped");
+    }
+
+    fn write_batch_and_wait_for_replies(
+        &mut self,
+        commands: &[Value],
+        timeout: Duration,
+    ) -> Result<Vec<Result<Value, IpcCommandFailure>>, IpcCommandFailure> {
+        let mut expected = std::collections::HashMap::with_capacity(commands.len());
+        let mut buffer = Vec::with_capacity(commands.len() * 96);
+        for (index, command) in commands.iter().enumerate() {
+            let Some(request_id) = command.get("request_id").and_then(Value::as_i64) else {
+                return Err(IpcCommandFailure::Rejected(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "mpv batch command missing request_id",
+                )));
+            };
+            if expected.insert(request_id, index).is_some() {
+                return Err(IpcCommandFailure::Rejected(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "mpv batch command duplicate request_id",
+                )));
+            }
+            serde_json::to_writer(&mut buffer, command).map_err(|error| {
+                IpcCommandFailure::Rejected(io::Error::new(io::ErrorKind::InvalidInput, error))
+            })?;
+            buffer.push(b'\n');
+        }
+        let deadline = Instant::now() + timeout;
+        set_ipc_command_read_timeout(self.stream.get_mut(), timeout)
+            .map_err(IpcCommandFailure::Transport)?;
+        self.stream
+            .get_mut()
+            .write_all(&buffer)
+            .and_then(|()| self.stream.get_mut().flush())
+            .map_err(IpcCommandFailure::Transport)?;
+
+        let mut results: Vec<Option<Result<Value, IpcCommandFailure>>> =
+            (0..commands.len()).map(|_| None).collect();
+        let mut remaining = expected.len();
+        let mut line = String::new();
+        while remaining > 0 {
+            if !self.alive.load(Ordering::SeqCst) {
+                return Err(IpcCommandFailure::Transport(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    "mpv IPC writer stopped",
+                )));
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(IpcCommandFailure::Transport(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "mpv IPC command batch timed out",
+                )));
+            }
+            set_ipc_command_read_timeout(self.stream.get_mut(), left)
+                .map_err(IpcCommandFailure::Transport)?;
+            line.clear();
+            match self.stream.read_line(&mut line) {
+                Ok(0) => {
+                    return Err(IpcCommandFailure::Transport(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "mpv IPC command connection closed before batch replies",
+                    )));
+                }
+                Ok(_) => {}
+                Err(error) => return Err(IpcCommandFailure::Transport(error)),
+            }
+            let Ok(reply) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            if reply.get("event").is_some() {
+                continue;
+            }
+            let reply_id = reply
+                .get("request_id")
+                .and_then(Value::as_i64)
+                .unwrap_or_default();
+            log_command_reply(&reply);
+            if let Some(index) = expected.remove(&reply_id) {
+                results[index] = Some(
+                    command_reply_result(&reply, reply_id).map_err(IpcCommandFailure::Rejected),
+                );
+                remaining -= 1;
+            }
+        }
+        Ok(results
+            .into_iter()
+            .map(|slot| {
+                slot.unwrap_or_else(|| {
+                    Err(IpcCommandFailure::Rejected(io::Error::other(
+                        "missing mpv batch reply",
+                    )))
+                })
+            })
+            .collect())
     }
 
     fn write_command_and_wait_for_reply(
@@ -485,7 +652,6 @@ fn command_reply_result(reply: &Value, request_id: i64) -> io::Result<Value> {
 pub(super) const OBSERVED_PROPERTIES: &[&str] = &[
     "pause",
     "time-pos",
-    "playback-time",
     "duration",
     "volume",
     "mute",
@@ -496,21 +662,16 @@ pub(super) const OBSERVED_PROPERTIES: &[&str] = &[
     "chapter-list",
     "paused-for-cache",
     "demuxer-cache-time",
-    "estimated-vf-fps",
-    "frame-drop-count",
-    "decoder-frame-drop-count",
-    "mistimed-frame-count",
     "hwdec-current",
     "hwdec-interop",
     "current-vo",
     "current-gpu-context",
-    "vsync-jitter",
-    "avsync",
     "video-out-params",
     "audio-out-params",
 ];
 
 fn write_observe_commands<W: Write>(stream: &mut W) -> io::Result<()> {
+    let mut buffer = Vec::with_capacity(OBSERVED_PROPERTIES.len() * 80);
     for property in OBSERVED_PROPERTIES {
         let command = json!({
             "command": ["observe_property", next_request_id(), property],
@@ -522,9 +683,10 @@ fn write_observe_commands<W: Write>(stream: &mut W) -> io::Result<()> {
             command = %logger::redacted_json(&command),
             "sending mpv observe_property command"
         );
-        serde_json::to_writer(&mut *stream, &command)?;
-        stream.write_all(b"\n")?;
+        serde_json::to_writer(&mut buffer, &command)?;
+        buffer.push(b'\n');
     }
+    stream.write_all(&buffer)?;
     stream.flush()
 }
 
@@ -540,6 +702,7 @@ fn connect_ipc_for_commands_with_timeout(
 ) -> io::Result<IpcConnection> {
     let deadline = Instant::now() + timeout;
     let mut last_error = None;
+    let mut backoff = Duration::from_millis(1);
     while Instant::now() < deadline {
         match connect_ipc_for_commands(path) {
             Ok(stream) => return Ok(stream),
@@ -552,7 +715,13 @@ fn connect_ipc_for_commands_with_timeout(
                 last_error = Some(error);
             }
         }
-        thread::sleep(Duration::from_millis(25));
+        if !crate::players::mpv::sleep_backoff_until(
+            deadline,
+            &mut backoff,
+            Duration::from_millis(25),
+        ) {
+            break;
+        }
     }
     Err(last_error.unwrap_or_else(|| {
         io::Error::new(
@@ -589,7 +758,7 @@ fn read_events(stream: &IpcConnection, tx: &Sender<MpvEvent>, stop: &AtomicBool)
                 if stop.load(Ordering::SeqCst) {
                     break;
                 }
-                let Ok(value) = serde_json::from_str::<Value>(&line) else {
+                let Ok(mut value) = serde_json::from_str::<Value>(&line) else {
                     tracing::trace!(
                         target: "mpv.ipc",
                         line = %logger::redact_text(&line),
@@ -597,33 +766,47 @@ fn read_events(stream: &IpcConnection, tx: &Sender<MpvEvent>, stop: &AtomicBool)
                     );
                     continue;
                 };
-                let Some(name) = value.get("event").and_then(Value::as_str) else {
+                let Some(name) = value
+                    .get("event")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                else {
                     log_command_reply(&value);
                     continue;
                 };
+                let capture_raw = tracing::enabled!(target: "mpv.ipc", tracing::Level::TRACE);
+                let reason = value
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                let property = value
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                let args = value
+                    .get("args")
+                    .and_then(Value::as_array)
+                    .map(|args| {
+                        args.iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let playlist_entry_id = value.get("playlist_entry_id").and_then(Value::as_i64);
+                let (data, raw) = if capture_raw {
+                    (value.get("data").cloned(), value)
+                } else {
+                    (value.get_mut("data").map(Value::take), Value::Null)
+                };
                 let event = MpvEvent {
-                    name: name.to_string(),
-                    reason: value
-                        .get("reason")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
-                    property: value
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
-                    data: value.get("data").cloned(),
-                    args: value
-                        .get("args")
-                        .and_then(Value::as_array)
-                        .map(|args| {
-                            args.iter()
-                                .filter_map(Value::as_str)
-                                .map(str::to_string)
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                    playlist_entry_id: value.get("playlist_entry_id").and_then(Value::as_i64),
-                    raw: value,
+                    name,
+                    reason,
+                    property,
+                    data,
+                    args,
+                    playlist_entry_id,
+                    raw,
                 };
                 if tx.send(event).is_err() {
                     tracing::trace!(target: "mpv.ipc", "mpv event receiver dropped");
@@ -659,6 +842,7 @@ pub(super) fn start_ipc_worker(
 ) -> io::Result<(IpcWorker, Receiver<MpvEvent>)> {
     let deadline = Instant::now() + timeout;
     let mut last_error = None;
+    let mut backoff = Duration::from_millis(1);
     tracing::debug!(
         target: "mpv.ipc",
         ipc_path = path,
@@ -685,7 +869,13 @@ pub(super) fn start_ipc_worker(
                 "mpv stopped before IPC became ready",
             ));
         }
-        thread::sleep(Duration::from_millis(50));
+        if !crate::players::mpv::sleep_backoff_until(
+            deadline,
+            &mut backoff,
+            Duration::from_millis(25),
+        ) {
+            break;
+        }
     }
     let reason = last_error
         .map(|error| error.to_string())

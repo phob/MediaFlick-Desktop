@@ -1,6 +1,6 @@
 # 0013. Playback coordinator actor model and mpv runtime constraints
 
-Status: Accepted (2026-11-22). Consolidated from codebase audit of `src/playback/`, `src/players/`, and `.claude/skills/verify-mediaflick/`.
+Status: Accepted (2026-11-22). Consolidated from codebase audit of `src/playback/`, `src/players/`, and `.claude/skills/verify-mediaflick/`. Off-controller X11 overlay presentation and diagnostics batching extended by [0026](0026-playback-overlay-mmap-async-outbox-and-ipc-batching.md).
 
 ## Context
 

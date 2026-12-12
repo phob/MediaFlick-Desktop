@@ -1,4 +1,6 @@
 use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::*;
@@ -15,6 +17,15 @@ pub(in crate::players::mpv) struct HostWindow {
     content: u32,
     delete: u32,
     protocols: u32,
+    content_size: Arc<AtomicU32>,
+}
+
+fn pack_size(width: u16, height: u16) -> u32 {
+    (u32::from(width) << 16) | u32::from(height)
+}
+
+fn unpack_size(packed: u32) -> (u16, u16) {
+    ((packed >> 16) as u16, (packed & 0xffff) as u16)
 }
 
 impl HostWindow {
@@ -23,7 +34,10 @@ impl HostWindow {
         let root = conn.setup().roots[screen].root;
         let window = conn.generate_id().map_err(io::Error::other)?;
         let content = conn.generate_id().map_err(io::Error::other)?;
-        for (id, parent) in [(window, root), (content, window)] {
+        for (id, parent, mask) in [
+            (window, root, EventMask::NO_EVENT),
+            (content, window, EventMask::STRUCTURE_NOTIFY),
+        ] {
             conn.create_window(
                 0,
                 id,
@@ -35,7 +49,10 @@ impl HostWindow {
                 0,
                 WindowClass::INPUT_OUTPUT,
                 0,
-                &CreateWindowAux::new().background_pixel(0).border_pixel(0),
+                &CreateWindowAux::new()
+                    .background_pixel(0)
+                    .border_pixel(0)
+                    .event_mask(mask),
             )
             .map_err(io::Error::other)?
             .check()
@@ -60,6 +77,7 @@ impl HostWindow {
             content,
             delete,
             protocols,
+            content_size: Arc::new(AtomicU32::new(pack_size(1280, 720))),
         };
         host.conn
             .change_property32(
@@ -89,14 +107,13 @@ impl HostWindow {
             .ok_or_else(|| io::Error::other("invalid native video container"))
     }
 
+    pub fn content_size_atomic(&self) -> Arc<AtomicU32> {
+        Arc::clone(&self.content_size)
+    }
+
     pub fn content_size(&self) -> io::Result<(u16, u16)> {
-        let geometry = self
-            .conn
-            .get_geometry(self.content)
-            .map_err(io::Error::other)?
-            .reply()
-            .map_err(io::Error::other)?;
-        Ok((geometry.width, geometry.height))
+        self.poll_events();
+        Ok(unpack_size(self.content_size.load(Ordering::Acquire)))
     }
 
     fn atom(&self, name: &[u8]) -> io::Result<u32> {
@@ -119,6 +136,12 @@ impl HostWindow {
                         && event.data.as_data32()[0] == self.delete =>
                 {
                     super::request_window_close();
+                }
+                Ok(Some(x11rb::protocol::Event::ConfigureNotify(event)))
+                    if event.window == self.content && event.width > 0 && event.height > 0 =>
+                {
+                    self.content_size
+                        .store(pack_size(event.width, event.height), Ordering::Release);
                 }
                 Ok(Some(_)) => {}
                 Ok(None) => break,

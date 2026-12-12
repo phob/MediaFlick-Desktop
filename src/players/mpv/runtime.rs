@@ -18,6 +18,8 @@ mod gpu_next;
 #[cfg(target_os = "linux")]
 pub(crate) mod helper;
 #[cfg(target_os = "linux")]
+pub(crate) mod helper_overlay;
+#[cfg(target_os = "linux")]
 pub(super) mod linux_window;
 #[cfg(target_os = "linux")]
 pub(crate) mod wayland;
@@ -75,10 +77,20 @@ impl MpvRuntime {
     pub(super) fn ui_exposes_video(&self) -> bool {
         match self {
             Self::Library(runtime) => runtime.ui_exposes_video,
-            Self::LibraryHelper(runtime) => runtime.ui_exposes_video,
+            Self::LibraryHelper(runtime) => runtime.ui_exposes_video(),
             Self::External(_) => false,
             #[cfg(test)]
             Self::TestRuntime { .. } => false,
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn helper_overlay_transport(
+        &self,
+    ) -> Option<std::sync::Arc<std::sync::Mutex<helper_overlay::HelperOverlayTransport>>> {
+        match self {
+            Self::LibraryHelper(runtime) => runtime.overlay_transport(),
+            _ => None,
         }
     }
 

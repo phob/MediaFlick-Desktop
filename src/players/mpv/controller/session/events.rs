@@ -4,7 +4,10 @@ use serde_json::Value;
 
 use crate::app::logger;
 use crate::playback::BackendEvent;
-use crate::playback::{PlayerCommand, PlayerTrack, PlayerTrackKind, StopReason, seconds_to_ticks};
+use crate::playback::{
+    PlayerCommand, PlayerTrack, PlayerTrackKind, StopReason, seconds_to_ticks,
+    ticks_to_milliseconds,
+};
 use crate::players::mpv::input::{
     MARK_WATCHED_NEXT_COMMAND, NEXT_TRACK_COMMAND, PREVIOUS_TRACK_COMMAND,
 };
@@ -64,11 +67,13 @@ impl ControllerState {
         } else {
             tracing::debug!(target: "mpv.ipc", event = %event.summary(), "received mpv event");
         }
-        tracing::trace!(
-            target: "mpv.ipc",
-            event = %logger::redacted_json(&event.raw),
-            "received raw mpv event"
-        );
+        if !event.raw.is_null() {
+            tracing::trace!(
+                target: "mpv.ipc",
+                event = %logger::redacted_json(&event.raw),
+                "received raw mpv event"
+            );
+        }
         match event.name.as_str() {
             "start-file" => self.started_entry = event.playlist_entry_id,
             "file-loaded" => {
@@ -157,7 +162,11 @@ impl ControllerState {
         }
     }
 
-    pub(super) fn apply_property(&mut self, property: Option<&str>, data: Option<&Value>) {
+    pub(in crate::players::mpv::controller) fn apply_property(
+        &mut self,
+        property: Option<&str>,
+        data: Option<&Value>,
+    ) {
         tracing::trace!(
             target: "mpv.ipc",
             property = property.unwrap_or("unknown"),
@@ -214,7 +223,19 @@ impl ControllerState {
                     if !self.maybe_accept_pending_native_seek(ticks) {
                         self.update_skip_segment_state(ticks);
                     }
-                    self.publish_snapshot();
+                    let delta = ticks - self.last_published_position_ticks;
+                    let jump = !(-2_500_000..15_000_000).contains(&delta)
+                        || (self.last_state.pause && delta != 0);
+                    let due = self
+                        .last_position_publish
+                        .is_none_or(|last| last.elapsed() >= Duration::from_millis(80));
+                    if jump || due {
+                        self.last_position_publish = Some(Instant::now());
+                        self.last_published_position_ticks = ticks;
+                        self.publish_snapshot();
+                    } else if let Ok(mut target) = self.snapshot.lock() {
+                        target.position_ms = ticks_to_milliseconds(ticks.max(0));
+                    }
                 }
             }
             Some("pause") => {
@@ -284,7 +305,11 @@ impl ControllerState {
         }
     }
 
-    fn apply_diagnostics_property(&mut self, property: Option<&str>, data: Option<&Value>) {
+    pub(in crate::players::mpv::controller) fn update_diagnostics_property(
+        &mut self,
+        property: Option<&str>,
+        data: Option<&Value>,
+    ) -> Option<bool> {
         let immediate = match property {
             Some("paused-for-cache") => {
                 self.playback_diagnostics.buffering =
@@ -313,15 +338,15 @@ impl ControllerState {
             }
             Some("frame-drop-count") => {
                 self.playback_diagnostics.dropped_frames = parse_non_negative_i64(data);
-                true
+                false
             }
             Some("decoder-frame-drop-count") => {
                 self.playback_diagnostics.decoder_dropped_frames = parse_non_negative_i64(data);
-                true
+                false
             }
             Some("mistimed-frame-count") => {
                 self.playback_diagnostics.mistimed_frames = parse_non_negative_i64(data);
-                true
+                false
             }
             Some("hwdec-current") => {
                 self.playback_diagnostics.hwdec_current = parse_non_empty_text(data);
@@ -347,7 +372,14 @@ impl ControllerState {
                 self.apply_audio_out_params(data);
                 true
             }
-            _ => return,
+            _ => return None,
+        };
+        Some(immediate)
+    }
+
+    fn apply_diagnostics_property(&mut self, property: Option<&str>, data: Option<&Value>) {
+        let Some(immediate) = self.update_diagnostics_property(property, data) else {
+            return;
         };
         if !immediate
             && self

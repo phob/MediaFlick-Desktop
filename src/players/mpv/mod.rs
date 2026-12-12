@@ -23,7 +23,21 @@ use crate::playback::{
     NativeWindowHandle, PlaybackRequest, PlayerBackend, PlayerCommand, PlayerSnapshot,
 };
 use crate::preferences::{FullscreenBehavior, PlayerPreferences};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+pub(in crate::players::mpv) fn sleep_backoff_until(
+    deadline: Instant,
+    backoff: &mut Duration,
+    max_backoff: Duration,
+) -> bool {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return false;
+    }
+    std::thread::sleep((*backoff).min(remaining));
+    *backoff = (*backoff * 2).min(max_backoff);
+    true
+}
 
 impl PlayerBackend for MpvController {
     fn warm(&self, path: String, fullscreen: FullscreenBehavior) {

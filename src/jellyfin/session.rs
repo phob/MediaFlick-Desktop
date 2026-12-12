@@ -1,4 +1,6 @@
 use std::sync::atomic::AtomicBool;
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
@@ -92,6 +94,8 @@ struct SessionCore {
     shell: Arc<ShellBridge>,
     state: RwLock<SessionState>,
     operation_gate: RwLock<()>,
+    #[cfg(test)]
+    pending_credential_commits: AtomicUsize,
 }
 
 pub struct Session {
@@ -343,7 +347,22 @@ impl Session {
                 shell,
                 state: RwLock::new(state),
                 operation_gate: RwLock::new(()),
+                #[cfg(test)]
+                pending_credential_commits: AtomicUsize::new(0),
             }),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_credential_commit_waiting(&self) -> bool {
+        let waiting = self.core.pending_credential_commits.load(Ordering::Acquire) > 0;
+        #[cfg(target_os = "linux")]
+        {
+            waiting && self.core.operation_gate.try_read().is_err()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            waiting
         }
     }
 
@@ -635,6 +654,21 @@ impl Session {
         credentials: Credentials,
         cancel_guard: Option<&JellyfinClient>,
     ) -> Result<bool, ApiError> {
+        #[cfg(test)]
+        struct PendingCommitGuard<'a>(&'a AtomicUsize);
+        #[cfg(test)]
+        impl Drop for PendingCommitGuard<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
+        #[cfg(test)]
+        let _pending_commit = {
+            self.core
+                .pending_credential_commits
+                .fetch_add(1, Ordering::AcqRel);
+            PendingCommitGuard(&self.core.pending_credential_commits)
+        };
         let _gate = self
             .core
             .operation_gate

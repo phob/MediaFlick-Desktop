@@ -35,7 +35,7 @@ struct PlaybackBridgeContext<'a> {
     os_media: &'a crate::playback::os_media::OsMediaController,
     os_meta_cache: &'a mut Option<crate::playback::os_media::OsMediaMetadata>,
     last_logged_snapshot: &'a mut Option<PlayerSnapshot>,
-    last_identity: &'a mut Option<(bool, Option<i64>)>,
+    last_posted_snapshot: &'a mut Option<PlayerSnapshot>,
 }
 
 fn post_playback_bridge_event(ctx: &mut PlaybackBridgeContext<'_>, event: PlaybackEvent) -> bool {
@@ -45,14 +45,13 @@ fn post_playback_bridge_event(ctx: &mut PlaybackBridgeContext<'_>, event: Playba
     };
     match &event {
         PlaybackEvent::StateChanged(snapshot) => {
-            *ctx.last_identity = Some((snapshot.active, snapshot.playback_id));
+            *ctx.last_posted_snapshot = Some(snapshot.clone());
         }
         PlaybackEvent::Stopped(snapshot) => {
-            if ctx
-                .last_identity
-                .is_none_or(|(_, id)| snapshot.playback_id.is_none() || id == snapshot.playback_id)
-            {
-                *ctx.last_identity = Some((false, None));
+            if ctx.last_posted_snapshot.as_ref().is_none_or(|previous| {
+                snapshot.playback_id.is_none() || previous.playback_id == snapshot.playback_id
+            }) {
+                *ctx.last_posted_snapshot = None;
             }
         }
         PlaybackEvent::ItemFinished(_) | PlaybackEvent::Failed { .. } => {}
@@ -79,13 +78,13 @@ pub(super) fn start_playback_event_bridge(state: &BrowserState, rx: Receiver<Pla
         let os_media = super::os_media::start_controller(&state);
         let mut os_meta_cache = None;
         let mut last_logged_snapshot = None;
-        let mut last_posted_identity: Option<(bool, Option<i64>)> = None;
+        let mut last_posted_snapshot: Option<PlayerSnapshot> = None;
         let mut ctx = PlaybackBridgeContext {
             state: &state,
             os_media: &os_media,
             os_meta_cache: &mut os_meta_cache,
             last_logged_snapshot: &mut last_logged_snapshot,
-            last_identity: &mut last_posted_identity,
+            last_posted_snapshot: &mut last_posted_snapshot,
         };
         let mut pending_state = None;
         let mut state_deadline: Option<Instant> = None;
@@ -97,8 +96,8 @@ pub(super) fn start_playback_event_bridge(state: &BrowserState, rx: Receiver<Pla
             };
             match received {
                 Ok(PlaybackEvent::StateChanged(snapshot)) => {
-                    let identity = (snapshot.active, snapshot.playback_id);
-                    if *ctx.last_identity != Some(identity) {
+                    if should_flush_state_immediately(ctx.last_posted_snapshot.as_ref(), &snapshot)
+                    {
                         pending_state = None;
                         state_deadline = None;
                         if !post_playback_bridge_event(
@@ -151,6 +150,42 @@ pub(super) fn start_playback_event_bridge(state: &BrowserState, rx: Receiver<Pla
     });
 }
 
+fn discrete_state_matches(previous: &PlayerSnapshot, snapshot: &PlayerSnapshot) -> bool {
+    previous.active == snapshot.active
+        && previous.playback_id == snapshot.playback_id
+        && previous.item_id == snapshot.item_id
+        && previous.media_source_id == snapshot.media_source_id
+        && previous.play_session_id == snapshot.play_session_id
+        && previous.play_method == snapshot.play_method
+        && previous.duration_ms == snapshot.duration_ms
+        && previous.paused == snapshot.paused
+        && previous.volume == snapshot.volume
+        && previous.mute == snapshot.mute
+        && previous.tracks == snapshot.tracks
+        && previous.chapters == snapshot.chapters
+        && previous.skip_segments == snapshot.skip_segments
+        && previous.diagnostics.buffering == snapshot.diagnostics.buffering
+        && previous.stop_reason == snapshot.stop_reason
+        && previous.now_playing == snapshot.now_playing
+}
+
+fn should_flush_state_immediately(
+    previous: Option<&PlayerSnapshot>,
+    current: &PlayerSnapshot,
+) -> bool {
+    let Some(previous) = previous else {
+        return true;
+    };
+    if !discrete_state_matches(previous, current) {
+        return true;
+    }
+    let delta_ms = current.position_ms - previous.position_ms;
+    !delta_ms.is_finite()
+        || delta_ms < -250.0
+        || delta_ms > 1500.0
+        || (current.paused && delta_ms.abs() > 1.0)
+}
+
 fn playback_event_needs_log(
     last_logged_snapshot: &mut Option<PlayerSnapshot>,
     event: &PlaybackEvent,
@@ -159,24 +194,10 @@ fn playback_event_needs_log(
         *last_logged_snapshot = None;
         return true;
     };
-    if last_logged_snapshot.as_ref().is_some_and(|previous| {
-        previous.active == snapshot.active
-            && previous.playback_id == snapshot.playback_id
-            && previous.item_id == snapshot.item_id
-            && previous.media_source_id == snapshot.media_source_id
-            && previous.play_session_id == snapshot.play_session_id
-            && previous.play_method == snapshot.play_method
-            && previous.duration_ms == snapshot.duration_ms
-            && previous.paused == snapshot.paused
-            && previous.volume == snapshot.volume
-            && previous.mute == snapshot.mute
-            && previous.tracks == snapshot.tracks
-            && previous.chapters == snapshot.chapters
-            && previous.skip_segments == snapshot.skip_segments
-            && previous.diagnostics.buffering == snapshot.diagnostics.buffering
-            && previous.stop_reason == snapshot.stop_reason
-            && previous.now_playing == snapshot.now_playing
-    }) {
+    if last_logged_snapshot
+        .as_ref()
+        .is_some_and(|previous| discrete_state_matches(previous, snapshot))
+    {
         return false;
     }
     *last_logged_snapshot = Some(snapshot.clone());
@@ -950,3 +971,7 @@ mod tests {
         assert_eq!(live.appearance.accent, AppearanceAccent::Violet);
     }
 }
+
+#[cfg(test)]
+#[path = "events_tests.rs"]
+mod bridge_tests;

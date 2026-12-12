@@ -26,15 +26,39 @@ pub struct NativeWindowHandle {
 }
 
 #[cfg(target_os = "linux")]
-#[derive(Debug)]
-pub struct NativeOverlayFrame {
-    pub pixels: Vec<u8>,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OverlayRect {
+    pub x: u16,
+    pub y: u16,
     pub width: u16,
     pub height: u16,
 }
 
 #[cfg(target_os = "linux")]
+#[derive(Debug)]
+pub struct NativeOverlayFrame {
+    pub pixels: Vec<u8>,
+    pub width: u16,
+    pub height: u16,
+    pub dirty: Vec<OverlayRect>,
+    pub exposes_video: Option<bool>,
+    pub display_size: Option<(u16, u16)>,
+}
+
+#[cfg(target_os = "linux")]
 impl NativeOverlayFrame {
+    #[cfg(test)]
+    pub fn new(pixels: Vec<u8>, width: u16, height: u16) -> Self {
+        Self {
+            pixels,
+            width,
+            height,
+            dirty: Vec::new(),
+            exposes_video: None,
+            display_size: None,
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if !(1..=16384).contains(&self.width)
             || !(1..=16384).contains(&self.height)
@@ -44,12 +68,15 @@ impl NativeOverlayFrame {
         }
         Ok(())
     }
+
     pub fn exposes_video(&self) -> bool {
-        self.pixels
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .any(|pixel| pixel[3] == 0)
+        self.exposes_video.unwrap_or_else(|| {
+            self.pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] == 0)
+        })
     }
 }
 
@@ -145,11 +172,7 @@ mod native_frame_tests {
     #[test]
     fn native_frame_rejects_invalid_dimensions_and_truncated_buffers() {
         for (width, height, length) in [(0, 1, 0), (1, 0, 0), (2, 2, 15), (16385, 1, 0)] {
-            let frame = NativeOverlayFrame {
-                width,
-                height,
-                pixels: vec![0; length],
-            };
+            let frame = NativeOverlayFrame::new(vec![0; length], width, height);
             assert!(frame.validate().is_err());
         }
     }

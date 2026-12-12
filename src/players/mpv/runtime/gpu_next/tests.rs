@@ -1,4 +1,6 @@
 use super::super::{LibmpvProfile, MpvRuntime, MpvRuntimeKind};
+use std::thread;
+
 use super::*;
 use crate::preferences::FullscreenBehavior;
 use std::path::Path;
@@ -78,11 +80,7 @@ fn pattern() -> NativeOverlayFrame {
             });
         }
     }
-    NativeOverlayFrame {
-        pixels,
-        width: 160,
-        height: 90,
-    }
+    NativeOverlayFrame::new(pixels, 160, 90)
 }
 
 fn resize(conn: &RustConnection, window: u32, content: u32, size: (u16, u16)) -> TestResult {

@@ -1,6 +1,6 @@
 # 0017. Out-of-process Linux built-in libmpv helper and bounded native player shutdown
 
-Status: Accepted (2026-11-28). Supersedes [0001](0001-built-in-libmpv-player.md).
+Status: Accepted (2026-11-28). Supersedes [0001](0001-built-in-libmpv-player.md). X11 overlay transport extended by [0026](0026-playback-overlay-mmap-async-outbox-and-ipc-batching.md).
 
 ## Context
 

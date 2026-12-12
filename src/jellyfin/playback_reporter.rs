@@ -155,11 +155,12 @@ fn playstate_reporter() -> &'static mpsc::Sender<PlaystateMessage> {
 
 pub fn flush_playstate_reports(timeout: Duration) -> bool {
     let deadline = std::time::Instant::now() + timeout;
-    let (ack, ack_rx) = mpsc::channel();
-    let legacy_ok = playstate_reporter()
-        .send(PlaystateMessage::Flush(ack))
-        .is_ok()
-        && ack_rx.recv_timeout(timeout).is_ok();
+    let legacy_ok = if let Some(sender) = PLAYSTATE_REPORTER.get() {
+        let (ack, ack_rx) = mpsc::channel();
+        sender.send(PlaystateMessage::Flush(ack)).is_ok() && ack_rx.recv_timeout(timeout).is_ok()
+    } else {
+        true
+    };
     let remaining = deadline.saturating_duration_since(std::time::Instant::now());
     let outbox_ok = super::playstate_outbox::flush_registered(remaining);
     legacy_ok && outbox_ok

@@ -8,7 +8,7 @@ use cef::*;
 use x11rb::connection::Connection;
 use x11rb::protocol::{Event, xproto::*};
 
-use crate::playback::{NativeWindowHandle, PlaybackCoordinator, PlayerCommand};
+use crate::playback::{NativeWindowHandle, OverlayRect, PlaybackCoordinator, PlayerCommand};
 use crate::preferences::{AppSettings, WebUiWindowSettings};
 use crate::shell::cef::{BrowserState, request_main_window_close};
 
@@ -67,6 +67,9 @@ pub(super) struct X11Surface {
     pub(super) popup: RefCell<Vec<u8>>,
     pub(super) popup_rect: RefCell<Rect>,
     pub(super) popup_visible: Cell<bool>,
+    last_popup_visible: Cell<bool>,
+    transparent_pixels: Cell<usize>,
+    transparent_tracked: Cell<bool>,
     painted: Cell<bool>,
     window_settings: Cell<WebUiWindowSettings>,
     pressed: RefCell<HashSet<u8>>,
@@ -101,6 +104,9 @@ impl X11Surface {
             popup: RefCell::new(Vec::new()),
             popup_rect: RefCell::new(Rect::default()),
             popup_visible: Cell::new(false),
+            last_popup_visible: Cell::new(false),
+            transparent_pixels: Cell::new(0),
+            transparent_tracked: Cell::new(false),
             painted: Cell::new(false),
             window_settings: Cell::new(settings.webui_window),
             pressed: RefCell::new(HashSet::new()),
@@ -245,6 +251,9 @@ impl X11Surface {
         self.scale.set(next);
         *self.frame.borrow_mut() = Vec::new();
         self.frame_size.set((0, 0));
+        self.transparent_pixels.set(0);
+        self.transparent_tracked.set(false);
+        self.last_popup_visible.set(false);
         *self.popup.borrow_mut() = Vec::new();
         if let Some(host) = self.browser_host() {
             host.notify_screen_info_changed();
@@ -565,6 +574,20 @@ impl X11Surface {
             if resized {
                 frame.clear();
                 frame.extend_from_slice(pixels);
+                self.transparent_pixels
+                    .set(count_transparent_pixels(pixels));
+                self.transparent_tracked.set(true);
+            } else if self.transparent_tracked.get() {
+                let mut transparent = self.transparent_pixels.get();
+                update_regions_tracking(
+                    &mut frame,
+                    pixels,
+                    size.0,
+                    size.1,
+                    dirty,
+                    &mut transparent,
+                );
+                self.transparent_pixels.set(transparent);
             } else {
                 update_regions(&mut frame, pixels, size.0, size.1, dirty);
             }
@@ -653,7 +676,7 @@ impl X11Surface {
 
     pub(super) fn present_regions_with_timeout(
         &self,
-        _dirty: &[Rect],
+        dirty: &[Rect],
         timeout: std::time::Duration,
     ) {
         if self.closing.get() {
@@ -675,6 +698,18 @@ impl X11Surface {
             return;
         }
         let popup_visible = self.popup_visible.get();
+        let had_popup = self.last_popup_visible.replace(popup_visible);
+        let was_deferred = self.deferred_present.get();
+        let dirty_rects = if popup_visible || had_popup || was_deferred || dirty.is_empty() {
+            Vec::new()
+        } else {
+            collect_dirty_overlay_rects(dirty, width, height)
+        };
+        let exposes_video = (!popup_visible && self.transparent_tracked.get())
+            .then(|| self.transparent_pixels.get() > 0);
+        let geometry = self.geometry.get();
+        let display_size = (geometry.width > 0 && geometry.height > 0)
+            .then_some((geometry.width, geometry.height));
         let pixels = if popup_visible {
             let mut composed = frame.clone();
             blend_popup(
@@ -694,6 +729,9 @@ impl X11Surface {
                 pixels,
                 width,
                 height,
+                dirty: dirty_rects,
+                exposes_video,
+                display_size,
             },
             timeout,
         ) {
@@ -750,6 +788,67 @@ pub(super) fn update_regions(
             frame[offset..end].copy_from_slice(&pixels[offset..end]);
         }
     }
+}
+
+fn count_transparent_pixels(pixels: &[u8]) -> usize {
+    pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|pixel| pixel[3] == 0)
+        .count()
+}
+
+fn update_regions_tracking(
+    frame: &mut [u8],
+    pixels: &[u8],
+    width: u16,
+    height: u16,
+    dirty: &[Rect],
+    transparent_pixels: &mut usize,
+) {
+    for rect in dirty.iter().filter_map(|r| clipped_rect(r, width, height)) {
+        for y in rect.y..rect.y + rect.height {
+            let offset = (y as usize * usize::from(width) + rect.x as usize) * 4;
+            let end = offset + rect.width as usize * 4;
+            let dst = &mut frame[offset..end];
+            let src = &pixels[offset..end];
+            let old_zero = count_transparent_pixels(dst);
+            let new_zero = count_transparent_pixels(src);
+            dst.copy_from_slice(src);
+            *transparent_pixels = transparent_pixels
+                .saturating_sub(old_zero)
+                .saturating_add(new_zero);
+        }
+    }
+}
+
+fn collect_dirty_overlay_rects(dirty: &[Rect], width: u16, height: u16) -> Vec<OverlayRect> {
+    let mut rects = Vec::with_capacity(dirty.len());
+    for rect in dirty.iter().filter_map(|r| clipped_rect(r, width, height)) {
+        let Ok(x) = u16::try_from(rect.x) else {
+            return Vec::new();
+        };
+        let Ok(y) = u16::try_from(rect.y) else {
+            return Vec::new();
+        };
+        let Ok(w) = u16::try_from(rect.width) else {
+            return Vec::new();
+        };
+        let Ok(h) = u16::try_from(rect.height) else {
+            return Vec::new();
+        };
+        if x == 0 && y == 0 && w == width && h == height {
+            return Vec::new();
+        }
+        rects.push(OverlayRect {
+            x,
+            y,
+            width: w,
+            height: h,
+        });
+    }
+    rects
 }
 
 pub(super) fn blend_popup(frame: &mut [u8], width: u16, height: u16, popup: &[u8], rect: &Rect) {

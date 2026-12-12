@@ -1,14 +1,14 @@
 use std::ffi::{c_int, c_ulong};
 use std::fs::{File, OpenOptions, Permissions};
-use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,13 +20,14 @@ use crate::players::mpv::external::remove_packaged_cef_preload;
 use crate::players::mpv::ipc::short_unix_path;
 use crate::preferences::FullscreenBehavior;
 
+use super::helper_overlay::{HelperOverlayTransport, OverlayMmap};
 use super::wayland::LinuxDisplayBackend;
 use super::{LibMpvRuntime, LibmpvProfile};
 
 const RESTART_WINDOW: Duration = Duration::from_secs(30);
 const MAX_RESTARTS_IN_WINDOW: usize = 5;
 const HELPER_START_TIMEOUT: Duration = Duration::from_secs(10);
-const HELPER_OVERLAY_TIMEOUT: Duration = Duration::from_millis(250);
+pub(super) const HELPER_OVERLAY_TIMEOUT: Duration = Duration::from_millis(250);
 const HELPER_CHILD_READ_TIMEOUT: Duration = Duration::from_millis(100);
 const HELPER_FAILSAFE_EXIT_DELAY: Duration = Duration::from_millis(1200);
 const MAX_OVERLAY_BYTES: usize = 64 * 1024 * 1024;
@@ -36,6 +37,7 @@ const SIGBUS_NUM: c_int = 7;
 const SIGSEGV_NUM: c_int = 11;
 const F_SETFD_CMD: c_int = 2;
 const WAYLAND_CHILD_FD: c_int = 3;
+const POLLIN: i16 = 0x0001;
 
 static HELPER_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -248,6 +250,8 @@ enum HelperCommand {
         dw: u16,
         dh: u16,
         len: usize,
+        #[serde(default)]
+        offset: usize,
     },
     Quit,
 }
@@ -309,7 +313,7 @@ fn serve_helper_control(
     stream.set_read_timeout(Some(HELPER_CHILD_READ_TIMEOUT))?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut line = String::new();
-    let mut pixels = Vec::new();
+    let mut mapping: Option<OverlayMmap> = None;
 
     while !stdin_closed.load(Ordering::Acquire) && runtime.is_alive() {
         let Some(raw) = (match read_control_json_line(&mut reader, &mut line) {
@@ -331,9 +335,21 @@ fn serve_helper_control(
                 dw,
                 dh,
                 len,
+                offset,
             }) => {
                 let reply = if let Some(file) = overlay_file.as_mut() {
-                    apply_overlay_frame(runtime, file, &mut pixels, seq, (w, h), (dw, dh), len)
+                    apply_overlay_frame(
+                        runtime,
+                        file,
+                        &mut mapping,
+                        OverlayFrameRequest {
+                            seq,
+                            size: (w, h),
+                            display: (dw, dh),
+                            offset,
+                            len,
+                        },
+                    )
                 } else {
                     json!({
                         "seq": seq,
@@ -357,34 +373,62 @@ fn serve_helper_control(
     Ok(())
 }
 
-fn apply_overlay_frame(
-    runtime: &mut LibMpvRuntime,
-    overlay_file: &mut File,
-    pixels: &mut Vec<u8>,
+#[derive(Clone, Copy)]
+struct OverlayFrameRequest {
     seq: u64,
     size: (u16, u16),
     display: (u16, u16),
+    offset: usize,
     len: usize,
+}
+
+fn apply_overlay_frame(
+    runtime: &mut LibMpvRuntime,
+    overlay_file: &File,
+    mapping: &mut Option<OverlayMmap>,
+    req: OverlayFrameRequest,
 ) -> serde_json::Value {
+    let OverlayFrameRequest {
+        seq,
+        size,
+        display,
+        offset,
+        len,
+    } = req;
     let expected = usize::from(size.0) * usize::from(size.1) * 4;
-    if len == 0 || len != expected || len > MAX_OVERLAY_BYTES {
+    let Some(required) = offset.checked_add(len) else {
+        return json!({
+            "seq": seq,
+            "ok": false,
+            "error": "invalid overlay offset or buffer length",
+        });
+    };
+    if len == 0 || len != expected || len > MAX_OVERLAY_BYTES || required > MAX_OVERLAY_BYTES * 2 {
         return json!({
             "seq": seq,
             "ok": false,
             "error": "invalid overlay dimensions or buffer length",
         });
     }
-    pixels.resize(len, 0);
-    if let Err(error) = overlay_file
-        .seek(SeekFrom::Start(0))
-        .and_then(|_| overlay_file.read_exact(pixels))
-    {
+    if mapping.as_ref().is_none_or(|m| m.len() < required) {
+        match OverlayMmap::map_ro(overlay_file, required) {
+            Ok(next) => *mapping = Some(next),
+            Err(error) => {
+                return json!({
+                    "seq": seq,
+                    "ok": false,
+                    "error": format!("overlay mmap failed: {error}"),
+                });
+            }
+        }
+    }
+    let Some(pixels) = mapping.as_ref().and_then(|m| m.as_slice(offset, len)) else {
         return json!({
             "seq": seq,
             "ok": false,
-            "error": format!("overlay read failed: {error}"),
+            "error": "overlay mapping slice out of bounds",
         });
-    }
+    };
     match runtime.submit_overlay_pixels(pixels, size.0, size.1, display) {
         Ok(()) => json!({ "seq": seq, "ok": true }),
         Err(error) => json!({ "seq": seq, "ok": false, "error": error }),
@@ -405,15 +449,11 @@ struct HelperSpawnSpec<'a> {
 pub(crate) struct HelperRuntime {
     child: Child,
     stdin: Option<ChildStdin>,
-    stream: UnixStream,
-    reader: BufReader<UnixStream>,
-    overlay_file: Option<File>,
+    quit_stream: UnixStream,
+    transport: Option<Arc<Mutex<HelperOverlayTransport>>>,
     overlay_path: Option<PathBuf>,
     control_path: PathBuf,
-    next_overlay_seq: u64,
-    in_flight_seq: Option<u64>,
-    pending_reply: String,
-    pub(crate) ui_exposes_video: bool,
+    ui_exposes_video: Arc<AtomicBool>,
 }
 
 impl HelperRuntime {
@@ -563,19 +603,24 @@ impl HelperRuntime {
 
         match accept_helper(&listener, &mut child) {
             Ok(stream) => {
-                let reader = BufReader::new(stream.try_clone()?);
+                let ui_exposes_video = Arc::new(AtomicBool::new(false));
+                let quit_stream = stream.try_clone()?;
+                let transport = match overlay_file {
+                    Some(file) => Some(Arc::new(Mutex::new(HelperOverlayTransport::new(
+                        stream,
+                        file,
+                        Arc::clone(&ui_exposes_video),
+                    )?))),
+                    None => None,
+                };
                 Ok(Self {
                     child,
                     stdin,
-                    stream,
-                    reader,
-                    overlay_file,
+                    quit_stream,
+                    transport,
                     overlay_path,
                     control_path,
-                    next_overlay_seq: 1,
-                    in_flight_seq: None,
-                    pending_reply: String::new(),
-                    ui_exposes_video: false,
+                    ui_exposes_video,
                 })
             }
             Err(error) => {
@@ -596,75 +641,12 @@ impl HelperRuntime {
         self.child.try_wait().map(|status| status.is_none())
     }
 
-    fn read_reply_value(
-        &mut self,
-        timeout: Option<Duration>,
-    ) -> io::Result<Option<serde_json::Value>> {
-        self.reader.get_ref().set_read_timeout(timeout)?;
-        let raw = match read_control_json_line(&mut self.reader, &mut self.pending_reply) {
-            Ok(Some(line)) => line,
-            Ok(None) => return Ok(None),
-            Err(error) => return Err(error),
-        };
-        let value = serde_json::from_str::<serde_json::Value>(raw.trim())
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        Ok(Some(value))
+    pub(crate) fn ui_exposes_video(&self) -> bool {
+        self.ui_exposes_video.load(Ordering::Acquire)
     }
 
-    fn drain_pending_overlay(&mut self) -> Result<(), String> {
-        let Some(expected) = self.in_flight_seq else {
-            return Ok(());
-        };
-        loop {
-            match self.read_reply_value(Some(Duration::from_millis(5))) {
-                Ok(Some(val)) => {
-                    let seq = val.get("seq").and_then(serde_json::Value::as_u64);
-                    if seq.is_some_and(|seen| seen >= expected) || seq.is_none() {
-                        self.in_flight_seq = None;
-                        return Ok(());
-                    }
-                }
-                Ok(None) => return Err("previous overlay reply still pending".to_string()),
-                Err(error) => return Err(error.to_string()),
-            }
-        }
-    }
-
-    fn await_overlay_reply(
-        &mut self,
-        seq: u64,
-        frame: NativeOverlayFrame,
-    ) -> Result<NativeOverlayFrame, HelperOverlayError> {
-        let deadline = Instant::now() + HELPER_OVERLAY_TIMEOUT;
-        loop {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                return Err(HelperOverlayError::TimedOut(frame));
-            }
-            match self.read_reply_value(Some(remaining)) {
-                Ok(None) => return Err(HelperOverlayError::TimedOut(frame)),
-                Ok(Some(val)) => {
-                    let reply_seq = val.get("seq").and_then(serde_json::Value::as_u64);
-                    if reply_seq.is_some_and(|seen| seen < seq) {
-                        continue;
-                    }
-                    self.in_flight_seq = None;
-                    if val.get("ok").and_then(serde_json::Value::as_bool) == Some(true) {
-                        self.ui_exposes_video = frame.exposes_video();
-                        return Ok(frame);
-                    }
-                    let message = val
-                        .get("error")
-                        .and_then(serde_json::Value::as_str)
-                        .unwrap_or("native UI composition failed")
-                        .to_string();
-                    return Err(HelperOverlayError::Composition(message));
-                }
-                Err(error) => {
-                    return Err(self.classify_io_error(frame, &error));
-                }
-            }
-        }
+    pub(crate) fn overlay_transport(&self) -> Option<Arc<Mutex<HelperOverlayTransport>>> {
+        self.transport.as_ref().map(Arc::clone)
     }
 
     pub(crate) fn present_overlay(
@@ -672,53 +654,21 @@ impl HelperRuntime {
         frame: NativeOverlayFrame,
         display: (u16, u16),
     ) -> Result<NativeOverlayFrame, HelperOverlayError> {
-        frame.validate().map_err(HelperOverlayError::Composition)?;
-        if display.0 == 0 || display.1 == 0 {
-            return Err(HelperOverlayError::Composition(
-                "native overlay display dimensions are empty".to_string(),
-            ));
-        }
         if !self.is_alive().unwrap_or(false) {
             return Err(HelperOverlayError::HelperExited(
                 frame,
                 "player helper process exited".to_string(),
             ));
         }
-        if let Err(error) = self.drain_pending_overlay() {
-            if !self.is_alive().unwrap_or(false) {
-                return Err(HelperOverlayError::HelperExited(frame, error));
-            }
-            return Err(HelperOverlayError::TimedOut(frame));
-        }
-        let Some(overlay_file) = self.overlay_file.as_mut() else {
+        let Some(transport) = self.transport.as_ref().map(Arc::clone) else {
             return Err(HelperOverlayError::Composition(
                 "Wayland helper does not accept X11 pixel overlays".to_string(),
             ));
         };
-        if let Err(error) = overlay_file
-            .seek(SeekFrom::Start(0))
-            .and_then(|_| overlay_file.write_all(&frame.pixels))
-            .and_then(|()| overlay_file.flush())
-        {
-            return Err(HelperOverlayError::HelperExited(frame, error.to_string()));
-        }
-
-        let seq = self.next_overlay_seq;
-        self.next_overlay_seq = self.next_overlay_seq.wrapping_add(1).max(1);
-        let cmd = json!({
-            "cmd": "overlay",
-            "seq": seq,
-            "w": frame.width,
-            "h": frame.height,
-            "dw": display.0,
-            "dh": display.1,
-            "len": frame.pixels.len(),
-        });
-        if let Err(error) = writeln!(self.stream, "{cmd}").and_then(|()| self.stream.flush()) {
-            return Err(self.classify_io_error(frame, &error));
-        }
-        self.in_flight_seq = Some(seq);
-        self.await_overlay_reply(seq, frame)
+        let mut guard = transport.lock().unwrap_or_else(PoisonError::into_inner);
+        guard
+            .present_overlay(frame, display, || self.is_alive().unwrap_or(false))
+            .map(|(returned, _)| returned)
     }
 
     #[cfg(test)]
@@ -727,42 +677,27 @@ impl HelperRuntime {
         stream: UnixStream,
         overlay_file: File,
     ) -> io::Result<Self> {
-        let reader = BufReader::new(stream.try_clone()?);
+        let ui_exposes_video = Arc::new(AtomicBool::new(false));
+        let quit_stream = stream.try_clone()?;
+        let transport = Arc::new(Mutex::new(HelperOverlayTransport::new(
+            stream,
+            overlay_file,
+            Arc::clone(&ui_exposes_video),
+        )?));
         Ok(Self {
             child,
             stdin: None,
-            stream,
-            reader,
-            overlay_file: Some(overlay_file),
+            quit_stream,
+            transport: Some(transport),
             overlay_path: None,
             control_path: PathBuf::new(),
-            next_overlay_seq: 1,
-            in_flight_seq: None,
-            pending_reply: String::new(),
-            ui_exposes_video: false,
+            ui_exposes_video,
         })
     }
 
-    fn classify_io_error(
-        &mut self,
-        frame: NativeOverlayFrame,
-        error: &io::Error,
-    ) -> HelperOverlayError {
-        if !self.is_alive().unwrap_or(false) {
-            return HelperOverlayError::HelperExited(frame, error.to_string());
-        }
-        if matches!(
-            error.kind(),
-            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-        ) {
-            return HelperOverlayError::TimedOut(frame);
-        }
-        HelperOverlayError::HelperExited(frame, error.to_string())
-    }
-
     pub(crate) fn request_graceful_stop(&mut self) {
-        let _ = writeln!(self.stream, "{}", json!({ "cmd": "quit" }));
-        let _ = self.stream.flush();
+        let _ = self.quit_stream.write_all(b"{\"cmd\":\"quit\"}\n");
+        let _ = self.quit_stream.flush();
         self.stdin.take();
     }
 
@@ -796,13 +731,22 @@ fn accept_helper(listener: &UnixListener, child: &mut Child) -> io::Result<UnixS
                         "player helper exited during startup ({status})"
                     )));
                 }
-                if Instant::now() >= deadline {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
                     return Err(io::Error::new(
                         io::ErrorKind::TimedOut,
                         "player helper did not connect within 10 seconds",
                     ));
                 }
-                thread::sleep(Duration::from_millis(15));
+                let wait_ms =
+                    i32::try_from(remaining.min(Duration::from_millis(50)).as_millis().max(1))
+                        .unwrap_or(50);
+                let mut pfds = [super::wayland::PollFd {
+                    fd: listener.as_raw_fd(),
+                    events: POLLIN,
+                    revents: 0,
+                }];
+                let _ = super::wayland::wait_poll(&mut pfds, wait_ms);
             }
             Err(error) => return Err(error),
         }

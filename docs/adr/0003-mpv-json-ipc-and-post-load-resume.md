@@ -1,7 +1,7 @@
 # 0003. Every mpv runtime is driven over one JSON IPC path and resumes after `file-loaded`
 
 Status: Accepted (2026-11-22). Decided in `6262c7af` (resume and IPC writer,
-2026-06-12) and `3b0e5286` (one path for every runtime, 2026-09-23).
+2026-06-12) and `3b0e5286` (one path for every runtime, 2026-09-23). Pipelined single-writer batching extended by [0026](0026-playback-overlay-mmap-async-outbox-and-ipc-batching.md).
 
 ## Context
 

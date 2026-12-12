@@ -313,14 +313,14 @@ proptest! {
 }
 
 #[derive(Debug, Clone)]
-struct RecordedHttp {
+pub(super) struct RecordedHttp {
     method: String,
-    path: String,
+    pub(super) path: String,
     token: Option<String>,
     body: Value,
 }
 
-struct StubJellyfin {
+pub(super) struct StubJellyfin {
     port: u16,
     requests: Arc<Mutex<Vec<RecordedHttp>>>,
     stop: Arc<std::sync::atomic::AtomicBool>,
@@ -328,7 +328,7 @@ struct StubJellyfin {
 }
 
 impl StubJellyfin {
-    fn start_on_port(port: u16, status: u16) -> Self {
+    pub(super) fn start_on_port(port: u16, status: u16) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", port)).expect("bind");
         listener.set_nonblocking(true).expect("nonblocking");
         let port = listener.local_addr().expect("addr").port();
@@ -367,11 +367,11 @@ impl StubJellyfin {
         }
     }
 
-    fn base_url(&self) -> String {
+    pub(super) fn base_url(&self) -> String {
         format!("http://127.0.0.1:{}", self.port)
     }
 
-    fn received(&self) -> Vec<RecordedHttp> {
+    pub(super) fn received(&self) -> Vec<RecordedHttp> {
         self.requests.lock().expect("lock").clone()
     }
 }
@@ -456,7 +456,13 @@ fn free_closed_port() -> u16 {
         .port()
 }
 
-fn save_creds(library: &Library, server_url: &str, server_id: &str, user_id: &str, token: &str) {
+pub(super) fn save_creds(
+    library: &Library,
+    server_url: &str,
+    server_id: &str,
+    user_id: &str,
+    token: &str,
+) {
     library
         .save_credentials(&StoredCredentials {
             server_url: Some(server_url.to_string()),

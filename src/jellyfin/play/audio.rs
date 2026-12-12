@@ -1,4 +1,5 @@
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::app::services::Services;
 use crate::playback::{
@@ -62,12 +63,16 @@ fn audio_track(item: &BaseItemDto) -> Option<AudioTrack> {
     })
 }
 
-pub fn audio_tracks(
+fn audio_tracks_with_positions(
     client: &JellyfinClient,
     user_id: &str,
     item: &BaseItemDto,
+    positions: &mut HashMap<String, i64>,
 ) -> Result<Vec<AudioTrack>, ApiError> {
     if let Some(track) = audio_track(item) {
+        if let Some(user_data) = &item.user_data {
+            positions.insert(item.id.clone(), user_data.playback_position_ticks);
+        }
         return Ok(vec![track]);
     }
     if !item.is_folder {
@@ -88,7 +93,21 @@ pub fn audio_tracks(
             child.id.clone(),
         )
     });
+    for child in &children {
+        if let Some(user_data) = &child.user_data {
+            positions.insert(child.id.clone(), user_data.playback_position_ticks);
+        }
+    }
     Ok(children.iter().filter_map(audio_track).collect())
+}
+
+pub fn audio_tracks(
+    client: &JellyfinClient,
+    user_id: &str,
+    item: &BaseItemDto,
+) -> Result<Vec<AudioTrack>, ApiError> {
+    let mut ignored = HashMap::new();
+    audio_tracks_with_positions(client, user_id, item, &mut ignored)
 }
 
 pub fn start_queue(
@@ -100,7 +119,7 @@ pub fn start_queue(
     if crate::players::configured_player_path(&settings).is_none() {
         return Err(StartError::NoPlayer);
     }
-    let playback = services.playback().ok_or(StartError::NotReady)?;
+    let _ = services.playback().ok_or(StartError::NotReady)?;
     let item = services
         .session
         .fetch_current(scope, |client, user_id| {
@@ -108,10 +127,25 @@ pub fn start_queue(
         })
         .map_err(opened)?
         .ok_or(StartError::Api(ApiError::Status { status: 404 }))?;
+    start_queue_with_item(services, scope, ask, &item)
+}
+
+pub fn start_queue_with_item(
+    services: &Arc<Services>,
+    scope: &SessionScope,
+    ask: &QueueAsk,
+    item: &BaseItemDto,
+) -> Result<String, StartError> {
+    let settings = services.preferences.snapshot();
+    if crate::players::configured_player_path(&settings).is_none() {
+        return Err(StartError::NoPlayer);
+    }
+    let playback = services.playback().ok_or(StartError::NotReady)?;
+    let mut initial_positions = HashMap::new();
     let mut tracks = services
         .session
         .fetch_current(scope, |client, user_id| {
-            audio_tracks(client, user_id, &item)
+            audio_tracks_with_positions(client, user_id, item, &mut initial_positions)
         })
         .map_err(opened)?;
     if tracks.is_empty() {
@@ -155,6 +189,7 @@ pub fn start_queue(
         plan,
         Arc::new(JellyfinAudioSource {
             owner: AccountOwner::new(services, scope),
+            initial_positions: Mutex::new(initial_positions),
         }),
     );
     Ok(first)
@@ -204,6 +239,7 @@ pub fn start_item_queue(
         return Ok(None);
     }
     let mut tracks = Vec::new();
+    let mut initial_positions = HashMap::new();
     let mut start_entry = 0;
     for (index, id) in item_ids.iter().enumerate() {
         let entry = item(id).ok_or(StartError::Api(ApiError::Status { status: 404 }))?;
@@ -219,7 +255,7 @@ pub fn start_item_queue(
             services
                 .session
                 .fetch_current(scope, |client, user_id| {
-                    audio_tracks(client, user_id, entry)
+                    audio_tracks_with_positions(client, user_id, entry, &mut initial_positions)
                 })
                 .map_err(opened)?,
         );
@@ -245,6 +281,7 @@ pub fn start_item_queue(
         plan,
         Arc::new(JellyfinAudioSource {
             owner: AccountOwner::new(services, scope),
+            initial_positions: Mutex::new(initial_positions),
         }),
     );
     Ok(Some(first))
@@ -278,6 +315,7 @@ fn shuffle<T>(items: &mut [T]) {
 
 struct JellyfinAudioSource {
     owner: AccountOwner,
+    initial_positions: Mutex<HashMap<String, i64>>,
 }
 
 impl JellyfinAudioSource {
@@ -294,14 +332,22 @@ impl JellyfinAudioSource {
             (AudioKind::Music, _) | (AudioKind::Audiobook, AudioStart::Beginning) => 0,
             (AudioKind::Audiobook, AudioStart::At(ticks)) => ticks.max(0),
             (AudioKind::Audiobook, AudioStart::Default) => {
-                let position = services
-                    .session
-                    .fetch_current(&self.owner.scope, |client, user_id| {
-                        items::fetch_item(client, user_id, track.item_id())
-                    })
-                    .map_err(opened)?
-                    .and_then(|item| item.user_data)
-                    .map_or(0, |data| data.playback_position_ticks);
+                let cached_position = self
+                    .initial_positions
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(track.item_id());
+                let position = match cached_position {
+                    Some(ticks) => ticks,
+                    None => services
+                        .session
+                        .fetch_current(&self.owner.scope, |client, user_id| {
+                            items::fetch_item(client, user_id, track.item_id())
+                        })
+                        .map_err(opened)?
+                        .and_then(|item| item.user_data)
+                        .map_or(0, |data| data.playback_position_ticks),
+                };
                 let options = PlayOptions {
                     resume: true,
                     viewing: services.accounts.viewing(self.owner.scope.account()),

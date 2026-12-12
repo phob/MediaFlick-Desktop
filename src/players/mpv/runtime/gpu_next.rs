@@ -1,6 +1,5 @@
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::io;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use libloading::Library;
@@ -50,13 +49,17 @@ impl Compositor {
             error: load_symbol(library, b"mpv_error_string\0")?,
         };
         let deadline = Instant::now() + Duration::from_secs(10);
+        let mut backoff = Duration::from_millis(1);
         while compositor.property(handle, c"current-vo") != "gpu-next" {
-            if Instant::now() >= deadline {
+            if !crate::players::mpv::sleep_backoff_until(
+                deadline,
+                &mut backoff,
+                Duration::from_millis(10),
+            ) {
                 return Err(io::Error::other(
                     "libmpv could not initialize gpu-next on X11",
                 ));
             }
-            thread::sleep(Duration::from_millis(10));
         }
         tracing::info!(target: "mpv.render", context = compositor.property(handle, c"current-gpu-context"), "initialized gpu-next video and browser compositor");
         Ok(compositor)

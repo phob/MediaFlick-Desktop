@@ -1,12 +1,54 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+use serde_json::json;
 
 use crate::app::logger;
 use crate::playback::{PlayerChapter, StopReason, seconds_to_ticks, ticks_to_milliseconds};
+use crate::players::mpv::commands::next_request_id;
 
 use super::{
-    ActivePlayback, BackendEvent, ControllerState, NEXT_PLAYBACK_HANDOFF_TIMEOUT, PlaybackIdentity,
-    PlaybackPhase, PlayerSnapshot,
+    ActivePlayback, BackendEvent, ChapterMarkers, ControllerState, NEXT_PLAYBACK_HANDOFF_TIMEOUT,
+    PlaybackIdentity, PlaybackPhase, PlayerSnapshot,
 };
+
+const DIAGNOSTICS_POLL_PROPERTIES: &[&str] = &[
+    "estimated-vf-fps",
+    "frame-drop-count",
+    "decoder-frame-drop-count",
+    "mistimed-frame-count",
+    "vsync-jitter",
+    "avsync",
+];
+const DIAGNOSTICS_POLL_INTERVAL: Duration = Duration::from_secs(2);
+const HOUSEKEEPING_INTERVAL: Duration = Duration::from_millis(50);
+
+impl ChapterMarkers {
+    pub(super) fn refresh_parsed(&mut self) {
+        self.parsed = self
+            .last_sent
+            .as_deref()
+            .or(self.original.as_deref())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|chapter| {
+                let start_ms = chapter.get("time")?.as_f64()? * 1000.0;
+                let title = chapter
+                    .get("title")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("Chapter")
+                    .trim();
+                Some(PlayerChapter {
+                    title: if title.is_empty() {
+                        "Chapter".to_string()
+                    } else {
+                        title.to_string()
+                    },
+                    start_ms,
+                })
+            })
+            .collect();
+    }
+}
 
 impl ControllerState {
     fn should_suppress_stop_during_next_playback_handoff(&mut self) -> bool {
@@ -92,29 +134,102 @@ impl ControllerState {
     }
 
     fn playback_chapters(&self) -> Vec<PlayerChapter> {
-        self.chapter_markers
-            .last_sent
-            .as_deref()
-            .or(self.chapter_markers.original.as_deref())
-            .unwrap_or_default()
+        self.chapter_markers.parsed.clone()
+    }
+
+    pub(super) fn next_loop_timeout(&self) -> Duration {
+        let now = Instant::now();
+        let active = self.mpv_playback_active || !self.phase.is_idle();
+        let mut timeout = if active {
+            #[cfg(target_os = "linux")]
+            {
+                if self.host_window.is_some() {
+                    HOUSEKEEPING_INTERVAL
+                } else {
+                    Duration::from_millis(200)
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                Duration::from_millis(200)
+            }
+        } else {
+            Duration::from_millis(200)
+        };
+        for deadline in [
+            self.startup_seek.map(|seek| seek.due_at),
+            self.chapter_markers.next_attempt_at,
+            self.pending_raise_pulse_reset_at,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            timeout = timeout.min(deadline.saturating_duration_since(now));
+        }
+        timeout
+    }
+
+    pub(super) fn run_housekeeping(&mut self, from_mpv_event: bool) {
+        self.maybe_send_startup_seek();
+        #[cfg(target_os = "linux")]
+        self.maybe_finish_library_fullscreen();
+        self.maybe_apply_chapter_markers();
+        self.maybe_update_auto_skip_countdown();
+        self.maybe_report_progress();
+        if !from_mpv_event || self.last_housekeeping_at.elapsed() >= HOUSEKEEPING_INTERVAL {
+            self.last_housekeeping_at = Instant::now();
+            #[cfg(target_os = "linux")]
+            self.poll_host_window_events();
+            self.poll_runtime();
+            self.maybe_poll_mpv_session();
+            self.maybe_finish_mpv_raise();
+            self.maybe_poll_diagnostics();
+            self.prune_recent_loads();
+        }
+    }
+
+    fn maybe_poll_diagnostics(&mut self) {
+        if !self.mpv_playback_active
+            || self.phase.pending().is_some()
+            || self.startup_seek.is_some()
+            || self.playing_audio()
+            || self.ipc.worker.is_none()
+        {
+            return;
+        }
+        if self
+            .last_diagnostics_poll
+            .is_some_and(|last| last.elapsed() < DIAGNOSTICS_POLL_INTERVAL)
+        {
+            return;
+        }
+        self.last_diagnostics_poll = Some(Instant::now());
+        let commands: Vec<serde_json::Value> = DIAGNOSTICS_POLL_PROPERTIES
             .iter()
-            .filter_map(|chapter| {
-                let start_ms = chapter.get("time")?.as_f64()? * 1000.0;
-                let title = chapter
-                    .get("title")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or("Chapter")
-                    .trim();
-                Some(PlayerChapter {
-                    title: if title.is_empty() {
-                        "Chapter".to_string()
-                    } else {
-                        title.to_string()
-                    },
-                    start_ms,
+            .map(|property| {
+                json!({
+                    "command": ["get_property", property],
+                    "request_id": next_request_id(),
                 })
             })
-            .collect()
+            .collect();
+        let Ok(replies) = self.send_mpv_batch(commands) else {
+            return;
+        };
+        let mut updated = false;
+        for (property, reply) in DIAGNOSTICS_POLL_PROPERTIES.iter().zip(replies) {
+            if let Ok(value) = reply
+                && self
+                    .update_diagnostics_property(Some(property), Some(&value))
+                    .is_some()
+            {
+                updated = true;
+            }
+        }
+        if updated {
+            self.last_diagnostics_publish = Some(Instant::now());
+            self.publish_snapshot();
+        }
     }
 
     pub(super) fn current_identity(&self) -> Option<&PlaybackIdentity> {
@@ -143,7 +258,7 @@ impl ControllerState {
     pub(super) fn prepare_pending_playback_state(&mut self) {
         #[cfg(target_os = "linux")]
         {
-            self.fullscreen_gate.pending = false;
+            self.set_fullscreen_gate_pending(false);
             self.fullscreen_gate.video_ready = false;
             self.fullscreen_gate.waiting_seek_event = false;
         }
@@ -166,57 +281,107 @@ impl ControllerState {
         self.playback_diagnostics.current_vo = current_vo;
         self.playback_diagnostics.gpu_context = gpu_context;
         self.last_diagnostics_publish = None;
+        self.last_diagnostics_poll = None;
+        self.last_position_publish = None;
+        self.last_published_position_ticks = self.last_state.position_ticks;
         self.last_position_log_bucket = None;
     }
 
-    pub(super) fn apply_subtitle_appearance(&self) {
-        if self.runtime_kind == crate::players::mpv::runtime::MpvRuntimeKind::Library {
-            let appearance = self.subtitle_appearance;
-            for (property, value) in [
-                (
-                    "sub-scale",
-                    serde_json::json!(f64::from(appearance.size) / 100.0),
-                ),
-                ("sub-border-size", serde_json::json!(appearance.outline)),
-                (
-                    "sub-back-color",
-                    serde_json::json!(format!(
-                        "#{}000000",
-                        format_args!("{:02X}", u16::from(appearance.background) * 255 / 100)
-                    )),
-                ),
-                (
-                    "sub-border-style",
-                    serde_json::json!(if appearance.background > 0 {
-                        "background-box"
-                    } else {
-                        "outline-and-shadow"
-                    }),
-                ),
-                ("sub-pos", serde_json::json!(appearance.position)),
-            ] {
-                if let Err(error) = self.send_mpv_command(
-                    serde_json::json!({"command": ["set_property", property, value]}),
-                ) {
-                    tracing::warn!(target: "playback", ?error, property, "could not apply subtitle appearance");
-                }
-            }
+    pub(super) fn subtitle_appearance_commands(&self) -> Vec<serde_json::Value> {
+        if self.runtime_kind != crate::players::mpv::runtime::MpvRuntimeKind::Library {
+            return Vec::new();
         }
+        let appearance = self.subtitle_appearance;
+        [
+            ("sub-scale", json!(f64::from(appearance.size) / 100.0)),
+            ("sub-border-size", json!(appearance.outline)),
+            (
+                "sub-back-color",
+                json!(format!(
+                    "#{}000000",
+                    format_args!("{:02X}", u16::from(appearance.background) * 255 / 100)
+                )),
+            ),
+            (
+                "sub-border-style",
+                json!(if appearance.background > 0 {
+                    "background-box"
+                } else {
+                    "outline-and-shadow"
+                }),
+            ),
+            ("sub-pos", json!(appearance.position)),
+        ]
+        .into_iter()
+        .map(|(property, value)| {
+            json!({
+                "command": ["set_property", property, value],
+                "request_id": next_request_id(),
+            })
+        })
+        .collect()
     }
 
-    pub(super) fn apply_audio_passthrough(&self) {
+    pub(super) fn audio_passthrough_command(&self) -> Option<serde_json::Value> {
         if self.runtime_kind != crate::players::mpv::runtime::MpvRuntimeKind::Library {
-            return;
+            return None;
         }
         let codecs = if self.audio_passthrough {
             "ac3,eac3,dts,dts-hd,truehd"
         } else {
             ""
         };
-        if let Err(error) = self.send_mpv_command(
-            serde_json::json!({"command": ["set_property", "audio-spdif", codecs]}),
-        ) {
+        Some(json!({
+            "command": ["set_property", "audio-spdif", codecs],
+            "request_id": next_request_id(),
+        }))
+    }
+
+    pub(super) fn apply_subtitle_appearance(&self) {
+        let commands = self.subtitle_appearance_commands();
+        if commands.is_empty() {
+            return;
+        }
+        match self.send_mpv_batch(commands) {
+            Ok(results) => {
+                for result in results {
+                    if let Err(error) = result {
+                        tracing::warn!(target: "playback", ?error, "could not apply subtitle appearance");
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(target: "playback", ?error, "could not apply subtitle appearance");
+            }
+        }
+    }
+
+    pub(super) fn apply_audio_passthrough(&self) {
+        let Some(command) = self.audio_passthrough_command() else {
+            return;
+        };
+        if let Err(error) = self.send_mpv_command(command) {
             tracing::warn!(target: "playback", ?error, "could not apply audio-spdif passthrough setting");
+        }
+    }
+
+    pub(super) fn apply_post_connect_setup(&self) {
+        let mut commands = self.input_binding_commands();
+        commands.extend(self.subtitle_appearance_commands());
+        if let Some(passthrough) = self.audio_passthrough_command() {
+            commands.push(passthrough);
+        }
+        match self.send_mpv_batch(commands) {
+            Ok(results) => {
+                for result in results {
+                    if let Err(error) = result {
+                        tracing::warn!(target: "mpv.ipc", "post-connect mpv setup command rejected: {error}");
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(target: "mpv.ipc", "failed to apply post-connect mpv setup batch: {error}");
+            }
         }
     }
 
@@ -240,6 +405,9 @@ impl ControllerState {
             .unwrap_or_default();
         self.last_state.duration_ticks = None;
         self.last_state.eof_reached = false;
+        self.last_position_publish = None;
+        self.last_published_position_ticks = self.last_state.position_ticks;
+        self.last_diagnostics_poll = Some(Instant::now());
         self.last_position_log_bucket = None;
         self.playback_restarted = false;
         self.seek_started_at_ticks = None;
