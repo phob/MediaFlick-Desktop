@@ -1,4 +1,3 @@
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::thread::JoinHandle;
 
@@ -38,6 +37,45 @@ impl Drop for WorkerActiveGuard<'_> {
     }
 }
 
+pub(super) fn drain_stranded_pending_writes(outbox: &PlaystateOutbox) {
+    let mut any_persisted = false;
+    let mut drained_any = false;
+    loop {
+        let next = {
+            let mut state = outbox.lock_state();
+            if state.writer_active {
+                None
+            } else {
+                state.pending_writes.pop_front()
+            }
+        };
+        let Some(write) = next else {
+            break;
+        };
+        drained_any = true;
+        let persisted = outbox
+            .session
+            .commit_playstate(
+                &write.scope,
+                || (),
+                |permit| Ok(outbox.persist_kind(permit, write.kind, &write.entry, None)),
+            )
+            .is_ok_and(|ok| ok);
+        any_persisted |= persisted;
+        let mut state = outbox.lock_state();
+        state.persisted_seq = state.persisted_seq.max(write.seq);
+        if state.pending_writes.is_empty() && state.in_flight_write.is_none() {
+            state.persisted_seq = state.queued_seq;
+        }
+    }
+    if drained_any {
+        outbox.writer_cvar.notify_all();
+    }
+    if any_persisted {
+        outbox.bump_and_notify();
+    }
+}
+
 pub(super) fn run_writer(
     state_lock: &Mutex<OutboxState>,
     writer_cvar: &Condvar,
@@ -50,14 +88,15 @@ pub(super) fn run_writer(
             let mut state = state_lock.lock().unwrap_or_else(PoisonError::into_inner);
             loop {
                 if let Some(write) = state.pending_writes.pop_front() {
-                    let claimed = Arc::new(AtomicBool::new(false));
+                    let start_committed =
+                        (write.kind == OutboxKind::Start).then(|| Arc::new(Mutex::new(false)));
                     state.in_flight_write = Some(InFlightWrite {
                         account: write.scope.account().clone(),
                         kind: write.kind,
                         entry: write.entry.clone(),
-                        claimed: Arc::clone(&claimed),
+                        start_committed: start_committed.clone(),
                     });
-                    break Some((write, claimed));
+                    break Some((write, start_committed));
                 }
                 if state.writer_stopping || weak.strong_count() == 0 {
                     break None;
@@ -67,7 +106,7 @@ pub(super) fn run_writer(
                     .unwrap_or_else(PoisonError::into_inner);
             }
         };
-        let Some((write, claimed)) = next else {
+        let Some((write, start_committed)) = next else {
             return;
         };
         let persisted = weak.upgrade().is_some_and(|outbox| {
@@ -77,7 +116,12 @@ pub(super) fn run_writer(
                     &write.scope,
                     || (),
                     |permit| {
-                        Ok(outbox.persist_async_write(permit, write.kind, &write.entry, &claimed))
+                        Ok(outbox.persist_async_write(
+                            permit,
+                            write.kind,
+                            &write.entry,
+                            start_committed.as_deref(),
+                        ))
                     },
                 )
                 .is_ok_and(|ok| ok)
@@ -318,7 +362,7 @@ pub(super) fn admit_session(
     !has_stopped_session(state, account, &entry.item_id, &entry.play_session_id)
 }
 
-fn has_stopped_session(
+pub(super) fn has_stopped_session(
     state: &OutboxState,
     account: &AccountKey,
     item_id: &str,
@@ -328,6 +372,17 @@ fn has_stopped_session(
         .stopped_sessions
         .iter()
         .any(|(acc, item, ps)| acc == account && item == item_id && ps == play_session_id)
+}
+
+pub(super) fn remove_stopped_session(
+    state: &mut OutboxState,
+    account: &AccountKey,
+    item_id: &str,
+    play_session_id: &str,
+) {
+    state
+        .stopped_sessions
+        .retain(|(acc, item, ps)| !(acc == account && item == item_id && ps == play_session_id));
 }
 
 fn record_stopped_session(

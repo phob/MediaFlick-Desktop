@@ -1,18 +1,18 @@
 use std::io::Write;
 use std::net::TcpListener;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use rusqlite::params;
 
-use super::PlaystateOutbox;
 use super::tests::{SECRET_TOKEN, StubJellyfin, TempDbDir, entry, row_count, save_creds};
+use super::{InFlightWrite, OutboxKind, PendingWrite, PlaystateOutbox};
 use crate::app::services::ShellBridge;
 use crate::jellyfin::playback_reporter::playstate_test_lock;
-use crate::jellyfin::session::{Session, SessionScope};
+use crate::jellyfin::session::{PlaystatePermit, Session, SessionScope};
 use crate::library::Library;
 use crate::preferences::AccountKey;
 
@@ -341,7 +341,19 @@ fn enqueue_stopped_scoped_does_not_return_true_when_account_switch_discards_row(
             &entry("item-stop", "ps-stop", "DirectPlay", 95_000, false),
         )
     });
-    thread::sleep(Duration::from_millis(60));
+    let admit_deadline = Instant::now() + Duration::from_secs(2);
+    while !outbox
+        .lock_state()
+        .stopped_sessions
+        .iter()
+        .any(|(acc, item, ps)| acc == &fx.account && item == "item-stop" && ps == "ps-stop")
+    {
+        assert!(
+            Instant::now() < admit_deadline,
+            "Stopped was not admitted into stopped_sessions"
+        );
+        thread::yield_now();
+    }
 
     let session_bg = Arc::clone(&fx.session);
     let switch_thread = thread::spawn(move || {
@@ -352,7 +364,14 @@ fn enqueue_stopped_scoped_does_not_return_true_when_account_switch_discards_row(
     auth_sent_rx
         .recv_timeout(Duration::from_secs(5))
         .expect("auth B HTTP finished");
-    thread::sleep(Duration::from_millis(80));
+    let switch_deadline = Instant::now() + Duration::from_secs(2);
+    while !fx.session.is_credential_commit_waiting() {
+        assert!(
+            Instant::now() < switch_deadline,
+            "account B login did not reach commit_credentials operation_gate"
+        );
+        thread::yield_now();
+    }
 
     let _ = release_tx.send(());
     blocker.join().expect("blocker");
@@ -374,12 +393,221 @@ fn enqueue_stopped_scoped_does_not_return_true_when_account_switch_discards_row(
         .expect("stopped row count");
     outbox.shutdown();
 
-    if accepted {
-        assert_eq!(
-            stopped_rows_a, 1,
-            "enqueue_stopped_scoped returned true even though account switch discarded the Stopped row"
-        );
+    assert!(
+        accepted,
+        "enqueue_stopped_scoped must accept Account A's active Stopped report"
+    );
+    assert_eq!(
+        stopped_rows_a, 1,
+        "enqueue_stopped_scoped returned true even though account switch discarded the Stopped row"
+    );
+}
+
+fn stored_kinds_for_item(library: &Library, account: &AccountKey, item_id: &str) -> Vec<String> {
+    library
+        .with_connection(|con| {
+            let mut stmt = con.prepare(
+                "SELECT kind FROM playstate_outbox
+                 WHERE server_id = ?1 AND user_id = ?2 AND item_id = ?3
+                 ORDER BY id ASC",
+            )?;
+            let rows = stmt.query_map(
+                params![account.server_id(), account.user_id(), item_id],
+                |r| r.get(0),
+            )?;
+            rows.collect()
+        })
+        .expect("query kinds")
+}
+
+#[test]
+fn sqlite_rollback_during_stopped_does_not_drop_in_flight_start() {
+    let _guard = playstate_test_lock();
+    let fx = open_scoped_fixture("stopped-rollback-start", 503, "srv-rb", "usr-rb");
+    let outbox = PlaystateOutbox::new_manual(fx.library.clone(), fx.session);
+    let permit = PlaystatePermit::for_test(fx.account.clone());
+    let start_entry = entry("item-rb", "ps-rb", "DirectPlay", 0, false);
+    let stopped_entry = entry("item-rb", "ps-rb", "DirectPlay", 45_000, false);
+
+    let start_committed = Arc::new(Mutex::new(false));
+    outbox.lock_state().in_flight_write = Some(InFlightWrite {
+        account: fx.account.clone(),
+        kind: OutboxKind::Start,
+        entry: start_entry.clone(),
+        start_committed: Some(Arc::clone(&start_committed)),
+    });
+
+    fx.library
+        .with_connection(|con| {
+            con.execute_batch(
+                "CREATE TRIGGER fail_stopped_once
+                 BEFORE INSERT ON playstate_outbox
+                 WHEN NEW.kind = 'stopped'
+                 BEGIN
+                     SELECT RAISE(ABORT, 'injected stopped failure');
+                 END;",
+            )
+        })
+        .expect("install abort trigger");
+
+    assert!(
+        !outbox.persist_stopped_atomic(&permit, &stopped_entry),
+        "injected SQLite abort trigger must fail Stopped commit"
+    );
+    assert_eq!(
+        row_count(&fx.library),
+        0,
+        "rolled-back Stopped transaction must leave zero rows in SQLite"
+    );
+
+    fx.library
+        .with_connection(|con| con.execute_batch("DROP TRIGGER fail_stopped_once;"))
+        .expect("drop abort trigger");
+
+    let start_persisted = outbox.persist_async_write(
+        &permit,
+        OutboxKind::Start,
+        &start_entry,
+        Some(start_committed.as_ref()),
+    );
+    assert!(
+        start_persisted,
+        "in-flight Start must still commit after Stopped SQLite transaction rolled back"
+    );
+    assert!(
+        outbox.persist_stopped_atomic(&permit, &stopped_entry),
+        "retried Stopped must succeed after transient SQLite failure clears"
+    );
+    assert_eq!(
+        stored_kinds_for_item(&fx.library, &fx.account, "item-rb"),
+        vec!["start".to_string(), "stopped".to_string()],
+        "both Start and Stopped must be durably present after rollback recovery"
+    );
+}
+
+#[test]
+fn sqlite_rollback_during_stopped_restores_queued_start() {
+    let _guard = playstate_test_lock();
+    let fx = open_scoped_fixture("stopped-rollback-queued", 503, "srv-rbq", "usr-rbq");
+    let outbox = PlaystateOutbox::new_manual(fx.library.clone(), fx.session);
+    let permit = PlaystatePermit::for_test(fx.account.clone());
+    let queued_start_entry = entry("item-rb-q", "ps-rb-q", "DirectPlay", 0, false);
+    let queued_stopped_entry = entry("item-rb-q", "ps-rb-q", "DirectPlay", 60_000, false);
+
+    outbox.lock_state().pending_writes.push_back(PendingWrite {
+        seq: 1,
+        scope: fx.scope,
+        kind: OutboxKind::Start,
+        entry: queued_start_entry,
+    });
+    fx.library
+        .with_connection(|con| {
+            con.execute_batch(
+                "CREATE TRIGGER fail_stopped_queued
+                 BEFORE INSERT ON playstate_outbox
+                 WHEN NEW.kind = 'stopped'
+                 BEGIN
+                     SELECT RAISE(ABORT, 'injected stopped failure');
+                 END;",
+            )
+        })
+        .expect("install abort trigger");
+
+    assert!(
+        !outbox.persist_stopped_atomic(&permit, &queued_stopped_entry),
+        "injected SQLite abort trigger must fail queued-Start Stopped commit"
+    );
+    assert_eq!(
+        outbox.lock_state().pending_writes.len(),
+        1,
+        "extracted queued Start must be restored to pending_writes on Stopped rollback"
+    );
+
+    fx.library
+        .with_connection(|con| con.execute_batch("DROP TRIGGER fail_stopped_queued;"))
+        .expect("drop abort trigger");
+    assert!(
+        outbox.persist_stopped_atomic(&permit, &queued_stopped_entry),
+        "retried Stopped must commit restored queued Start and Stopped together"
+    );
+    assert_eq!(
+        stored_kinds_for_item(&fx.library, &fx.account, "item-rb-q"),
+        vec!["start".to_string(), "stopped".to_string()],
+        "restored queued Start and retried Stopped must both commit"
+    );
+}
+
+#[test]
+fn stranded_pending_writes_drain_fifo_when_writer_exits_unexpectedly() {
+    let _guard = playstate_test_lock();
+    let fx = open_scoped_fixture("stranded-drain", 204, "srv-strand", "usr-strand");
+    let outbox = PlaystateOutbox::new_without_writer_thread(fx.library.clone(), fx.session);
+
+    {
+        let mut state = outbox.lock_state();
+        state.queued_seq = 2;
+        state.pending_writes.push_back(PendingWrite {
+            seq: 1,
+            scope: fx.scope.clone(),
+            kind: OutboxKind::Start,
+            entry: entry("item-s1", "ps-s1", "DirectPlay", 0, false),
+        });
+        state.pending_writes.push_back(PendingWrite {
+            seq: 2,
+            scope: fx.scope.clone(),
+            kind: OutboxKind::Progress,
+            entry: entry("item-s1", "ps-s1", "DirectPlay", 15_000, false),
+        });
     }
+
+    assert!(outbox.enqueue_progress_scoped(
+        &fx.scope,
+        &entry("item-s1", "ps-s1", "DirectPlay", 30_000, false),
+    ));
+
+    {
+        let mut state = outbox.lock_state();
+        state.queued_seq = state.queued_seq.saturating_add(1);
+        let seq = state.queued_seq;
+        state.pending_writes.push_back(PendingWrite {
+            seq,
+            scope: fx.scope.clone(),
+            kind: OutboxKind::Start,
+            entry: entry("item-s2", "ps-s2", "DirectPlay", 0, false),
+        });
+    }
+
+    assert!(
+        outbox.flush_active(Duration::from_secs(3)),
+        "flush_active must drain stranded pending_writes and deliver them when writer exited"
+    );
+    assert!(
+        outbox.lock_state().pending_writes.is_empty(),
+        "no pending_writes may remain stranded after flush_active"
+    );
+    assert_eq!(row_count(&fx.library), 0);
+
+    let paths: Vec<String> = fx.stub.received().into_iter().map(|r| r.path).collect();
+    assert_eq!(
+        paths.first().map(String::as_str),
+        Some("/Sessions/Playing"),
+        "stranded Start must be delivered before Progress in FIFO order: {paths:?}"
+    );
+    assert!(
+        paths
+            .iter()
+            .filter(|p| p.as_str() == "/Sessions/Playing")
+            .count()
+            == 2,
+        "both stranded Start entries must be delivered: {paths:?}"
+    );
+    assert!(
+        paths
+            .iter()
+            .any(|p| p.as_str() == "/Sessions/Playing/Progress"),
+        "Progress entry must also be delivered: {paths:?}"
+    );
+    outbox.shutdown();
 }
 
 #[test]
