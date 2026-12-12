@@ -86,6 +86,19 @@ pub(super) fn prepare_stopped_state(
     Some((already_stopped, removed_same_session, preceding))
 }
 
+pub(super) fn advance_persisted_seq(state: &mut OutboxState) {
+    if state.in_flight_write.is_some() {
+        return;
+    }
+    let watermark = state
+        .pending_writes
+        .iter()
+        .map(|pending| pending.seq)
+        .min()
+        .map_or(state.queued_seq, |min_seq| min_seq.saturating_sub(1));
+    state.persisted_seq = state.persisted_seq.max(watermark);
+}
+
 pub(super) fn finalize_stopped_state(
     state: &mut OutboxState,
     account: &AccountKey,
@@ -95,11 +108,10 @@ pub(super) fn finalize_stopped_state(
     mut removed_same_session: Vec<PendingWrite>,
 ) -> bool {
     if persisted {
-        let drained = state.pending_writes.is_empty() && state.in_flight_write.is_none();
-        if drained {
-            state.persisted_seq = state.queued_seq;
-        }
-        return drained;
+        let before = state.persisted_seq;
+        advance_persisted_seq(state);
+        return state.persisted_seq > before
+            || (state.pending_writes.is_empty() && state.in_flight_write.is_none());
     }
     if !was_already_stopped && !entry.play_session_id.is_empty() {
         remove_stopped_session(state, account, &entry.item_id, &entry.play_session_id);
@@ -169,11 +181,21 @@ pub(super) fn persist_stopped_tx(
     Ok(())
 }
 
-pub(super) fn drain_stranded_pending_writes(outbox: &PlaystateOutbox) {
-    let _drain_guard = outbox
+fn acquire_drain_lock(outbox: &PlaystateOutbox) -> std::sync::MutexGuard<'_, ()> {
+    #[cfg(test)]
+    match outbox.drain_lock.try_lock() {
+        Ok(guard) => return guard,
+        Err(std::sync::TryLockError::Poisoned(poisoned)) => return poisoned.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => outbox.notify_drain_lock_contended(),
+    }
+    outbox
         .drain_lock
         .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(super) fn drain_stranded_pending_writes(outbox: &PlaystateOutbox) {
+    let _drain_guard = acquire_drain_lock(outbox);
     loop {
         let next = {
             let mut state = outbox.lock_state();
@@ -217,10 +239,7 @@ pub(super) fn drain_stranded_pending_writes(outbox: &PlaystateOutbox) {
         {
             let mut state = outbox.lock_state();
             state.in_flight_write = None;
-            state.persisted_seq = state.persisted_seq.max(write.seq);
-            if state.pending_writes.is_empty() {
-                state.persisted_seq = state.queued_seq;
-            }
+            advance_persisted_seq(&mut state);
             if persisted {
                 state.wake_seq = state.wake_seq.saturating_add(1);
             }
@@ -230,7 +249,6 @@ pub(super) fn drain_stranded_pending_writes(outbox: &PlaystateOutbox) {
             outbox.cvar.notify_all();
         }
     }
-    drop(_drain_guard);
 }
 
 pub(super) fn run_writer(
@@ -286,10 +304,7 @@ pub(super) fn run_writer(
         {
             let mut state = state_lock.lock().unwrap_or_else(PoisonError::into_inner);
             state.in_flight_write = None;
-            state.persisted_seq = state.persisted_seq.max(write.seq);
-            if state.pending_writes.is_empty() {
-                state.persisted_seq = state.queued_seq;
-            }
+            advance_persisted_seq(&mut state);
             if persisted {
                 state.wake_seq = state.wake_seq.saturating_add(1);
             }
@@ -558,5 +573,185 @@ fn record_stopped_session(
             state.stopped_sessions.pop_front();
         }
         state.stopped_sessions.push_back(key);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::thread;
+    use std::time::Duration;
+
+    use super::super::async_tests::{install_stopped_abort_trigger, open_scoped_fixture};
+    use super::super::tests::entry;
+    use super::super::{OutboxKind, PendingWrite, PlaystateOutbox};
+    use crate::jellyfin::playback_reporter::playstate_test_lock;
+
+    #[test]
+    fn persisted_seq_watermark_waits_for_older_pending_write_after_rollback() {
+        let _guard = playstate_test_lock();
+        let fx = open_scoped_fixture("watermark-rollback", 204, "srv-wm", "usr-wm");
+        let outbox = PlaystateOutbox::new(fx.library.clone(), fx.session);
+        install_stopped_abort_trigger(&fx.library, "fail_stopped_watermark");
+
+        let (hold_entered_tx, hold_entered_rx) = std::sync::mpsc::channel();
+        let (release_hold_tx, release_hold_rx) = std::sync::mpsc::channel();
+        let (b_entered_tx, b_entered_rx) = std::sync::mpsc::channel();
+        let (release_b_tx, release_b_rx) = std::sync::mpsc::channel();
+        let start_calls = Arc::new(AtomicUsize::new(0));
+        let release_hold_rx = Arc::new(Mutex::new(release_hold_rx));
+        let release_b_rx = Arc::new(Mutex::new(release_b_rx));
+        let hold_entered_tx = Arc::new(Mutex::new(Some(hold_entered_tx)));
+        let b_entered_tx = Arc::new(Mutex::new(Some(b_entered_tx)));
+        outbox.set_before_persist_hook(Some(Arc::new(move |kind| match kind {
+            OutboxKind::Start if start_calls.fetch_add(1, Ordering::SeqCst) == 0 => {
+                if let Some(tx) = hold_entered_tx.lock().expect("tx").take() {
+                    let _ = tx.send(());
+                }
+                let _ = release_hold_rx.lock().expect("rx").recv();
+            }
+            OutboxKind::Progress => {
+                if let Some(tx) = b_entered_tx.lock().expect("tx").take() {
+                    let _ = tx.send(());
+                }
+                let _ = release_b_rx.lock().expect("rx").recv();
+            }
+            OutboxKind::Start | OutboxKind::Stopped | OutboxKind::StopEncoding => {}
+        })));
+
+        assert!(outbox.enqueue_start_scoped(
+            &fx.scope,
+            &entry("item-hold", "ps-hold", "DirectPlay", 0, false),
+        ));
+        hold_entered_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("writer entered hold Start");
+        assert!(
+            outbox
+                .enqueue_start_scoped(&fx.scope, &entry("item-a", "ps-a", "DirectPlay", 0, false),)
+        );
+        assert!(outbox.enqueue_progress_scoped(
+            &fx.scope,
+            &entry("item-b", "ps-b", "DirectPlay", 20_000, false),
+        ));
+        assert!(!outbox.enqueue_stopped_scoped(
+            &fx.scope,
+            &entry("item-a", "ps-a", "DirectPlay", 40_000, false),
+        ));
+
+        let (a_seq, b_seq) = {
+            let state = outbox.lock_state();
+            assert_eq!(state.pending_writes.len(), 2);
+            assert_eq!(state.pending_writes[0].entry.item_id, "item-a");
+            assert_eq!(state.pending_writes[1].entry.item_id, "item-b");
+            (state.pending_writes[0].seq, state.pending_writes[1].seq)
+        };
+        assert!(a_seq > b_seq);
+
+        let _ = release_hold_tx.send(());
+        b_entered_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("writer finished restored A and entered B");
+
+        let persisted_after_a = outbox.lock_state().persisted_seq;
+        let (flush_started_tx, flush_started_rx) = std::sync::mpsc::channel();
+        let (flush_done_tx, flush_done_rx) = std::sync::mpsc::channel();
+        let outbox_flush = Arc::clone(&outbox);
+        let flush_thread = thread::spawn(move || {
+            let _ = flush_started_tx.send(());
+            let _ = flush_done_tx.send(outbox_flush.flush_active(Duration::from_secs(5)));
+        });
+        flush_started_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("flush started");
+        let early_flush = flush_done_rx.recv_timeout(Duration::from_millis(50));
+
+        let _ = release_b_tx.send(());
+        let flushed = early_flush.unwrap_or_else(|_| {
+            flush_done_rx
+                .recv_timeout(Duration::from_secs(5))
+                .expect("flush finished after B persisted")
+        });
+        flush_thread.join().expect("flush_thread");
+        outbox.set_before_persist_hook(None);
+        outbox.shutdown();
+
+        assert!(
+            persisted_after_a < b_seq,
+            "persisted_seq ({persisted_after_a}) must not advance past older pending write B ({b_seq})"
+        );
+        assert!(
+            early_flush.is_err(),
+            "flush_active returned early ({early_flush:?}) before older write B persisted"
+        );
+        assert!(flushed, "flush_active must succeed once B persists");
+        let paths: Vec<String> = fx.stub.received().into_iter().map(|r| r.path).collect();
+        assert!(
+            paths.iter().any(|p| p == "/Sessions/Playing/Progress"),
+            "older pending write B must be delivered: {paths:?}"
+        );
+    }
+
+    #[test]
+    fn stranded_drain_watermark_does_not_skip_older_pending_write() {
+        let _guard = playstate_test_lock();
+        let fx = open_scoped_fixture("watermark-stranded", 503, "srv-wms", "usr-wms");
+        let outbox = PlaystateOutbox::new_without_writer_thread(fx.library.clone(), fx.session);
+
+        {
+            let mut state = outbox.lock_state();
+            state.persisted_seq = 1;
+            state.queued_seq = 4;
+            state.pending_writes.push_back(PendingWrite {
+                seq: 4,
+                scope: fx.scope.clone(),
+                kind: OutboxKind::Start,
+                entry: entry("item-a", "ps-a", "DirectPlay", 0, false),
+            });
+            state.pending_writes.push_back(PendingWrite {
+                seq: 3,
+                scope: fx.scope,
+                kind: OutboxKind::Progress,
+                entry: entry("item-b", "ps-b", "DirectPlay", 20_000, false),
+            });
+        }
+
+        let (b_entered_tx, b_entered_rx) = std::sync::mpsc::channel();
+        let (release_b_tx, release_b_rx) = std::sync::mpsc::channel();
+        let b_entered_tx = Arc::new(Mutex::new(Some(b_entered_tx)));
+        let release_b_rx = Arc::new(Mutex::new(release_b_rx));
+        outbox.set_before_persist_hook(Some(Arc::new(move |kind| {
+            if kind == OutboxKind::Progress {
+                if let Some(tx) = b_entered_tx.lock().expect("tx").take() {
+                    let _ = tx.send(());
+                }
+                let _ = release_b_rx.lock().expect("rx").recv();
+            }
+        })));
+
+        let outbox_drain = Arc::clone(&outbox);
+        let drain_thread = thread::spawn(move || {
+            outbox_drain.drain_stranded_pending_writes();
+        });
+        b_entered_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("stranded drain finished restored A and entered B");
+        let persisted_after_a = outbox.lock_state().persisted_seq;
+
+        let _ = release_b_tx.send(());
+        drain_thread.join().expect("drain_thread");
+        outbox.set_before_persist_hook(None);
+        let persisted_after_b = outbox.lock_state().persisted_seq;
+        outbox.shutdown();
+
+        assert!(
+            persisted_after_a < 3,
+            "persisted_seq ({persisted_after_a}) jumped past older pending write B (3) during stranded drain"
+        );
+        assert_eq!(
+            persisted_after_b, 4,
+            "persisted_seq must reach queued_seq once all stranded writes complete"
+        );
     }
 }

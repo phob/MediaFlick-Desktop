@@ -317,7 +317,7 @@ pub(super) struct RecordedHttp {
     method: String,
     pub(super) path: String,
     token: Option<String>,
-    body: Value,
+    pub(super) body: Value,
 }
 
 pub(super) struct StubJellyfin {

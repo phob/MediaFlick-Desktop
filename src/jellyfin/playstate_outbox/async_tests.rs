@@ -16,16 +16,21 @@ use crate::jellyfin::session::{PlaystatePermit, Session, SessionScope};
 use crate::library::Library;
 use crate::preferences::AccountKey;
 
-struct ScopedFixture {
+pub(super) struct ScopedFixture {
     _dir: TempDbDir,
-    stub: StubJellyfin,
-    account: AccountKey,
-    library: Arc<Library>,
-    session: Arc<Session>,
-    scope: SessionScope,
+    pub(super) stub: StubJellyfin,
+    pub(super) account: AccountKey,
+    pub(super) library: Arc<Library>,
+    pub(super) session: Arc<Session>,
+    pub(super) scope: SessionScope,
 }
 
-fn open_scoped_fixture(tag: &str, status: u16, server_id: &str, user_id: &str) -> ScopedFixture {
+pub(super) fn open_scoped_fixture(
+    tag: &str,
+    status: u16,
+    server_id: &str,
+    user_id: &str,
+) -> ScopedFixture {
     let dir = TempDbDir::new(tag);
     let stub = StubJellyfin::start_on_port(0, status);
     let account = AccountKey::new(server_id, user_id).expect("account");
@@ -354,19 +359,7 @@ fn enqueue_stopped_scoped_does_not_return_true_when_account_switch_discards_row(
             &entry("item-stop", "ps-stop", "DirectPlay", 95_000, false),
         )
     });
-    let admit_deadline = Instant::now() + Duration::from_secs(2);
-    while !outbox
-        .lock_state()
-        .stopped_sessions
-        .iter()
-        .any(|(acc, item, ps)| acc == &fx.account && item == "item-stop" && ps == "ps-stop")
-    {
-        assert!(
-            Instant::now() < admit_deadline,
-            "Stopped was not admitted into stopped_sessions"
-        );
-        thread::yield_now();
-    }
+    wait_stopped_admitted(&outbox, &fx.account, "item-stop", "ps-stop");
 
     let session_bg = Arc::clone(&fx.session);
     let switch_thread = thread::spawn(move || {
@@ -419,6 +412,42 @@ fn enqueue_stopped_scoped_does_not_return_true_when_account_switch_discards_row(
     );
 }
 
+fn wait_stopped_admitted(
+    outbox: &PlaystateOutbox,
+    account: &AccountKey,
+    item_id: &str,
+    play_session_id: &str,
+) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !outbox
+        .lock_state()
+        .stopped_sessions
+        .iter()
+        .any(|(acc, item, ps)| acc == account && item == item_id && ps == play_session_id)
+    {
+        assert!(
+            Instant::now() < deadline,
+            "Stopped was not admitted into stopped_sessions"
+        );
+        thread::yield_now();
+    }
+}
+
+pub(super) fn install_stopped_abort_trigger(library: &Library, name: &str) {
+    library
+        .with_connection(|con| {
+            con.execute_batch(&format!(
+                "CREATE TRIGGER {name}
+                 BEFORE INSERT ON playstate_outbox
+                 WHEN NEW.kind = 'stopped'
+                 BEGIN
+                     SELECT RAISE(ABORT, 'injected stopped failure');
+                 END;"
+            ))
+        })
+        .expect("install abort trigger");
+}
+
 fn stored_kinds_for_item(library: &Library, account: &AccountKey, item_id: &str) -> Vec<String> {
     library
         .with_connection(|con| {
@@ -453,18 +482,7 @@ fn sqlite_rollback_during_stopped_does_not_drop_in_flight_start() {
         start_committed: Some(Arc::clone(&start_committed)),
     });
 
-    fx.library
-        .with_connection(|con| {
-            con.execute_batch(
-                "CREATE TRIGGER fail_stopped_once
-                 BEFORE INSERT ON playstate_outbox
-                 WHEN NEW.kind = 'stopped'
-                 BEGIN
-                     SELECT RAISE(ABORT, 'injected stopped failure');
-                 END;",
-            )
-        })
-        .expect("install abort trigger");
+    install_stopped_abort_trigger(&fx.library, "fail_stopped_once");
 
     assert!(
         !outbox.persist_stopped_atomic(&permit, &stopped_entry),
@@ -516,18 +534,7 @@ fn sqlite_rollback_during_stopped_restores_queued_start() {
         kind: OutboxKind::Start,
         entry: queued_start_entry,
     });
-    fx.library
-        .with_connection(|con| {
-            con.execute_batch(
-                "CREATE TRIGGER fail_stopped_queued
-                 BEFORE INSERT ON playstate_outbox
-                 WHEN NEW.kind = 'stopped'
-                 BEGIN
-                     SELECT RAISE(ABORT, 'injected stopped failure');
-                 END;",
-            )
-        })
-        .expect("install abort trigger");
+    install_stopped_abort_trigger(&fx.library, "fail_stopped_queued");
 
     assert!(
         !outbox.persist_stopped_atomic(&permit, &queued_stopped_entry),
@@ -559,18 +566,7 @@ fn sqlite_rollback_during_stopped_restores_queued_progress() {
     let fx = open_scoped_fixture("stopped-rollback-progress", 204, "srv-rbp", "usr-rbp");
     let outbox = PlaystateOutbox::new(fx.library.clone(), fx.session);
 
-    fx.library
-        .with_connection(|con| {
-            con.execute_batch(
-                "CREATE TRIGGER fail_stopped_progress
-                 BEFORE INSERT ON playstate_outbox
-                 WHEN NEW.kind = 'stopped'
-                 BEGIN
-                     SELECT RAISE(ABORT, 'injected stopped failure');
-                 END;",
-            )
-        })
-        .expect("install abort trigger");
+    install_stopped_abort_trigger(&fx.library, "fail_stopped_progress");
 
     let (release_tx, blocker) = hold_sqlite_write_lock(&fx.library);
     assert!(outbox.enqueue_start_scoped(
@@ -599,19 +595,7 @@ fn sqlite_rollback_during_stopped_restores_queued_progress() {
             &entry("item-rbp", "ps-rbp", "DirectPlay", 50_000, false),
         )
     });
-    let admit_deadline = Instant::now() + Duration::from_secs(2);
-    while !outbox
-        .lock_state()
-        .stopped_sessions
-        .iter()
-        .any(|(acc, item, ps)| acc == &fx.account && item == "item-rbp" && ps == "ps-rbp")
-    {
-        assert!(
-            Instant::now() < admit_deadline,
-            "Stopped was not admitted into stopped_sessions"
-        );
-        thread::yield_now();
-    }
+    wait_stopped_admitted(&outbox, &fx.account, "item-rbp", "ps-rbp");
 
     let _ = release_tx.send(());
     blocker.join().expect("blocker");
@@ -638,6 +622,13 @@ fn sqlite_rollback_during_stopped_restores_queued_progress() {
 
 #[test]
 fn concurrent_stranded_drains_preserve_fifo_order() {
+    #[derive(Debug, PartialEq, Eq)]
+    enum DrainEvent {
+        Contended,
+        ProgressPersisting,
+        Caller2Done,
+    }
+
     let _guard = playstate_test_lock();
     let fx = open_scoped_fixture("concurrent-stranded-fifo", 503, "srv-cfifo", "usr-cfifo");
     let outbox = PlaystateOutbox::new_without_writer_thread(fx.library.clone(), fx.session);
@@ -661,40 +652,58 @@ fn concurrent_stranded_drains_preserve_fifo_order() {
 
     let (start_entered_tx, start_entered_rx) = std::sync::mpsc::channel();
     let (allow_start_tx, allow_start_rx) = std::sync::mpsc::channel();
+    let (event_tx, event_rx) = std::sync::mpsc::channel();
     let allow_start_rx = Arc::new(Mutex::new(allow_start_rx));
     let start_entered_tx = Arc::new(Mutex::new(Some(start_entered_tx)));
-    outbox.set_before_persist_hook(Some(Arc::new(move |kind| {
-        if kind == OutboxKind::Start {
+    let progress_event_tx = event_tx.clone();
+    outbox.set_before_persist_hook(Some(Arc::new(move |kind| match kind {
+        OutboxKind::Start => {
             if let Some(tx) = start_entered_tx.lock().expect("tx").take() {
                 let _ = tx.send(());
             }
             let _ = allow_start_rx.lock().expect("rx").recv();
         }
+        OutboxKind::Progress => {
+            let _ = progress_event_tx.send(DrainEvent::ProgressPersisting);
+        }
+        OutboxKind::Stopped | OutboxKind::StopEncoding => {}
+    })));
+    let contended_tx = event_tx.clone();
+    outbox.set_drain_lock_contended_hook(Some(Arc::new(move || {
+        let _ = contended_tx.send(DrainEvent::Contended);
     })));
 
     let outbox_1 = Arc::clone(&outbox);
-    let caller_1 = thread::spawn(move || {
-        outbox_1.drain_stranded_pending_writes();
-    });
+    let caller_1 = thread::spawn(move || outbox_1.drain_stranded_pending_writes());
     start_entered_rx
         .recv_timeout(Duration::from_secs(2))
         .expect("caller 1 entered Start persistence");
 
-    let (caller2_done_tx, caller2_done_rx) = std::sync::mpsc::channel();
     let outbox_2 = Arc::clone(&outbox);
     let caller_2 = thread::spawn(move || {
         outbox_2.drain_stranded_pending_writes();
-        let _ = caller2_done_tx.send(());
+        let _ = event_tx.send(DrainEvent::Caller2Done);
     });
 
-    let _ = caller2_done_rx.recv_timeout(Duration::from_millis(80));
+    let first_event = event_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("caller 2 must either contend on drain_lock or proceed");
+    if first_event == DrainEvent::ProgressPersisting {
+        let _ = event_rx.recv_timeout(Duration::from_secs(2));
+    }
     let _ = allow_start_tx.send(());
     caller_1.join().expect("caller_1");
     caller_2.join().expect("caller_2");
+    outbox.set_drain_lock_contended_hook(None);
     outbox.set_before_persist_hook(None);
 
     let kinds = stored_kinds_for_item(&fx.library, &fx.account, "item-cfifo");
     outbox.shutdown();
+    assert_eq!(
+        first_event,
+        DrainEvent::Contended,
+        "caller 2 must block on drain_lock while caller 1 persists Start"
+    );
     assert_eq!(
         kinds,
         vec!["start".to_string(), "progress".to_string()],
@@ -823,4 +832,162 @@ fn enqueue_and_flush_fall_back_synchronously_when_writer_thread_unavailable() {
         "flush_active stalled waiting on unavailable writer thread"
     );
     outbox.shutdown();
+}
+
+#[test]
+fn sqlite_rollback_during_stopped_restores_multi_item_fifo_order() {
+    let _guard = playstate_test_lock();
+    let fx = open_scoped_fixture("rollback-multi-fifo", 204, "srv-rmf", "usr-rmf");
+    let outbox = PlaystateOutbox::new_without_writer_thread(fx.library.clone(), fx.session);
+    let permit = PlaystatePermit::for_test(fx.account);
+    {
+        let mut state = outbox.lock_state();
+        state.queued_seq = 3;
+        for (seq, kind, ticks) in [
+            (1, OutboxKind::Start, 0),
+            (2, OutboxKind::Progress, 10_000),
+            (3, OutboxKind::Progress, 20_000),
+        ] {
+            state.pending_writes.push_back(PendingWrite {
+                seq,
+                scope: fx.scope.clone(),
+                kind,
+                entry: entry("item-rmf", "ps-rmf", "DirectPlay", ticks, false),
+            });
+        }
+    }
+    install_stopped_abort_trigger(&fx.library, "fail_stopped_multi_fifo");
+
+    assert!(
+        !outbox.persist_stopped_atomic(
+            &permit,
+            &entry("item-rmf", "ps-rmf", "DirectPlay", 30_000, false),
+        ),
+        "injected SQLite abort trigger must fail Stopped commit"
+    );
+    let restored: Vec<(OutboxKind, i64)> = outbox
+        .lock_state()
+        .pending_writes
+        .iter()
+        .map(|w| (w.kind, w.entry.position_ticks))
+        .collect();
+    assert_eq!(
+        restored,
+        vec![
+            (OutboxKind::Start, 0),
+            (OutboxKind::Progress, 10_000),
+            (OutboxKind::Progress, 20_000),
+        ],
+        "rollback must restore multi-item session writes in exact FIFO order"
+    );
+
+    fx.library
+        .with_connection(|con| con.execute_batch("DROP TRIGGER fail_stopped_multi_fifo;"))
+        .expect("drop abort trigger");
+    let lib_hook = Arc::clone(&fx.library);
+    outbox.set_before_persist_hook(Some(Arc::new(move |_| {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while row_count(&lib_hook) > 0 && Instant::now() < deadline {
+            thread::yield_now();
+        }
+    })));
+    assert!(outbox.flush_active(Duration::from_secs(5)));
+    outbox.set_before_persist_hook(None);
+    let delivered: Vec<(String, Option<i64>)> = fx
+        .stub
+        .received()
+        .into_iter()
+        .map(|r| (r.path, r.body["PositionTicks"].as_i64()))
+        .collect();
+    outbox.shutdown();
+    assert_eq!(
+        delivered,
+        vec![
+            ("/Sessions/Playing".to_string(), Some(0)),
+            ("/Sessions/Playing/Progress".to_string(), Some(10_000)),
+            ("/Sessions/Playing/Progress".to_string(), Some(20_000)),
+        ],
+        "restored entries must deliver in exact Start -> Progress(p1) -> Progress(p2) FIFO order"
+    );
+}
+
+#[test]
+fn stranded_drain_publishes_in_flight_start_for_concurrent_stopped() {
+    let _guard = playstate_test_lock();
+    let fx = open_scoped_fixture("stranded-in-flight", 503, "srv-sif", "usr-sif");
+    let outbox = PlaystateOutbox::new_without_writer_thread(fx.library.clone(), fx.session);
+    {
+        let mut state = outbox.lock_state();
+        state.queued_seq = 1;
+        state.pending_writes.push_back(PendingWrite {
+            seq: 1,
+            scope: fx.scope.clone(),
+            kind: OutboxKind::Start,
+            entry: entry("item-sif", "ps-sif", "DirectPlay", 0, false),
+        });
+    }
+
+    let (start_entered_tx, start_entered_rx) = std::sync::mpsc::channel();
+    let (allow_start_tx, allow_start_rx) = std::sync::mpsc::channel();
+    let start_entered_tx = Arc::new(Mutex::new(Some(start_entered_tx)));
+    let allow_start_rx = Arc::new(Mutex::new(allow_start_rx));
+    let kinds_on_stopped = Arc::new(Mutex::new(Vec::new()));
+    let kinds_hook = Arc::clone(&kinds_on_stopped);
+    let (lib_hook, acc_hook) = (Arc::clone(&fx.library), fx.account.clone());
+    outbox.set_before_persist_hook(Some(Arc::new(move |kind| match kind {
+        OutboxKind::Start => {
+            if let Some(tx) = start_entered_tx.lock().expect("tx").take() {
+                let _ = tx.send(());
+            }
+            let _ = allow_start_rx.lock().expect("rx").recv();
+        }
+        OutboxKind::Stopped => {
+            *kinds_hook.lock().expect("kinds") =
+                stored_kinds_for_item(&lib_hook, &acc_hook, "item-sif");
+        }
+        OutboxKind::Progress | OutboxKind::StopEncoding => {}
+    })));
+
+    let outbox_drain = Arc::clone(&outbox);
+    let drain_thread = thread::spawn(move || outbox_drain.drain_stranded_pending_writes());
+    start_entered_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("stranded drain entered Start persistence");
+    let in_flight_published = outbox
+        .lock_state()
+        .in_flight_write
+        .as_ref()
+        .is_some_and(|w| {
+            w.kind == OutboxKind::Start
+                && w.entry.item_id == "item-sif"
+                && w.start_committed.is_some()
+        });
+
+    let (outbox_stop, scope_stop) = (Arc::clone(&outbox), fx.scope);
+    let stop_thread = thread::spawn(move || {
+        outbox_stop.enqueue_stopped_scoped(
+            &scope_stop,
+            &entry("item-sif", "ps-sif", "DirectPlay", 50_000, false),
+        )
+    });
+    wait_stopped_admitted(&outbox, &fx.account, "item-sif", "ps-sif");
+
+    let _ = allow_start_tx.send(());
+    drain_thread.join().expect("drain_thread");
+    let stopped_accepted = stop_thread.join().expect("stop_thread");
+    outbox.set_before_persist_hook(None);
+    let kinds_before_stopped = kinds_on_stopped.lock().expect("kinds").clone();
+    let final_kinds = stored_kinds_for_item(&fx.library, &fx.account, "item-sif");
+    outbox.shutdown();
+
+    assert!(
+        in_flight_published,
+        "stranded drain must publish in_flight_write"
+    );
+    assert!(stopped_accepted, "concurrent Stopped must persist");
+    assert_eq!(kinds_before_stopped, vec!["start".to_string()]);
+    assert_eq!(
+        final_kinds,
+        vec!["start".to_string(), "stopped".to_string()]
+    );
 }
