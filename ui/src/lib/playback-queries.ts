@@ -193,6 +193,10 @@ export function usePlayNeighbor() {
   })
 }
 
+function hasLivePlaybackPush(): boolean {
+  return typeof window !== "undefined" && typeof window.__mediaFlickDesktopPlaybackStateChanged === "function"
+}
+
 class SeekController {
   pending: PendingSeek | null = null
   private inFlight = false
@@ -267,7 +271,9 @@ class SeekController {
     void api.playerCommand({ command: "seek", positionMs: targetMs }).then(
       () => {
         this.inFlight = false
-        void client.invalidateQueries({ queryKey: queryKeys.playerState })
+        if (!hasLivePlaybackPush()) {
+          void client.invalidateQueries({ queryKey: queryKeys.playerState })
+        }
         const queued = this.queuedTargetMs
         this.queuedTargetMs = null
         if (queued !== null) {
@@ -343,10 +349,15 @@ export function usePlayerCommand() {
     onMutate: (command) => {
       if (RESET_SEEK_COMMANDS.has(command.command)) clearPendingSeek(client)
     },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.playerState })
+    onSuccess: () => {
+      if (!hasLivePlaybackPush()) {
+        void client.invalidateQueries({ queryKey: queryKeys.playerState })
+      }
     },
-    onError: reportError(client),
+    onError: (error) => {
+      void client.invalidateQueries({ queryKey: queryKeys.playerState })
+      reportError(client)(error)
+    },
   })
 }
 

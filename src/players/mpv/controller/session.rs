@@ -1,7 +1,6 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -27,6 +26,8 @@ use super::{
 mod events;
 pub(super) mod host;
 mod library_ipc;
+#[cfg(target_os = "linux")]
+pub(super) mod overlay;
 
 impl ControllerState {
     pub(super) fn warm(&mut self, mpv_path: &str, fullscreen: FullscreenBehavior) {
@@ -63,7 +64,7 @@ impl ControllerState {
     pub(super) fn leave_video_fullscreen(&mut self) {
         #[cfg(target_os = "linux")]
         {
-            self.fullscreen_gate.pending = false;
+            self.set_fullscreen_gate_pending(false);
         }
         let video_playing = self
             .phase
@@ -76,7 +77,7 @@ impl ControllerState {
         }
     }
 
-    fn playing_audio(&self) -> bool {
+    pub(super) fn playing_audio(&self) -> bool {
         self.current_identity()
             .is_some_and(|identity| identity.content.is_audio())
     }
@@ -94,7 +95,7 @@ impl ControllerState {
         };
         #[cfg(target_os = "linux")]
         if fullscreen == FullscreenBehavior::Fullscreen {
-            self.fullscreen_gate.pending = true;
+            self.set_fullscreen_gate_pending(true);
             return;
         }
         self.set_fullscreen(fullscreen);
@@ -103,7 +104,7 @@ impl ControllerState {
     #[cfg(target_os = "linux")]
     pub(super) fn finish_library_fullscreen(&mut self, background_exposed: bool) {
         if !self.mpv_playback_active {
-            self.fullscreen_gate.pending = false;
+            self.set_fullscreen_gate_pending(false);
         }
         if background_exposed
             && self.fullscreen_gate.pending
@@ -111,7 +112,7 @@ impl ControllerState {
             && self.fullscreen_gate.video_ready
             && !self.fullscreen_gate.waiting_seek_event
         {
-            self.fullscreen_gate.pending = false;
+            self.set_fullscreen_gate_pending(false);
             self.set_fullscreen(FullscreenBehavior::Fullscreen);
         }
     }
@@ -166,7 +167,7 @@ impl ControllerState {
     pub(super) fn stop_sync(&mut self, ack: &std::sync::mpsc::Sender<()>, timeout: Duration) {
         #[cfg(target_os = "linux")]
         {
-            self.fullscreen_gate.pending = false;
+            self.set_fullscreen_gate_pending(false);
         }
         let had_playback = self.mpv_playback_active || !self.phase.is_idle();
         if !had_playback {
@@ -421,14 +422,14 @@ impl ControllerState {
         self.ipc.next_id = self.ipc.next_id.wrapping_add(1).max(1);
         self.start_event_relay(session_id, event_rx);
         self.runtime = Some(runtime);
+        #[cfg(target_os = "linux")]
+        self.install_overlay_target();
         self.current_mpv_path = Some(mpv_path.to_string());
         self.ipc.path = Some(ipc_path.clone());
         self.ipc.worker = Some(ipc_worker);
         self.ipc.active_id = Some(session_id);
         tracing::info!(target: "mpv.ipc", ipc_path = %ipc_path, session_id, "mpv IPC connected");
-        self.install_input_bindings();
-        self.apply_subtitle_appearance();
-        self.apply_audio_passthrough();
+        self.apply_post_connect_setup();
         true
     }
 
@@ -448,7 +449,7 @@ impl ControllerState {
             .is_some_and(|current| equivalent_mpv_path(current, mpv_path))
     }
 
-    pub(super) fn install_input_bindings(&self) {
+    pub(super) fn input_binding_commands(&self) -> Vec<Value> {
         let section_contents = section_contents(self.mark_watched_next.as_deref());
         #[cfg(target_os = "linux")]
         let section_contents = if self.runtime_kind == super::MpvRuntimeKind::Library {
@@ -456,22 +457,30 @@ impl ControllerState {
         } else {
             section_contents
         };
+        vec![
+            json!({
+                "command": ["define-section", INPUT_SECTION_NAME, section_contents, "force"],
+                "request_id": next_request_id(),
+            }),
+            json!({
+                "command": ["enable-section", INPUT_SECTION_NAME, "allow-hide-cursor+allow-vo-dragging"],
+                "request_id": next_request_id(),
+            }),
+        ]
+    }
 
-        let define = json!({
-            "command": ["define-section", INPUT_SECTION_NAME, section_contents, "force"],
-            "request_id": next_request_id(),
-        });
-        if let Err(error) = self.send_mpv_command(define) {
-            tracing::warn!(target: "mpv.ipc", "failed to define mpv input bindings: {error}");
-            return;
-        }
-
-        let enable = json!({
-            "command": ["enable-section", INPUT_SECTION_NAME, "allow-hide-cursor+allow-vo-dragging"],
-            "request_id": next_request_id(),
-        });
-        if let Err(error) = self.send_mpv_command(enable) {
-            tracing::warn!(target: "mpv.ipc", "failed to enable mpv input bindings: {error}");
+    pub(super) fn install_input_bindings(&self) {
+        match self.send_mpv_batch(self.input_binding_commands()) {
+            Ok(results) => {
+                for result in results {
+                    if let Err(error) = result {
+                        tracing::warn!(target: "mpv.ipc", "failed to install mpv input bindings: {error}");
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(target: "mpv.ipc", "failed to install mpv input bindings: {error}");
+            }
         }
     }
 
@@ -784,11 +793,18 @@ impl ControllerState {
             runtime.request_graceful_stop();
         }
         let deadline = Instant::now() + SHUTDOWN_WAIT;
+        let mut backoff = Duration::from_millis(2);
         while Instant::now() < deadline {
             if !self.runtime_is_alive() {
                 break;
             }
-            thread::sleep(Duration::from_millis(25));
+            if !crate::players::mpv::sleep_backoff_until(
+                deadline,
+                &mut backoff,
+                Duration::from_millis(25),
+            ) {
+                break;
+            }
         }
         if self.runtime_is_alive()
             && let Some(runtime) = &mut self.runtime
@@ -826,7 +842,7 @@ impl ControllerState {
     pub(super) fn clear_playback_session_state(&mut self) {
         #[cfg(target_os = "linux")]
         {
-            self.fullscreen_gate.pending = false;
+            self.set_fullscreen_gate_pending(false);
             self.fullscreen_gate.video_ready = false;
             self.fullscreen_gate.waiting_seek_event = false;
         }
@@ -848,6 +864,8 @@ impl ControllerState {
 
     pub(super) fn reset_mpv(&mut self) {
         tracing::debug!(target: "mpv.ipc", "resetting mpv process and IPC state");
+        #[cfg(target_os = "linux")]
+        self.overlay_shared.clear();
         self.clear_playback_session_state();
         self.playback_diagnostics = crate::playback::PlaybackDiagnostics::default();
         if let Some(mut runtime) = self.runtime.take() {
@@ -898,6 +916,19 @@ impl ControllerState {
 
     pub(super) fn send_mpv_query(&self, command: Value) -> Result<Value, IpcCommandFailure> {
         self.send_mpv_command_with_timeout(command, self.ipc_command_timeout())
+    }
+
+    pub(super) fn send_mpv_batch(
+        &self,
+        commands: Vec<Value>,
+    ) -> Result<Vec<Result<Value, IpcCommandFailure>>, IpcCommandFailure> {
+        let Some(worker) = &self.ipc.worker else {
+            return Err(IpcCommandFailure::Transport(io::Error::new(
+                io::ErrorKind::NotConnected,
+                "mpv IPC worker is not connected",
+            )));
+        };
+        worker.send_batch_with_timeout(commands, self.ipc_command_timeout())
     }
 
     fn send_mpv_command_with_timeout(

@@ -10,7 +10,7 @@ them.
 | --- | --- | --- |
 | [0001](0001-built-in-libmpv-player.md) | Built-in player is in-process, dynamically loaded libmpv, chosen at startup | Superseded by [0017](0017-out-of-process-linux-libmpv-helper.md) |
 | [0002](0002-native-video-composition.md) | mpv presents video natively; CEF is composited over it per platform | Accepted (Windows); Linux superseded by [0018](0018-native-wayland-zero-copy-composition.md) |
-| [0003](0003-mpv-json-ipc-and-post-load-resume.md) | Every mpv runtime is driven over one JSON IPC path and resumes after `file-loaded` | Accepted |
+| [0003](0003-mpv-json-ipc-and-post-load-resume.md) | Every mpv runtime is driven over one JSON IPC path and resumes after `file-loaded` | Accepted; pipelined single-writer batching extended by [0026](0026-playback-overlay-mmap-async-outbox-and-ipc-batching.md) |
 | [0004](0004-companion-trust-boundary.md) | Provider credentials and calls live only in the server-side Companion | Accepted |
 | [0005](0005-expand-only-persistence.md) | `library.db` evolves expand-only because older releases keep opening it; JSON formats only add defaulted fields | Accepted |
 | [0006](0006-linux-libmpv-runtime-baseline.md) | Linux AppImage libmpv keeps GPU paths and builds on Ubuntu 24.04 | Superseded by [0023](0023-ubuntu-26-04-linux-appimage-baseline.md) |
@@ -20,19 +20,20 @@ them.
 | [0010](0010-generated-wire-contracts-and-embedded-ui-build.md) | Wire contracts are generated from Rust and the UI bundle is owned by Cargo builds | Accepted |
 | [0011](0011-jellyfin-protocol-compatibility-and-quirks.md) | Jellyfin client accommodates server version floors, header-only auth, and API quirks | Accepted |
 | [0012](0012-companion-providers-seerr-and-letterboxd.md) | Companion provider integrations, Seerr joins, and direct public Letterboxd RSS | Accepted |
-| [0013](0013-playback-coordinator-and-mpv-runtime-constraints.md) | Playback coordinator actor model and mpv runtime constraints | Accepted |
+| [0013](0013-playback-coordinator-and-mpv-runtime-constraints.md) | Playback coordinator actor model and mpv runtime constraints | Accepted; off-controller overlay worker and diagnostics batching extended by [0026](0026-playback-overlay-mmap-async-outbox-and-ipc-batching.md) |
 | [0014](0014-embedded-book-reader-and-archive-wasm.md) | Embedded book reader uses unbundled foliate-js, no-crypto libarchive.wasm, and query-param ranges | Accepted |
 | [0015](0015-react-ui-rendering-caching-and-interaction.md) | React UI caching, virtualization, portal isolation, and interaction patterns | Accepted; Home shelf deferral, horizontal rail lazy-loading, and per-ID card stores extended by [0025](0025-deferred-home-shelves-and-per-id-card-stores.md) |
 | [0016](0016-release-packaging-and-verification-harness.md) | Release state machine, v0.1.6 migration, packaging, and isolated E2E verification | Accepted; release versions extended by [0022](0022-release-candidate-versioning.md) |
-| [0017](0017-out-of-process-linux-libmpv-helper.md) | Out-of-process Linux built-in libmpv helper and bounded native player shutdown | Accepted |
+| [0017](0017-out-of-process-linux-libmpv-helper.md) | Out-of-process Linux built-in libmpv helper and bounded native player shutdown | Accepted; X11 overlay transport extended by [0026](0026-playback-overlay-mmap-async-outbox-and-ipc-batching.md) |
 | [0018](0018-native-wayland-zero-copy-composition.md) | Native Wayland subsurface video composition and DMA-BUF CEF UI on Linux | Accepted |
-| [0019](0019-durable-playstate-outbox-and-account-epoch-scoping.md) | Durable SQLite playstate outbox uses PlaystatePermit and account_epoch scoping | Accepted |
+| [0019](0019-durable-playstate-outbox-and-account-epoch-scoping.md) | Durable SQLite playstate outbox uses PlaystatePermit and account_epoch scoping | Accepted; async writer and two-step scheduling extended by [0026](0026-playback-overlay-mmap-async-outbox-and-ipc-batching.md) |
 | [0020](0020-living-library-redacted-queue-projection.md) | The living library is a redacted, cached projection of the Radarr and Sonarr queues | Accepted |
 | [0021](0021-wayland-client-side-title-bar.md) | The native Wayland host draws its own title bar when the compositor does not | Accepted |
 | [0022](0022-release-candidate-versioning.md) | Release candidates are `X.Y.Z-rc.N` prereleases ordered by SemVer, rolled up into the final release's notes | Accepted |
 | [0023](0023-ubuntu-26-04-linux-appimage-baseline.md) | Linux AppImage builds unpatched libmpv 0.42.0 on Ubuntu 26.04 (glibc 2.43) | Accepted |
 | [0024](0024-async-three-lane-cef-scheme-pool.md) | App-scheme API requests run asynchronously on a three-lane Rust worker pool | Accepted |
 | [0025](0025-deferred-home-shelves-and-per-id-card-stores.md) | Deferred Home shelves, horizontal rail lazy artwork, and per-ID external card stores | Accepted |
+| [0026](0026-playback-overlay-mmap-async-outbox-and-ipc-batching.md) | Shared-memory X11 helper overlays, async playstate outbox writer, and pipelined mpv IPC batching | Accepted |
 
 ## When to add a record
 

@@ -119,6 +119,7 @@ impl ControllerState {
                 .collect::<Vec<_>>();
             self.chapter_markers.original = Some(base);
             self.chapter_markers.last_sent = Some(chapters);
+            self.chapter_markers.refresh_parsed();
             self.publish_snapshot();
             return;
         }
@@ -134,6 +135,7 @@ impl ControllerState {
             return;
         }
         self.chapter_markers.original = Some(base);
+        self.chapter_markers.refresh_parsed();
         self.refresh_chapter_markers();
     }
 
@@ -181,6 +183,7 @@ impl ControllerState {
             self.chapter_markers.pending = None;
             self.chapter_markers.next_attempt_at = None;
             if self.chapter_markers.last_sent.take().is_some() {
+                self.chapter_markers.refresh_parsed();
                 let _ = self.send_chapter_list(&base);
             }
             return;
@@ -230,6 +233,7 @@ impl ControllerState {
         }
         self.chapter_markers.attempts += 1;
         self.chapter_markers.last_sent = Some(list.clone());
+        self.chapter_markers.refresh_parsed();
         let _ = self.send_chapter_list(&list);
         self.chapter_markers.next_attempt_at = Some(now + CHAPTER_MARKER_RETRY_INTERVAL);
     }

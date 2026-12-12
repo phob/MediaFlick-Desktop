@@ -218,11 +218,7 @@ fn overlay_timeout_skips_file_overwrite_until_late_reply_is_drained() {
         HelperRuntime::new_for_test(child, parent_sock, file.try_clone().expect("dup"))
             .expect("runtime");
 
-    let frame1 = NativeOverlayFrame {
-        width: 1,
-        height: 1,
-        pixels: vec![1, 2, 3, 255],
-    };
+    let frame1 = NativeOverlayFrame::new(vec![1, 2, 3, 255], 1, 1);
     let err1 = runtime
         .present_overlay(frame1, (1, 1))
         .expect_err("first overlay should time out");
@@ -234,11 +230,7 @@ fn overlay_timeout_skips_file_overwrite_until_late_reply_is_drained() {
     let cmd1: serde_json::Value = serde_json::from_str(cmd1_line.trim()).expect("json1");
     let seq1 = cmd1["seq"].as_u64().expect("seq1");
 
-    let frame2 = NativeOverlayFrame {
-        width: 1,
-        height: 1,
-        pixels: vec![9, 8, 7, 255],
-    };
+    let frame2 = NativeOverlayFrame::new(vec![9, 8, 7, 255], 1, 1);
     let err2 = runtime
         .present_overlay(frame2, (1, 1))
         .expect_err("second overlay while seq1 in flight must time out");
@@ -276,11 +268,7 @@ fn overlay_timeout_skips_file_overwrite_until_late_reply_is_drained() {
         seq2
     });
 
-    let frame3 = NativeOverlayFrame {
-        width: 1,
-        height: 1,
-        pixels: vec![9, 8, 7, 255],
-    };
+    let frame3 = NativeOverlayFrame::new(vec![9, 8, 7, 255], 1, 1);
     runtime
         .present_overlay(frame3, (1, 1))
         .expect("seq2 after draining seq1 succeeds cleanly");
@@ -289,5 +277,145 @@ fn overlay_timeout_skips_file_overwrite_until_late_reply_is_drained() {
     file.read_exact(&mut buf).expect("read");
     assert_eq!(buf, [9, 8, 7, 255]);
     runtime.stop();
+    let _ = std::fs::remove_file(&temp_path);
+}
+
+#[test]
+fn dirty_rect_after_timed_out_frame_resyncs_full_mmap() {
+    let (parent_sock, mut peer_sock) = UnixStream::pair().expect("socketpair");
+    let temp_path = std::env::temp_dir().join(format!(
+        "mediaflick-helper-dirty-{}.bin",
+        std::process::id()
+    ));
+    let mut file = OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .read(true)
+        .write(true)
+        .open(&temp_path)
+        .expect("temp file");
+    let mut transport = crate::players::mpv::runtime::helper_overlay::HelperOverlayTransport::new(
+        parent_sock,
+        file.try_clone().expect("dup"),
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    )
+    .expect("transport");
+
+    let mut peer_reader = BufReader::new(peer_sock.try_clone().expect("clone"));
+    let mut p1 = [10_u8, 20, 30, 255].repeat(4);
+    let err1 = transport
+        .present_overlay(NativeOverlayFrame::new(p1.clone(), 2, 2), (2, 2), || true)
+        .expect_err("first times out without reply");
+    assert!(matches!(err1, HelperOverlayError::TimedOut(_)));
+
+    let mut line = String::new();
+    peer_reader.read_line(&mut line).expect("read cmd1");
+    let seq1 = serde_json::from_str::<serde_json::Value>(line.trim()).expect("json1")["seq"]
+        .as_u64()
+        .expect("seq1");
+
+    p1[0..4].copy_from_slice(&[99, 98, 97, 255]);
+    let mut f2 = NativeOverlayFrame::new(p1.clone(), 2, 2);
+    f2.dirty = vec![crate::playback::OverlayRect {
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 1,
+    }];
+    let err2 = transport
+        .present_overlay(f2, (2, 2), || true)
+        .expect_err("second times out while seq1 in flight");
+    assert!(matches!(err2, HelperOverlayError::TimedOut(_)));
+
+    writeln!(
+        peer_sock,
+        "{}",
+        serde_json::json!({ "seq": seq1, "ok": true })
+    )
+    .expect("late reply");
+    peer_sock.flush().expect("flush");
+
+    let responder = std::thread::spawn(move || {
+        let mut cmd2_line = String::new();
+        peer_reader.read_line(&mut cmd2_line).expect("read cmd2");
+        let seq2 =
+            serde_json::from_str::<serde_json::Value>(cmd2_line.trim()).expect("json2")["seq"]
+                .as_u64()
+                .expect("seq2");
+        writeln!(
+            peer_sock,
+            "{}",
+            serde_json::json!({ "seq": seq2, "ok": true })
+        )
+        .expect("reply2");
+        peer_sock.flush().expect("flush2");
+    });
+
+    p1[12..16].copy_from_slice(&[44, 45, 46, 255]);
+    let mut f3 = NativeOverlayFrame::new(p1, 2, 2);
+    f3.dirty = vec![crate::playback::OverlayRect {
+        x: 1,
+        y: 1,
+        width: 1,
+        height: 1,
+    }];
+    transport
+        .present_overlay(f3, (2, 2), || true)
+        .expect("f3 succeeds");
+    responder.join().expect("responder");
+
+    let mut buf = [0_u8; 16];
+    file.seek(SeekFrom::Start(0)).expect("seek");
+    file.read_exact(&mut buf).expect("read");
+    assert_eq!(
+        &buf[0..4],
+        &[99, 98, 97, 255],
+        "pixel updated in dropped frame2 must be resynced into mmap"
+    );
+    assert_eq!(&buf[12..16], &[44, 45, 46, 255]);
+    let _ = std::fs::remove_file(&temp_path);
+}
+
+#[test]
+fn drain_pending_overlay_reports_helper_exited_when_socket_closes() {
+    let (parent_sock, peer_sock) = UnixStream::pair().expect("socketpair");
+    let temp_path =
+        std::env::temp_dir().join(format!("mediaflick-helper-eof-{}.bin", std::process::id()));
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .read(true)
+        .write(true)
+        .open(&temp_path)
+        .expect("temp file");
+    let mut transport = crate::players::mpv::runtime::helper_overlay::HelperOverlayTransport::new(
+        parent_sock,
+        file,
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    )
+    .expect("transport");
+
+    let err1 = transport
+        .present_overlay(
+            NativeOverlayFrame::new(vec![1, 2, 3, 255], 1, 1),
+            (1, 1),
+            || true,
+        )
+        .expect_err("first times out");
+    assert!(matches!(err1, HelperOverlayError::TimedOut(_)));
+
+    drop(peer_sock);
+
+    let err2 = transport
+        .present_overlay(
+            NativeOverlayFrame::new(vec![4, 5, 6, 255], 1, 1),
+            (1, 1),
+            || true,
+        )
+        .expect_err("closed peer socket must report HelperExited");
+    assert!(
+        matches!(err2, HelperOverlayError::HelperExited(_, _)),
+        "expected HelperExited on closed peer socket, got {err2:?}"
+    );
     let _ = std::fs::remove_file(&temp_path);
 }

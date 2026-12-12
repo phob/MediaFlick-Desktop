@@ -4,14 +4,12 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
-
 use crate::app::logger;
 use crate::jellyfin::playback_reporter::PlaybackReporter;
 use crate::playback::segments::{SegmentSkipState, SkipSegment};
 use crate::playback::{
-    BackendEvent, NativeWindowHandle, PlaybackContent, PlaybackDiagnostics, PlaybackRequest,
-    PlayerCommand, PlayerSnapshot, PlayerTrack, ReportingState, StopReason,
+    BackendEvent, NativeWindowHandle, PlaybackDiagnostics, PlaybackRequest, PlayerCommand,
+    PlayerSnapshot, PlayerTrack, ReportingState, StopReason,
 };
 use crate::players::mpv::ipc::{IpcCommandFailure, IpcWorker, MpvEvent};
 use crate::players::mpv::runtime::{LibmpvProfile, MpvRuntime, MpvRuntimeKind};
@@ -24,8 +22,16 @@ pub use super::commands::control_command;
 mod playback_transition;
 mod segment_skip;
 mod session;
+mod state;
 #[cfg(test)]
 mod test_support;
+
+#[cfg(target_os = "linux")]
+use state::FullscreenGate;
+use state::{
+    ActivePlayback, ChapterMarkers, ConfiguredMpv, IpcSession, PendingPlayback, PlaybackIdentity,
+    PlaybackPhase, RecentLoad, RuntimeSelection, StartupSeek,
+};
 
 const IPC_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 #[cfg(not(test))]
@@ -60,6 +66,8 @@ const IPC_SUBTITLE_COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 #[derive(Clone)]
 pub struct MpvController {
     tx: Sender<ControllerMessage>,
+    #[cfg(target_os = "linux")]
+    overlay_tx: Option<Sender<session::overlay::OverlayJob>>,
     snapshot: Arc<Mutex<PlayerSnapshot>>,
     shutdown_requested: Arc<AtomicBool>,
 }
@@ -81,6 +89,15 @@ enum ControllerMessage {
         frame: crate::playback::NativeOverlayFrame,
         reply: Sender<Result<crate::playback::NativeOverlayFrame, String>>,
     },
+    #[cfg(target_os = "linux")]
+    RecoverOverlay {
+        generation: u64,
+        frame: crate::playback::NativeOverlayFrame,
+        reason: String,
+        reply: Sender<Result<crate::playback::NativeOverlayFrame, String>>,
+    },
+    #[cfg(target_os = "linux")]
+    OverlayExposedVideo,
     Load {
         mpv_path: String,
         fullscreen: FullscreenBehavior,
@@ -111,18 +128,6 @@ enum ControllerMessage {
     },
 }
 
-#[derive(Debug, Clone)]
-struct RecentLoad {
-    key: String,
-    seen_at: Instant,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct RuntimeSelection {
-    kind: MpvRuntimeKind,
-    libmpv_profile: LibmpvProfile,
-}
-
 struct ControllerState {
     tx: Sender<ControllerMessage>,
     rx: Receiver<ControllerMessage>,
@@ -132,6 +137,8 @@ struct ControllerState {
     runtime: Option<MpvRuntime>,
     #[cfg(target_os = "linux")]
     host_window: Option<session::host::LinuxHostWindow>,
+    #[cfg(target_os = "linux")]
+    overlay_shared: Arc<session::overlay::OverlayShared>,
     #[cfg(target_os = "linux")]
     helper_restarts: crate::players::mpv::runtime::helper::HelperRestartBudget,
     configured_mpv: Option<ConfiguredMpv>,
@@ -150,6 +157,10 @@ struct ControllerState {
     playback_tracks: Vec<PlayerTrack>,
     playback_diagnostics: PlaybackDiagnostics,
     last_diagnostics_publish: Option<Instant>,
+    last_diagnostics_poll: Option<Instant>,
+    last_position_publish: Option<Instant>,
+    last_published_position_ticks: i64,
+    last_housekeeping_at: Instant,
     last_position_log_bucket: Option<i64>,
     skip_segments: Vec<SkipSegment>,
     segment_skip_state: SegmentSkipState,
@@ -168,174 +179,6 @@ struct ControllerState {
     last_session_poll: Instant,
     event_tx: Option<Sender<BackendEvent>>,
     shutdown_requested: Arc<AtomicBool>,
-}
-
-struct IpcSession {
-    path: Option<String>,
-    worker: Option<IpcWorker>,
-    active_id: Option<u64>,
-    next_id: u64,
-    pending_stop: bool,
-    reconnect_failures: u32,
-    next_reconnect_at: Option<Instant>,
-    #[cfg(test)]
-    command_timeout_override: Option<Duration>,
-}
-
-impl Default for IpcSession {
-    fn default() -> Self {
-        Self {
-            path: None,
-            worker: None,
-            active_id: None,
-            next_id: 1,
-            pending_stop: false,
-            reconnect_failures: 0,
-            next_reconnect_at: None,
-            #[cfg(test)]
-            command_timeout_override: None,
-        }
-    }
-}
-
-#[derive(Default)]
-struct ChapterMarkers {
-    original: Option<Vec<Value>>,
-    injected: Vec<Value>,
-    last_sent: Option<Vec<Value>>,
-    pending: Option<Vec<Value>>,
-    attempts: u32,
-    next_attempt_at: Option<Instant>,
-}
-
-#[cfg(target_os = "linux")]
-#[derive(Default)]
-struct FullscreenGate {
-    pending: bool,
-    video_ready: bool,
-    waiting_seek_event: bool,
-}
-
-#[derive(Debug, Clone)]
-struct ConfiguredMpv {
-    mpv_path: String,
-    fullscreen: FullscreenBehavior,
-}
-
-#[derive(Debug, Clone)]
-struct PlaybackIdentity {
-    playback_id: i64,
-    content: PlaybackContent,
-    item_id: Option<String>,
-    media_source_id: Option<String>,
-    play_session_id: Option<String>,
-    play_method: Option<String>,
-}
-
-impl PlaybackIdentity {
-    fn from_launch(playback_id: i64, launch: &PlaybackRequest) -> Self {
-        Self {
-            playback_id,
-            content: launch.content,
-            item_id: launch.item_id.clone(),
-            media_source_id: launch.media_source_id.clone(),
-            play_session_id: launch.play_session_id.clone(),
-            play_method: launch.play_method.clone(),
-        }
-    }
-}
-
-enum PlaybackPhase {
-    Idle,
-    Loading(Box<PendingPlayback>),
-    Playing(Box<ActivePlayback>),
-}
-
-impl PlaybackPhase {
-    fn loading(pending: PendingPlayback) -> Self {
-        Self::Loading(Box::new(pending))
-    }
-
-    fn playing(active: ActivePlayback) -> Self {
-        Self::Playing(Box::new(active))
-    }
-
-    fn is_idle(&self) -> bool {
-        matches!(self, Self::Idle)
-    }
-
-    fn pending(&self) -> Option<&PendingPlayback> {
-        match self {
-            Self::Loading(pending) => Some(pending),
-            _ => None,
-        }
-    }
-
-    #[cfg(test)]
-    fn pending_mut(&mut self) -> Option<&mut PendingPlayback> {
-        match self {
-            Self::Loading(pending) => Some(pending),
-            _ => None,
-        }
-    }
-
-    fn active(&self) -> Option<&ActivePlayback> {
-        match self {
-            Self::Playing(active) => Some(active),
-            _ => None,
-        }
-    }
-
-    fn active_mut(&mut self) -> Option<&mut ActivePlayback> {
-        match self {
-            Self::Playing(active) => Some(active),
-            _ => None,
-        }
-    }
-
-    fn take_pending(&mut self) -> Option<PendingPlayback> {
-        if !matches!(self, Self::Loading(_)) {
-            return None;
-        }
-        match std::mem::replace(self, Self::Idle) {
-            Self::Loading(pending) => Some(*pending),
-            _ => None,
-        }
-    }
-
-    fn take_active(&mut self) -> Option<ActivePlayback> {
-        if !matches!(self, Self::Playing(_)) {
-            return None;
-        }
-        match std::mem::replace(self, Self::Idle) {
-            Self::Playing(active) => Some(*active),
-            _ => None,
-        }
-    }
-}
-
-struct PendingPlayback {
-    key: String,
-    identity: PlaybackIdentity,
-    launch: PlaybackRequest,
-    reporter: Option<PlaybackReporter>,
-    requested_at: Instant,
-}
-
-struct ActivePlayback {
-    identity: PlaybackIdentity,
-    reporter: PlaybackReporter,
-    runtime_ticks: Option<i64>,
-    last_progress_sent: Instant,
-    last_pause: bool,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct StartupSeek {
-    position_ms: f64,
-    due_at: Instant,
-    sent_at: Option<Instant>,
-    awaiting_seek_event: bool,
 }
 
 impl MpvController {
@@ -372,8 +215,20 @@ impl MpvController {
         let controller_snapshot = snapshot.clone();
         let controller_shutdown_requested = shutdown_requested.clone();
         let controller_tx = tx.clone();
+        #[cfg(target_os = "linux")]
+        let (overlay_shared, overlay_tx) = {
+            let shared = Arc::new(session::overlay::OverlayShared::default());
+            let overlay_tx = (runtime_kind == MpvRuntimeKind::Library).then(|| {
+                session::overlay::spawn_overlay_worker(
+                    Arc::clone(&shared),
+                    tx.clone(),
+                    Arc::clone(&shutdown_requested),
+                )
+            });
+            (shared, overlay_tx)
+        };
         crate::app::threads::spawn_named("mpv-controller", move || {
-            ControllerState::new(
+            let state = ControllerState::new(
                 controller_tx,
                 rx,
                 controller_snapshot,
@@ -384,11 +239,18 @@ impl MpvController {
                     kind: runtime_kind,
                     libmpv_profile,
                 },
-            )
-            .run()
+            );
+            #[cfg(target_os = "linux")]
+            let state = ControllerState {
+                overlay_shared,
+                ..state
+            };
+            state.run()
         });
         Self {
             tx,
+            #[cfg(target_os = "linux")]
+            overlay_tx,
             snapshot,
             shutdown_requested,
         }
@@ -422,9 +284,15 @@ impl MpvController {
         frame: crate::playback::NativeOverlayFrame,
     ) -> Result<crate::playback::NativeOverlayReply, String> {
         let (reply, response) = mpsc::channel();
-        self.tx
-            .send(ControllerMessage::PresentOverlay { frame, reply })
-            .map_err(|_| "native UI renderer has stopped".to_string())?;
+        if let Some(overlay_tx) = &self.overlay_tx {
+            overlay_tx
+                .send(session::overlay::OverlayJob { frame, reply })
+                .map_err(|_| "native UI renderer has stopped".to_string())?;
+        } else {
+            self.tx
+                .send(ControllerMessage::PresentOverlay { frame, reply })
+                .map_err(|_| "native UI renderer has stopped".to_string())?;
+        }
         Ok(response)
     }
 
@@ -517,6 +385,8 @@ impl ControllerState {
             #[cfg(target_os = "linux")]
             host_window: None,
             #[cfg(target_os = "linux")]
+            overlay_shared: Arc::new(session::overlay::OverlayShared::default()),
+            #[cfg(target_os = "linux")]
             helper_restarts: crate::players::mpv::runtime::helper::HelperRestartBudget::default(),
             configured_mpv: None,
             current_mpv_path: None,
@@ -537,6 +407,10 @@ impl ControllerState {
             playback_tracks: Vec::new(),
             playback_diagnostics: PlaybackDiagnostics::default(),
             last_diagnostics_publish: None,
+            last_diagnostics_poll: None,
+            last_position_publish: None,
+            last_published_position_ticks: 0,
+            last_housekeeping_at: Instant::now(),
             last_position_log_bucket: None,
             skip_segments: Vec::new(),
             segment_skip_state: SegmentSkipState::default(),
@@ -605,7 +479,8 @@ impl ControllerState {
     fn run(mut self) {
         tracing::debug!(target: "playback", "mpv controller thread started");
         loop {
-            match self.rx.recv_timeout(Duration::from_millis(200)) {
+            let mut from_mpv_event = false;
+            match self.rx.recv_timeout(self.next_loop_timeout()) {
                 Ok(ControllerMessage::Warm {
                     mpv_path,
                     fullscreen,
@@ -623,6 +498,19 @@ impl ControllerState {
                 #[cfg(target_os = "linux")]
                 Ok(ControllerMessage::PresentOverlay { frame, reply }) => {
                     let _ = reply.send(self.present_overlay(frame));
+                }
+                #[cfg(target_os = "linux")]
+                Ok(ControllerMessage::RecoverOverlay {
+                    generation,
+                    frame,
+                    reason,
+                    reply,
+                }) => {
+                    let _ = reply.send(self.recover_overlay(generation, frame, reason));
+                }
+                #[cfg(target_os = "linux")]
+                Ok(ControllerMessage::OverlayExposedVideo) => {
+                    self.finish_library_fullscreen(true);
                 }
                 Ok(ControllerMessage::Load {
                     mpv_path,
@@ -648,6 +536,7 @@ impl ControllerState {
                     result,
                 }) => self.handle_media_segments_fetched(playback_id, result),
                 Ok(ControllerMessage::MpvEvent { session_id, event }) => {
+                    from_mpv_event = true;
                     self.handle_session_event(session_id, event.as_ref());
                 }
                 Ok(ControllerMessage::MpvEventsDisconnected { session_id }) => {
@@ -672,19 +561,7 @@ impl ControllerState {
                 }
             }
 
-            self.maybe_send_startup_seek();
-            #[cfg(target_os = "linux")]
-            {
-                self.poll_host_window_events();
-                self.maybe_finish_library_fullscreen();
-            }
-            self.poll_runtime();
-            self.maybe_poll_mpv_session();
-            self.maybe_finish_mpv_raise();
-            self.maybe_apply_chapter_markers();
-            self.maybe_update_auto_skip_countdown();
-            self.maybe_report_progress();
-            self.prune_recent_loads();
+            self.run_housekeeping(from_mpv_event);
         }
     }
 
@@ -694,7 +571,7 @@ impl ControllerState {
             command,
             PlayerCommand::Stop | PlayerCommand::ToggleFullscreen
         ) {
-            self.fullscreen_gate.pending = false;
+            self.set_fullscreen_gate_pending(false);
         }
         if matches!(command, PlayerCommand::MarkWatchedAndPlayNext) {
             self.mark_watched_and_play_next();

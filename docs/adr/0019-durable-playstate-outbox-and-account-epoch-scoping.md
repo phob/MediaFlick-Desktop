@@ -1,6 +1,6 @@
 # 0019. Durable playstate outbox uses PlaystatePermit and account_epoch scoping
 
-Status: Accepted (2026-11-28). Decided in PR #458. Partly supersedes [0009](0009-type-enforced-account-scoping-and-session-lifecycle.md) for playstate outbox writes.
+Status: Accepted (2026-11-28). Decided in PR #458. Partly supersedes [0009](0009-type-enforced-account-scoping-and-session-lifecycle.md) for playstate outbox writes. Async persistence and two-step scheduling extended by [0026](0026-playback-overlay-mmap-async-outbox-and-ipc-batching.md).
 
 ## Context
 

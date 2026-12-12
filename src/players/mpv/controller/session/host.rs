@@ -72,6 +72,15 @@ impl LinuxHostWindow {
         }
     }
 
+    pub(super) fn content_size_atomic(
+        &self,
+    ) -> Option<std::sync::Arc<std::sync::atomic::AtomicU32>> {
+        match self {
+            Self::Wayland(_) => None,
+            Self::X11(window) => Some(window.content_size_atomic()),
+        }
+    }
+
     pub(super) fn poll_events(&self) {
         if let Self::X11(window) = self {
             window.poll_events();
@@ -180,6 +189,56 @@ impl ControllerState {
     }
 
     #[cfg(target_os = "linux")]
+    pub(in crate::players::mpv::controller) fn set_fullscreen_gate_pending(
+        &mut self,
+        pending: bool,
+    ) {
+        self.fullscreen_gate.pending = pending;
+        self.overlay_shared.set_fullscreen_gate_pending(pending);
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn install_overlay_target(&self) {
+        if let (Some(transport), Some(content_size)) = (
+            self.runtime
+                .as_ref()
+                .and_then(MpvRuntime::helper_overlay_transport),
+            self.host_window
+                .as_ref()
+                .and_then(LinuxHostWindow::content_size_atomic),
+        ) {
+            self.overlay_shared.install(transport, content_size);
+        } else {
+            self.overlay_shared.clear();
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(in crate::players::mpv::controller) fn recover_overlay(
+        &mut self,
+        generation: u64,
+        frame: NativeOverlayFrame,
+        reason: String,
+    ) -> Result<NativeOverlayFrame, String> {
+        if self.shutdown_requested.load(Ordering::SeqCst) {
+            return Ok(frame);
+        }
+        let background_exposed = frame.exposes_video();
+        let display = match frame.display_size.filter(|(w, h)| *w > 0 && *h > 0) {
+            Some(size) => size,
+            None => match &self.host_window {
+                Some(window) => window.content_size().map_err(|error| error.to_string())?,
+                None => (1280, 720),
+            },
+        };
+        if self.overlay_shared.current_generation() == generation {
+            self.retry_overlay_after_helper_exit(frame, display, background_exposed, reason)
+        } else {
+            self.present_overlay(frame)
+        }
+    }
+
+    #[cfg(target_os = "linux")]
     pub(in crate::players::mpv::controller) fn present_overlay(
         &mut self,
         frame: NativeOverlayFrame,
@@ -188,9 +247,12 @@ impl ControllerState {
             return Ok(frame);
         }
         let background_exposed = frame.exposes_video();
-        let display = match &self.host_window {
-            Some(window) => window.content_size().map_err(|error| error.to_string())?,
-            None => (1280, 720),
+        let display = match frame.display_size.filter(|(w, h)| *w > 0 && *h > 0) {
+            Some(size) => size,
+            None => match &self.host_window {
+                Some(window) => window.content_size().map_err(|error| error.to_string())?,
+                None => (1280, 720),
+            },
         };
         if self.host_window.is_some()
             && !self.runtime_is_alive()

@@ -2,7 +2,9 @@ use std::sync::{Arc, Weak};
 
 mod audio;
 
-pub use audio::{QueueAsk, audio_kind, audio_tracks, start_item_queue, start_queue};
+pub use audio::{
+    QueueAsk, audio_kind, audio_tracks, start_item_queue, start_queue, start_queue_with_item,
+};
 
 use crate::app::services::Services;
 use crate::app::urls::{build_query, encode_path_segment, join_url, remove_query_params};

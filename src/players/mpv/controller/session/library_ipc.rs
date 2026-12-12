@@ -23,9 +23,7 @@ impl ControllerState {
                     self.record_library_ipc_reconnect_failure();
                     return false;
                 }
-                self.install_input_bindings();
-                self.apply_subtitle_appearance();
-                self.apply_audio_passthrough();
+                self.apply_post_connect_setup();
             }
             tracing::trace!(target: "mpv.ipc", "reusing existing mpv process");
             return true;
@@ -172,9 +170,7 @@ impl ControllerState {
             self.record_library_ipc_reconnect_failure();
             return false;
         }
-        self.install_input_bindings();
-        self.apply_subtitle_appearance();
-        self.apply_audio_passthrough();
+        self.apply_post_connect_setup();
         if !self
             .ipc
             .worker

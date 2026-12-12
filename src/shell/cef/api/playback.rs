@@ -118,7 +118,7 @@ fn play_item(
         return Err(ApiResponse::error(400, "itemId is required"));
     }
     let scope = session_scope(services)?;
-    if is_audio_item(services, &scope, &body.item_id)? {
+    if let Some(audio_item) = fetch_audio_item(services, &scope, &body.item_id)? {
         let start = match (body.start_ticks, body.resume) {
             (Some(ticks), _) => AudioStart::At(ticks),
             (None, true) => AudioStart::Default,
@@ -130,7 +130,7 @@ fn play_item(
             shuffle: false,
             start,
         };
-        return start_audio(services, &scope, &body.item_id, &ask);
+        return start_audio_with_item(services, &scope, &body.item_id, &ask, &audio_item);
     }
     let options = PlayOptions {
         item_id: body.item_id,
@@ -164,11 +164,11 @@ fn play_queue(
     start_audio(services, &scope, &body.parent_id, &ask)
 }
 
-fn is_audio_item(
+fn fetch_audio_item(
     services: &Services,
     scope: &SessionScope,
     item_id: &str,
-) -> Result<bool, ApiResponse> {
+) -> Result<Option<crate::jellyfin::api::model::BaseItemDto>, ApiResponse> {
     if services
         .library
         .catalog_kind(item_id)
@@ -176,15 +176,15 @@ fn is_audio_item(
         .flatten()
         .is_some()
     {
-        return Ok(false);
+        return Ok(None);
     }
-    let item_type = services
+    let item = services
         .session
         .fetch_current(scope, |client, user_id| {
-            items::fetch_item_type(client, user_id, item_id)
+            items::fetch_item(client, user_id, item_id)
         })
         .map_err(|error| ApiResponse::from_api_error(&error))?;
-    Ok(play::audio_kind(item_type.as_deref()).is_some())
+    Ok(item.filter(|dto| play::audio_kind(dto.item_type.as_deref()).is_some()))
 }
 
 fn start_audio(
@@ -193,7 +193,36 @@ fn start_audio(
     item_id: &str,
     ask: &play::QueueAsk,
 ) -> Result<PlayStarted, ApiResponse> {
-    match play::start_queue(services, scope, ask) {
+    finish_audio_start(
+        services,
+        scope,
+        item_id,
+        play::start_queue(services, scope, ask),
+    )
+}
+
+fn start_audio_with_item(
+    services: &Arc<Services>,
+    scope: &SessionScope,
+    item_id: &str,
+    ask: &play::QueueAsk,
+    item: &crate::jellyfin::api::model::BaseItemDto,
+) -> Result<PlayStarted, ApiResponse> {
+    finish_audio_start(
+        services,
+        scope,
+        item_id,
+        play::start_queue_with_item(services, scope, ask, item),
+    )
+}
+
+fn finish_audio_start(
+    services: &Arc<Services>,
+    scope: &SessionScope,
+    item_id: &str,
+    result: Result<String, play::StartError>,
+) -> Result<PlayStarted, ApiResponse> {
+    match result {
         Ok(first) => Ok(PlayStarted {
             started: true,
             item_id: Some(first),
