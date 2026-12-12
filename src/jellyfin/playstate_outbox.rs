@@ -125,6 +125,9 @@ struct PendingWrite {
 #[cfg(test)]
 type BeforePersistHook = Arc<dyn Fn(OutboxKind) + Send + Sync>;
 
+#[cfg(test)]
+type DrainLockContendedHook = Arc<dyn Fn() + Send + Sync>;
+
 pub struct PlaystateOutbox {
     library: Arc<Library>,
     session: Arc<Session>,
@@ -136,6 +139,8 @@ pub struct PlaystateOutbox {
     worker: Mutex<Option<JoinHandle<()>>>,
     #[cfg(test)]
     before_persist_hook: Mutex<Option<BeforePersistHook>>,
+    #[cfg(test)]
+    drain_lock_contended_hook: Mutex<Option<DrainLockContendedHook>>,
 }
 
 impl fmt::Debug for PlaystateOutbox {
@@ -170,6 +175,8 @@ impl PlaystateOutbox {
             worker: Mutex::new(None),
             #[cfg(test)]
             before_persist_hook: Mutex::new(None),
+            #[cfg(test)]
+            drain_lock_contended_hook: Mutex::new(None),
         });
         {
             outbox.lock_state().writer_active = true;
@@ -589,8 +596,11 @@ impl PlaystateOutbox {
                     .wait(state)
                     .unwrap_or_else(PoisonError::into_inner);
             }
-            if state.pending_writes.is_empty() && state.in_flight_write.is_none() {
-                state.persisted_seq = state.queued_seq;
+            let before = state.persisted_seq;
+            worker::advance_persisted_seq(&mut state);
+            if state.persisted_seq > before
+                || (state.pending_writes.is_empty() && state.in_flight_write.is_none())
+            {
                 notify_writer = true;
             }
             state.paused_generations.remove(account);
@@ -788,6 +798,8 @@ impl PlaystateOutbox {
             worker: Mutex::new(None),
             #[cfg(test)]
             before_persist_hook: Mutex::new(None),
+            #[cfg(test)]
+            drain_lock_contended_hook: Mutex::new(None),
         }
     }
 
@@ -797,6 +809,26 @@ impl PlaystateOutbox {
             .before_persist_hook
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = hook;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_drain_lock_contended_hook(&self, hook: Option<DrainLockContendedHook>) {
+        *self
+            .drain_lock_contended_hook
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = hook;
+    }
+
+    #[cfg(test)]
+    pub(super) fn notify_drain_lock_contended(&self) {
+        let hook = self
+            .drain_lock_contended_hook
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(hook) = hook {
+            hook();
+        }
     }
 
     #[cfg(test)]
@@ -818,6 +850,8 @@ impl PlaystateOutbox {
             worker: Mutex::new(None),
             #[cfg(test)]
             before_persist_hook: Mutex::new(None),
+            #[cfg(test)]
+            drain_lock_contended_hook: Mutex::new(None),
         });
         outbox.lock_state().worker_active = true;
         let weak = Arc::downgrade(&outbox);
