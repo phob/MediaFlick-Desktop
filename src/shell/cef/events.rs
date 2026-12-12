@@ -19,6 +19,7 @@ pub(super) fn warm_configured_player(playback: &PlaybackCoordinator, settings: &
         tracing::debug!(target: "mpv.ipc", "skipped player warmup because the selected runtime is unavailable");
         return;
     };
+    tracing::info!(target: "main", player = %path, "resolved configured player");
     playback.warm(path, player_warmup_mode(settings));
 }
 

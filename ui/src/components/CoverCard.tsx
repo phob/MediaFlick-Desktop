@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import appIcon from "../../../distribution/app-icon.png?inline"
+import appIcon from "../../../distribution/app-icon.svg"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
 export function CoverCard({ title, description, children }: { title: string; description: ReactNode; children?: ReactNode }) {

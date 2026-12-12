@@ -51,13 +51,16 @@ pub fn bundled_libmpv_path() -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "linux")]
-fn system_libmpv_path() -> Option<PathBuf> {
-    static SYSTEM_LIBRARY: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+static SYSTEM_LIBRARY: std::sync::OnceLock<Option<(PathBuf, libloading::Library)>> =
+    std::sync::OnceLock::new();
+
+#[cfg(target_os = "linux")]
+fn system_libmpv_entry() -> Option<&'static (PathBuf, libloading::Library)> {
     SYSTEM_LIBRARY
         .get_or_init(|| {
             let path = PathBuf::from("libmpv.so.2");
-            // SAFETY: this loads the same trusted system runtime used by the
-            // player adapter. No handle is created during discovery.
+            // SAFETY: loads the same trusted system libmpv runtime used by the
+            // player adapter; the handle stays loaded in `SYSTEM_LIBRARY` with no mpv instance created here.
             let library = unsafe { libloading::Library::new(&path) }.ok()?;
             type ClientApiVersion = unsafe extern "C" fn() -> std::ffi::c_ulong;
             // SAFETY: mpv_client_api_version has this signature in the client ABI.
@@ -66,9 +69,22 @@ fn system_libmpv_path() -> Option<PathBuf> {
                     .get::<ClientApiVersion>(b"mpv_client_api_version\0")
                     .ok()?()
             };
-            ((version >> 16) == 2).then_some(path)
+            if (version >> 16) != 2 {
+                return None;
+            }
+            Some((path, library))
         })
-        .clone()
+        .as_ref()
+}
+
+#[cfg(target_os = "linux")]
+fn system_libmpv_path() -> Option<PathBuf> {
+    system_libmpv_entry().map(|(path, _)| path.clone())
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn system_libmpv_library(path: &Path) -> Option<&'static libloading::Library> {
+    system_libmpv_entry().and_then(|(loaded, library)| (loaded == path).then_some(library))
 }
 
 #[cfg(not(target_os = "linux"))]

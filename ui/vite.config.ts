@@ -70,15 +70,15 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     target: "esnext",
-    cssCodeSplit: false,
+    cssCodeSplit: true,
+    assetsInlineLimit: 0,
     sourcemap: false,
     rollupOptions: {
       external: [/^\/reader\//],
       output: {
-        codeSplitting: false,
-        entryFileNames: "app.js",
-        assetFileNames: (info) =>
-          info.names?.some((name) => name.endsWith(".css")) ? "app.css" : "[name][extname]",
+        entryFileNames: "assets/[name]-[hash].js",
+        chunkFileNames: "assets/[name]-[hash].js",
+        assetFileNames: "assets/[name]-[hash][extname]",
       },
     },
   },

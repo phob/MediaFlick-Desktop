@@ -50,8 +50,26 @@ fn close_whats_new(services: &Services) -> Result<WhatsNew, ApiResponse> {
     Ok(whats_new(services))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VersionProbe {
+    Full,
+    CachedOnly,
+}
+
 pub(super) fn settings_snapshot(services: &Services) -> SettingsView {
-    settings_view_for(services, &services.preferences.snapshot())
+    settings_view_for(
+        services,
+        &services.preferences.snapshot(),
+        VersionProbe::Full,
+    )
+}
+
+pub(super) fn startup_settings_snapshot(services: &Services) -> SettingsView {
+    settings_view_for(
+        services,
+        &services.preferences.snapshot(),
+        VersionProbe::CachedOnly,
+    )
 }
 
 fn active_recoveries(services: &Services) -> Vec<Recovery> {
@@ -84,11 +102,16 @@ fn active_recoveries(services: &Services) -> Vec<Recovery> {
     recoveries
 }
 
-fn settings_view_for(services: &Services, settings: &AppSettings) -> SettingsView {
+fn settings_view_for(
+    services: &Services,
+    settings: &AppSettings,
+    probe: VersionProbe,
+) -> SettingsView {
     settings_view(
         settings,
         active_recoveries(services),
         services.preferences.restart_required(settings),
+        probe,
     )
 }
 
@@ -271,13 +294,25 @@ fn settings_view(
     settings: &AppSettings,
     recoveries: Vec<Recovery>,
     restart_required: crate::preferences::RestartRequired,
+    probe: VersionProbe,
 ) -> SettingsView {
     let libmpv_path = crate::players::bundled_libmpv_path();
     let libmpv = libmpv_path.is_some();
     let libmpv_info = libmpv_path
         .as_deref()
-        .map(crate::players::version::libmpv_info)
+        .and_then(|path| match probe {
+            VersionProbe::Full => Some(crate::players::version::libmpv_info(path)),
+            VersionProbe::CachedOnly => crate::players::version::cached_libmpv_info(path),
+        })
         .unwrap_or_default();
+    let mpv_version = match probe {
+        VersionProbe::Full => {
+            crate::players::version::external_mpv_version(settings.mpv_path.as_deref())
+        }
+        VersionProbe::CachedOnly => {
+            crate::players::version::cached_external_mpv_version(settings.mpv_path.as_deref())
+        }
+    };
     SettingsView {
         client: ClientView {
             player: PlayerView {
@@ -288,9 +323,7 @@ fn settings_view(
                 comfort: settings.comfort.clone(),
                 audio_passthrough: settings.audio_passthrough,
                 player_configured: crate::players::configured_player_path(settings).is_some(),
-                mpv_version: crate::players::version::external_mpv_version(
-                    settings.mpv_path.as_deref(),
-                ),
+                mpv_version,
             },
             playback: playback_view(settings),
             application: application_view(settings),
@@ -317,7 +350,11 @@ fn patch_player_settings(
 ) -> Result<SettingsView, ApiResponse> {
     let patch = body.decode()?;
     match services.preferences.patch_player(patch) {
-        Ok(change) => Ok(settings_view_for(services, &change.settings)),
+        Ok(change) => Ok(settings_view_for(
+            services,
+            &change.settings,
+            VersionProbe::Full,
+        )),
         Err(error) => Err(ApiResponse::error(400, error.to_string())),
     }
 }
@@ -328,7 +365,11 @@ fn patch_playback_settings(
 ) -> Result<SettingsView, ApiResponse> {
     let patch = body.decode()?;
     match services.preferences.patch_playback(patch) {
-        Ok(change) => Ok(settings_view_for(services, &change.settings)),
+        Ok(change) => Ok(settings_view_for(
+            services,
+            &change.settings,
+            VersionProbe::Full,
+        )),
         Err(error) => Err(ApiResponse::error(400, error.to_string())),
     }
 }
@@ -339,7 +380,11 @@ fn patch_application_settings(
 ) -> Result<SettingsView, ApiResponse> {
     let patch = body.decode()?;
     match services.preferences.patch_application(patch) {
-        Ok(change) => Ok(settings_view_for(services, &change.settings)),
+        Ok(change) => Ok(settings_view_for(
+            services,
+            &change.settings,
+            VersionProbe::Full,
+        )),
         Err(error) => Err(ApiResponse::error(400, error.to_string())),
     }
 }
@@ -354,7 +399,11 @@ fn patch_appearance_settings(
         .session
         .commit_if_current(&scope, stale_account_response, |live| {
             match services.preferences.patch_appearance(live.account(), patch) {
-                Ok(change) => Ok(settings_view_for(services, &change.settings)),
+                Ok(change) => Ok(settings_view_for(
+                    services,
+                    &change.settings,
+                    VersionProbe::Full,
+                )),
                 Err(error) => Err(ApiResponse::error(400, error.to_string())),
             }
         })
@@ -522,6 +571,7 @@ mod tests {
             &settings,
             recoveries,
             crate::preferences::RestartRequired::default(),
+            super::VersionProbe::Full,
         ))?;
         assert_has_keys(
             &body,
@@ -595,6 +645,7 @@ mod tests {
             &customized,
             Vec::new(),
             crate::preferences::RestartRequired::default(),
+            super::VersionProbe::Full,
         ))?;
         let canonical = crate::preferences::AppSettings::default();
         assert_eq!(
@@ -780,5 +831,86 @@ mod tests {
         assert_eq!(browsing_resp.status, 409);
         assert!(fixture.services.accounts.browsing(&bob).is_empty());
         assert!(fixture.services.accounts.browsing(&alice).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn startup_skips_uncached_external_mpv_probe_while_settings_probes_and_caches() {
+        use std::os::unix::fs::PermissionsExt;
+
+        use crate::app::ids::random_hex;
+        use crate::app::services::test_support::TestServices;
+        use crate::preferences::store::atomic_write;
+        use crate::shell::cef::api::tests::send;
+
+        let dir = std::env::temp_dir().join(format!("mediaflick-startup-probe-{}", random_hex(8)));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let marker = dir.join("invoked");
+        let script = dir.join("fake-mpv.sh");
+        let body = format!(
+            "#!/bin/sh\ntouch '{}'\necho 'mpv v0.42.0 Copyright © 2000-2026 mpv'\n",
+            marker.display()
+        );
+        atomic_write(&script, body.as_bytes()).expect("write script");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod script");
+
+        let fixture = TestServices::signed_out();
+        fixture
+            .services
+            .preferences
+            .set_mpv_path(script.to_string_lossy().into_owned())
+            .expect("set mpv_path");
+
+        let startup_req = super::ApiRequest {
+            method: "GET".to_string(),
+            path: "/api/startup".to_string(),
+            query: String::new(),
+            body: super::RawBody::new(Vec::new()),
+            range: None,
+            cancelled: Default::default(),
+        };
+        let first_startup = send(&fixture, &startup_req);
+        assert_eq!(first_startup.status, 200);
+        let first_json: serde_json::Value =
+            serde_json::from_slice(&first_startup.body).expect("startup json");
+        assert!(
+            !marker.exists(),
+            "/api/startup must not run uncached external mpv --version probe"
+        );
+        assert!(
+            first_json["settings"]["client"]["player"]["mpvVersion"].is_null(),
+            "uncached mpvVersion should be null during startup"
+        );
+
+        let settings_req = super::ApiRequest {
+            path: "/api/settings".to_string(),
+            ..startup_req.clone()
+        };
+        let settings_resp = send(&fixture, &settings_req);
+        assert_eq!(settings_resp.status, 200);
+        let settings_json: serde_json::Value =
+            serde_json::from_slice(&settings_resp.body).expect("settings json");
+        assert!(marker.exists(), "/api/settings must probe external mpv");
+        assert_eq!(
+            settings_json["client"]["player"]["mpvVersion"],
+            serde_json::json!("0.42.0")
+        );
+
+        std::fs::remove_file(&marker).expect("clear marker");
+        let second_startup = send(&fixture, &startup_req);
+        assert_eq!(second_startup.status, 200);
+        let second_json: serde_json::Value =
+            serde_json::from_slice(&second_startup.body).expect("second startup json");
+        assert!(
+            !marker.exists(),
+            "cached /api/startup must reuse cached mpv version without spawning"
+        );
+        assert_eq!(
+            second_json["settings"]["client"]["player"]["mpvVersion"],
+            serde_json::json!("0.42.0")
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

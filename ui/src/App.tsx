@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react"
 import { ViewingContext, useViewing } from "@/lib/viewing"
 import { ViewingSync } from "@/components/ViewingSync"
 import { Navigate, Route, Routes, useLocation } from "react-router-dom"
@@ -17,29 +18,41 @@ import { useBillboard, useHome } from "@/lib/home-queries"
 import { useStatusPulse } from "@/lib/session-queries"
 import { useSettings } from "@/lib/settings-queries"
 import { shouldRevealLoadingScreen, startupScreenReady } from "@/lib/startup"
-import Discover from "@/routes/Discover"
-import DiscoverDetail from "@/routes/DiscoverDetail"
-import Collections, {
-  CollectionModeRoute,
-  FranchiseCollections,
-  JellyfinCollections,
-  MyCollections,
-} from "@/routes/Collections"
-import {
-  FranchiseCollectionDetail,
-  JellyfinCollectionDetail,
-  MyCollectionDetail,
-} from "@/routes/CollectionDetail"
 import Home from "@/routes/Home"
-import ItemDetail from "@/routes/ItemDetail"
-import Reader from "@/reader/Reader"
 import { READER_ROUTE } from "@/reader/route"
-import Library from "@/routes/Library"
-import Requests from "@/routes/Requests"
-import Calendar from "@/routes/Calendar"
 import SignIn from "@/routes/SignIn"
 import { AppearanceSync } from "@/components/AppearanceSync"
-import Settings from "@/routes/Settings"
+
+const Settings = lazy(() => import("@/routes/Settings"))
+const Library = lazy(() => import("@/routes/Library"))
+const ItemDetail = lazy(() => import("@/routes/ItemDetail"))
+const Reader = lazy(() => import("@/reader/Reader"))
+const Calendar = lazy(() => import("@/routes/Calendar"))
+const Discover = lazy(() => import("@/routes/Discover"))
+const DiscoverDetail = lazy(() => import("@/routes/DiscoverDetail"))
+const Requests = lazy(() => import("@/routes/Requests"))
+const Collections = lazy(() => import("@/routes/Collections"))
+const CollectionModeRoute = lazy(() =>
+  import("@/routes/Collections").then((module) => ({ default: module.CollectionModeRoute })),
+)
+const FranchiseCollections = lazy(() =>
+  import("@/routes/Collections").then((module) => ({ default: module.FranchiseCollections })),
+)
+const JellyfinCollections = lazy(() =>
+  import("@/routes/Collections").then((module) => ({ default: module.JellyfinCollections })),
+)
+const MyCollections = lazy(() =>
+  import("@/routes/Collections").then((module) => ({ default: module.MyCollections })),
+)
+const FranchiseCollectionDetail = lazy(() =>
+  import("@/routes/CollectionDetail").then((module) => ({ default: module.FranchiseCollectionDetail })),
+)
+const JellyfinCollectionDetail = lazy(() =>
+  import("@/routes/CollectionDetail").then((module) => ({ default: module.JellyfinCollectionDetail })),
+)
+const MyCollectionDetail = lazy(() =>
+  import("@/routes/CollectionDetail").then((module) => ({ default: module.MyCollectionDetail })),
+)
 
 export default function App() {
   const { data: status, isPending, error } = useStatusPulse()
@@ -83,6 +96,7 @@ export default function App() {
         <RatingsProvider>
           <TechnicalProvider>
             <AppShell>
+            <Suspense fallback={<div className="h-full bg-background" aria-hidden />}>
             <Routes>
               <Route path="/settings/*" element={<Settings />} />
               <Route path="/" element={<Home />} />
@@ -124,6 +138,7 @@ export default function App() {
               />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </Suspense>
             </AppShell>
             <WhatsNewDialog />
           </TechnicalProvider>

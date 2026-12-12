@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import appIcon from "../../../distribution/app-icon.png?inline"
+import appIcon from "../../../distribution/app-icon.svg"
 import { useT } from "@/lib/i18n"
 import { signalWindowReady, windowRevealed } from "@/lib/startup"
 

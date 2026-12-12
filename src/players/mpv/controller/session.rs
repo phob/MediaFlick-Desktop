@@ -832,7 +832,7 @@ impl ControllerState {
         self.reset_mpv();
         #[cfg(target_os = "linux")]
         {
-            self.host_window = None;
+            self.clear_host_window();
         }
         if !flush_playstate_reports(PLAYSTATE_SHUTDOWN_FLUSH_TIMEOUT) {
             tracing::warn!(target: "jellyfin.playstate", "timed out flushing queued Jellyfin playback state during shutdown");

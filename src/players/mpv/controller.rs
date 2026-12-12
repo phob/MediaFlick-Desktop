@@ -68,6 +68,8 @@ pub struct MpvController {
     tx: Sender<ControllerMessage>,
     #[cfg(target_os = "linux")]
     overlay_tx: Option<Sender<session::overlay::OverlayJob>>,
+    #[cfg(target_os = "linux")]
+    host_window_handle: Arc<Mutex<Option<NativeWindowHandle>>>,
     snapshot: Arc<Mutex<PlayerSnapshot>>,
     shutdown_requested: Arc<AtomicBool>,
 }
@@ -137,6 +139,8 @@ struct ControllerState {
     runtime: Option<MpvRuntime>,
     #[cfg(target_os = "linux")]
     host_window: Option<session::host::LinuxHostWindow>,
+    #[cfg(target_os = "linux")]
+    host_window_handle: Arc<Mutex<Option<NativeWindowHandle>>>,
     #[cfg(target_os = "linux")]
     overlay_shared: Arc<session::overlay::OverlayShared>,
     #[cfg(target_os = "linux")]
@@ -227,6 +231,10 @@ impl MpvController {
             });
             (shared, overlay_tx)
         };
+        #[cfg(target_os = "linux")]
+        let host_window_handle = Arc::new(Mutex::new(None));
+        #[cfg(target_os = "linux")]
+        let controller_host_window_handle = Arc::clone(&host_window_handle);
         crate::app::threads::spawn_named("mpv-controller", move || {
             let state = ControllerState::new(
                 controller_tx,
@@ -242,6 +250,7 @@ impl MpvController {
             );
             #[cfg(target_os = "linux")]
             let state = ControllerState {
+                host_window_handle: controller_host_window_handle,
                 overlay_shared,
                 ..state
             };
@@ -251,6 +260,8 @@ impl MpvController {
             tx,
             #[cfg(target_os = "linux")]
             overlay_tx,
+            #[cfg(target_os = "linux")]
+            host_window_handle,
             snapshot,
             shutdown_requested,
         }
@@ -264,6 +275,14 @@ impl MpvController {
     }
 
     pub fn native_window(&self, timeout: Duration) -> Option<NativeWindowHandle> {
+        #[cfg(target_os = "linux")]
+        if let Some(handle) = *self
+            .host_window_handle
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+        {
+            return Some(handle);
+        }
         let (reply, response) = mpsc::channel();
         self.tx
             .send(ControllerMessage::NativeWindow { reply })
@@ -384,6 +403,8 @@ impl ControllerState {
             runtime: None,
             #[cfg(target_os = "linux")]
             host_window: None,
+            #[cfg(target_os = "linux")]
+            host_window_handle: Arc::new(Mutex::new(None)),
             #[cfg(target_os = "linux")]
             overlay_shared: Arc::new(session::overlay::OverlayShared::default()),
             #[cfg(target_os = "linux")]

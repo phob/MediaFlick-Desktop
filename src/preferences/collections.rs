@@ -10,7 +10,7 @@ use crate::collections::{CollectionMode, CollectionProfile, ProviderReadiness};
 
 use super::AccountKey;
 use super::json_file::{
-    RecoveryNotice, damaged_copy_exists, invalid_data, load_versioned_with_recovery,
+    RecoveryNotice, Versioned, damaged_copy_exists, invalid_data, load_versioned_with_recovery,
     save_with_backup,
 };
 use super::store::config_dir;
@@ -54,6 +54,12 @@ struct CollectionConfigurationFile {
     version: u32,
     #[serde(default)]
     accounts: Vec<CollectionAccountSettings>,
+}
+
+impl Versioned for CollectionConfigurationFile {
+    fn document_version(&self) -> u32 {
+        self.version
+    }
 }
 
 impl Default for CollectionConfigurationFile {

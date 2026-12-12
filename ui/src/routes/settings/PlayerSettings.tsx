@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ChevronRight, Download, FolderOpen } from "lucide-react"
-import { Fragment, useCallback, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import SaveBar from "@/components/SettingsSaveBar"
 import { ShortcutRecorder } from "@/components/ShortcutRecorder"
@@ -15,6 +15,7 @@ import { PLAYER_SHORTCUTS, shortcutError } from "@/lib/player-shortcuts"
 import { queryKeys } from "@/lib/query-client"
 import { isSettingsNumberValid } from "@/lib/settings-numbers"
 import { useSettings } from "@/lib/settings-queries"
+import { consumeStartupSettingsProbeNeeded } from "@/lib/startup-queries"
 import type { ShellEvent } from "@/lib/shell-events"
 import { cn } from "@/lib/utils"
 import { requestId, same, useShellEvents } from "./helpers"
@@ -65,6 +66,12 @@ export default function PlayerSettings() {
   const pendingInstall = useRef<string | null>(null)
   const [picking, setPicking] = useState(false)
   const [showBuildFlags, setShowBuildFlags] = useState(false)
+
+  useEffect(() => {
+    if (consumeStartupSettingsProbeNeeded()) {
+      void cache.invalidateQueries({ queryKey: queryKeys.settings })
+    }
+  }, [cache])
 
   const mutation = useMutation({
     mutationFn: async (value: PlayerControlsSlice) => {

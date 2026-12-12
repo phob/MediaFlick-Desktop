@@ -2,7 +2,7 @@ import { Check, Copy, Settings2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
-import appIcon from "../../../distribution/app-icon.png?inline"
+import appIcon from "../../../distribution/app-icon.svg"
 import { Button } from "@/components/ui/button"
 import {
   Card,

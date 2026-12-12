@@ -35,23 +35,19 @@ fn run() -> i32 {
         return exit_code;
     }
 
-    jellyfin::bridge::ensure_session_token();
-
     if is_cef_subprocess() {
         #[cfg(target_os = "linux")]
         configure_linux_cef_gpu_env();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a CEF subprocess reads settings.json once; it never opens the services"
-        )]
         return crate::shell::cef::run(&AppConfig {
-            settings: AppSettings::load_at_startup(),
+            settings: AppSettings::default(),
             title: "MediaFlick Desktop".to_string(),
             remote_debugging_port: 0,
             hidden: false,
             locale_file: None,
         });
     }
+
+    jellyfin::bridge::ensure_session_token();
 
     let cli = Cli::parse();
     #[expect(
@@ -88,11 +84,6 @@ fn run() -> i32 {
         }
     };
 
-    #[cfg(target_os = "linux")]
-    if let Err(error) = app::desktop::register() {
-        tracing::warn!(target: "main", "failed to register Linux desktop identity: {error}");
-    }
-
     #[expect(
         clippy::disallowed_methods,
         reason = "command-line overrides are saved once, before the services exist"
@@ -105,13 +96,11 @@ fn run() -> i32 {
         || players::default_mpv_path().map(|path| path.to_string_lossy().into_owned()),
     );
 
-    let player_path = crate::players::configured_player_path(&settings);
     tracing::info!(
         target: "main",
-        "Starting mediaflick-desktop: server={}, player_backend={}, player={}",
+        "Starting mediaflick-desktop: server={}, player_backend={}",
         settings.jellyfin_url.as_deref().unwrap_or("not configured"),
         settings.effective_backend().as_str(),
-        player_path.as_deref().unwrap_or("not configured")
     );
 
     crate::shell::cef::run(&AppConfig {

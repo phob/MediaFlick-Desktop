@@ -70,6 +70,7 @@ fn build_ui(repo_root: &Path) -> Result<(), BuildError> {
     }
     for path in [
         "distribution/app-icon.png",
+        "distribution/app-icon.svg",
         "distribution/libarchive-wasm/bundle",
         "distribution/libarchive-wasm/build.sh",
     ] {
@@ -78,9 +79,10 @@ fn build_ui(repo_root: &Path) -> Result<(), BuildError> {
     println!("cargo:rerun-if-env-changed=MEDIAFLICK_DESKTOP_SKIP_UI_BUILD");
 
     if std::env::var("MEDIAFLICK_DESKTOP_SKIP_UI_BUILD").as_deref() == Ok("1") {
-        if !ui_dir.join("dist/app.js").is_file() {
+        if !ui_dir.join("dist/index.html").is_file() || !ui_dir.join("dist/assets").is_dir() {
             return Err(BuildError(
-                "MEDIAFLICK_DESKTOP_SKIP_UI_BUILD=1 but ui/dist/app.js does not exist".to_string(),
+                "MEDIAFLICK_DESKTOP_SKIP_UI_BUILD=1 but ui/dist/index.html or ui/dist/assets does not exist"
+                    .to_string(),
             ));
         }
     } else {
@@ -96,35 +98,57 @@ fn stage_bundle(dist: &Path) -> Result<(), BuildError> {
         BuildError("Cargo did not set OUT_DIR for the MediaFlick build script".to_string())
     })?);
 
-    for asset in ["app.js", "app.css", "index.html"] {
-        let source = dist.join(asset);
-        let target = out_dir.join(asset);
-        std::fs::copy(&source, &target).map_err(|error| {
-            BuildError(format!(
-                "failed to stage {} into OUT_DIR: {error}. Run `just ui` to rebuild the bundle.",
-                source.display()
-            ))
-        })?;
-    }
-    stage_reader(&dist.join("reader"), &out_dir)
+    let index_source = dist.join("index.html");
+    let index_target = out_dir.join("index.html");
+    std::fs::copy(&index_source, &index_target).map_err(|error| {
+        BuildError(format!(
+            "failed to stage {} into OUT_DIR: {error}. Run `just ui` to rebuild the bundle.",
+            index_source.display()
+        ))
+    })?;
+
+    stage_asset_tree(
+        &dist.join("assets"),
+        &out_dir.join("assets"),
+        "/assets",
+        &out_dir.join("ui_assets.rs"),
+        "UI",
+    )?;
+    stage_asset_tree(
+        &dist.join("reader"),
+        &out_dir.join("reader"),
+        "/reader",
+        &out_dir.join("reader_assets.rs"),
+        "reader",
+    )
 }
 
-fn stage_reader(reader: &Path, out_dir: &Path) -> Result<(), BuildError> {
+fn stage_asset_tree(
+    source_dir: &Path,
+    staged_dir: &Path,
+    url_prefix: &str,
+    table_path: &Path,
+    label: &str,
+) -> Result<(), BuildError> {
     let mut files = Vec::new();
-    collect_files(reader, &mut files)?;
+    collect_files(source_dir, &mut files)?;
     files.sort();
     if files.is_empty() {
         return Err(BuildError(format!(
-            "{} holds no reader assets. Run `just ui` to rebuild the bundle.",
-            reader.display()
+            "{} holds no {label} assets. Run `just ui` to rebuild the bundle.",
+            source_dir.display()
         )));
     }
-    let staged = out_dir.join("reader");
+    if staged_dir.exists() {
+        std::fs::remove_dir_all(staged_dir).map_err(|error| {
+            BuildError(format!("failed to clean {}: {error}", staged_dir.display()))
+        })?;
+    }
     let mut table = String::from("&[\n");
     for file in &files {
-        let relative = file.strip_prefix(reader).map_err(|error| {
+        let relative = file.strip_prefix(source_dir).map_err(|error| {
             BuildError(format!(
-                "{} is outside the reader tree: {error}",
+                "{} is outside the {label} tree: {error}",
                 file.display()
             ))
         })?;
@@ -133,8 +157,8 @@ fn stage_reader(reader: &Path, out_dir: &Path) -> Result<(), BuildError> {
             .map(|part| part.as_os_str().to_string_lossy())
             .collect::<Vec<_>>()
             .join("/");
-        let content_type = reader_content_type(&url)?;
-        let target = staged.join(relative);
+        let content_type = asset_content_type(&url)?;
+        let target = staged_dir.join(relative);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|error| {
                 BuildError(format!("failed to create {}: {error}", parent.display()))
@@ -144,15 +168,15 @@ fn stage_reader(reader: &Path, out_dir: &Path) -> Result<(), BuildError> {
             .map_err(|error| BuildError(format!("failed to stage {}: {error}", file.display())))?;
         table.push_str(&format!(
             "    ({:?}, {:?}, include_bytes!({:?})),\n",
-            format!("/reader/{url}"),
+            format!("{url_prefix}/{url}"),
             content_type,
             target.display().to_string(),
         ));
     }
     table.push(']');
-    std::fs::File::create(out_dir.join("reader_assets.rs"))
+    std::fs::File::create(table_path)
         .and_then(|mut file| std::io::Write::write_all(&mut file, table.as_bytes()))
-        .map_err(|error| BuildError(format!("failed to write reader_assets.rs: {error}")))
+        .map_err(|error| BuildError(format!("failed to write {}: {error}", table_path.display())))
 }
 
 fn collect_files(directory: &Path, files: &mut Vec<std::path::PathBuf>) -> Result<(), BuildError> {
@@ -177,16 +201,20 @@ fn collect_files(directory: &Path, files: &mut Vec<std::path::PathBuf>) -> Resul
     Ok(())
 }
 
-fn reader_content_type(url: &str) -> Result<&'static str, BuildError> {
+fn asset_content_type(url: &str) -> Result<&'static str, BuildError> {
     let extension = url.rsplit_once('.').map(|(_, extension)| extension);
     match extension {
         Some("js" | "mjs") => Ok("text/javascript; charset=utf-8"),
         Some("css") => Ok("text/css; charset=utf-8"),
+        Some("svg") => Ok("image/svg+xml"),
+        Some("png") => Ok("image/png"),
+        Some("webp") => Ok("image/webp"),
         Some("wasm") => Ok("application/wasm"),
+        Some("woff2") => Ok("font/woff2"),
         Some("ttf") => Ok("font/ttf"),
         Some("bcmap" | "pfb") => Ok("application/octet-stream"),
         _ => Err(BuildError(format!(
-            "reader asset {url} has no known content type; add its extension to reader_content_type in build.rs"
+            "asset {url} has no known content type; add its extension to asset_content_type in build.rs"
         ))),
     }
 }

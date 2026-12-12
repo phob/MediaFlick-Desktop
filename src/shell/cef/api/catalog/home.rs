@@ -41,6 +41,17 @@ pub(in super::super) struct Billboard {
     items: Vec<ItemSummary>,
 }
 
+pub(in super::super) fn startup_home_and_billboard(
+    services: &Services,
+) -> (Option<HomeResponse>, Option<Billboard>) {
+    let Ok(home) = resolved_home(services) else {
+        return (None, None);
+    };
+    let rows = home_rows(services, &home).ok();
+    let billboard = billboard_for_home(services, &home).ok();
+    (rows, billboard)
+}
+
 pub(in super::super) fn home_view(services: &Services) -> Result<HomeResponse, ApiResponse> {
     let home = resolved_home(services)?;
     home_rows(services, &home).map_err(|error| storage_failure(&error))
@@ -335,7 +346,12 @@ fn latest_home_items(library: &Library, kind: CatalogKind) -> rusqlite::Result<V
 }
 
 pub(in super::super) fn billboard_view(services: &Services) -> Result<Billboard, ApiResponse> {
-    if !resolved_home(services)?.settings.billboard {
+    let home = resolved_home(services)?;
+    billboard_for_home(services, &home)
+}
+
+fn billboard_for_home(services: &Services, home: &ResolvedHome) -> Result<Billboard, ApiResponse> {
+    if !home.settings.billboard {
         return Ok(Billboard { items: Vec::new() });
     }
     match services.library.random_billboard_titles(BILLBOARD_LIMIT) {

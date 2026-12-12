@@ -374,15 +374,20 @@ struct StartupResponse {
 fn startup(services: &Arc<Services>, request: &ApiRequest) -> StartupResponse {
     let status = app_status(services);
     let authenticated = status.session.authenticated;
-    let home = authenticated
+    let want_home = authenticated
         && status.bootstrap == Bootstrap::Ready
         && request.param("home").as_deref() == Some("1");
+    let (home, billboard) = if want_home {
+        catalog::startup_home_and_billboard(services)
+    } else {
+        (None, None)
+    };
     StartupResponse {
-        settings: settings::settings_snapshot(services),
+        settings: settings::startup_settings_snapshot(services),
         viewing: startup_part(authenticated, || settings::viewing(services)),
         browsing: startup_part(authenticated, || settings::browsing(services)),
-        home: startup_part(home, || catalog::home_view(services)),
-        billboard: startup_part(home, || catalog::billboard_view(services)),
+        home,
+        billboard,
         status,
     }
 }
@@ -468,9 +473,53 @@ mod tests {
     }
 
     #[test]
-    fn ui_assets_are_served_with_their_own_content_types() {
-        assert!(get("/app.js").content_type.starts_with("text/javascript"));
-        assert!(get("/app.css").content_type.starts_with("text/css"));
+    fn hashed_ui_assets_are_immutable_while_html_is_no_store_and_missing_assets_404() {
+        let html_resp = get("/index.html");
+        assert_eq!(html_resp.status, 200);
+        assert_eq!(html_resp.cache_control, NO_STORE);
+        assert_eq!(get("/").cache_control, NO_STORE);
+        assert_eq!(get("/library").cache_control, NO_STORE);
+
+        let html = String::from_utf8_lossy(&html_resp.body);
+        let mut js_paths = Vec::new();
+        let mut css_paths = Vec::new();
+        for token in html.split('"') {
+            if token.starts_with("/assets/") && token.ends_with(".js") {
+                js_paths.push(token.to_string());
+            } else if token.starts_with("/assets/") && token.ends_with(".css") {
+                css_paths.push(token.to_string());
+            }
+        }
+        assert!(
+            !js_paths.is_empty(),
+            "index.html must reference content-hashed /assets/*.js entry: {html}"
+        );
+        assert!(
+            !css_paths.is_empty(),
+            "index.html must reference content-hashed /assets/*.css stylesheet: {html}"
+        );
+
+        for path in &js_paths {
+            let resp = get(path);
+            assert_eq!(resp.status, 200, "asset {path}");
+            assert!(resp.content_type.starts_with("text/javascript"), "{path}");
+            assert_eq!(resp.cache_control, IMMUTABLE_CACHE, "{path}");
+            assert!(matches!(resp.body, ResponseBody::Static(_)), "{path}");
+            assert!(
+                !String::from_utf8_lossy(&resp.body).contains("data:image/png;base64,"),
+                "entry JS must not inline large base64 PNG app icon"
+            );
+        }
+        for path in &css_paths {
+            let resp = get(path);
+            assert_eq!(resp.status, 200, "asset {path}");
+            assert!(resp.content_type.starts_with("text/css"), "{path}");
+            assert_eq!(resp.cache_control, IMMUTABLE_CACHE, "{path}");
+            assert!(matches!(resp.body, ResponseBody::Static(_)), "{path}");
+        }
+
+        assert_eq!(get("/assets/does-not-exist-deadbeef.js").status, 404);
+        assert_eq!(get("/assets/../index.html").status, 404);
     }
 
     pub(super) fn post(path: &str, body: &[u8]) -> ApiRequest {

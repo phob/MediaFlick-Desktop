@@ -236,8 +236,8 @@ impl HomeSettings {
 }
 
 use super::json_file::{
-    RecoveryNotice, invalid_data, load_versioned_with_recovery, replace_backup_with_primary,
-    save_with_backup,
+    RecoveryNotice, Versioned, invalid_data, load_versioned_with_recovery,
+    replace_backup_with_primary, save_with_backup,
 };
 use super::store::config_dir;
 
@@ -307,6 +307,12 @@ struct AccountConfigurationFile {
     accounts: Vec<AccountConfiguration>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     legacy_appearance: Option<AppearanceSettings>,
+}
+
+impl Versioned for AccountConfigurationFile {
+    fn document_version(&self) -> u32 {
+        self.version
+    }
 }
 
 impl Default for AccountConfigurationFile {

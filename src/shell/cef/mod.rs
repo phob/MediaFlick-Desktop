@@ -106,7 +106,8 @@ pub fn run(config: &AppConfig) -> i32 {
 
     let type_switch = CefString::from("type");
     let is_browser_process = command_line.has_switch(Some(&type_switch)) != 1;
-    let mut app = ShellApp::new(config.clone());
+    let prewarmed: runtime::PrewarmedSlot = Arc::new(Mutex::new(None));
+    let mut app = ShellApp::new(config.clone(), Arc::clone(&prewarmed));
 
     if !is_browser_process {
         let exit_code = execute_process(
@@ -162,16 +163,7 @@ pub fn run(config: &AppConfig) -> i32 {
         ..Default::default()
     };
 
-    api::i18n::set_cli_locale_file(config.locale_file.clone());
-    let service_settings = config.settings.clone();
-    if let Err(error) = thread::Builder::new()
-        .name("services-init".to_string())
-        .spawn(move || {
-            locator::init_with_settings(service_settings);
-        })
-    {
-        tracing::warn!(target: "main", "could not start services early: {error}");
-    }
+    runtime::start_early_startup(config, &prewarmed);
 
     CEF_SHUTTING_DOWN.store(false, Ordering::Release);
     if initialize(
@@ -181,6 +173,7 @@ pub fn run(config: &AppConfig) -> i32 {
         std::ptr::null_mut(),
     ) != 1
     {
+        runtime::shutdown_unconsumed_prewarmed(&prewarmed);
         mark_cef_shutting_down();
         eprintln!("CEF initialization failed");
         return 1;
@@ -190,6 +183,7 @@ pub fn run(config: &AppConfig) -> i32 {
     bridge::install_linux_signal_handlers();
 
     run_message_loop();
+    runtime::shutdown_unconsumed_prewarmed(&prewarmed);
     mark_cef_shutting_down();
     shutdown();
     0
@@ -678,11 +672,10 @@ fn new_browser_state(
     title: String,
     settings: AppSettings,
     initial_show_state: ShowState,
+    prewarmed: Option<runtime::PrewarmedPlayback>,
 ) -> BrowserState {
-    let (playback_event_tx, playback_event_rx) = mpsc::channel();
-    let playback = Arc::new(PlaybackCoordinator::new(playback_event_tx, |events| {
-        build_backend(&settings, events)
-    }));
+    let (playback, playback_event_rx, player_warmed) =
+        runtime::take_or_create_playback(&settings, prewarmed);
     let state = Arc::new(Mutex::new(BrowserStateInner {
         title,
         settings,
@@ -697,7 +690,7 @@ fn new_browser_state(
         update_download_started: false,
         mpv_setup_started: false,
         close: WindowCloseState::default(),
-        player_warmed: false,
+        player_warmed,
     }));
     start_playback_event_bridge(&state, playback_event_rx);
     let weak = Arc::downgrade(&state);

@@ -20,12 +20,16 @@ pub struct LoadedDocument<T> {
     pub recovery: Option<RecoveryNotice>,
 }
 
+pub trait Versioned {
+    fn document_version(&self) -> u32;
+}
+
 pub fn load_with_recovery<T>(path: &Path) -> io::Result<Option<LoadedDocument<T>>>
 where
     T: DeserializeOwned + Default,
 {
     match read_document(path)? {
-        Some(bytes) => parse_or_recover(path, &bytes, is_json_object(&bytes)),
+        Some(bytes) => parse_or_recover(path, &bytes, || is_json_object(&bytes)),
         None => Ok(None),
     }
 }
@@ -36,20 +40,32 @@ pub fn load_versioned_with_recovery<T>(
     document_name: &str,
 ) -> io::Result<Option<LoadedDocument<T>>>
 where
-    T: DeserializeOwned + Default,
+    T: DeserializeOwned + Default + Versioned,
 {
     let Some(bytes) = read_document(path)? else {
         return Ok(None);
     };
-    let declared = declared_version(&bytes);
-    if let Some(version) = declared
-        && version != u64::from(supported_version)
-    {
-        return Err(invalid_data(format!(
-            "unsupported {document_name} version {version}"
-        )));
+    match serde_json::from_slice::<T>(&bytes) {
+        Ok(document) => {
+            if document.document_version() != supported_version {
+                return Err(invalid_data(format!(
+                    "unsupported {document_name} version {}",
+                    document.document_version()
+                )));
+            }
+            Ok(Some(LoadedDocument {
+                document,
+                recovery: None,
+            }))
+        }
+        Err(primary_error) => match declared_version(&bytes) {
+            Some(version) if version != u64::from(supported_version) => Err(invalid_data(format!(
+                "unsupported {document_name} version {version}"
+            ))),
+            Some(_) => Err(foreign_version_error(path, &primary_error)),
+            None => recover_from_backup(path, &primary_error),
+        },
     }
-    parse_or_recover(path, &bytes, declared.is_some())
 }
 
 fn read_document(path: &Path) -> io::Result<Option<Vec<u8>>> {
@@ -71,10 +87,21 @@ fn is_json_object(bytes: &[u8]) -> bool {
     serde_json::from_slice::<serde_json::Value>(bytes).is_ok_and(|value| value.is_object())
 }
 
+fn foreign_version_error(path: &Path, primary_error: &serde_json::Error) -> io::Error {
+    invalid_data(format!(
+        "{} was written by a different MediaFlick version and was left unchanged: \
+         {primary_error}",
+        path.file_name().map_or_else(
+            || path.display().to_string(),
+            |name| name.to_string_lossy().into_owned()
+        )
+    ))
+}
+
 fn parse_or_recover<T>(
     path: &Path,
     bytes: &[u8],
-    intact: bool,
+    is_intact: impl FnOnce() -> bool,
 ) -> io::Result<Option<LoadedDocument<T>>>
 where
     T: DeserializeOwned + Default,
@@ -84,14 +111,7 @@ where
             document,
             recovery: None,
         })),
-        Err(primary_error) if intact => Err(invalid_data(format!(
-            "{} was written by a different MediaFlick version and was left unchanged: \
-                 {primary_error}",
-            path.file_name().map_or_else(
-                || path.display().to_string(),
-                |name| name.to_string_lossy().into_owned()
-            )
-        ))),
+        Err(primary_error) if is_intact() => Err(foreign_version_error(path, &primary_error)),
         Err(primary_error) => recover_from_backup(path, &primary_error),
     }
 }
@@ -320,6 +340,25 @@ mod tests {
         }
     }
 
+    impl Versioned for VersionedDocument {
+        fn document_version(&self) -> u32 {
+            self.version
+        }
+    }
+
+    #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+    struct LenientVersionedDocument {
+        version: u32,
+        #[serde(default)]
+        value: u32,
+    }
+
+    impl Versioned for LenientVersionedDocument {
+        fn document_version(&self) -> u32 {
+            self.version
+        }
+    }
+
     fn load_versioned(path: &Path) -> io::Result<Option<LoadedDocument<VersionedDocument>>> {
         load_versioned_with_recovery(path, 1, "test document")
     }
@@ -395,5 +434,20 @@ mod tests {
             let _ = std::fs::remove_file(&path);
             let _ = std::fs::remove_file(backup_path(&path));
         }
+    }
+
+    #[test]
+    fn lenient_versioned_document_still_refuses_newer_version_untouched() {
+        let path = test_path();
+        let newer = test_support::NEWER_DOCUMENT;
+        atomic_write(&path, newer).expect("write newer");
+
+        let error =
+            load_versioned_with_recovery::<LenientVersionedDocument>(&path, 1, "lenient test")
+                .expect_err("newer version must be refused");
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        test_support::assert_left_untouched(&path, newer);
+        let _ = std::fs::remove_file(&path);
     }
 }

@@ -5,7 +5,7 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 
 use super::AccountKey;
-use super::json_file::{RecoveryNotice, load_versioned_with_recovery, save_with_backup};
+use super::json_file::{RecoveryNotice, Versioned, load_versioned_with_recovery, save_with_backup};
 use super::store::config_dir;
 
 const DELETION_JOURNAL_VERSION: u32 = 1;
@@ -25,6 +25,12 @@ struct DeletionJournal {
     version: u32,
     #[serde(default)]
     deletions: Vec<PendingDeletion>,
+}
+
+impl Versioned for DeletionJournal {
+    fn document_version(&self) -> u32 {
+        self.version
+    }
 }
 
 impl Default for DeletionJournal {

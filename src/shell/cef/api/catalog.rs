@@ -14,7 +14,10 @@ mod person;
 pub(super) use detail::{ItemAbout, ItemSynopsis};
 use detail::{children, item_about, item_detail, item_synopsis};
 use home::home_resume;
-pub(super) use home::{Billboard, HomeResponse, HomeResumeResponse, billboard_view, home_view};
+pub(super) use home::{
+    Billboard, HomeResponse, HomeResumeResponse, billboard_view, home_view,
+    startup_home_and_billboard,
+};
 pub(super) use home_settings::HomeSettingsResponse;
 use home_settings::{home_settings, patch_home_settings};
 pub(super) use person::PersonResolution;
