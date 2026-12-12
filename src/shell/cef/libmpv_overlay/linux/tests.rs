@@ -201,13 +201,19 @@ fn in_flight_overlay_flushes_deferred_frame_and_drops_stale_resized_buffer() {
     second_reply
         .send(Ok(second_frame))
         .expect("complete second");
+    surface.revealed.set(true);
+    let (ready_tx, ready_rx) = mpsc::channel();
     let responder = std::thread::spawn(move || {
+        ready_tx.send(()).expect("signal responder ready");
         let (third_frame, third_reply) = submissions
             .recv_timeout(Duration::from_secs(1))
             .expect("deferred overlay flushed");
         assert_eq!(third_frame.pixels[0], 40);
         third_reply.send(Ok(third_frame)).expect("complete third");
     });
+    ready_rx
+        .recv_timeout(TEST_RESPONDER_TIMEOUT)
+        .expect("responder started");
     assert!(surface.flush_in_flight_overlay());
     responder.join().expect("responder finished");
     assert!(!surface.closing.get());
@@ -264,7 +270,9 @@ fn reveal_drains_in_flight_and_flushes_deferred_frame() {
     surface.present();
     assert!(surface.deferred_present.get());
 
+    let (ready_tx, ready_rx) = mpsc::channel();
     let responder = std::thread::spawn(move || {
+        ready_tx.send(()).expect("signal responder ready");
         let (first, first_reply) = submissions
             .recv_timeout(Duration::from_secs(1))
             .expect("first submitted");
@@ -277,6 +285,9 @@ fn reveal_drains_in_flight_and_flushes_deferred_frame() {
         second_reply.send(Ok(second)).expect("complete second");
     });
 
+    ready_rx
+        .recv_timeout(TEST_RESPONDER_TIMEOUT)
+        .expect("responder started");
     assert!(surface.drain_pending_overlay_before_reveal());
     responder.join().expect("responder finished");
     assert!(!surface.closing.get());
@@ -288,18 +299,28 @@ fn reveal_bounds_total_wait_to_single_budget_when_helper_delays_both_frames() {
     let (surface, submissions) = test_surface();
     set_frame(&surface, 10);
     surface.present();
+    let (first, first_reply) = submissions
+        .recv_timeout(Duration::from_secs(1))
+        .expect("first submitted");
+    assert_eq!(first.pixels[0], 10);
     set_frame(&surface, 20);
     surface.present();
     assert!(surface.deferred_present.get());
 
+    let (ready_tx, ready_rx) = mpsc::channel();
+    let (go_tx, go_rx) = mpsc::channel();
+    let (first_sent_tx, first_sent_rx) = mpsc::channel();
     let (second_seen_tx, second_seen_rx) = mpsc::channel();
     let (release_second_tx, release_second_rx) = mpsc::channel();
     let responder = std::thread::spawn(move || {
-        let (first, first_reply) = submissions
-            .recv_timeout(Duration::from_secs(1))
-            .expect("first submitted");
-        assert_eq!(first.pixels[0], 10);
-        std::thread::sleep(Duration::from_millis(80));
+        ready_tx.send(()).expect("signal responder ready");
+        go_rx
+            .recv_timeout(TEST_RESPONDER_TIMEOUT)
+            .expect("start delayed first reply");
+        std::thread::sleep(Duration::from_millis(60));
+        first_sent_tx
+            .send(std::time::Instant::now())
+            .expect("record first reply timestamp");
         first_reply.send(Ok(first)).expect("complete first");
 
         let (second, second_reply) = submissions
@@ -313,14 +334,27 @@ fn reveal_bounds_total_wait_to_single_budget_when_helper_delays_both_frames() {
         second_reply.send(Ok(second)).expect("complete second");
     });
 
+    ready_rx
+        .recv_timeout(TEST_RESPONDER_TIMEOUT)
+        .expect("responder started");
     let started = std::time::Instant::now();
+    go_tx.send(()).expect("release responder");
     let ok = surface.drain_pending_overlay_with_timeout(Duration::from_millis(120));
-    let elapsed = started.elapsed();
+    let finished = std::time::Instant::now();
+    let elapsed = finished.saturating_duration_since(started);
+    let first_sent_at = first_sent_rx
+        .recv_timeout(Duration::from_secs(1))
+        .expect("first reply timestamp recorded");
+    let second_wait = finished.saturating_duration_since(first_sent_at);
 
     assert!(ok);
     second_seen_rx
         .recv_timeout(Duration::from_secs(1))
         .expect("deferred frame submitted during reveal drain");
+    assert!(
+        second_wait < Duration::from_millis(100),
+        "deferred reveal drain exceeded remaining budget: {second_wait:?}"
+    );
     assert!(
         elapsed < Duration::from_millis(175),
         "reveal drain exceeded single shared budget: {elapsed:?}"
@@ -343,8 +377,10 @@ fn reveal_preserves_in_flight_and_deferred_when_helper_exceeds_budget() {
     surface.present();
     assert!(surface.deferred_present.get());
 
+    let (ready_tx, ready_rx) = mpsc::channel();
     let (release_first_tx, release_first_rx) = mpsc::channel();
     let responder = std::thread::spawn(move || {
+        ready_tx.send(()).expect("signal responder ready");
         let (first, first_reply) = submissions
             .recv_timeout(Duration::from_secs(1))
             .expect("first submitted");
@@ -361,6 +397,9 @@ fn reveal_preserves_in_flight_and_deferred_when_helper_exceeds_budget() {
         second_reply.send(Ok(second)).expect("complete second");
     });
 
+    ready_rx
+        .recv_timeout(TEST_RESPONDER_TIMEOUT)
+        .expect("responder started");
     let started = std::time::Instant::now();
     let ok = surface.drain_pending_overlay_with_timeout(Duration::from_millis(40));
     let elapsed = started.elapsed();

@@ -72,7 +72,7 @@ pub(super) struct X11Surface {
     transparent_pixels: Cell<usize>,
     transparent_tracked: Cell<bool>,
     painted: Cell<bool>,
-    revealed: Cell<bool>,
+    pub(super) revealed: Cell<bool>,
     window_settings: Cell<WebUiWindowSettings>,
     pressed: RefCell<HashSet<u8>>,
     last_click: Cell<(u8, u32, i16, i16, i32)>,
