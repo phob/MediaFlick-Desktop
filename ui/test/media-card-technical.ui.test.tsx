@@ -7,7 +7,7 @@ import { MediaCard } from "../src/components/MediaCard"
 import type { ItemSummary, MediaStream } from "../src/lib/api"
 import { summarizeCardMedia } from "../src/lib/format"
 import { createQueryClient } from "../src/lib/query-client"
-import { TechnicalContext } from "../src/lib/technical-context"
+import { createStaticTechnicalContext, TechnicalContext } from "../src/lib/technical-context"
 
 function stream(overrides: Partial<MediaStream>): MediaStream {
   return {
@@ -94,7 +94,7 @@ function withTechnical(streams: ReadonlyMap<string, MediaStream[]>, children: Re
   return (
     <QueryClientProvider client={createQueryClient()}>
       <MemoryRouter>
-        <TechnicalContext.Provider value={{ items: streams, register: () => () => {} }}>
+        <TechnicalContext.Provider value={createStaticTechnicalContext(streams)}>
           {children}
         </TechnicalContext.Provider>
       </MemoryRouter>

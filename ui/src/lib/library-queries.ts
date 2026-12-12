@@ -1,6 +1,5 @@
 import {
   queryOptions,
-  skipToken,
   useQueries,
   useQuery,
 } from "@tanstack/react-query"
@@ -12,7 +11,7 @@ import {
 } from "./api"
 import type { TitleKind } from "./kinds"
 import type { BrowseSource, ListingSource } from "./libraries"
-import { queryKeys } from "./query-client"
+import { optionalIdQuery, queryKeys } from "./query-client"
 import { useStatus } from "./session-queries"
 
 export function useOfficialRatings(kinds: readonly TitleKind[], enabled = true) {
@@ -46,10 +45,14 @@ export function useCachedLibraries() {
   return useQuery({ ...librariesQuery, enabled: false }).data?.libraries
 }
 
-export function useLibraryOptions(id: string | null) {
+export function useLibraryOptions(id: string | null, enabled = true) {
   return useQuery({
-    queryKey: queryKeys.libraryOptions(id ?? ""),
-    queryFn: id === null ? skipToken : () => api.libraryOptions(id),
+    ...optionalIdQuery(
+      id,
+      queryKeys.libraryOptions(id ?? ""),
+      (libraryId) => api.libraryOptions(libraryId),
+      enabled,
+    ),
     staleTime: 30 * 60_000,
   })
 }
@@ -75,23 +78,25 @@ export function usePersonResolution(query: PersonResolveQuery, enabled = true) {
   })
 }
 
+export function browsePageQueryOptions(source: BrowseSource, page: number) {
+  const offset = page * PAGE_SIZE
+  return queryOptions({
+    queryKey: queryKeys.browsePage(source, offset, PAGE_SIZE),
+    queryFn: ({ signal }) => {
+      switch (source.scope) {
+        case "children":
+          return api.children(source.itemId, { offset, limit: PAGE_SIZE }, signal)
+        case "library":
+          return api.libraryItems(source.libraryId, source.query, offset, PAGE_SIZE, signal)
+        case "titles":
+          return api.items({ ...source.query, limit: PAGE_SIZE, offset }, signal)
+      }
+    },
+  })
+}
+
 export function useBrowsePages(source: BrowseSource, pages: number[]) {
   return useQueries({
-    queries: pages.map((page) => {
-      const offset = page * PAGE_SIZE
-      return {
-        queryKey: queryKeys.browsePage(source, offset, PAGE_SIZE),
-        queryFn: ({ signal }: { signal: AbortSignal }) => {
-          switch (source.scope) {
-            case "children":
-              return api.children(source.itemId, { offset, limit: PAGE_SIZE }, signal)
-            case "library":
-              return api.libraryItems(source.libraryId, source.query, offset, PAGE_SIZE, signal)
-            case "titles":
-              return api.items({ ...source.query, limit: PAGE_SIZE, offset }, signal)
-          }
-        },
-      }
-    }),
+    queries: pages.map((page) => browsePageQueryOptions(source, page)),
   })
 }

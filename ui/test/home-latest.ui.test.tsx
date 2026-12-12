@@ -1,5 +1,5 @@
-import { render, screen, within } from "@testing-library/react"
-import { describe, expect, test } from "vitest"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, test, vi } from "vitest"
 import { queryKeys } from "@/lib/query-client"
 import { itemSummary, requireElement } from "./support/fixtures"
 import { testQueryClient } from "./test-query-client"
@@ -180,6 +180,11 @@ function shelf(title: string) {
 }
 
 describe("home latest shelves", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
   test("links cached shelves to their full library views", () => {
     renderHome()
 
@@ -203,5 +208,93 @@ describe("home latest shelves", () => {
     renderHome(new Error("offline"))
 
     expect(screen.getByRole("heading", { name: "Recently Added Movies" })).toBeTruthy()
+  })
+
+  test("keeps an already-revealed shelf mounted and focused when a shelf inserts above it", async () => {
+    class InertIntersectionObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    let nextRaf: FrameRequestCallback | null = null
+    let nextIdle: (() => void) | null = null
+    vi.stubGlobal("IntersectionObserver", InertIntersectionObserver)
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      nextRaf = cb
+      return 1
+    })
+    vi.stubGlobal("cancelAnimationFrame", () => {
+      nextRaf = null
+    })
+    vi.stubGlobal("requestIdleCallback", (cb: () => void) => {
+      nextIdle = cb
+      return 1
+    })
+    vi.stubGlobal("cancelIdleCallback", () => {
+      nextIdle = null
+    })
+
+    const client = testQueryClient()
+    const baseHome = {
+      configuration: {
+        billboard: false,
+        watching: { continueWatching: true, nextUp: true, combine: false },
+        elements: [
+          { kind: "builtIn", id: "watching", enabled: true, label: "Watching", available: true, category: "Built-in" },
+          { kind: "builtIn", id: "recentlyAdded", enabled: true, label: "Recently Added Movies", available: true, category: "Built-in" },
+          { kind: "builtIn", id: "recentlyAddedShows", enabled: true, label: "Recently Added Shows", available: true, category: "Built-in" },
+          { kind: "builtIn", id: "latestMovies", enabled: true, label: "Latest Movies", available: true, category: "Built-in" },
+          { kind: "builtIn", id: "myList", enabled: true, label: "Favorites", available: true, category: "Built-in" },
+          { kind: "builtIn", id: "latestShows", enabled: true, label: "Latest Series", available: true, category: "Built-in" },
+        ],
+      },
+      continueWatching: [],
+      rows: [
+        { kind: "builtIn", id: "recentlyAdded", title: "Recently Added Movies", items: [item("r1", "Recent One", "Movie")] },
+        { kind: "builtIn", id: "recentlyAddedShows", title: "Recently Added Shows", items: [item("r2", "Recent Show", "Series")] },
+        { kind: "builtIn", id: "latestMovies", title: "Latest Movies", items: [item("r3", "Latest Movie", "Movie")] },
+        { kind: "builtIn", id: "myList", title: "Favorites", items: [item("r4", "Favorite Film", "Movie")] },
+        { kind: "builtIn", id: "latestShows", title: "Latest Series", items: [item("r5", "Target Series", "Series")] },
+      ],
+    }
+    client.setQueryData(queryKeys.home, baseHome)
+    client.setQueryData(queryKeys.homeResume, { continueWatching: [], nextUp: [] })
+    client.setQueryData(queryKeys.billboard, { items: [] })
+
+    render(
+      <TestProviders client={client}>
+        <Home />
+      </TestProviders>,
+    )
+
+    expect(screen.queryByRole("heading", { name: "Latest Series" })).toBeNull()
+
+    act(() => {
+      const raf = nextRaf
+      nextRaf = null
+      raf?.(16)
+      const idle = nextIdle
+      nextIdle = null
+      idle?.()
+    })
+
+    const targetLink = shelf("Latest Series").getByRole("link", { name: "Open details for Target Series" })
+    targetLink.focus()
+    expect(document.activeElement).toBe(targetLink)
+
+    await act(async () => {
+      client.setQueryData(queryKeys.homeResume, {
+        continueWatching: [item("cw1", "In Progress Movie", "Movie")],
+        nextUp: [],
+      })
+      client.setQueryData(queryKeys.home, {
+        ...baseHome,
+        continueWatching: [item("cw1", "In Progress Movie", "Movie")],
+      })
+    })
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: /Continue Watching/i })).toBeTruthy())
+    expect(targetLink.isConnected).toBe(true)
+    expect(document.activeElement).toBe(targetLink)
   })
 })

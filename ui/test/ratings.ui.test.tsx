@@ -10,6 +10,7 @@ import type {
   RatingsIntegrationStatus,
 } from "../src/lib/api"
 import {
+  createStaticRatingsContext,
   formatRating,
   RatingsContext,
   useCardRatings,
@@ -351,14 +352,14 @@ describe("configurable card ratings", () => {
     render(
       <TestProviders client={client}>
           <RatingsContext.Provider
-            value={{
-              items: new Map([
+            value={createStaticRatingsContext(
+              new Map([
                 [movie.id, { ...item, id: movie.id, ratings: [display("letterboxd", 4.2).rating] }],
               ]),
-              selected: ["letterboxd"],
-              definitions: new Map(definitions.map((definition) => [definition.id, definition])),
-              register: vi.fn(() => vi.fn()),
-            }}
+              ["letterboxd"],
+              new Map(definitions.map((definition) => [definition.id, definition])),
+              vi.fn(() => vi.fn()),
+            )}
           >
             <Appearance />
           </RatingsContext.Provider>

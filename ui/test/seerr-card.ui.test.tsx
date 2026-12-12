@@ -1,18 +1,22 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { useLocation } from "react-router-dom"
 import { afterEach, describe, expect, test, vi } from "vitest"
+import { NotInYourLibrary } from "../src/components/seerr/NotInYourLibrary"
 import { SeerrCard } from "../src/components/seerr/SeerrCard"
 import ratingIdentities from "../../fixtures/ratings/discovery-identities.json"
 import { discoveryRatingId } from "../src/lib/api"
 import type {
+  CompanionStatus,
   SeerrCapabilities,
   SeerrResult,
   SeerrStatusInfo,
 } from "../src/lib/api"
-import { RatingsContext } from "../src/lib/rating-context"
+import { createStaticRatingsContext, RatingsContext } from "../src/lib/rating-context"
+import { useSeriesRequests } from "../src/lib/seerr-queries"
 import { canQuickRequest } from "../src/lib/seerr-request"
 import { queryKeys } from "../src/lib/query-client"
+import { appStatus, companionWithSeerr } from "./support/fixtures"
 import { testQueryClient } from "./test-query-client"
 import { TestProviders } from "./test-utils"
 
@@ -81,7 +85,10 @@ function location() {
   return document.querySelector("[data-location]")?.textContent
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe("discovery card ratings", () => {
   test.each(ratingIdentities)("reuses selected ratings for $ratingId", (identity) => {
@@ -93,8 +100,8 @@ describe("discovery card ratings", () => {
     }
     expect(discoveryRatingId(result)).toBe(identity.ratingId)
     render(
-      <RatingsContext.Provider value={{
-        items: new Map([[identity.ratingId, {
+      <RatingsContext.Provider value={createStaticRatingsContext(
+        new Map([[identity.ratingId, {
           id: identity.ratingId,
           ratings: [
             { sourceId: "imdb", value: 8.7, score: 87, votes: 100, scaleMax: 10 },
@@ -102,13 +109,12 @@ describe("discovery card ratings", () => {
           ],
           origin: "plugin", fetchedAt: 1, sourceUpdatedAt: null, stale: false, schemaVersion: 1,
         }]]),
-        selected: ["imdb"],
-        definitions: new Map([
+        ["imdb"],
+        new Map([
           ["imdb", { id: "imdb", label: "IMDb", shortLabel: "IMDb", scaleMax: 10, format: "decimal", known: true }],
           ["tmdb", { id: "tmdb", label: "TMDB", shortLabel: "TMDB", scaleMax: 10, format: "decimal", known: true }],
         ]),
-        register: () => () => {},
-      }}>
+      )}>
         <SeerrCard result={result} capabilities={capabilities} />
       </RatingsContext.Provider>,
       { wrapper: Providers },
@@ -198,5 +204,116 @@ describe("discovery quick request", () => {
     expect(canQuickRequest(ownedWithFourKPath, noFourK)).toBe(false)
     expect(canQuickRequest(ownedWithFourKPath, withFourK)).toBe(true)
     expect(canQuickRequest(partialSeries, capabilities)).toBe(true)
+  })
+})
+
+describe("seerr companion capability gating", () => {
+  function companionStatus(caps: string[]): CompanionStatus {
+    const base = companionWithSeerr()
+    return {
+      ...base,
+      info: base.info ? { ...base.info, capabilities: caps } : null,
+    }
+  }
+
+  function makeFetchMock() {
+    return vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input), "http://app.test").pathname
+      if (path === "/api/seerr/status") {
+        return new Response(
+          JSON.stringify(status),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        )
+      }
+      if (path.startsWith("/api/seerr/search")) {
+        return new Response(
+          JSON.stringify({ page: 1, totalPages: 1, totalResults: 0, results: [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        )
+      }
+      return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } })
+    })
+  }
+
+  function seedClient(caps: string[]) {
+    const client = testQueryClient()
+    client.setQueryData(queryKeys.status, appStatus({ authenticated: true }))
+    client.setQueryData(queryKeys.companion, companionStatus(caps))
+    return client
+  }
+
+  function requestedPaths(fetchMock: ReturnType<typeof makeFetchMock>) {
+    return fetchMock.mock.calls.map(([input]) => new URL(String(input), "http://app.test").pathname)
+  }
+
+  async function flushQueries(client: ReturnType<typeof testQueryClient>) {
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    })
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+  }
+
+  function expectSeerrStatusNotFetched(
+    client: ReturnType<typeof testQueryClient>,
+    fetchMock: ReturnType<typeof makeFetchMock>,
+  ) {
+    expect(client.isFetching()).toBe(0)
+    expect(requestedPaths(fetchMock)).not.toContain("/api/seerr/status")
+    const state = client.getQueryState(queryKeys.seerrStatus)
+    expect(state?.fetchStatus ?? "idle").toBe("idle")
+    expect(state?.data).toBeUndefined()
+    expect(state?.dataUpdatedAt ?? 0).toBe(0)
+  }
+
+  test("skips /api/seerr/status in useSeriesRequests when companion lacks seerr", async () => {
+    const fetchMock = makeFetchMock()
+    vi.stubGlobal("fetch", fetchMock)
+    const client = seedClient(["calendar"])
+    const wrapper = ({ children }: { children: ReactNode }) => <TestProviders client={client}>{children}</TestProviders>
+
+    renderHook(() => useSeriesRequests(1396), { wrapper })
+    await flushQueries(client)
+
+    expectSeerrStatusNotFetched(client, fetchMock)
+  })
+
+  test("skips /api/seerr/status in NotInYourLibrary when companion lacks seerr", async () => {
+    const fetchMock = makeFetchMock()
+    vi.stubGlobal("fetch", fetchMock)
+    const client = seedClient(["calendar"])
+    const wrapper = ({ children }: { children: ReactNode }) => <TestProviders client={client}>{children}</TestProviders>
+
+    render(<NotInYourLibrary term="Matrix" />, { wrapper })
+    await flushQueries(client)
+
+    expectSeerrStatusNotFetched(client, fetchMock)
+  })
+
+  test("fetches /api/seerr/status in useSeriesRequests when companion advertises seerr", async () => {
+    const fetchMock = makeFetchMock()
+    vi.stubGlobal("fetch", fetchMock)
+    const client = seedClient(["calendar", "seerr"])
+    const wrapper = ({ children }: { children: ReactNode }) => <TestProviders client={client}>{children}</TestProviders>
+
+    renderHook(() => useSeriesRequests(1396), { wrapper })
+
+    await waitFor(() => {
+      expect(requestedPaths(fetchMock)).toContain("/api/seerr/status")
+      expect(client.getQueryState<SeerrStatusInfo>(queryKeys.seerrStatus)?.data?.linked).toBe(true)
+    })
+  })
+
+  test("fetches /api/seerr/status in NotInYourLibrary when companion advertises seerr", async () => {
+    const fetchMock = makeFetchMock()
+    vi.stubGlobal("fetch", fetchMock)
+    const client = seedClient(["calendar", "seerr"])
+    const wrapper = ({ children }: { children: ReactNode }) => <TestProviders client={client}>{children}</TestProviders>
+
+    render(<NotInYourLibrary term="Matrix" />, { wrapper })
+
+    await waitFor(() => {
+      expect(requestedPaths(fetchMock)).toContain("/api/seerr/status")
+      expect(client.getQueryState<SeerrStatusInfo>(queryKeys.seerrStatus)?.data?.linked).toBe(true)
+    })
   })
 })

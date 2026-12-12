@@ -75,7 +75,7 @@ export default function ItemDetail() {
   const itemQuery = useItem(id)
   const { data: item, isPending, error } = itemQuery
   const about = useItemAbout(id)
-  const children = useChildren(id, item?.layout === "title")
+  const children = useChildren(id, item?.kind === "Series")
   const libraries = useLibraries()
 
   if (error && !item) return (

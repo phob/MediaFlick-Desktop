@@ -1,4 +1,5 @@
 import { AudioLines, ScanLine } from "lucide-react"
+import type { RefObject } from "react"
 import type { ItemSummary } from "@/lib/api"
 import { summarizeCardMedia } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
@@ -8,14 +9,16 @@ export function CardTechnicalReadout({
   item,
   variant = "card",
   active = true,
+  targetRef,
 }: {
   item: Pick<ItemSummary, "id">
   variant?: "card" | "preview"
   active?: boolean
+  targetRef?: RefObject<HTMLElement | null>
 }) {
   const i18n = useI18n()
   const { t } = i18n
-  const streams = useCardTechnical(item.id, active)
+  const streams = useCardTechnical(item.id, active, targetRef)
   const technical = summarizeCardMedia(streams, i18n)
   if (!technical) return null
 

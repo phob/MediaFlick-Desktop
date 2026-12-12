@@ -115,38 +115,39 @@ export function formatLanguage(code: string | null | undefined, locale: string =
   return trimmed.toUpperCase()
 }
 
+const KNOWN_CODECS = new Map<string, string>([
+  ["h264", "H.264"],
+  ["hevc", "HEVC"],
+  ["h265", "HEVC"],
+  ["av1", "AV1"],
+  ["vp9", "VP9"],
+  ["mpeg2video", "MPEG-2"],
+  ["vc1", "VC-1"],
+  ["eac3", "E-AC-3"],
+  ["ac3", "AC-3"],
+  ["truehd", "TrueHD"],
+  ["dts", "DTS"],
+  ["dtshd", "DTS-HD"],
+  ["dts_hd_ma", "DTS-HD MA"],
+  ["dts_hd_hra", "DTS-HD HRA"],
+  ["aac", "AAC"],
+  ["opus", "Opus"],
+  ["flac", "FLAC"],
+  ["alac", "ALAC"],
+  ["pcm_s16le", "PCM"],
+  ["pcm_s24le", "PCM"],
+  ["mp3", "MP3"],
+  ["subrip", "SRT"],
+  ["ass", "ASS"],
+  ["ssa", "SSA"],
+  ["pgssub", "PGS"],
+  ["dvdsub", "VobSub"],
+])
+
 export function formatCodec(codec: string | null | undefined) {
   if (!codec) return null
-  const known = new Map<string, string>([
-    ["h264", "H.264"],
-    ["hevc", "HEVC"],
-    ["h265", "HEVC"],
-    ["av1", "AV1"],
-    ["vp9", "VP9"],
-    ["mpeg2video", "MPEG-2"],
-    ["vc1", "VC-1"],
-    ["eac3", "E-AC-3"],
-    ["ac3", "AC-3"],
-    ["truehd", "TrueHD"],
-    ["dts", "DTS"],
-    ["dtshd", "DTS-HD"],
-    ["dts_hd_ma", "DTS-HD MA"],
-    ["dts_hd_hra", "DTS-HD HRA"],
-    ["aac", "AAC"],
-    ["opus", "Opus"],
-    ["flac", "FLAC"],
-    ["alac", "ALAC"],
-    ["pcm_s16le", "PCM"],
-    ["pcm_s24le", "PCM"],
-    ["mp3", "MP3"],
-    ["subrip", "SRT"],
-    ["ass", "ASS"],
-    ["ssa", "SSA"],
-    ["pgssub", "PGS"],
-    ["dvdsub", "VobSub"],
-  ])
   const lower = codec.toLowerCase()
-  return known.get(lower) ?? codec.toUpperCase()
+  return KNOWN_CODECS.get(lower) ?? codec.toUpperCase()
 }
 
 function formatAudioCodec(stream: Pick<MediaStream, "codec" | "profile">) {
@@ -193,6 +194,11 @@ function describeVideoRange(stream: Pick<MediaStream, "videoRange" | "videoRange
   return labels?.description ?? labels?.label ?? null
 }
 
+const KNOWN_SPATIAL_FORMATS = new Map<string, string>([
+  ["dolbyatmos", "Atmos"],
+  ["dtsx", "DTS:X"],
+])
+
 function formatAudioSpatialFormat(
   stream: Pick<MediaStream, "audioSpatialFormat" | "profile" | "title" | "displayTitle" | "codec">,
 ) {
@@ -207,11 +213,7 @@ function formatAudioSpatialFormat(
   if (compact.includes("dtsx")) return "DTS:X"
   if (!explicit || /^(none|unknown)$/i.test(explicit)) return null
 
-  const known = new Map<string, string>([
-    ["dolbyatmos", "Atmos"],
-    ["dtsx", "DTS:X"],
-  ])
-  return known.get(explicit.toLowerCase().replace(/[^a-z0-9]+/g, "")) ?? explicit
+  return KNOWN_SPATIAL_FORMATS.get(explicit.toLowerCase().replace(/[^a-z0-9]+/g, "")) ?? explicit
 }
 
 export interface CardMediaSummary {
@@ -243,24 +245,25 @@ function bestVideo(streams: MediaStream[]) {
   }, null)
 }
 
+const AUDIO_CODEC_RANK = new Map<string, number>([
+  ["truehd", 700],
+  ["dts-hd ma", 675],
+  ["dts-hd hra", 665],
+  ["dts-hd", 650],
+  ["flac", 600],
+  ["dts", 500],
+  ["e-ac-3", 450],
+  ["ac-3", 400],
+  ["opus", 350],
+  ["aac", 300],
+  ["mp3", 200],
+])
+
 function audioQuality(stream: MediaStream) {
   const codec = formatAudioCodec(stream)?.toLowerCase() ?? ""
-  const codecRank = new Map<string, number>([
-    ["truehd", 700],
-    ["dts-hd ma", 675],
-    ["dts-hd hra", 665],
-    ["dts-hd", 650],
-    ["flac", 600],
-    ["dts", 500],
-    ["e-ac-3", 450],
-    ["ac-3", 400],
-    ["opus", 350],
-    ["aac", 300],
-    ["mp3", 200],
-  ])
   return (
     (formatAudioSpatialFormat(stream) ? 10_000 : 0) +
-    (codecRank.get(codec) ?? 0) +
+    (AUDIO_CODEC_RANK.get(codec) ?? 0) +
     (stream.channels ?? 0) * 10 +
     (stream.isDefault ? 1 : 0)
   )
@@ -273,11 +276,15 @@ function bestAudio(streams: MediaStream[]) {
   }, null)
 }
 
+const cardMediaSummaryCache = new WeakMap<MediaStream[], WeakMap<Translator, CardMediaSummary | null>>()
+
 export function summarizeCardMedia(
   streams: MediaStream[] | null | undefined,
   i18n: Translator = defaultTranslator,
 ): CardMediaSummary | null {
   if (!streams?.length) return null
+  let byTranslator = cardMediaSummaryCache.get(streams)
+  if (byTranslator?.has(i18n)) return byTranslator.get(i18n) ?? null
   const video = bestVideo(streams)
   const audio = bestAudio(streams)
 
@@ -304,9 +311,15 @@ export function summarizeCardMedia(
     .filter(Boolean)
     .join("; ")
 
-  return visibleVideo.length || visibleAudio.length
+  const result = visibleVideo.length || visibleAudio.length
     ? { video: visibleVideo, audio: visibleAudio, description }
     : null
+  if (!byTranslator) {
+    byTranslator = new WeakMap()
+    cardMediaSummaryCache.set(streams, byTranslator)
+  }
+  byTranslator.set(i18n, result)
+  return result
 }
 
 export function describeStream(

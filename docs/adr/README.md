@@ -22,7 +22,7 @@ them.
 | [0012](0012-companion-providers-seerr-and-letterboxd.md) | Companion provider integrations, Seerr joins, and direct public Letterboxd RSS | Accepted |
 | [0013](0013-playback-coordinator-and-mpv-runtime-constraints.md) | Playback coordinator actor model and mpv runtime constraints | Accepted |
 | [0014](0014-embedded-book-reader-and-archive-wasm.md) | Embedded book reader uses unbundled foliate-js, no-crypto libarchive.wasm, and query-param ranges | Accepted |
-| [0015](0015-react-ui-rendering-caching-and-interaction.md) | React UI caching, virtualization, portal isolation, and interaction patterns | Accepted |
+| [0015](0015-react-ui-rendering-caching-and-interaction.md) | React UI caching, virtualization, portal isolation, and interaction patterns | Accepted; Home shelf deferral, horizontal rail lazy-loading, and per-ID card stores extended by [0025](0025-deferred-home-shelves-and-per-id-card-stores.md) |
 | [0016](0016-release-packaging-and-verification-harness.md) | Release state machine, v0.1.6 migration, packaging, and isolated E2E verification | Accepted; release versions extended by [0022](0022-release-candidate-versioning.md) |
 | [0017](0017-out-of-process-linux-libmpv-helper.md) | Out-of-process Linux built-in libmpv helper and bounded native player shutdown | Accepted |
 | [0018](0018-native-wayland-zero-copy-composition.md) | Native Wayland subsurface video composition and DMA-BUF CEF UI on Linux | Accepted |
@@ -32,6 +32,7 @@ them.
 | [0022](0022-release-candidate-versioning.md) | Release candidates are `X.Y.Z-rc.N` prereleases ordered by SemVer, rolled up into the final release's notes | Accepted |
 | [0023](0023-ubuntu-26-04-linux-appimage-baseline.md) | Linux AppImage builds unpatched libmpv 0.42.0 on Ubuntu 26.04 (glibc 2.43) | Accepted |
 | [0024](0024-async-three-lane-cef-scheme-pool.md) | App-scheme API requests run asynchronously on a three-lane Rust worker pool | Accepted |
+| [0025](0025-deferred-home-shelves-and-per-id-card-stores.md) | Deferred Home shelves, horizontal rail lazy artwork, and per-ID external card stores | Accepted |
 
 ## When to add a record
 

@@ -1,10 +1,12 @@
 import { SeerrResults } from "@/components/seerr/SeerrResults"
+import { useCompanionCapabilities } from "@/lib/companion"
 import { useI18n } from "@/lib/i18n"
 import { useSeerrSearch, useSeerrStatus } from "@/lib/seerr-queries"
 
 export function NotInYourLibrary({ term }: { term: string }) {
   const { t } = useI18n()
-  const status = useSeerrStatus()
+  const companionSeerr = useCompanionCapabilities().has("seerr")
+  const status = useSeerrStatus(companionSeerr)
   const linked = status.data?.linked ?? false
   const search = useSeerrSearch(term, linked)
 

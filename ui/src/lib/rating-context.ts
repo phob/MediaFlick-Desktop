@@ -1,15 +1,35 @@
-import { createContext, useContext, useEffect } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react"
 import type {
   ItemRatings,
   NormalizedRating,
   RatingSourceDefinition,
 } from "./api"
 
+const NOOP = () => {}
+const EMPTY_RATINGS: DisplayRating[] = []
+const EMPTY_RESULT: CardRatingsResult = { ratings: EMPTY_RATINGS, item: undefined }
+
 export type RatingsContextValue = {
-  items: ReadonlyMap<string, ItemRatings>
+  get: (id: string) => ItemRatings | undefined
+  subscribe: (id: string, listener: () => void) => () => void
   selected: readonly string[]
   definitions: ReadonlyMap<string, RatingSourceDefinition>
   register: (id: string) => () => void
+}
+
+export function createStaticRatingsContext(
+  items: ReadonlyMap<string, ItemRatings>,
+  selected: readonly string[],
+  definitions: ReadonlyMap<string, RatingSourceDefinition>,
+  register: (id: string) => () => void = () => NOOP,
+): RatingsContextValue {
+  return {
+    get: (id) => items.get(id),
+    subscribe: () => NOOP,
+    selected,
+    definitions,
+    register,
+  }
 }
 
 export const RatingsContext = createContext<RatingsContextValue | null>(null)
@@ -65,16 +85,32 @@ export function useCardRatings(itemId: string): CardRatingsResult {
   const context = useContext(RatingsContext)
   const register = context?.register
   useEffect(() => register?.(itemId), [register, itemId])
-  if (!context) return { ratings: [], item: undefined }
-  const item = context.items.get(itemId)
-  const bySource = new Map(item?.ratings.map((rating) => [rating.sourceId, rating]) ?? [])
-  const ratings = context.selected.flatMap((sourceId) => {
-    const rating = bySource.get(sourceId)
-    const definition = context.definitions.get(sourceId)
-    if (!rating || !definition) return []
-    const formatted = formatRating(rating, definition)
-    if (!formatted.formatted) return []
-    return [{ rating, definition, ...formatted }]
-  })
-  return { ratings, item }
+
+  const subscribe = useCallback(
+    (listener: () => void) => (context ? context.subscribe(itemId, listener) : NOOP),
+    [context, itemId],
+  )
+  const getSnapshot = useCallback(
+    () => context?.get(itemId),
+    [context, itemId],
+  )
+  const item = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const selected = context?.selected
+  const definitions = context?.definitions
+
+  return useMemo(() => {
+    if (!item || !selected || !definitions || selected.length === 0) {
+      return item ? { ratings: EMPTY_RATINGS, item } : EMPTY_RESULT
+    }
+    const bySource = new Map(item.ratings.map((rating) => [rating.sourceId, rating]))
+    const ratings = selected.flatMap((sourceId) => {
+      const rating = bySource.get(sourceId)
+      const definition = definitions.get(sourceId)
+      if (!rating || !definition) return []
+      const formatted = formatRating(rating, definition)
+      if (!formatted.formatted) return []
+      return [{ rating, definition, ...formatted }]
+    })
+    return { ratings, item }
+  }, [item, selected, definitions])
 }

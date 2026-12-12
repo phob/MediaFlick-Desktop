@@ -257,11 +257,13 @@ function DesktopFilters({
     offered,
   },
   filterPersistence,
+  onNeedOptions,
 }: {
   value: LibraryFilterState
   onChange: LibraryFiltersProps["onChange"]
   options: FilterOptions
   filterPersistence?: LibraryFilterPersistence
+  onNeedOptions: () => void
 }) {
   const i18n = useI18n()
   const { t } = i18n
@@ -281,9 +283,15 @@ function DesktopFilters({
   }
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        if (next) onNeedOptions()
+        setOpen(next)
+      }}
+    >
       <DropdownMenuTrigger asChild>
-        <FiltersButton count={count} />
+        <FiltersButton count={count} onPointerEnter={onNeedOptions} onFocus={onNeedOptions} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64" aria-label={t("libraryFilters.menuAria")}>
         <DropdownMenuLabel>{t("libraryFilters.filterLibrary")}</DropdownMenuLabel>
@@ -589,11 +597,13 @@ function TouchFilters({
     offered,
   },
   filterPersistence,
+  onNeedOptions,
 }: {
   value: LibraryFilterState
   onChange: LibraryFiltersProps["onChange"]
   options: FilterOptions
   filterPersistence?: LibraryFilterPersistence
+  onNeedOptions: () => void
 }) {
   const i18n = useI18n()
   const { t } = i18n
@@ -604,9 +614,9 @@ function TouchFilters({
   ]
 
   return (
-    <Sheet>
+    <Sheet onOpenChange={(next) => { if (next) onNeedOptions() }}>
       <SheetTrigger asChild>
-        <FiltersButton count={count} touch />
+        <FiltersButton count={count} touch onPointerEnter={onNeedOptions} onFocus={onNeedOptions} />
       </SheetTrigger>
       <SheetContent side="bottom" className="max-h-[88dvh] gap-0 rounded-t-xl">
         <SheetHeader className="border-b">
@@ -830,11 +840,14 @@ export function LibraryFilters({
 }: LibraryFiltersProps) {
   const i18n = useI18n()
   const { locale, t, tPlural } = i18n
+  const [facetsRequested, setFacetsRequested] = useState(false)
+  const requestFacets = () => setFacetsRequested(true)
   const offered = (filter: LibraryFilterId) => offersFilter(capabilities, filter)
   const libraryId = source.scope === "library" ? source.libraryId : null
   const listsOptions = offered("genre") || offered("studio") || offered("tag") || offered("parental")
-  const libraryOptions = useLibraryOptions(listsOptions ? libraryId : null)
-  const titleViewOptions = listsOptions && source.scope === "titles"
+  const loadOptions = listsOptions && facetsRequested
+  const libraryOptions = useLibraryOptions(loadOptions ? libraryId : null, loadOptions)
+  const titleViewOptions = loadOptions && source.scope === "titles"
   const genres = useGenres(titleViewOptions)
   const studios = useStudios(titleViewOptions && offered("studio"))
   const tags = useTags(titleViewOptions && offered("tag"))
@@ -927,9 +940,21 @@ export function LibraryFilters({
         )}
 
         {capabilities.filters.length > 0 && (touchInput ? (
-          <TouchFilters value={value} onChange={onChange} options={options} filterPersistence={filterPersistence} />
+          <TouchFilters
+            value={value}
+            onChange={onChange}
+            options={options}
+            filterPersistence={filterPersistence}
+            onNeedOptions={requestFacets}
+          />
         ) : (
-          <DesktopFilters value={value} onChange={onChange} options={options} filterPersistence={filterPersistence} />
+          <DesktopFilters
+            value={value}
+            onChange={onChange}
+            options={options}
+            filterPersistence={filterPersistence}
+            onNeedOptions={requestFacets}
+          />
         ))}
 
         {total !== null && (

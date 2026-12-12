@@ -1,12 +1,14 @@
 import { QueryClientProvider, type QueryKey } from "@tanstack/react-query"
-import { act, render } from "@testing-library/react"
+import { act, render, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import type * as Wire from "../src/lib/api/wire.gen"
+import { useChildren } from "../src/lib/item-queries"
 import { useLibraryMetadataBridge } from "../src/lib/library-events"
 import {
   createQueryClient,
   invalidateMediaSurfaces,
   queryKeys,
+  removeAccountQueryData,
 } from "../src/lib/query-client"
 
 const queryClient = createQueryClient()
@@ -27,6 +29,7 @@ function Bridge() {
 describe("native library change bridge", () => {
   afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
     queryClient.clear()
   })
@@ -89,6 +92,147 @@ describe("native library change bridge", () => {
 
     for (const queryKey of refreshed) expect(invalidated(queryKey)).toBe(true)
     for (const queryKey of untouched) expect(invalidated(queryKey)).toBe(false)
+  })
+
+  test("library-changed invalidates full item prefix for itemIds while keeping contextIds exact", () => {
+    const directMovie = [
+      queryKeys.item("movie-1"),
+      queryKeys.itemAbout("movie-1"),
+      queryKeys.itemSynopsis("movie-1"),
+      queryKeys.media("movie-1"),
+      queryKeys.trailer("movie-1"),
+      queryKeys.children("movie-1"),
+      queryKeys.nextUp("movie-1"),
+    ]
+    const contextRefreshed = [
+      queryKeys.item("series-1"),
+      queryKeys.children("series-1"),
+      queryKeys.nextUp("series-1"),
+    ]
+    const contextUntouched = [
+      queryKeys.itemAbout("series-1"),
+      queryKeys.itemSynopsis("series-1"),
+      queryKeys.media("series-1"),
+      queryKeys.trailer("series-1"),
+      queryKeys.billboard,
+    ]
+    seed(...directMovie, ...contextRefreshed, ...contextUntouched)
+    render(<Bridge />)
+
+    shellEvent({ type: "library-changed", payload: { itemIds: ["movie-1"], contextIds: ["series-1"] } })
+
+    for (const queryKey of directMovie) expect(invalidated(queryKey)).toBe(true)
+    for (const queryKey of contextRefreshed) expect(invalidated(queryKey)).toBe(true)
+    for (const queryKey of contextUntouched) expect(invalidated(queryKey)).toBe(false)
+  })
+
+  test("library-changed preserves rich and technical item queries per ADR 0015", () => {
+    const untouched = [
+      queryKeys.itemAbout("series"),
+      queryKeys.itemSynopsis("series"),
+      queryKeys.media("series"),
+      queryKeys.trailer("series"),
+      queryKeys.billboard,
+    ]
+    const refreshed = [queryKeys.item("series"), queryKeys.children("series"), queryKeys.nextUp("series")]
+    seed(...refreshed, ...untouched)
+    render(<Bridge />)
+
+    shellEvent({ type: "library-changed", payload: { itemIds: ["episode"], contextIds: ["series"] } })
+
+    for (const queryKey of refreshed) expect(invalidated(queryKey)).toBe(true)
+    for (const queryKey of untouched) expect(invalidated(queryKey)).toBe(false)
+  })
+
+  test("genuine library-changed after children fetch resolves is not dropped", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ items: [], totalRecordCount: 0 }), { status: 200 })))
+    function SeriesView() {
+      useChildren("series-rapid-after")
+      return null
+    }
+    seed(queryKeys.item("series-rapid-after"), queryKeys.nextUp("series-rapid-after"))
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MetadataBridge />
+        <SeriesView />
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.children("series-rapid-after"))).toBeDefined())
+
+    shellEvent({
+      type: "library-changed",
+      payload: { itemIds: ["season-new"], contextIds: ["series-rapid-after"] },
+    })
+
+    expect(invalidated(queryKeys.item("series-rapid-after"))).toBe(true)
+    expect(invalidated(queryKeys.children("series-rapid-after"))).toBe(true)
+    expect(invalidated(queryKeys.nextUp("series-rapid-after"))).toBe(true)
+  })
+
+  test("genuine library-changed while children fetch is in flight is not dropped", async () => {
+    let resolveFetch!: (response: Response) => void
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { resolveFetch = resolve })))
+    function SeriesView() {
+      useChildren("series-inflight")
+      return null
+    }
+    seed(queryKeys.item("series-inflight"), queryKeys.item("other-movie"), queryKeys.status)
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MetadataBridge />
+        <SeriesView />
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => expect(resolveFetch).toBeTypeOf("function"))
+
+    shellEvent({
+      type: "library-changed",
+      payload: { itemIds: ["ep-1", "other-movie"], contextIds: ["series-inflight"] },
+    })
+
+    expect(invalidated(queryKeys.item("series-inflight"))).toBe(true)
+    expect(invalidated(queryKeys.item("other-movie"))).toBe(true)
+    expect(invalidated(queryKeys.status)).toBe(true)
+
+    await act(async () => {
+      resolveFetch(new Response(JSON.stringify({ items: [], totalRecordCount: 0 }), { status: 200 }))
+      await Promise.resolve()
+    })
+  })
+
+  test("genuine library-changed after navigation and account switch is not dropped", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ items: [], totalRecordCount: 0 }), { status: 200 })))
+    function SeriesView({ show }: { show: boolean }) {
+      useChildren("series-switch", show)
+      return null
+    }
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <MetadataBridge />
+        <SeriesView show />
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.children("series-switch"))).toBeDefined())
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <MetadataBridge />
+        <SeriesView show={false} />
+      </QueryClientProvider>,
+    )
+    removeAccountQueryData(queryClient)
+    seed(queryKeys.item("series-switch"), queryKeys.children("series-switch"))
+
+    shellEvent({
+      type: "library-changed",
+      payload: { itemIds: ["ep-account-b"], contextIds: ["series-switch"] },
+    })
+
+    expect(invalidated(queryKeys.item("series-switch"))).toBe(true)
+    expect(invalidated(queryKeys.children("series-switch"))).toBe(true)
   })
 
   test("completed mpv install invalidates settings globally even when PlayerSettings is unmounted", () => {

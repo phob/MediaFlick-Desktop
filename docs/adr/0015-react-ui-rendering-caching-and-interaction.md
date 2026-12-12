@@ -1,6 +1,6 @@
 # 0015. React UI caching, virtualization, portal isolation, and interaction patterns
 
-Status: Accepted (2026-11-22). Consolidated from codebase audit of `ui/src/` and `ui/test/`.
+Status: Accepted (2026-11-22); Home shelf deferral, horizontal rail lazy-loading, and per-ID card stores extended by [0025](0025-deferred-home-shelves-and-per-id-card-stores.md). Consolidated from codebase audit of `ui/src/` and `ui/test/`.
 
 ## Context
 

@@ -7,6 +7,10 @@ import { PlayerBar } from "@/components/PlayerBar"
 import { PreviewProvider } from "@/components/PreviewCard"
 import SettingsDraftGuard from "@/components/SettingsDraftGuard"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
+import {
+  DetailNavigationContext,
+  useComputedDetailNavigationState,
+} from "@/hooks/use-detail-navigation-state"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useSidebarHover } from "@/hooks/use-sidebar-hover"
 import { usePlaybackEventsBridge } from "@/lib/playback-events"
@@ -156,6 +160,7 @@ function IntegratedPlayerOverlay({ paused, irisPhase }: { paused: boolean; irisP
 
 export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation()
+  const detailNavigation = useComputedDetailNavigationState()
   const isMobile = useIsMobile()
   const { pointerIsOverSidebar, onPointerEnter, onPointerLeave } = useSidebarHover()
   const [userMenuIsOpen, setUserMenuIsOpen] = useState(false)
@@ -258,9 +263,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               />
               <SidebarInset className="isolate min-h-0 min-w-0 overflow-hidden">
                 <RouteScrollViewport>
-                  <PreviewProvider enabled={cardPreviews} delay={viewing.data?.previewDelayMs}>
-                    {children}
-                  </PreviewProvider>
+                  <DetailNavigationContext.Provider value={detailNavigation}>
+                    <PreviewProvider enabled={cardPreviews} delay={viewing.data?.previewDelayMs}>
+                      {children}
+                    </PreviewProvider>
+                  </DetailNavigationContext.Provider>
                 </RouteScrollViewport>
                 {irisPhase === "idle" ? <PlayerBar /> : null}
               </SidebarInset>

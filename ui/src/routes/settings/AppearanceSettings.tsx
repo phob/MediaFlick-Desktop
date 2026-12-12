@@ -19,7 +19,11 @@ import { useHome } from "@/lib/home-queries"
 import { useRatingsStatus } from "@/lib/integration-queries"
 import { useItem, useNextUp } from "@/lib/item-queries"
 import { queryKeys } from "@/lib/query-client"
-import { RatingsContext, type RatingsContextValue } from "@/lib/rating-context"
+import {
+  createStaticRatingsContext,
+  RatingsContext,
+  type RatingsContextValue,
+} from "@/lib/rating-context"
 import { usePrefersReducedMotion } from "@/lib/reduced-motion"
 import { accountKey, useStatus } from "@/lib/session-queries"
 import { isSettingsNumberValid } from "@/lib/settings-numbers"
@@ -122,12 +126,11 @@ export function RatingSourceSelector({
   )
 }
 
-const NO_RATINGS: RatingsContextValue = {
-  items: new Map(),
-  selected: [],
-  definitions: new Map(),
-  register: () => () => {},
-}
+const NO_RATINGS: RatingsContextValue = createStaticRatingsContext(
+  new Map(),
+  [],
+  new Map(),
+)
 
 const PREVIEW_DEPENDENCIES: PreviewDependencies = {
   item: useItem,

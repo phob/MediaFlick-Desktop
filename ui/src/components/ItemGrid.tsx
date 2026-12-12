@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { LibraryBig } from "lucide-react"
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useState, type ReactNode, type Ref } from "react"
@@ -9,9 +10,10 @@ import { useScrollMargin } from "@/hooks/use-scroll-margin"
 import { PAGE_SIZE, type ItemSummary } from "@/lib/api"
 import { useT } from "@/lib/i18n"
 import type { BrowseSource } from "@/lib/libraries"
-import { useBrowsePages } from "@/lib/library-queries"
+import { browsePageQueryOptions, useBrowsePages } from "@/lib/library-queries"
 
 const FALLBACK = { poster: 168, gap: 18, card: 306 }
+const PREFETCH_THRESHOLD = Math.floor(PAGE_SIZE / 2)
 
 function cardKey(item: ItemSummary) {
   return item.playlistIndex === undefined ? item.id : `${item.id}:${item.playlistIndex}`
@@ -85,14 +87,22 @@ export function ItemGrid({
   "use no memo"
 
   const t = useT()
+  const queryClient = useQueryClient()
   const emptyMessage = empty ?? t("itemGrid.defaultEmpty")
 
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   const scrollMargin = useScrollMargin(content, scroller)
   const { columns, rowHeight, cardHeight, gap } = useGridMetrics(content)
-  const [visibleRows, setVisibleRows] = useState({ first: 0, last: 0 })
-  const firstPage = Math.floor((visibleRows.first * columns) / PAGE_SIZE)
-  const lastPage = Math.floor(((visibleRows.last + 1) * columns - 1) / PAGE_SIZE)
+  const sourceKey = JSON.stringify(source)
+  const [visiblePages, setVisiblePages] = useState({ sourceKey, first: 0, last: 0 })
+  if (visiblePages.sourceKey !== sourceKey) {
+    setVisiblePages({ sourceKey, first: 0, last: 0 })
+  }
+  const activePages = visiblePages.sourceKey === sourceKey
+    ? visiblePages
+    : { sourceKey, first: 0, last: 0 }
+  const firstPage = activePages.first
+  const lastPage = activePages.last
   const pages = useMemo(() => {
     const wanted = new Set([0])
     for (let page = firstPage; page <= lastPage; page += 1) wanted.add(page)
@@ -128,14 +138,39 @@ export function ItemGrid({
   }))
 
   const items = virtualizer.getVirtualItems()
-  const first = items[0]?.index ?? 0
-  const last = items[items.length - 1]?.index ?? 0
+  const firstRow = items[0]?.index ?? 0
+  const lastRow = items[items.length - 1]?.index ?? 0
+  const nextFirstPage = Math.floor((firstRow * columns) / PAGE_SIZE)
+  const nextLastPage = Math.floor(((lastRow + 1) * columns - 1) / PAGE_SIZE)
+
   useEffect(() => {
     if (!items.length) return
-    setVisibleRows((previous) =>
-      previous.first === first && previous.last === last ? previous : { first, last },
+    setVisiblePages((previous) =>
+      previous.sourceKey === sourceKey
+      && previous.first === nextFirstPage
+      && previous.last === nextLastPage
+        ? previous
+        : { sourceKey, first: nextFirstPage, last: nextLastPage },
     )
-  }, [first, last, items.length])
+  }, [items.length, nextFirstPage, nextLastPage, sourceKey])
+
+  const shouldPrefetchNext = total !== null
+    && items.length > 0
+    && (lastRow + 1) * columns >= nextLastPage * PAGE_SIZE + PREFETCH_THRESHOLD
+    && (nextLastPage + 1) * PAGE_SIZE < total
+  const shouldPrefetchPrevious = total !== null
+    && items.length > 0
+    && nextFirstPage > 1
+    && firstRow * columns < nextFirstPage * PAGE_SIZE + PREFETCH_THRESHOLD
+
+  useEffect(() => {
+    if (shouldPrefetchNext) {
+      void queryClient.prefetchQuery(browsePageQueryOptions(source, nextLastPage + 1))
+    }
+    if (shouldPrefetchPrevious) {
+      void queryClient.prefetchQuery(browsePageQueryOptions(source, nextFirstPage - 1))
+    }
+  }, [nextFirstPage, nextLastPage, queryClient, shouldPrefetchNext, shouldPrefetchPrevious, source])
 
   const itemAt = (index: number) => loaded.get(Math.floor(index / PAGE_SIZE))?.[index % PAGE_SIZE]
 

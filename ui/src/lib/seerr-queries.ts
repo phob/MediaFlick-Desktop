@@ -11,6 +11,7 @@ import {
   type SeerrDiscoverFilters,
   type SeerrMediaType,
 } from "./api"
+import { useCompanionCapabilities } from "./companion"
 import { discoveryResultSetKey, type DiscoveryAvailability } from "./discovery"
 import { useT } from "./i18n"
 import { reportError } from "./mutation-failure"
@@ -99,8 +100,10 @@ export function useSeerrGenres(mediaType: SeerrMediaType, enabled = true) {
 }
 
 export function useSeriesRequests(tmdbId: number | null) {
-  const status = useSeerrStatus()
-  const enabled = Boolean(status.data?.linked) && tmdbId !== null && tmdbId > 0
+  const hasTmdb = tmdbId !== null && tmdbId > 0
+  const companionSeerr = useCompanionCapabilities().has("seerr")
+  const status = useSeerrStatus(hasTmdb && companionSeerr)
+  const enabled = Boolean(status.data?.linked) && hasTmdb
   const media = useSeerrMedia("tv", tmdbId, enabled)
   const capabilities = status.data?.capabilities
   return {

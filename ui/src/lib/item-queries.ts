@@ -36,7 +36,7 @@ export function useItemAbout(id: string | undefined, enabled = true) {
 }
 
 export function useChildren(id: string | undefined, enabled = true) {
-  return useQuery(optionalIdQuery(id, queryKeys.children(id ?? ""), (id) => api.children(id), enabled))
+  return useQuery(optionalIdQuery(id, queryKeys.children(id ?? ""), (itemId) => api.children(itemId), enabled))
 }
 
 export function useMediaInfo(id: string | undefined, enabled = true) {

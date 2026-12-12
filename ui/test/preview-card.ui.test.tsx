@@ -10,8 +10,8 @@ import type {
   MediaStream,
   RatingSourceDefinition,
 } from "../src/lib/api"
-import { RatingsContext } from "../src/lib/rating-context"
-import { TechnicalContext } from "../src/lib/technical-context"
+import { createStaticRatingsContext, RatingsContext } from "../src/lib/rating-context"
+import { createStaticTechnicalContext, TechnicalContext } from "../src/lib/technical-context"
 import { itemDetail, requireElement } from "./support/fixtures"
 import { testQueryClient } from "./test-query-client"
 import { TestProviders } from "./test-utils"
@@ -143,16 +143,14 @@ function ProviderTree({
 }) {
   return (
     <TestProviders client={client} initialEntries={["/home"]}>
-        <RatingsContext.Provider value={{
-          items: new Map([[movie.id, movieRatings]]),
-          selected: [letterboxd.id],
-          definitions: new Map([[letterboxd.id, letterboxd]]),
-          register: () => () => {},
-        }}>
-          <TechnicalContext.Provider value={{
-            items: new Map([[movie.id, movieStreams]]),
-            register: () => () => {},
-          }}>
+        <RatingsContext.Provider value={createStaticRatingsContext(
+          new Map([[movie.id, movieRatings]]),
+          [letterboxd.id],
+          new Map([[letterboxd.id, letterboxd]]),
+        )}>
+          <TechnicalContext.Provider value={createStaticTechnicalContext(
+            new Map([[movie.id, movieStreams]]),
+          )}>
             <PreviewProvider dependencies={dependencies} enabled={previewsEnabled}>
               {children}
             </PreviewProvider>
