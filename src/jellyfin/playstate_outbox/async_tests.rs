@@ -312,6 +312,19 @@ fn spawn_account_b_auth_server() -> (
     (url, auth_sent_rx, stop, handle)
 }
 
+fn stopped_row_count(library: &Library, account: &AccountKey, item_id: &str) -> i64 {
+    library
+        .with_connection(|con| {
+            con.query_row(
+                "SELECT count(*) FROM playstate_outbox
+                 WHERE server_id = ?1 AND user_id = ?2 AND item_id = ?3 AND kind = 'stopped'",
+                params![account.server_id(), account.user_id(), item_id],
+                |r| r.get(0),
+            )
+        })
+        .expect("stopped row count")
+}
+
 #[test]
 fn enqueue_stopped_scoped_does_not_return_true_when_account_switch_discards_row() {
     let _guard = playstate_test_lock();
@@ -326,7 +339,7 @@ fn enqueue_stopped_scoped_does_not_return_true_when_account_switch_discards_row(
     ));
     let wait_in_flight = Instant::now() + Duration::from_secs(2);
     while outbox.lock_state().in_flight_write.is_none() && Instant::now() < wait_in_flight {
-        thread::sleep(Duration::from_millis(5));
+        thread::yield_now();
     }
     assert!(
         outbox.lock_state().in_flight_write.is_some(),
@@ -373,24 +386,27 @@ fn enqueue_stopped_scoped_does_not_return_true_when_account_switch_discards_row(
         thread::yield_now();
     }
 
+    let hold_state = outbox.lock_state();
     let _ = release_tx.send(());
     blocker.join().expect("blocker");
+    let interleave_deadline = Instant::now() + Duration::from_secs(2);
+    while fx.session.account_key().as_ref() == Some(&fx.account)
+        && stopped_row_count(&fx.library, &fx.account, "item-stop") == 0
+    {
+        assert!(
+            Instant::now() < interleave_deadline,
+            "neither account switch nor Stopped commit completed after releasing SQLite lock"
+        );
+        thread::yield_now();
+    }
+    drop(hold_state);
+
     let accepted = stop_thread.join().expect("stop_thread");
     let _ = switch_thread.join().expect("switch_thread");
     stop_srv.store(true, Ordering::Relaxed);
     srv_b.join().expect("srv_b");
 
-    let stopped_rows_a: i64 = fx
-        .library
-        .with_connection(|con| {
-            con.query_row(
-                "SELECT count(*) FROM playstate_outbox
-                 WHERE server_id = ?1 AND user_id = ?2 AND item_id = 'item-stop' AND kind = 'stopped'",
-                params![fx.account.server_id(), fx.account.user_id()],
-                |r| r.get(0),
-            )
-        })
-        .expect("stopped row count");
+    let stopped_rows_a = stopped_row_count(&fx.library, &fx.account, "item-stop");
     outbox.shutdown();
 
     assert!(
@@ -534,6 +550,155 @@ fn sqlite_rollback_during_stopped_restores_queued_start() {
         stored_kinds_for_item(&fx.library, &fx.account, "item-rb-q"),
         vec!["start".to_string(), "stopped".to_string()],
         "restored queued Start and retried Stopped must both commit"
+    );
+}
+
+#[test]
+fn sqlite_rollback_during_stopped_restores_queued_progress() {
+    let _guard = playstate_test_lock();
+    let fx = open_scoped_fixture("stopped-rollback-progress", 204, "srv-rbp", "usr-rbp");
+    let outbox = PlaystateOutbox::new(fx.library.clone(), fx.session);
+
+    fx.library
+        .with_connection(|con| {
+            con.execute_batch(
+                "CREATE TRIGGER fail_stopped_progress
+                 BEFORE INSERT ON playstate_outbox
+                 WHEN NEW.kind = 'stopped'
+                 BEGIN
+                     SELECT RAISE(ABORT, 'injected stopped failure');
+                 END;",
+            )
+        })
+        .expect("install abort trigger");
+
+    let (release_tx, blocker) = hold_sqlite_write_lock(&fx.library);
+    assert!(outbox.enqueue_start_scoped(
+        &fx.scope,
+        &entry("item-rbp", "ps-rbp", "DirectPlay", 0, false),
+    ));
+    let wait_in_flight = Instant::now() + Duration::from_secs(2);
+    while outbox.lock_state().in_flight_write.is_none() && Instant::now() < wait_in_flight {
+        thread::yield_now();
+    }
+    assert!(
+        outbox.lock_state().in_flight_write.is_some(),
+        "writer thread should be blocked in SQLite on Start"
+    );
+
+    assert!(outbox.enqueue_progress_scoped(
+        &fx.scope,
+        &entry("item-rbp", "ps-rbp", "DirectPlay", 25_000, false),
+    ));
+
+    let outbox_stop = Arc::clone(&outbox);
+    let scope_stop = fx.scope;
+    let stop_thread = thread::spawn(move || {
+        outbox_stop.enqueue_stopped_scoped(
+            &scope_stop,
+            &entry("item-rbp", "ps-rbp", "DirectPlay", 50_000, false),
+        )
+    });
+    let admit_deadline = Instant::now() + Duration::from_secs(2);
+    while !outbox
+        .lock_state()
+        .stopped_sessions
+        .iter()
+        .any(|(acc, item, ps)| acc == &fx.account && item == "item-rbp" && ps == "ps-rbp")
+    {
+        assert!(
+            Instant::now() < admit_deadline,
+            "Stopped was not admitted into stopped_sessions"
+        );
+        thread::yield_now();
+    }
+
+    let _ = release_tx.send(());
+    blocker.join().expect("blocker");
+    assert!(
+        !stop_thread.join().expect("stop_thread"),
+        "injected SQLite abort trigger must fail Stopped commit"
+    );
+
+    fx.library
+        .with_connection(|con| con.execute_batch("DROP TRIGGER fail_stopped_progress;"))
+        .expect("drop abort trigger");
+
+    assert!(
+        outbox.flush_active(Duration::from_secs(3)),
+        "flush_active must deliver restored Start and Progress"
+    );
+    let paths: Vec<String> = fx.stub.received().into_iter().map(|r| r.path).collect();
+    assert!(
+        paths.iter().any(|p| p == "/Sessions/Playing/Progress"),
+        "queued Progress must be restored and delivered when Stopped SQLite commit fails: {paths:?}"
+    );
+    outbox.shutdown();
+}
+
+#[test]
+fn concurrent_stranded_drains_preserve_fifo_order() {
+    let _guard = playstate_test_lock();
+    let fx = open_scoped_fixture("concurrent-stranded-fifo", 503, "srv-cfifo", "usr-cfifo");
+    let outbox = PlaystateOutbox::new_without_writer_thread(fx.library.clone(), fx.session);
+
+    {
+        let mut state = outbox.lock_state();
+        state.queued_seq = 2;
+        state.pending_writes.push_back(PendingWrite {
+            seq: 1,
+            scope: fx.scope.clone(),
+            kind: OutboxKind::Start,
+            entry: entry("item-cfifo", "ps-cfifo", "DirectPlay", 0, false),
+        });
+        state.pending_writes.push_back(PendingWrite {
+            seq: 2,
+            scope: fx.scope,
+            kind: OutboxKind::Progress,
+            entry: entry("item-cfifo", "ps-cfifo", "DirectPlay", 15_000, false),
+        });
+    }
+
+    let (start_entered_tx, start_entered_rx) = std::sync::mpsc::channel();
+    let (allow_start_tx, allow_start_rx) = std::sync::mpsc::channel();
+    let allow_start_rx = Arc::new(Mutex::new(allow_start_rx));
+    let start_entered_tx = Arc::new(Mutex::new(Some(start_entered_tx)));
+    outbox.set_before_persist_hook(Some(Arc::new(move |kind| {
+        if kind == OutboxKind::Start {
+            if let Some(tx) = start_entered_tx.lock().expect("tx").take() {
+                let _ = tx.send(());
+            }
+            let _ = allow_start_rx.lock().expect("rx").recv();
+        }
+    })));
+
+    let outbox_1 = Arc::clone(&outbox);
+    let caller_1 = thread::spawn(move || {
+        outbox_1.drain_stranded_pending_writes();
+    });
+    start_entered_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("caller 1 entered Start persistence");
+
+    let (caller2_done_tx, caller2_done_rx) = std::sync::mpsc::channel();
+    let outbox_2 = Arc::clone(&outbox);
+    let caller_2 = thread::spawn(move || {
+        outbox_2.drain_stranded_pending_writes();
+        let _ = caller2_done_tx.send(());
+    });
+
+    let _ = caller2_done_rx.recv_timeout(Duration::from_millis(80));
+    let _ = allow_start_tx.send(());
+    caller_1.join().expect("caller_1");
+    caller_2.join().expect("caller_2");
+    outbox.set_before_persist_hook(None);
+
+    let kinds = stored_kinds_for_item(&fx.library, &fx.account, "item-cfifo");
+    outbox.shutdown();
+    assert_eq!(
+        kinds,
+        vec!["start".to_string(), "progress".to_string()],
+        "concurrent stranded drains must commit Start before Progress in FIFO order"
     );
 }
 

@@ -122,14 +122,20 @@ struct PendingWrite {
     entry: OutboxEntry,
 }
 
+#[cfg(test)]
+type BeforePersistHook = Arc<dyn Fn(OutboxKind) + Send + Sync>;
+
 pub struct PlaystateOutbox {
     library: Arc<Library>,
     session: Arc<Session>,
     state: Arc<Mutex<OutboxState>>,
+    drain_lock: Mutex<()>,
     cvar: Arc<Condvar>,
     writer_cvar: Arc<Condvar>,
     writer: Mutex<Option<JoinHandle<()>>>,
     worker: Mutex<Option<JoinHandle<()>>>,
+    #[cfg(test)]
+    before_persist_hook: Mutex<Option<BeforePersistHook>>,
 }
 
 impl fmt::Debug for PlaystateOutbox {
@@ -157,10 +163,13 @@ impl PlaystateOutbox {
             library,
             session,
             state: Arc::clone(&state),
+            drain_lock: Mutex::new(()),
             cvar: Arc::clone(&cvar),
             writer_cvar: Arc::clone(&writer_cvar),
             writer: Mutex::new(None),
             worker: Mutex::new(None),
+            #[cfg(test)]
+            before_persist_hook: Mutex::new(None),
         });
         {
             outbox.lock_state().writer_active = true;
@@ -348,79 +357,21 @@ impl PlaystateOutbox {
 
     fn persist_stopped_atomic(&self, permit: &PlaystatePermit, entry: &OutboxEntry) -> bool {
         let account = permit.account();
-        let (was_already_stopped, queued_start, preceding_start) = {
-            let mut state = self.lock_state();
-            let already_stopped = worker::has_stopped_session(
-                &state,
-                account,
-                &entry.item_id,
-                &entry.play_session_id,
-            );
-            if !admit_session(&mut state, account, OutboxKind::Stopped, entry) {
-                return false;
-            }
-            let mut queued_start = None;
-            let mut retained = VecDeque::with_capacity(state.pending_writes.len());
-            while let Some(queued) = state.pending_writes.pop_front() {
-                let same_session = queued.scope.account() == account
-                    && queued.entry.item_id == entry.item_id
-                    && queued.entry.play_session_id == entry.play_session_id;
-                if same_session && queued.kind == OutboxKind::Start {
-                    queued_start = Some(queued);
-                } else if !(same_session && queued.kind == OutboxKind::Progress) {
-                    retained.push_back(queued);
-                }
-            }
-            state.pending_writes = retained;
-            let in_flight_start = state.in_flight_write.as_ref().and_then(|active| {
-                let same_session = &active.account == account
-                    && active.entry.item_id == entry.item_id
-                    && active.entry.play_session_id == entry.play_session_id;
-                (same_session && active.kind == OutboxKind::Start)
-                    .then(|| (active.entry.clone(), active.start_committed.clone()))
-            });
-            drop(state);
-            let preceding = match (queued_start.as_ref(), in_flight_start) {
-                (Some(queued), in_flight) => Some(PrecedingStart {
-                    entry: queued.entry.clone(),
-                    start_committed: in_flight.and_then(|(_, lock)| lock),
-                }),
-                (None, Some((start_entry, lock))) => Some(PrecedingStart {
-                    entry: start_entry,
-                    start_committed: lock,
-                }),
-                (None, None) => None,
-            };
-            (already_stopped, queued_start, preceding)
+        let Some((was_already_stopped, removed_same_session, preceding_start)) =
+            worker::prepare_stopped_state(&mut self.lock_state(), account, entry)
+        else {
+            return false;
         };
         let persisted =
             self.persist_kind(permit, OutboxKind::Stopped, entry, preceding_start.as_ref());
-        let notify_writer = {
-            let mut state = self.lock_state();
-            if persisted {
-                let drained = state.pending_writes.is_empty() && state.in_flight_write.is_none();
-                if drained {
-                    state.persisted_seq = state.queued_seq;
-                }
-                drop(state);
-                drained
-            } else {
-                if !was_already_stopped && !entry.play_session_id.is_empty() {
-                    worker::remove_stopped_session(
-                        &mut state,
-                        account,
-                        &entry.item_id,
-                        &entry.play_session_id,
-                    );
-                }
-                let restored = queued_start.is_some();
-                if let Some(queued) = queued_start {
-                    state.pending_writes.push_front(queued);
-                }
-                drop(state);
-                restored
-            }
-        };
+        let notify_writer = worker::finalize_stopped_state(
+            &mut self.lock_state(),
+            account,
+            entry,
+            persisted,
+            was_already_stopped,
+            removed_same_session,
+        );
         if notify_writer {
             self.writer_cvar.notify_all();
         }
@@ -475,6 +426,17 @@ impl PlaystateOutbox {
         let start_needed = committed_guard
             .as_deref()
             .is_none_or(|committed| !*committed);
+        #[cfg(test)]
+        {
+            let hook = self
+                .before_persist_hook
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            if let Some(hook) = hook {
+                hook(kind);
+            }
+        }
         let result = self.library.with_immediate_transaction(|tx| {
             let key = params![
                 account.server_id(),
@@ -483,46 +445,15 @@ impl PlaystateOutbox {
                 entry.play_session_id
             ];
             if is_stopped {
-                if start_needed
-                    && let (Some(start), Some(start_json)) =
-                        (preceding_start, start_payload.as_deref())
-                {
-                    upsert_outbox_row(
-                        tx,
-                        account,
-                        &start.entry,
-                        OutboxKind::Start,
-                        start_json,
-                        now,
-                    )?;
-                }
-                tx.execute(
-                    "DELETE FROM playstate_outbox
-                     WHERE server_id = ?1 AND user_id = ?2 AND item_id = ?3
-                       AND play_session_id = ?4 AND kind = 'progress'",
-                    key,
+                worker::persist_stopped_tx(
+                    tx,
+                    account,
+                    entry,
+                    &payload,
+                    start_needed.then_some(preceding_start).flatten(),
+                    start_payload.as_deref(),
+                    now,
                 )?;
-                upsert_outbox_row(tx, account, entry, OutboxKind::Stopped, &payload, now)?;
-                if entry.play_method == "Transcode"
-                    && !entry.play_session_id.trim().is_empty()
-                    && !entry.device_id.trim().is_empty()
-                {
-                    let stop_encoding = OutboxEntry {
-                        position_ticks: 0,
-                        is_paused: false,
-                        failed: false,
-                        payload: Value::Object(serde_json::Map::new()),
-                        ..entry.clone()
-                    };
-                    upsert_outbox_row(
-                        tx,
-                        account,
-                        &stop_encoding,
-                        OutboxKind::StopEncoding,
-                        "{}",
-                        now,
-                    )?;
-                }
                 return Ok(true);
             }
             if !entry.play_session_id.is_empty() {
@@ -850,11 +781,22 @@ impl PlaystateOutbox {
             library,
             session,
             state: Arc::new(Mutex::new(OutboxState::default())),
+            drain_lock: Mutex::new(()),
             cvar: Arc::new(Condvar::new()),
             writer_cvar: Arc::new(Condvar::new()),
             writer: Mutex::new(None),
             worker: Mutex::new(None),
+            #[cfg(test)]
+            before_persist_hook: Mutex::new(None),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_before_persist_hook(&self, hook: Option<BeforePersistHook>) {
+        *self
+            .before_persist_hook
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = hook;
     }
 
     #[cfg(test)]
@@ -869,10 +811,13 @@ impl PlaystateOutbox {
             library,
             session,
             state: Arc::clone(&state),
+            drain_lock: Mutex::new(()),
             cvar: Arc::clone(&cvar),
             writer_cvar,
             writer: Mutex::new(None),
             worker: Mutex::new(None),
+            #[cfg(test)]
+            before_persist_hook: Mutex::new(None),
         });
         outbox.lock_state().worker_active = true;
         let weak = Arc::downgrade(&outbox);
