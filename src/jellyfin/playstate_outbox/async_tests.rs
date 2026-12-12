@@ -1,0 +1,433 @@
+use std::io::Write;
+use std::net::TcpListener;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use rusqlite::params;
+
+use super::PlaystateOutbox;
+use super::tests::{SECRET_TOKEN, StubJellyfin, TempDbDir, entry, row_count, save_creds};
+use crate::app::services::ShellBridge;
+use crate::jellyfin::playback_reporter::playstate_test_lock;
+use crate::jellyfin::session::{Session, SessionScope};
+use crate::library::Library;
+use crate::preferences::AccountKey;
+
+struct ScopedFixture {
+    _dir: TempDbDir,
+    stub: StubJellyfin,
+    account: AccountKey,
+    library: Arc<Library>,
+    session: Arc<Session>,
+    scope: SessionScope,
+}
+
+fn open_scoped_fixture(tag: &str, status: u16, server_id: &str, user_id: &str) -> ScopedFixture {
+    let dir = TempDbDir::new(tag);
+    let stub = StubJellyfin::start_on_port(0, status);
+    let account = AccountKey::new(server_id, user_id).expect("account");
+    let library = Arc::new(Library::open(&dir.db_path()).expect("open"));
+    save_creds(
+        &library,
+        &stub.base_url(),
+        account.server_id(),
+        account.user_id(),
+        SECRET_TOKEN,
+    );
+    let session = Arc::new(Session::restore(
+        library.clone(),
+        Arc::new(ShellBridge::default()),
+    ));
+    let scope = session.scope().expect("scope");
+    ScopedFixture {
+        _dir: dir,
+        stub,
+        account,
+        library,
+        session,
+        scope,
+    }
+}
+
+fn hold_sqlite_write_lock(library: &Arc<Library>) -> (Sender<()>, JoinHandle<()>) {
+    let (locked_tx, locked_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let db = Arc::clone(library);
+    let handle = thread::spawn(move || {
+        db.with_immediate_transaction(|_tx| {
+            let _ = locked_tx.send(());
+            let _ = release_rx.recv();
+            Ok(())
+        })
+        .expect("hold write tx");
+    });
+    locked_rx.recv().expect("tx locked");
+    (release_tx, handle)
+}
+
+#[test]
+fn async_writer_preserves_start_queued_before_stopped_and_rejects_late_progress() {
+    let _guard = playstate_test_lock();
+    let fx = open_scoped_fixture("start-before-stop", 204, "srv-sbs", "usr-sbs");
+    let outbox = PlaystateOutbox::new(fx.library.clone(), fx.session);
+    let (release_tx, blocker) = hold_sqlite_write_lock(&fx.library);
+
+    assert!(
+        outbox.enqueue_start_scoped(&fx.scope, &entry("item-1", "ps-1", "DirectPlay", 0, false))
+    );
+    assert!(outbox.enqueue_progress_scoped(
+        &fx.scope,
+        &entry("item-1", "ps-1", "DirectPlay", 10_000, false)
+    ));
+    let outbox_stop = Arc::clone(&outbox);
+    let scope_stop = fx.scope.clone();
+    let stop_thread = thread::spawn(move || {
+        assert!(outbox_stop.enqueue_stopped_scoped(
+            &scope_stop,
+            &entry("item-1", "ps-1", "DirectPlay", 20_000, false)
+        ));
+    });
+    let admit_deadline = Instant::now() + Duration::from_secs(2);
+    while outbox.enqueue_progress_scoped(
+        &fx.scope,
+        &entry("item-1", "ps-1", "DirectPlay", 30_000, false),
+    ) {
+        assert!(
+            Instant::now() < admit_deadline,
+            "Stopped was not admitted into stopped_sessions"
+        );
+        thread::sleep(Duration::from_millis(2));
+    }
+
+    let _ = release_tx.send(());
+    blocker.join().expect("blocker");
+    stop_thread.join().expect("stop_thread");
+
+    assert!(outbox.flush_active(Duration::from_secs(5)));
+    let paths: Vec<String> = fx.stub.received().into_iter().map(|r| r.path).collect();
+    assert_eq!(
+        paths,
+        vec![
+            "/Sessions/Playing".to_string(),
+            "/Sessions/Playing/Stopped".to_string(),
+        ]
+    );
+    outbox.shutdown();
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(48))]
+    #[test]
+    fn next_due_row_two_step_matches_correlated_reference_ordering(
+        ops in proptest::collection::vec((0_u8..5, 0_u8..4, 0_u8..3, proptest::bool::ANY), 1..40)
+    ) {
+        let db = Arc::new(Library::open_in_memory().expect("open"));
+        let outbox = PlaystateOutbox::new_manual(
+            db.clone(),
+            Arc::new(Session::restore(db.clone(), Arc::new(ShellBridge::default()))),
+        );
+        let acc = AccountKey::new("srv-eq", "usr-eq").expect("acc");
+
+        for (step, (item_bucket, session_bucket, kind_bucket, is_transcode)) in
+            ops.into_iter().enumerate()
+        {
+            let item = format!("item-{item_bucket}");
+            let ps = if session_bucket == 0 {
+                String::new()
+            } else {
+                format!("ps-{session_bucket}")
+            };
+            let method = if is_transcode { "Transcode" } else { "DirectPlay" };
+            let ticks = i64::try_from(step).unwrap_or(0) * 1000;
+            let row = entry(&item, &ps, method, ticks, false);
+            match kind_bucket {
+                0 => {
+                    let _ = outbox.enqueue_start(&acc, &row);
+                }
+                1 => {
+                    let _ = outbox.enqueue_progress(&acc, &row);
+                }
+                _ => {
+                    let _ = outbox.enqueue_stopped(&acc, &row);
+                }
+            }
+        }
+
+        while let Some(actual) = outbox.next_due_row_for_test(&acc, i64::MAX).expect("due") {
+            let expected_id: i64 = db
+                .with_connection(|con| {
+                    con.query_row(
+                        "SELECT o.id FROM playstate_outbox o
+                         WHERE o.server_id = ?1 AND o.user_id = ?2
+                         ORDER BY
+                             CASE WHEN o.play_session_id = '' THEN o.id ELSE (
+                                 SELECT min(s.id) FROM playstate_outbox s
+                                 WHERE s.server_id = o.server_id AND s.user_id = o.user_id
+                                   AND s.item_id = o.item_id AND s.play_session_id = o.play_session_id
+                             ) END ASC,
+                             CASE WHEN o.play_session_id = '' THEN 0 ELSE CASE o.kind
+                                 WHEN 'start' THEN 0 WHEN 'progress' THEN 1 WHEN 'stopped' THEN 2 ELSE 3
+                             END END ASC,
+                             o.id ASC LIMIT 1",
+                        params![acc.server_id(), acc.user_id()],
+                        |r| r.get(0),
+                    )
+                })
+                .expect("reference");
+            proptest::prop_assert_eq!(actual.id, expected_id);
+            outbox
+                .record_outcome_for_test(&acc, actual.id, actual.revision, actual.kind, Ok(()), 1000)
+                .expect("ack");
+        }
+        proptest::prop_assert_eq!(row_count(&db), 0);
+    }
+}
+
+#[test]
+fn dropping_outbox_without_shutdown_exits_writer_and_unregisters_from_flush_registered() {
+    let _guard = playstate_test_lock();
+    let fx = open_scoped_fixture("drop-no-shutdown", 204, "srv-drop", "usr-drop");
+    let outbox = PlaystateOutbox::new(fx.library, fx.session);
+    assert!(outbox.flush_active(Duration::from_secs(2)));
+    let weak = Arc::downgrade(&outbox);
+    let writer_handle = outbox
+        .writer
+        .lock()
+        .expect("writer")
+        .take()
+        .expect("writer spawned");
+    let worker_handle = outbox
+        .worker
+        .lock()
+        .expect("worker")
+        .take()
+        .expect("worker spawned");
+    drop(outbox);
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while weak.strong_count() > 0 && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        weak.strong_count(),
+        0,
+        "PlaystateOutbox Arc leaked across Drop without explicit shutdown()"
+    );
+    writer_handle.join().expect("writer exits cleanly on drop");
+    worker_handle.join().expect("worker exits cleanly on drop");
+    assert!(super::flush_registered(Duration::from_secs(2)));
+}
+
+#[test]
+fn enqueue_stopped_scoped_persists_durably_before_returning() {
+    let _guard = playstate_test_lock();
+    let fx = open_scoped_fixture("stopped-durable", 503, "srv-dur", "usr-dur");
+    let outbox = PlaystateOutbox::new(fx.library.clone(), fx.session);
+    let (release_tx, blocker) = hold_sqlite_write_lock(&fx.library);
+
+    let outbox_bg = Arc::clone(&outbox);
+    let scope_bg = fx.scope;
+    let (stopped_done_tx, stopped_done_rx) = std::sync::mpsc::channel();
+    let stop_thread = thread::spawn(move || {
+        let accepted = outbox_bg.enqueue_stopped_scoped(
+            &scope_bg,
+            &entry("item-dur", "ps-dur", "DirectPlay", 95_000, false),
+        );
+        let _ = stopped_done_tx.send(accepted);
+    });
+
+    let returned_while_locked = stopped_done_rx
+        .recv_timeout(Duration::from_millis(150))
+        .is_ok();
+    let _ = release_tx.send(());
+    blocker.join().expect("blocker");
+    stop_thread.join().expect("stop_thread");
+
+    assert!(
+        !returned_while_locked,
+        "enqueue_stopped_scoped returned before SQLite commit finished"
+    );
+    assert_eq!(row_count(&fx.library), 1);
+    outbox.shutdown();
+}
+
+fn spawn_account_b_auth_server() -> (
+    String,
+    std::sync::mpsc::Receiver<()>,
+    Arc<AtomicBool>,
+    JoinHandle<()>,
+) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind auth b");
+    listener.set_nonblocking(true).expect("nonblocking");
+    let url = format!("http://{}", listener.local_addr().expect("addr"));
+    let (auth_sent_tx, auth_sent_rx) = std::sync::mpsc::channel();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_bg = Arc::clone(&stop);
+    let handle = thread::spawn(move || {
+        while !stop_bg.load(Ordering::Relaxed) {
+            let mut stream = match listener.accept() {
+                Ok((stream, _)) => stream,
+                Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(10));
+                    continue;
+                }
+                Err(_) => break,
+            };
+            let _ = stream.set_nonblocking(false);
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let req = crate::jellyfin::playback_reporter::read_test_http_request(&mut stream);
+            let (status, body, is_auth) = if req.request_line.starts_with("GET /System/Info/Public")
+            {
+                (
+                    "200 OK",
+                    r#"{"Version":"10.11.0","ServerName":"TestB","Id":"srv-b"}"#,
+                    false,
+                )
+            } else if req
+                .request_line
+                .starts_with("POST /Users/AuthenticateByName")
+            {
+                (
+                    "200 OK",
+                    r#"{"AccessToken":"tok-b","ServerId":"srv-b","User":{"Id":"usr-b","Name":"UserB"}}"#,
+                    true,
+                )
+            } else {
+                ("503 Service Unavailable", "", false)
+            };
+            let resp = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            let _ = stream.flush();
+            if is_auth {
+                let _ = auth_sent_tx.send(());
+            }
+        }
+    });
+    (url, auth_sent_rx, stop, handle)
+}
+
+#[test]
+fn enqueue_stopped_scoped_does_not_return_true_when_account_switch_discards_row() {
+    let _guard = playstate_test_lock();
+    let fx = open_scoped_fixture("stopped-account-switch-race", 503, "srv-a", "usr-a");
+    let outbox = PlaystateOutbox::new(fx.library.clone(), fx.session.clone());
+    let (url_b, auth_sent_rx, stop_srv, srv_b) = spawn_account_b_auth_server();
+
+    let (release_tx, blocker) = hold_sqlite_write_lock(&fx.library);
+    assert!(outbox.enqueue_progress_scoped(
+        &fx.scope,
+        &entry("item-prog", "ps-prog", "DirectPlay", 10_000, false),
+    ));
+    let wait_in_flight = Instant::now() + Duration::from_secs(2);
+    while outbox.lock_state().in_flight_write.is_none() && Instant::now() < wait_in_flight {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        outbox.lock_state().in_flight_write.is_some(),
+        "writer thread should be blocked in SQLite on Progress"
+    );
+
+    let outbox_bg = Arc::clone(&outbox);
+    let scope_bg = fx.scope;
+    let stop_thread = thread::spawn(move || {
+        outbox_bg.enqueue_stopped_scoped(
+            &scope_bg,
+            &entry("item-stop", "ps-stop", "DirectPlay", 95_000, false),
+        )
+    });
+    thread::sleep(Duration::from_millis(60));
+
+    let session_bg = Arc::clone(&fx.session);
+    let switch_thread = thread::spawn(move || {
+        session_bg
+            .login(&url_b, "UserB", "pass")
+            .expect("switch to account B")
+    });
+    auth_sent_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("auth B HTTP finished");
+    thread::sleep(Duration::from_millis(80));
+
+    let _ = release_tx.send(());
+    blocker.join().expect("blocker");
+    let accepted = stop_thread.join().expect("stop_thread");
+    let _ = switch_thread.join().expect("switch_thread");
+    stop_srv.store(true, Ordering::Relaxed);
+    srv_b.join().expect("srv_b");
+
+    let stopped_rows_a: i64 = fx
+        .library
+        .with_connection(|con| {
+            con.query_row(
+                "SELECT count(*) FROM playstate_outbox
+                 WHERE server_id = ?1 AND user_id = ?2 AND item_id = 'item-stop' AND kind = 'stopped'",
+                params![fx.account.server_id(), fx.account.user_id()],
+                |r| r.get(0),
+            )
+        })
+        .expect("stopped row count");
+    outbox.shutdown();
+
+    if accepted {
+        assert_eq!(
+            stopped_rows_a, 1,
+            "enqueue_stopped_scoped returned true even though account switch discarded the Stopped row"
+        );
+    }
+}
+
+#[test]
+fn enqueue_and_flush_fall_back_synchronously_when_writer_thread_unavailable() {
+    let _guard = playstate_test_lock();
+    let fx = open_scoped_fixture("no-writer-fallback", 503, "srv-nowriter", "usr-nowriter");
+    let outbox = PlaystateOutbox::new_without_writer_thread(fx.library.clone(), fx.session);
+
+    assert!(outbox.enqueue_progress_scoped(
+        &fx.scope,
+        &entry("item-nw", "ps-nw", "DirectPlay", 30_000, false),
+    ));
+
+    let outbox_bg = Arc::clone(&outbox);
+    let scope_bg = fx.scope;
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let stop_thread = thread::spawn(move || {
+        let accepted = outbox_bg.enqueue_stopped_scoped(
+            &scope_bg,
+            &entry("item-nw", "ps-nw", "DirectPlay", 90_000, false),
+        );
+        let _ = done_tx.send(accepted);
+    });
+
+    let stopped_result = done_rx.recv_timeout(Duration::from_millis(250));
+    if stopped_result.is_err() {
+        outbox.shutdown();
+    } else {
+        let _ = stop_thread.join();
+    }
+
+    let accepted =
+        stopped_result.expect("enqueue_stopped_scoped hung when writer thread was unavailable");
+    assert!(
+        accepted,
+        "enqueue_stopped_scoped should succeed via synchronous fallback"
+    );
+    assert_eq!(
+        row_count(&fx.library),
+        1,
+        "Stopped report must be durably persisted to SQLite when writer thread is unavailable"
+    );
+
+    let flush_start = Instant::now();
+    let _ = outbox.flush_active(Duration::from_millis(250));
+    assert!(
+        flush_start.elapsed() < Duration::from_millis(200),
+        "flush_active stalled waiting on unavailable writer thread"
+    );
+    outbox.shutdown();
+}

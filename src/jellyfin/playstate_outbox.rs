@@ -1,16 +1,19 @@
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
 
 use super::api::ApiError;
 use super::session::{PlaystatePermit, Session, SessionScope};
 use crate::library::Library;
 use crate::preferences::AccountKey;
+
+use worker::{admit_session, parse_outbox_row, upsert_outbox_row};
 
 const MAX_STOPPED_SESSIONS: usize = 256;
 const IDLE_POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -89,14 +92,28 @@ struct OutcomeRow {
 struct OutboxState {
     stopped: bool,
     writer_stopping: bool,
+    writer_active: bool,
+    worker_active: bool,
     wake_seq: u64,
     idle_seq: u64,
     queued_seq: u64,
     persisted_seq: u64,
-    in_flight_account: Option<AccountKey>,
+    in_flight_write: Option<InFlightWrite>,
     pending_writes: VecDeque<PendingWrite>,
     paused_generations: HashMap<AccountKey, u64>,
     stopped_sessions: VecDeque<(AccountKey, String, String)>,
+}
+
+struct InFlightWrite {
+    account: AccountKey,
+    kind: OutboxKind,
+    entry: OutboxEntry,
+    claimed: Arc<AtomicBool>,
+}
+
+struct PrecedingStart {
+    entry: OutboxEntry,
+    claimed: Option<Arc<AtomicBool>>,
 }
 
 struct PendingWrite {
@@ -112,7 +129,6 @@ pub struct PlaystateOutbox {
     state: Arc<Mutex<OutboxState>>,
     cvar: Arc<Condvar>,
     writer_cvar: Arc<Condvar>,
-    has_worker: bool,
     writer: Mutex<Option<JoinHandle<()>>>,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
@@ -144,29 +160,48 @@ impl PlaystateOutbox {
             state: Arc::clone(&state),
             cvar: Arc::clone(&cvar),
             writer_cvar: Arc::clone(&writer_cvar),
-            has_worker: true,
             writer: Mutex::new(None),
             worker: Mutex::new(None),
         });
         {
+            outbox.lock_state().writer_active = true;
             let weak = Arc::downgrade(&outbox);
             let w_state = Arc::clone(&state);
             let w_cvar = Arc::clone(&writer_cvar);
             let worker_cvar = Arc::clone(&cvar);
-            if let Ok(handle) = thread::Builder::new()
+            match thread::Builder::new()
                 .name("jellyfin-playstate-writer".to_string())
                 .spawn(move || worker::run_writer(&w_state, &w_cvar, &worker_cvar, &weak))
             {
-                *outbox.writer.lock().unwrap_or_else(PoisonError::into_inner) = Some(handle);
+                Ok(handle) => {
+                    *outbox.writer.lock().unwrap_or_else(PoisonError::into_inner) = Some(handle);
+                }
+                Err(error) => {
+                    outbox.lock_state().writer_active = false;
+                    tracing::warn!(
+                        target: "jellyfin.playstate",
+                        "failed to start playstate outbox writer thread, using synchronous fallback: {error}"
+                    );
+                }
             }
         }
         {
+            outbox.lock_state().worker_active = true;
             let weak = Arc::downgrade(&outbox);
-            if let Ok(handle) = thread::Builder::new()
+            match thread::Builder::new()
                 .name("jellyfin-playstate-outbox".to_string())
                 .spawn(move || worker::run_worker(&state, &cvar, &weak))
             {
-                *outbox.worker.lock().unwrap_or_else(PoisonError::into_inner) = Some(handle);
+                Ok(handle) => {
+                    *outbox.worker.lock().unwrap_or_else(PoisonError::into_inner) = Some(handle);
+                }
+                Err(error) => {
+                    outbox.lock_state().worker_active = false;
+                    tracing::warn!(
+                        target: "jellyfin.playstate",
+                        "failed to start playstate outbox worker thread: {error}"
+                    );
+                }
             }
         }
         register_outbox(&outbox);
@@ -209,28 +244,70 @@ impl PlaystateOutbox {
     ) -> bool {
         let permit = PlaystatePermit::for_test(account.clone());
         let admitted = admit_session(&mut self.lock_state(), permit.account(), kind, entry);
-        admitted && self.finish_persist(self.persist_kind(&permit, kind, entry))
+        admitted && self.finish_persist(self.persist_kind(&permit, kind, entry, None))
     }
 
     fn enqueue_scoped(&self, scope: &SessionScope, kind: OutboxKind, entry: &OutboxEntry) -> bool {
         enum EnqueueResult {
             Synced(bool),
-            Queued(Option<u64>),
+            Queued,
+        }
+        enum QueueAttempt {
+            Queued,
+            Rejected,
+            FallbackSync,
         }
         let Ok(result) = self.session.commit_playstate(
             scope,
             || (),
             |permit| {
-                if !self.has_worker {
-                    let admitted =
-                        admit_session(&mut self.lock_state(), permit.account(), kind, entry);
+                if kind == OutboxKind::Stopped {
                     return Ok(EnqueueResult::Synced(
-                        admitted && self.persist_kind(permit, kind, entry),
+                        self.persist_stopped_atomic(permit, entry),
                     ));
                 }
-                Ok(EnqueueResult::Queued(
-                    self.queue_write(scope, permit, kind, entry),
-                ))
+                let attempt = {
+                    let mut state = self.lock_state();
+                    if state.writer_stopping {
+                        QueueAttempt::Rejected
+                    } else if !state.writer_active {
+                        if admit_session(&mut state, permit.account(), kind, entry) {
+                            QueueAttempt::FallbackSync
+                        } else {
+                            QueueAttempt::Rejected
+                        }
+                    } else if !admit_session(&mut state, permit.account(), kind, entry) {
+                        QueueAttempt::Rejected
+                    } else {
+                        if kind == OutboxKind::Progress {
+                            state.pending_writes.retain(|queued| {
+                                !(queued.kind == OutboxKind::Progress
+                                    && queued.scope.account() == permit.account()
+                                    && queued.entry.item_id == entry.item_id
+                                    && queued.entry.play_session_id == entry.play_session_id)
+                            });
+                        }
+                        state.queued_seq = state.queued_seq.saturating_add(1);
+                        let seq = state.queued_seq;
+                        state.pending_writes.push_back(PendingWrite {
+                            seq,
+                            scope: scope.clone(),
+                            kind,
+                            entry: entry.clone(),
+                        });
+                        QueueAttempt::Queued
+                    }
+                };
+                match attempt {
+                    QueueAttempt::Queued => {
+                        self.writer_cvar.notify_all();
+                        Ok(EnqueueResult::Queued)
+                    }
+                    QueueAttempt::Rejected => Ok(EnqueueResult::Synced(false)),
+                    QueueAttempt::FallbackSync => Ok(EnqueueResult::Synced(
+                        self.persist_kind(permit, kind, entry, None),
+                    )),
+                }
             },
         ) else {
             tracing::debug!(
@@ -243,60 +320,66 @@ impl PlaystateOutbox {
         };
         match result {
             EnqueueResult::Synced(persisted) => self.finish_persist(persisted),
-            EnqueueResult::Queued(None) => false,
-            EnqueueResult::Queued(Some(target_seq)) => {
-                if kind == OutboxKind::Stopped {
-                    let mut state = self.lock_state();
-                    while state.persisted_seq < target_seq
-                        && !(state.writer_stopping
-                            && state.pending_writes.is_empty()
-                            && state.in_flight_account.is_none())
-                    {
-                        state = self
-                            .writer_cvar
-                            .wait(state)
-                            .unwrap_or_else(PoisonError::into_inner);
-                    }
-                    drop(state);
-                }
-                true
-            }
+            EnqueueResult::Queued => true,
         }
     }
 
-    fn queue_write(
-        &self,
-        scope: &SessionScope,
-        permit: &PlaystatePermit,
-        kind: OutboxKind,
-        entry: &OutboxEntry,
-    ) -> Option<u64> {
+    fn persist_stopped_atomic(&self, permit: &PlaystatePermit, entry: &OutboxEntry) -> bool {
         let account = permit.account();
-        let seq = {
+        let mut notify_writer = false;
+        let preceding_start = {
             let mut state = self.lock_state();
-            if state.writer_stopping || !admit_session(&mut state, account, kind, entry) {
-                return None;
+            if !admit_session(&mut state, account, OutboxKind::Stopped, entry) {
+                return false;
             }
-            if matches!(kind, OutboxKind::Progress | OutboxKind::Stopped) {
-                state.pending_writes.retain(|queued| {
-                    !(queued.kind == OutboxKind::Progress
-                        && queued.scope.account() == account
-                        && queued.entry.item_id == entry.item_id
-                        && queued.entry.play_session_id == entry.play_session_id)
-                });
+            let mut queued_start = None;
+            let mut retained = VecDeque::with_capacity(state.pending_writes.len());
+            while let Some(queued) = state.pending_writes.pop_front() {
+                let same_session = queued.scope.account() == account
+                    && queued.entry.item_id == entry.item_id
+                    && queued.entry.play_session_id == entry.play_session_id;
+                if same_session && queued.kind == OutboxKind::Start {
+                    queued_start = Some(queued.entry);
+                } else if !(same_session && queued.kind == OutboxKind::Progress) {
+                    retained.push_back(queued);
+                }
             }
-            state.queued_seq = state.queued_seq.saturating_add(1);
-            let seq = state.queued_seq;
-            state.pending_writes.push_back(PendingWrite {
-                seq,
-                scope: scope.clone(),
-                kind,
-                entry: entry.clone(),
+            state.pending_writes = retained;
+            let in_flight_start = state.in_flight_write.as_ref().and_then(|active| {
+                let same_session = &active.account == account
+                    && active.entry.item_id == entry.item_id
+                    && active.entry.play_session_id == entry.play_session_id;
+                if !same_session {
+                    return None;
+                }
+                if active.kind == OutboxKind::Progress || queued_start.is_some() {
+                    active.claimed.store(true, Ordering::Release);
+                    return None;
+                }
+                if active.kind == OutboxKind::Start {
+                    return Some(PrecedingStart {
+                        entry: active.entry.clone(),
+                        claimed: Some(Arc::clone(&active.claimed)),
+                    });
+                }
+                None
             });
-            seq
+            if state.pending_writes.is_empty() && state.in_flight_write.is_none() {
+                state.persisted_seq = state.queued_seq;
+                notify_writer = true;
+            }
+            drop(state);
+            queued_start
+                .map(|start_entry| PrecedingStart {
+                    entry: start_entry,
+                    claimed: None,
+                })
+                .or(in_flight_start)
         };
-        self.writer_cvar.notify_all();
-        Some(seq)
+        if notify_writer {
+            self.writer_cvar.notify_all();
+        }
+        self.persist_kind(permit, OutboxKind::Stopped, entry, preceding_start.as_ref())
     }
 
     fn persist_kind(
@@ -304,11 +387,34 @@ impl PlaystateOutbox {
         permit: &PlaystatePermit,
         kind: OutboxKind,
         entry: &OutboxEntry,
+        preceding_start: Option<&PrecedingStart>,
+    ) -> bool {
+        self.persist_kind_inner(permit, kind, entry, preceding_start, None)
+    }
+
+    fn persist_async_write(
+        &self,
+        permit: &PlaystatePermit,
+        kind: OutboxKind,
+        entry: &OutboxEntry,
+        claimed: &AtomicBool,
+    ) -> bool {
+        self.persist_kind_inner(permit, kind, entry, None, Some(claimed))
+    }
+
+    fn persist_kind_inner(
+        &self,
+        permit: &PlaystatePermit,
+        kind: OutboxKind,
+        entry: &OutboxEntry,
+        preceding_start: Option<&PrecedingStart>,
+        claimed: Option<&AtomicBool>,
     ) -> bool {
         let account = permit.account();
         let is_stopped = matches!(kind, OutboxKind::Stopped | OutboxKind::StopEncoding);
         let now = now_unix_secs();
         let payload = entry.payload.to_string();
+        let start_payload = preceding_start.map(|start| start.entry.payload.to_string());
         let result = self.library.with_immediate_transaction(|tx| {
             let key = params![
                 account.server_id(),
@@ -317,6 +423,23 @@ impl PlaystateOutbox {
                 entry.play_session_id
             ];
             if is_stopped {
+                if let (Some(start), Some(start_json)) = (preceding_start, start_payload.as_deref())
+                {
+                    let should_insert = start
+                        .claimed
+                        .as_ref()
+                        .is_none_or(|flag| !flag.swap(true, Ordering::AcqRel));
+                    if should_insert {
+                        upsert_outbox_row(
+                            tx,
+                            account,
+                            &start.entry,
+                            OutboxKind::Start,
+                            start_json,
+                            now,
+                        )?;
+                    }
+                }
                 tx.execute(
                     "DELETE FROM playstate_outbox
                      WHERE server_id = ?1 AND user_id = ?2 AND item_id = ?3
@@ -346,6 +469,9 @@ impl PlaystateOutbox {
                 }
                 return Ok(true);
             }
+            if claimed.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+                return Ok(false);
+            }
             if !entry.play_session_id.is_empty() {
                 let stopped_exists: bool = tx.query_row(
                     "SELECT EXISTS(SELECT 1 FROM playstate_outbox
@@ -359,6 +485,9 @@ impl PlaystateOutbox {
                 }
             }
             upsert_outbox_row(tx, account, entry, kind, &payload, now)?;
+            if let Some(flag) = claimed {
+                flag.store(true, Ordering::Release);
+            }
             Ok(true)
         });
         match result {
@@ -420,22 +549,25 @@ impl PlaystateOutbox {
     }
 
     pub fn flush_active(&self, timeout: Duration) -> bool {
-        if !self.has_worker {
-            return self.active_pending_count().is_ok_and(|count| count == 0);
-        }
         let deadline = Instant::now() + timeout;
-        let target_write = self.lock_state().queued_seq;
-        if !self.wait_state_until(&self.writer_cvar, deadline, |state| {
-            state.persisted_seq >= target_write
-                || (state.writer_stopping
-                    && state.pending_writes.is_empty()
-                    && state.in_flight_account.is_none())
-        }) {
+        let (wait_writer, target_write) = {
+            let state = self.lock_state();
+            (state.writer_active, state.queued_seq)
+        };
+        if wait_writer
+            && !self.wait_state_until(&self.writer_cvar, deadline, |state| {
+                !state.writer_active
+                    || state.persisted_seq >= target_write
+                    || (state.writer_stopping
+                        && state.pending_writes.is_empty()
+                        && state.in_flight_write.is_none())
+            })
+        {
             return self.active_pending_count().is_ok_and(|count| count == 0);
         }
         let target_seq = {
             let mut state = self.lock_state();
-            if state.stopped {
+            if state.stopped || !state.worker_active {
                 drop(state);
                 return self.active_pending_count().is_ok_and(|count| count == 0);
             }
@@ -444,7 +576,7 @@ impl PlaystateOutbox {
         };
         self.cvar.notify_all();
         let _ = self.wait_state_until(&self.cvar, deadline, |state| {
-            state.stopped || state.idle_seq >= target_seq
+            state.stopped || !state.worker_active || state.idle_seq >= target_seq
         });
         self.active_pending_count().is_ok_and(|count| count == 0)
     }
@@ -456,13 +588,17 @@ impl PlaystateOutbox {
             state
                 .pending_writes
                 .retain(|queued| queued.scope.account() != account);
-            while state.in_flight_account.as_ref() == Some(account) {
+            while state
+                .in_flight_write
+                .as_ref()
+                .is_some_and(|active| &active.account == account)
+            {
                 state = self
                     .writer_cvar
                     .wait(state)
                     .unwrap_or_else(PoisonError::into_inner);
             }
-            if state.pending_writes.is_empty() && state.in_flight_account.is_none() {
+            if state.pending_writes.is_empty() && state.in_flight_write.is_none() {
                 state.persisted_seq = state.queued_seq;
                 notify_writer = true;
             }
@@ -520,7 +656,12 @@ impl PlaystateOutbox {
                 .iter()
                 .filter(|write| write.scope.account() == &account)
                 .count();
-            let active = usize::from(state.in_flight_account.as_ref() == Some(&account));
+            let active = usize::from(
+                state
+                    .in_flight_write
+                    .as_ref()
+                    .is_some_and(|active| active.account == account),
+            );
             drop(state);
             i64::try_from(pending + active).unwrap_or(i64::MAX)
         };
@@ -651,10 +792,42 @@ impl PlaystateOutbox {
             state: Arc::new(Mutex::new(OutboxState::default())),
             cvar: Arc::new(Condvar::new()),
             writer_cvar: Arc::new(Condvar::new()),
-            has_worker: false,
             writer: Mutex::new(None),
             worker: Mutex::new(None),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_without_writer_thread(
+        library: Arc<Library>,
+        session: Arc<Session>,
+    ) -> Arc<Self> {
+        let state = Arc::new(Mutex::new(OutboxState::default()));
+        let cvar = Arc::new(Condvar::new());
+        let writer_cvar = Arc::new(Condvar::new());
+        let outbox = Arc::new(Self {
+            library,
+            session,
+            state: Arc::clone(&state),
+            cvar: Arc::clone(&cvar),
+            writer_cvar,
+            writer: Mutex::new(None),
+            worker: Mutex::new(None),
+        });
+        outbox.lock_state().worker_active = true;
+        let weak = Arc::downgrade(&outbox);
+        match thread::Builder::new()
+            .name("jellyfin-playstate-outbox".to_string())
+            .spawn(move || worker::run_worker(&state, &cvar, &weak))
+        {
+            Ok(handle) => {
+                *outbox.worker.lock().unwrap_or_else(PoisonError::into_inner) = Some(handle);
+            }
+            Err(_) => {
+                outbox.lock_state().worker_active = false;
+            }
+        }
+        outbox
     }
 
     #[cfg(test)]
@@ -721,138 +894,12 @@ fn register_outbox(outbox: &Arc<PlaystateOutbox>) {
     guard.push(Arc::downgrade(outbox));
 }
 
-fn upsert_outbox_row(
-    connection: &Connection,
-    account: &AccountKey,
-    entry: &OutboxEntry,
-    kind: OutboxKind,
-    payload: &str,
-    now: i64,
-) -> rusqlite::Result<()> {
-    if entry.play_session_id.is_empty() {
-        connection.execute(
-            "DELETE FROM playstate_outbox
-             WHERE server_id = ?1 AND user_id = ?2 AND item_id = ?3
-               AND play_session_id = '' AND kind = ?4",
-            params![
-                account.server_id(),
-                account.user_id(),
-                entry.item_id,
-                kind.as_str()
-            ],
-        )?;
-    }
-    connection.execute(
-        "INSERT INTO playstate_outbox (
-             server_id, user_id, item_id, play_session_id, kind,
-             position_ticks, is_paused, failed, play_method, device_id,
-             payload_json, attempts, next_retry_at, revision, created_at, updated_at
-         )
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, 0, 0, ?12, ?12)
-         ON CONFLICT (server_id, user_id, item_id, play_session_id, kind) DO UPDATE SET
-             position_ticks = excluded.position_ticks,
-             is_paused = excluded.is_paused,
-             failed = excluded.failed,
-             play_method = excluded.play_method,
-             device_id = excluded.device_id,
-             payload_json = excluded.payload_json,
-             attempts = 0,
-             next_retry_at = 0,
-             revision = playstate_outbox.revision + 1,
-             updated_at = excluded.updated_at",
-        params![
-            account.server_id(),
-            account.user_id(),
-            entry.item_id,
-            entry.play_session_id,
-            kind.as_str(),
-            entry.position_ticks.max(0),
-            i64::from(entry.is_paused),
-            i64::from(entry.failed),
-            entry.play_method,
-            entry.device_id,
-            payload,
-            now,
-        ],
-    )?;
-    Ok(())
-}
-
-fn parse_outbox_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(OutboxRow, i64)> {
-    let kind_str: String = row.get(4)?;
-    let kind = OutboxKind::from_str(&kind_str).ok_or_else(|| {
-        rusqlite::Error::FromSqlConversionFailure(
-            4,
-            rusqlite::types::Type::Text,
-            "invalid outbox kind".into(),
-        )
-    })?;
-    let retry_at: i64 = row.get(7)?;
-    Ok((
-        OutboxRow {
-            id: row.get(0)?,
-            revision: row.get(1)?,
-            item_id: row.get(2)?,
-            play_session_id: row.get(3)?,
-            kind,
-            device_id: row.get(5)?,
-            payload_json: row.get(6)?,
-        },
-        retry_at,
-    ))
-}
-
-fn admit_session(
-    state: &mut OutboxState,
-    account: &AccountKey,
-    kind: OutboxKind,
-    entry: &OutboxEntry,
-) -> bool {
-    if entry.play_session_id.is_empty() {
-        return true;
-    }
-    if matches!(kind, OutboxKind::Stopped | OutboxKind::StopEncoding) {
-        record_stopped_session(state, account, &entry.item_id, &entry.play_session_id);
-        return true;
-    }
-    !has_stopped_session(state, account, &entry.item_id, &entry.play_session_id)
-}
-
-fn has_stopped_session(
-    state: &OutboxState,
-    account: &AccountKey,
-    item_id: &str,
-    play_session_id: &str,
-) -> bool {
-    state
-        .stopped_sessions
-        .iter()
-        .any(|(acc, item, ps)| acc == account && item == item_id && ps == play_session_id)
-}
-
-fn record_stopped_session(
-    state: &mut OutboxState,
-    account: &AccountKey,
-    item_id: &str,
-    play_session_id: &str,
-) {
-    let key = (
-        account.clone(),
-        item_id.to_string(),
-        play_session_id.to_string(),
-    );
-    if !state.stopped_sessions.contains(&key) {
-        if state.stopped_sessions.len() >= MAX_STOPPED_SESSIONS {
-            state.stopped_sessions.pop_front();
-        }
-        state.stopped_sessions.push_back(key);
-    }
-}
-
 fn now_unix_secs() -> i64 {
     i64::try_from(crate::app::clock::since_epoch().as_secs()).unwrap_or(i64::MAX)
 }
 
+#[cfg(test)]
+mod async_tests;
 #[cfg(test)]
 mod race_tests;
 #[cfg(test)]

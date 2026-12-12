@@ -54,10 +54,16 @@ impl OverlayMmap {
             let length = i64::try_from(size).map_err(|_| {
                 io::Error::new(io::ErrorKind::InvalidInput, "overlay file size overflow")
             })?;
-            // SAFETY: `file` is a valid writable file descriptor; pre-allocating prevents SIGBUS on full tmpfs.
-            let rc = unsafe { posix_fallocate(file.as_raw_fd(), 0, length) };
-            if rc != 0 {
-                return Err(io::Error::from_raw_os_error(rc));
+            loop {
+                // SAFETY: `file` is a valid writable file descriptor; pre-allocating prevents SIGBUS on full tmpfs.
+                let rc = unsafe { posix_fallocate(file.as_raw_fd(), 0, length) };
+                if rc == 0 {
+                    break;
+                }
+                let error = io::Error::from_raw_os_error(rc);
+                if error.kind() != io::ErrorKind::Interrupted {
+                    return Err(error);
+                }
             }
         }
         Self::map(file, size, true)
