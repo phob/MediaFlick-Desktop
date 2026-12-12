@@ -1,4 +1,4 @@
-import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { useLocation } from "react-router-dom"
 import { afterEach, describe, expect, test, vi } from "vitest"
@@ -242,34 +242,78 @@ describe("seerr companion capability gating", () => {
     return client
   }
 
-  test("skips /api/seerr/status in useSeriesRequests and NotInYourLibrary when companion lacks seerr", async () => {
+  function requestedPaths(fetchMock: ReturnType<typeof makeFetchMock>) {
+    return fetchMock.mock.calls.map(([input]) => new URL(String(input), "http://app.test").pathname)
+  }
+
+  async function flushQueries(client: ReturnType<typeof testQueryClient>) {
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    })
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+  }
+
+  function expectSeerrStatusNotFetched(
+    client: ReturnType<typeof testQueryClient>,
+    fetchMock: ReturnType<typeof makeFetchMock>,
+  ) {
+    expect(client.isFetching()).toBe(0)
+    expect(requestedPaths(fetchMock)).not.toContain("/api/seerr/status")
+    const state = client.getQueryState(queryKeys.seerrStatus)
+    expect(state?.fetchStatus ?? "idle").toBe("idle")
+    expect(state?.data).toBeUndefined()
+    expect(state?.dataUpdatedAt ?? 0).toBe(0)
+  }
+
+  test("skips /api/seerr/status in useSeriesRequests when companion lacks seerr", async () => {
     const fetchMock = makeFetchMock()
     vi.stubGlobal("fetch", fetchMock)
     const client = seedClient(["calendar"])
     const wrapper = ({ children }: { children: ReactNode }) => <TestProviders client={client}>{children}</TestProviders>
 
     renderHook(() => useSeriesRequests(1396), { wrapper })
-    render(<NotInYourLibrary term="Matrix" />, { wrapper })
+    await flushQueries(client)
 
-    await Promise.resolve()
-    await Promise.resolve()
-
-    const paths = fetchMock.mock.calls.map(([input]) => new URL(String(input), "http://app.test").pathname)
-    expect(paths).not.toContain("/api/seerr/status")
+    expectSeerrStatusNotFetched(client, fetchMock)
   })
 
-  test("fetches /api/seerr/status in useSeriesRequests and NotInYourLibrary when companion advertises seerr", async () => {
+  test("skips /api/seerr/status in NotInYourLibrary when companion lacks seerr", async () => {
+    const fetchMock = makeFetchMock()
+    vi.stubGlobal("fetch", fetchMock)
+    const client = seedClient(["calendar"])
+    const wrapper = ({ children }: { children: ReactNode }) => <TestProviders client={client}>{children}</TestProviders>
+
+    render(<NotInYourLibrary term="Matrix" />, { wrapper })
+    await flushQueries(client)
+
+    expectSeerrStatusNotFetched(client, fetchMock)
+  })
+
+  test("fetches /api/seerr/status in useSeriesRequests when companion advertises seerr", async () => {
     const fetchMock = makeFetchMock()
     vi.stubGlobal("fetch", fetchMock)
     const client = seedClient(["calendar", "seerr"])
     const wrapper = ({ children }: { children: ReactNode }) => <TestProviders client={client}>{children}</TestProviders>
 
     renderHook(() => useSeriesRequests(1396), { wrapper })
+
+    await waitFor(() => {
+      expect(requestedPaths(fetchMock)).toContain("/api/seerr/status")
+      expect(client.getQueryState<SeerrStatusInfo>(queryKeys.seerrStatus)?.data?.linked).toBe(true)
+    })
+  })
+
+  test("fetches /api/seerr/status in NotInYourLibrary when companion advertises seerr", async () => {
+    const fetchMock = makeFetchMock()
+    vi.stubGlobal("fetch", fetchMock)
+    const client = seedClient(["calendar", "seerr"])
+    const wrapper = ({ children }: { children: ReactNode }) => <TestProviders client={client}>{children}</TestProviders>
+
     render(<NotInYourLibrary term="Matrix" />, { wrapper })
 
     await waitFor(() => {
-      const paths = fetchMock.mock.calls.map(([input]) => new URL(String(input), "http://app.test").pathname)
-      expect(paths).toContain("/api/seerr/status")
+      expect(requestedPaths(fetchMock)).toContain("/api/seerr/status")
+      expect(client.getQueryState<SeerrStatusInfo>(queryKeys.seerrStatus)?.data?.linked).toBe(true)
     })
   })
 })
