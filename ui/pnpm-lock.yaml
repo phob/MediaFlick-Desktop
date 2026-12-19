@@ -196,7 +196,7 @@ importers:
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
       '@tanstack/react-virtual':
         specifier: ^3.14.9
-        version: 3.15.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 3.15.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -1592,14 +1592,14 @@ packages:
       '@types/react':
         optional: true
 
-  '@tanstack/react-virtual@3.15.1':
-    resolution: {integrity: sha512-EzGf8iBPEi14FjK5tGACFtwc69HHxCWoBIJm1JckWvUWSer0+3rVHDfBf6KS6gQOhwOtvz+x3YJRaJ0oAaaoxA==}
+  '@tanstack/react-virtual@3.15.3':
+    resolution: {integrity: sha512-wKsV7pkmzp0dtZ4NImBaTph4zxYNE8HGSIXod424L4crIFlLkcJU0fxIMeh0SFznTrMV3pXMD6BcNtrn9gCMjw==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@tanstack/virtual-core@3.21.1':
-    resolution: {integrity: sha512-a8sbZw5RCeum96phlHMsVxbVscSdnP0lgqrWy17/L6U7j4Pgk9CSB0rSP0P6ouXsV37iqUWDM4aFFe0k5S+2ng==}
+  '@tanstack/virtual-core@3.22.1':
+    resolution: {integrity: sha512-2J0eSn/KcSCY9uhKQ9FjCKX3itD2U3rHDbI1cJt6c+0VmQI8Al1urfRsUsRlSS7KuFB4iKNdxg870nazEGUW8A==}
 
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
@@ -3623,13 +3623,13 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.4
 
-  '@tanstack/react-virtual@3.15.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@tanstack/react-virtual@3.15.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@tanstack/virtual-core': 3.21.1
+      '@tanstack/virtual-core': 3.22.1
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@tanstack/virtual-core@3.21.1': {}
+  '@tanstack/virtual-core@3.22.1': {}
 
   '@testing-library/dom@10.4.2':
     dependencies:
