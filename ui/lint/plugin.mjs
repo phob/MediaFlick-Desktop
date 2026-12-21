@@ -70,5 +70,27 @@ export default {
         }
       },
     },
+    "no-direct-fetch": {
+      create(context) {
+        return {
+          CallExpression(node) {
+            const { callee } = node
+            const isDirect =
+              (callee.type === "Identifier" && callee.name === "fetch")
+              || (callee.type === "MemberExpression"
+                && !callee.computed
+                && callee.property.name === "fetch"
+                && callee.object.type === "Identifier"
+                && (callee.object.name === "window" || callee.object.name === "globalThis"))
+            if (isDirect) {
+              context.report({
+                node,
+                message: "Call the native app through `@/lib/api` instead of direct `fetch`.",
+              })
+            }
+          },
+        }
+      },
+    },
   },
 }
