@@ -65,8 +65,7 @@
   animation: accent-shockwave 880ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.hero::after,
-.section-band::after {
+.hero::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -80,8 +79,6 @@
   mask-position: 120% 0;
   opacity: 0;
 }
-
-.section-band::after { background-size: 100% 96px, 96px 100%; }
 
 h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent); }
 
@@ -229,19 +226,16 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
 
 .motion .reveal:not(.is-visible) { opacity: 0; transform: translateY(22px) scale(0.985); }
 
-.glow,
-.callouts > div {
+.glow {
   position: relative;
   transition: border-color 260ms, box-shadow 300ms var(--ease-out);
 }
 
-.glow.reveal,
-.callouts > div.reveal {
+.glow.reveal {
   transition: opacity 680ms var(--ease-out) var(--delay), transform 680ms var(--ease-out) var(--delay), border-color 260ms, box-shadow 300ms var(--ease-out);
 }
 
-.glow:hover,
-.callouts > div:hover {
+.glow:hover {
   border-color: color-mix(in srgb, var(--primary) 46%, var(--line-strong));
   background-image: radial-gradient(460px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--primary) 12%, transparent), transparent 64%);
   box-shadow:
@@ -251,26 +245,6 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
 }
 
 .nav-ink { transition: translate 420ms cubic-bezier(0.34, 1.4, 0.64, 1), width 400ms cubic-bezier(0.34, 1.4, 0.64, 1), opacity 200ms; }
-
-.segmented { position: relative; }
-.segmented button { position: relative; z-index: 1; }
-.seg-ink {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  width: var(--seg-w, 0px);
-  translate: var(--seg-x, 0px) 0;
-  border-radius: 5px;
-  background: var(--card-raised);
-  box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 -2px 0 var(--primary), 0 6px 18px -8px color-mix(in srgb, var(--primary) 55%, transparent);
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0;
-  transition: translate 400ms cubic-bezier(0.34, 1.48, 0.64, 1), width 360ms cubic-bezier(0.34, 1.48, 0.64, 1), opacity 180ms;
-}
-.segmented[data-seg-ready] .seg-ink { opacity: 1; }
-.segmented[data-seg-ready] button[aria-selected="true"] { background: transparent; box-shadow: none; }
 
 .btn-primary { position: relative; overflow: hidden; }
 .btn-primary,
@@ -298,82 +272,11 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
 .dots button:hover::before { scale: 1.2; }
 .dots button[data-dot-pop]::before { animation: dot-pop 460ms cubic-bezier(0.34, 1.65, 0.64, 1); }
 
-.swatch { transition: border-color 180ms, color 180ms, box-shadow 200ms, translate 260ms cubic-bezier(0.34, 1.56, 0.64, 1), scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
-.swatch:hover { translate: 0 -2px; border-color: color-mix(in srgb, var(--primary) 55%, var(--line-strong)); }
-.swatch:active { scale: 0.95; }
-.swatch[data-dot-pop] { animation: swatch-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1); }
-
-.spot-reticle {
-  position: absolute;
-  left: var(--rx, 27.3%);
-  top: var(--ry, 52.9%);
-  width: var(--rw, 29.6%);
-  height: var(--rh, 6.4%);
-  pointer-events: none;
-  z-index: 3;
-  border-radius: 6px;
-}
-
-.spot-reticle i {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-color: var(--primary);
-  border-style: solid;
-  border-width: 0;
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--primary) 75%, transparent));
-  transition: translate 220ms cubic-bezier(0.34, 1.56, 0.64, 1), width 220ms, height 220ms;
-}
-
-.spot-reticle i:nth-child(1) { top: -5px; left: -5px; border-top-width: 2.5px; border-left-width: 2.5px; border-top-left-radius: 4px; }
-.spot-reticle i:nth-child(2) { top: -5px; right: -5px; border-top-width: 2.5px; border-right-width: 2.5px; border-top-right-radius: 4px; }
-.spot-reticle i:nth-child(3) { bottom: -5px; left: -5px; border-bottom-width: 2.5px; border-left-width: 2.5px; border-bottom-left-radius: 4px; }
-.spot-reticle i:nth-child(4) { bottom: -5px; right: -5px; border-bottom-width: 2.5px; border-right-width: 2.5px; border-bottom-right-radius: 4px; }
-
-.spot-reticle[data-seeking] i:nth-child(1) { translate: -5px -5px; }
-.spot-reticle[data-seeking] i:nth-child(2) { translate: 5px -5px; }
-.spot-reticle[data-seeking] i:nth-child(3) { translate: -5px 5px; }
-.spot-reticle[data-seeking] i:nth-child(4) { translate: 5px 5px; }
-
-.spot-scan {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.spot-scan::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent 20%, color-mix(in srgb, var(--primary) 42%, transparent) 50%, transparent 80%);
-  translate: -110% 0;
-  opacity: 0;
-}
-
-.spot-reticle[data-locked] .spot-scan::after {
-  animation: reticle-scan 540ms var(--ease-out) forwards;
-}
-
-.loupe { position: relative; overflow: hidden; transition: border-color 260ms, box-shadow 260ms; }
-.loupe::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(110deg, transparent 35%, color-mix(in srgb, var(--primary) 18%, transparent) 50%, transparent 65%);
-  translate: -120% 0;
-}
-.loupe[data-loupe-lock] { border-color: color-mix(in srgb, var(--primary) 72%, transparent); box-shadow: 0 0 28px -10px color-mix(in srgb, var(--primary) 45%, transparent); }
-.loupe[data-loupe-lock]::after { animation: loupe-sweep 520ms var(--ease-out) forwards; }
-
 .node { position: relative; transition: border-color 260ms, box-shadow 300ms, translate 260ms var(--ease-out); }
 .node[data-ping] {
   border-color: var(--packet-color, var(--primary));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--packet-color, var(--primary)) 22%, transparent), 0 0 32px -12px var(--packet-color, var(--primary));
 }
-.node[data-ping] .is-zero { text-shadow: 0 0 12px color-mix(in srgb, var(--primary) 70%, transparent); }
 
 .node-server { cursor: pointer; }
 .node-server[data-shimmer] {
@@ -401,9 +304,6 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
 .node-server[data-shimmer] .vault-shield::before {
   animation: shield-shimmer 540ms var(--ease-out) forwards;
 }
-
-.node-facts li { transition: color 220ms, translate 220ms var(--ease-out); }
-.node-facts li[data-lit] { color: var(--packet-color, var(--primary)); translate: 4px 0; }
 
 .node-services li { padding: 0; border: 0; background: none; }
 
@@ -527,8 +427,6 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
 .seek-mark[data-lit] { opacity: 1; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--amber) 55%, transparent)); }
 .seek-mark b { bottom: auto; top: 16px; }
 
-.segments[data-active-mode="hide"] .seek-mark { opacity: 0.08; }
-
 .seek-pill {
   position: absolute;
   top: 0;
@@ -606,24 +504,6 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
   letter-spacing: 0.04em;
 }
 
-.modes > div[data-skip-mode] {
-  cursor: pointer;
-  transition: border-color 200ms, background-color 200ms, translate 240ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 220ms;
-}
-
-.modes > div[data-skip-mode]:hover {
-  translate: 0 -2px;
-  border-color: color-mix(in srgb, var(--primary) 42%, var(--line-strong));
-}
-
-.modes > div[data-mode-active] {
-  border-color: color-mix(in srgb, var(--primary) 58%, transparent);
-  background: color-mix(in srgb, var(--primary) 8%, var(--background-deep));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 24%, transparent);
-}
-
-.modes > div[data-mode-active] dt { color: var(--primary); }
-
 .chips li {
   cursor: pointer;
   transition: translate 280ms cubic-bezier(0.34, 1.65, 0.64, 1), scale 280ms cubic-bezier(0.34, 1.65, 0.64, 1), rotate 280ms cubic-bezier(0.34, 1.65, 0.64, 1), border-color 180ms, color 180ms, background-color 180ms, box-shadow 220ms;
@@ -643,9 +523,6 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
 .chips li[data-wave="2"] { translate: 0 -1px; }
 .chips li[data-pop] { animation: chip-recoil 380ms cubic-bezier(0.34, 1.65, 0.64, 1); }
 
-.states li { transition: translate 240ms cubic-bezier(0.34, 1.56, 0.64, 1), border-color 180ms; }
-.states li:hover { translate: 0 -2px; border-color: color-mix(in srgb, var(--primary) 45%, var(--line-strong)); }
-
 .install-step { transition: border-color 260ms; }
 .install-step:hover { border-top-color: color-mix(in srgb, var(--primary) 45%, var(--line)); }
 .install-number { transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1), text-shadow 260ms; }
@@ -662,7 +539,6 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
 }
 
 @media (max-width: 760px) {
-  .spot-reticle { display: none; }
   .seek-toast { right: auto; left: 0; top: 0; }
   .seek-recap b { left: -2px; }
   .seek-intro b { left: 2px; }
@@ -678,17 +554,11 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
   .backdrop i:nth-of-type(2) { animation: drift-b 26s ease-in-out infinite alternate; }
   .backdrop i:nth-of-type(3) { animation: drift-c 18s ease-in-out infinite alternate; }
 
-  .hero::after,
-  .section-band::after { opacity: 1; animation: beam 11s linear infinite; }
-
-  .section-band::after { animation-duration: 14s; animation-delay: -5s; }
+  .hero::after { opacity: 1; animation: beam 11s linear infinite; }
 
   .ambient { animation: breathe 20s ease-in-out infinite alternate; }
 
-  .ambient-living { animation-duration: 24s; }
-
-  .glow[data-tilting],
-  .callouts > div[data-tilting] {
+  .glow[data-tilting] {
     transform: perspective(1100px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateY(var(--lift, 0px));
     will-change: transform;
   }
@@ -705,51 +575,12 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
   .install-step:nth-child(2) { animation-delay: 140ms; }
   .install-step:nth-child(3) { animation-delay: 200ms; }
 
-  .spot::after {
-    content: "";
-    position: absolute;
-    inset: -2px;
-    border: 1.5px solid var(--primary);
-    border-radius: inherit;
-    opacity: 0;
-  }
-
-  .living[data-spot="arriving"] .spot-arriving::after,
-  .living[data-spot="upgrade"] .spot-upgrade::after,
-  .living[data-spot="ghost"] .spot-ghost::after,
-  .living[data-spot="queue"] .spot-queue::after { animation: ping 1.8s var(--ease-out) infinite; }
-
-  .loupe img { animation: focus-lock 480ms cubic-bezier(0.34, 1.38, 0.64, 1) both; }
-
-  .spots button { position: relative; }
-
-  .living[data-cycling] .spots button[aria-pressed="true"]::after {
-    content: "";
-    position: absolute;
-    inset: -1px 0 auto;
-    height: 2px;
-    background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 50%, transparent), var(--primary));
-    box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 70%, transparent);
-    transform-origin: left;
-    animation: cycle var(--cycle, 4500ms) linear both;
-  }
-
   .seekbar:not([data-seek-live]) .seek-played { animation: scrub-fill 12s linear infinite; }
   .seekbar:not([data-seek-live]) .seek-rail { animation: scrub-head 12s linear infinite; }
-
-  .states li:nth-child(-n+2)::before { animation: status 1.6s ease-in-out infinite; }
-  .states li:nth-child(2)::before { animation-delay: -0.8s; }
 
   .tour-time[data-tour-state="playing"]::before { animation: status 1.8s ease-in-out infinite; }
 
   [role="tabpanel"]:not([hidden]) { animation: panel-in 420ms var(--ease-out) both; }
-
-  .config tr { animation: row-in 480ms var(--ease-out) both; }
-  .config tr:nth-child(2) { animation-delay: 60ms; }
-  .config tr:nth-child(3) { animation-delay: 120ms; }
-  .config tr:nth-child(4) { animation-delay: 180ms; }
-  .config tr:nth-child(5) { animation-delay: 240ms; }
-  .config tr:nth-child(6) { animation-delay: 300ms; }
 
   .node-server::after {
     content: "";
@@ -769,10 +600,8 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
   .accent-wave,
   .wire-burst,
   .vault-shield,
-  .spot-scan,
   .seek-warp { display: none !important; }
   .glow,
-  .callouts > div,
   .frame-hero { transform: none !important; }
   .btn-primary,
   .hero-actions .btn-ghost,
@@ -794,18 +623,13 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
 @keyframes enter-stage { from { opacity: 0; translate: 0 28px; scale: 0.985; } to { opacity: 1; translate: none; scale: none; } }
 @keyframes tick-lock { 0% { opacity: 0; scale: 1.03; } 55% { opacity: 1; scale: 1; filter: drop-shadow(0 0 6px var(--primary)); } 100% { opacity: 1; scale: 1; } }
 @keyframes ping { 0% { opacity: 0.8; scale: 1; } 100% { opacity: 0; scale: 1.14 1.6; } }
-@keyframes focus-lock { from { opacity: 0; scale: 1.16; filter: blur(4px); } 65% { opacity: 1; scale: 0.985; filter: none; } to { opacity: 1; scale: 1; filter: none; } }
-@keyframes cycle { from { scale: 0 1; } to { scale: 1 1; } }
 @keyframes scrub-fill { from { scale: 0 1; } to { scale: 1 1; } }
 @keyframes scrub-head { from { translate: 0 0; } to { translate: 100% 0; } }
 @keyframes status { 0%, 100% { opacity: 1; scale: 1; } 50% { opacity: 0.35; scale: 1.5; } }
 @keyframes panel-in { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: none; } }
-@keyframes row-in { from { opacity: 0; translate: -10px 0; } to { opacity: 1; translate: none; } }
 @keyframes halo { 0%, 100% { opacity: 0.15; scale: 1; } 50% { opacity: 0.72; scale: 1.015; } }
 @keyframes lightbox-in { from { opacity: 0; scale: 0.985; } to { opacity: 1; scale: 1; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes reticle-scan { 0% { translate: -110% 0; opacity: 0.95; } 100% { translate: 110% 0; opacity: 0; } }
-@keyframes loupe-sweep { 0% { translate: -120% 0; opacity: 0.9; } 100% { translate: 120% 0; opacity: 0; } }
 @keyframes shield-shimmer { 0% { translate: -125% 0; opacity: 0.95; } 100% { translate: 125% 0; opacity: 0; } }
 @keyframes wire-shot-fwd { 0% { translate: -105% 0; opacity: 1; } 85% { opacity: 1; } 100% { translate: 245% 0; opacity: 0; } }
 @keyframes wire-shot-rev { 0% { translate: 245% 0; opacity: 1; } 85% { opacity: 1; } 100% { translate: -105% 0; opacity: 0; } }
@@ -815,7 +639,6 @@ h1 em { text-shadow: 0 0 38px color-mix(in srgb, var(--primary) 34%, transparent
 @keyframes head-pop { 0% { scale: 1; } 45% { scale: 1.65; } 100% { scale: 1; } }
 @keyframes chip-recoil { 0% { scale: 1; } 40% { scale: 1.16; } 75% { scale: 0.95; } 100% { scale: 1; } }
 @keyframes dot-pop { 0% { scale: 1; } 45% { scale: 1.5; } 100% { scale: 1; } }
-@keyframes swatch-pop { 0% { scale: 1; } 45% { scale: 1.07; } 100% { scale: 1; } }
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {

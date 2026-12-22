@@ -5,6 +5,7 @@ import { spawn } from "node:child_process"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { connect, sleep } from "./cdp.mjs"
+import { checkIntro, introState } from "./check-intro.mjs"
 
 const root = path.resolve(import.meta.dirname, "../..")
 const siteDir = path.join(root, "website", "public")
@@ -19,8 +20,9 @@ const TYPES = {
 
 const COMPANION_GUID = "11d8f2bb-2b9d-4ce1-8c33-5a0f809dfd2f"
 const REPOSITORY_URL = "https://flick.media/companion/manifest.json"
-const SECTION_ORDER = ["top", "living", "companion", "playback", "browsing", "desktop", "screens", "download"]
-const CYCLE_MS = 4500
+const SECTION_ORDER = ["top", "requests", "living", "releases", "franchises", "ratings", "browsing", "playback", "look", "screens", "companion", "download", "details"]
+const NAV_SECTIONS = ["requests", "living", "playback", "companion", "details"]
+const MAX_WORDS = 300
 const FONT_FAMILIES = ["Space Grotesk Variable", "Inter Variable", "JetBrains Mono Variable"]
 const RELEASE_TAG = "v0.2.2"
 const RELEASE_ASSETS = [
@@ -169,6 +171,9 @@ try {
   await page.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.__cspViolations = []; document.addEventListener("securitypolicyviolation", (event) => window.__cspViolations.push(event.violatedDirective + " " + event.blockedURI))`,
   })
+  const introSeen = await page.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `if (location.protocol.startsWith("http")) localStorage.setItem("mf-intro", "seen")`,
+  })
   await mkdir(outDir, { recursive: true })
 
   const navigate = async (url) => {
@@ -278,6 +283,8 @@ try {
       wide: [...document.querySelectorAll("body *")].filter((element) => element.getBoundingClientRect().right > innerWidth + 1 && !element.closest("dialog, .frame-zoom")).slice(0, 5).map((element) => element.tagName + "." + element.className),
       downloads: Object.fromEntries([...document.querySelectorAll("a[data-asset-suffix]")].map((link) => [link.dataset.assetSuffix, link.href])),
       text: document.body.textContent.replace(/\\s+/g, " "),
+      words: [...document.querySelectorAll("main > section:not(#details)")].flatMap((section) => section.textContent.trim().split(/\\s+/)).length,
+      openDetails: document.querySelectorAll("#details details[open]").length,
       emptyCurrent: document.querySelectorAll('[aria-current=""]').length,
       dots: [...document.querySelectorAll(".dots button")].map((button) => button.getBoundingClientRect()).filter((rect) => rect.width > 0).map((rect) => [Math.round(rect.width), Math.round(rect.height)]),
       clippedHeader: [...document.querySelectorAll(".chrome-row > *, .chrome-actions > *")].filter((element) => { const rect = element.getBoundingClientRect(); return rect.width > 0 && (rect.right > innerWidth || rect.left < 0) }).map((element) => element.className || element.tagName),
@@ -289,6 +296,8 @@ try {
     if (pageState.overflow > 1) fail(name, `page overflows horizontally by ${pageState.overflow}px (${pageState.wide.join(", ")})`)
     if (pageState.clippedHeader.length) fail(name, `header items run off the screen: ${pageState.clippedHeader.join(", ")}`)
     if (pageState.dots.length !== 4 || pageState.dots.some(([width, height]) => width < 24 || height < 24)) fail(name, `header accent dots are not four 24×24 targets: ${JSON.stringify(pageState.dots)}`)
+    if (pageState.words > MAX_WORDS) fail(name, `the page above the details has ${pageState.words} words, more than ${MAX_WORDS}`)
+    if (pageState.openDetails) fail(name, `${pageState.openDetails} details start open`)
     if (pageState.emptyCurrent) fail(name, `${pageState.emptyCurrent} elements carry an empty aria-current`)
     for (const phrase of ["Untested alpha", "Jellyfin 10.11", "Jellyfin 12.0"]) if (!pageState.text.includes(phrase)) fail(name, `the page never says "${phrase}"`)
     for (const [suffix, href] of Object.entries(pageState.downloads)) {
@@ -348,9 +357,6 @@ try {
         count: Number(bar?.dataset.skipCount ?? 0),
         toast: document.querySelector("[data-seek-toast]")?.textContent.trim() ?? "",
       }
-      document.querySelector('[data-skip-mode="hide"]')?.click()
-      const hiddenMode = bar?.dataset.seekMode ?? ""
-      document.querySelector('[data-skip-mode="ask"]')?.click()
 
       const schematic = document.querySelector(".schematic")
       schematic?.scrollIntoView({ block: "center", behavior: "instant" })
@@ -374,7 +380,7 @@ try {
         backdrop: running(".backdrop i").length,
         canvas: { state: canvas?.dataset.backdropState ?? "", delta: framesAfter - framesBefore, width: canvas?.width ?? 0, height: canvas?.height ?? 0, painted },
         seekDelta: Math.abs(seekAfter - seekBefore),
-        seekToy: { introReady, ...afterSkip, hiddenMode },
+        seekToy: { introReady, ...afterSkip },
         topology,
         progress: { top, middle: progress() },
       }
@@ -382,7 +388,7 @@ try {
     const motion = result.motion
     if (motion.backdrop < 3 || motion.seekDelta < 0.015) fail(name, `the backdrop or the seek bar is not moving: ${JSON.stringify(motion)}`)
     if (motion.canvas.state !== "running" || motion.canvas.delta < 3 || !motion.canvas.painted || motion.canvas.width === 0) fail(name, `the interactive canvas backdrop did not render across frames: ${JSON.stringify(motion.canvas)}`)
-    if (!motion.seekToy.introReady || motion.seekToy.progress < 0.22 || motion.seekToy.count < 1 || !motion.seekToy.toast.includes("2:10") || motion.seekToy.hiddenMode !== "hide") fail(name, `the playable segment-skip demo did not respond: ${JSON.stringify(motion.seekToy)}`)
+    if (!motion.seekToy.introReady || motion.seekToy.progress < 0.22 || motion.seekToy.count < 1 || !motion.seekToy.toast.includes("2:10")) fail(name, `the playable segment-skip demo did not respond: ${JSON.stringify(motion.seekToy)}`)
     if (motion.topology.service !== "mdblist" || motion.topology.bursts < 2) fail(name, `the Companion topology did not launch packet bursts: ${JSON.stringify(motion.topology)}`)
     if (!(motion.progress.top < 0.02) || Math.abs(motion.progress.middle - 0.5) > 0.05) fail(name, `the reading progress line does not follow the scroll: ${JSON.stringify(motion.progress)}`)
 
@@ -405,47 +411,10 @@ try {
         })(),
       })`)
       result.tracking.push({ id, ...state })
-      if (state.current.join() !== `#${id}=location`) fail(name, `scrolled to #${id}, the header marks ${JSON.stringify(state.current)}`)
-      const linked = id !== "download"
+      if (state.current.join() !== (NAV_SECTIONS.includes(id) || id === "download" ? `#${id}=location` : "")) fail(name, `scrolled to #${id}, the header marks ${JSON.stringify(state.current)}`)
+      const linked = NAV_SECTIONS.includes(id)
       if (state.ink && (linked ? state.ink.opacity !== "1" || Math.abs(state.ink.dx) > 1 || Math.abs(state.ink.dw) > 1 : state.ink.opacity !== "0")) fail(name, `the nav underline did not slide to #${id}: ${JSON.stringify(state.ink)}`)
     }
-
-    step(`${name}: tabs`)
-    result.tabs = []
-    const groups = await page.evaluate(`[...document.querySelectorAll("[data-tabs]")].map((group, index) => (group.dataset.check = String(index), [...group.querySelectorAll("[role=tab]")].map((tab) => tab.id)))`)
-    for (const [index, tabIds] of groups.entries()) {
-      const group = { tabs: tabIds, clicks: [], keyboard: [] }
-      await scrollTo(`[data-check="${index}"]`, "center")
-      for (const id of tabIds) {
-        const state = await page.evaluate(`(async () => {
-          document.getElementById(${JSON.stringify(id)}).click()
-          await new Promise((resolve) => setTimeout(resolve, 250))
-          const group = document.querySelector('[data-check="${index}"]')
-          const tabs = [...group.querySelectorAll("[role=tab]")]
-          const panels = tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls")))
-          const own = panels[tabs.findIndex((tab) => tab.id === ${JSON.stringify(id)})]
-          const images = [...own.querySelectorAll("img")]
-          const decoded = (await Promise.all(images.map((image) => image.decode().then(() => image.naturalWidth > 0, () => false)))).every(Boolean)
-          return {
-            selected: tabs.filter((tab) => tab.getAttribute("aria-selected") === "true").map((tab) => tab.id),
-            visible: panels.filter((panel) => panel.getBoundingClientRect().height > 0).map((panel) => panel.id),
-            own: own.id,
-            decoded,
-          }
-        })()`)
-        group.clicks.push(state)
-        if (state.selected.join() !== id || state.visible.join() !== state.own || !state.decoded) fail(name, `tab ${id} did not show its panel alone: ${JSON.stringify(state)}`)
-      }
-      await page.evaluate(`document.getElementById(${JSON.stringify(tabIds[0])}).click(), document.getElementById(${JSON.stringify(tabIds[0])}).focus()`)
-      for (const [keyName, code, expected] of [["ArrowRight", 39, 1], ["End", 35, tabIds.length - 1], ["ArrowRight", 39, 0], ["ArrowLeft", 37, tabIds.length - 1], ["Home", 36, 0]]) {
-        await key(keyName, code)
-        const state = await page.evaluate(`({ focused: document.activeElement.id, selected: document.querySelector('[data-check="${index}"] [role=tab][aria-selected="true"]').id })`)
-        group.keyboard.push({ key: keyName, ...state })
-        if (state.focused !== tabIds[expected] || state.selected !== tabIds[expected]) fail(name, `${keyName} in tab list ${tabIds.join("/")} selected ${state.selected}, expected ${tabIds[expected]}`)
-      }
-      result.tabs.push(group)
-    }
-    await page.evaluate("document.activeElement?.blur()")
 
     step(`${name}: hero intro video motion and chapters`)
     await page.evaluate(`(() => {
@@ -468,7 +437,6 @@ try {
       const actions = document.querySelector("[data-tour-actions]")
       const timeEl = document.querySelector("[data-tour-time]")
       const rail = document.querySelector("[data-tour-rail]")
-      const captionEl = document.querySelector("[data-intro-caption]")
       const canvas = document.createElement("canvas")
       canvas.width = 96
       canvas.height = 60
@@ -535,8 +503,6 @@ try {
         start: Number(ch3Btn?.dataset.start ?? 0),
         end: Number(ch3Btn?.dataset.end ?? 0),
         current: ch3Btn?.getAttribute("aria-current"),
-        caption: captionEl?.textContent.trim() ?? "",
-        expectedCaption: ch3Btn?.dataset.caption ?? "",
         clock: timeEl?.textContent.trim() ?? "",
       }
       return { playback, paused, resumed, ch3 }
@@ -550,7 +516,6 @@ try {
     const introTail = await page.evaluate(`(async () => {
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
       const video = document.getElementById("intro-video")
-      const captionEl = document.querySelector("[data-intro-caption]")
       const timeEl = document.querySelector("[data-tour-time]")
       const ch5Btn = document.querySelector('[data-tour-chapter="search"]')
       ch5Btn?.click()
@@ -560,8 +525,6 @@ try {
         currentTime: Math.round(video.currentTime * 100) / 100,
         start: Number(ch5Btn?.dataset.start ?? 0),
         current: ch5Btn?.getAttribute("aria-current"),
-        caption: captionEl?.textContent.trim() ?? "",
-        expectedCaption: ch5Btn?.dataset.caption ?? "",
       }
       document.querySelector("[data-tour-restart]")?.click()
       await wait(400)
@@ -580,101 +543,99 @@ try {
     if (!(intro.playback.timeB > intro.playback.timeA + 0.35) || intro.playback.hashA === "blank" || intro.playback.hashB === "blank" || intro.playback.hashA === intro.playback.hashB || (intro.playback.framesA > 0 && intro.playback.framesB <= intro.playback.framesA)) fail(name, `hero intro video pixels or time did not advance: ${JSON.stringify(intro.playback)}`)
     if (intro.playback.overflow > 1) fail(name, `intro chapter rail overflowed horizontally by ${intro.playback.overflow}px`)
     if (!intro.paused.paused || intro.paused.state !== "paused" || intro.paused.toggle !== "Play" || !intro.paused.frozen || intro.resumed.paused || intro.resumed.state !== "playing" || intro.resumed.toggle !== "Pause" || !intro.resumed.advanced) fail(name, `intro Pause/Play toggle did not freeze and resume: ${JSON.stringify({ paused: intro.paused, resumed: intro.resumed })}`)
-    if (intro.ch3.current !== "true" || intro.ch3.currentTime < intro.ch3.start - 0.35 || intro.ch3.currentTime > intro.ch3.end + 0.5 || intro.ch3.caption !== intro.ch3.expectedCaption) fail(name, `clicking Chapter 3 (Discover & Requests) did not seek cleanly: ${JSON.stringify(intro.ch3)}`)
-    if (intro.ch5.current !== "true" || intro.ch5.currentTime < intro.ch5.start - 0.35 || intro.ch5.caption !== intro.ch5.expectedCaption) fail(name, `clicking Chapter 5 (Instant Search) did not seek cleanly: ${JSON.stringify(intro.ch5)}`)
+    if (intro.ch3.current !== "true" || intro.ch3.currentTime < intro.ch3.start - 0.35 || intro.ch3.currentTime > intro.ch3.end + 0.5) fail(name, `clicking Chapter 3 (Discover & Requests) did not seek cleanly: ${JSON.stringify(intro.ch3)}`)
+    if (intro.ch5.current !== "true" || intro.ch5.currentTime < intro.ch5.start - 0.35) fail(name, `clicking Chapter 5 (Instant Search) did not seek cleanly: ${JSON.stringify(intro.ch5)}`)
     if (intro.restarted.paused || intro.restarted.state !== "playing" || intro.restarted.currentTime >= 1.0 || intro.restarted.firstCurrent !== "true") fail(name, `Restart did not reset intro video to 0:00: ${JSON.stringify(intro.restarted)}`)
 
-    step(`${name}: Living Library`)
+    step(`${name}: pictures that move and respond`)
+    const sceneState = (id) => page.evaluate(`(() => { const style = getComputedStyle(document.getElementById(${JSON.stringify(id)})); return { p: Number(style.getPropertyValue("--p")), entered: Number(style.getPropertyValue("--in")) } })()`)
     if (!metrics.mobile) await page.mouse("mouseMoved", 5, 5)
-    await scrollTo(".living-rail", "center")
-    result.spots = []
-    const cycleState = () => page.evaluate(`({ active: document.querySelector("[data-living]").dataset.spot, cycling: document.querySelector("[data-living]").hasAttribute("data-cycling") })`)
-    const spotState = (spot) => page.evaluate(`({
-      spot: ${JSON.stringify(spot)},
-      active: document.querySelector("[data-living]").dataset.spot,
-      pressed: [...document.querySelectorAll("[data-spot-button]")].filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.dataset.spotButton),
-      lit: [...document.querySelectorAll(".spot")].filter((element) => getComputedStyle(element).opacity === "1" && element.getBoundingClientRect().width > 0).map((element) => element.className.replace("spot ", "")),
-      reticle: document.querySelector(".spot-reticle")?.dataset.reticleSpot ?? "",
-      loupe: [...document.querySelectorAll(".loupe img")].filter((image) => image.getBoundingClientRect().height > 0 && image.naturalWidth > 0).map((image) => image.className),
-      pointer: getComputedStyle(document.querySelector('[data-spot-button="${spot}"]')).cursor,
-    })`)
-    const checkSpot = async (spot, how) => {
-      const lit = metrics.mobile ? [] : [`spot-${spot}`]
-      const settled = (state) => state.active === spot && state.pressed.join() === spot && state.lit.join() === lit.join() && state.reticle === spot && state.loupe.join() === `loupe-${spot}` && state.pointer === "pointer"
-      let state = await spotState(spot)
-      for (let attempt = 0; attempt < 8 && !settled(state); attempt++) {
-        await sleep(200)
-        state = await spotState(spot)
-      }
-      result.spots.push({ how, ...state })
-      if (!settled(state)) fail(name, `${how} on ${spot} did not light its part of the screen: ${JSON.stringify(state)}`)
+    await page.evaluate(`(() => { const top = document.getElementById("living").getBoundingClientRect().top + scrollY; scrollTo({ top: top - innerHeight * 0.8, behavior: "instant" }) })()`)
+    await sleep(900)
+    const arriving = await sceneState("living")
+    await scrollTo("#living .screen", "center")
+    await sleep(900)
+    const arrived = await sceneState("living")
+    if (!(arriving.p < arrived.p) || !(arriving.entered < 0.8) || arrived.entered < 0.95) fail(name, `the Living Library picture does not follow the scroll: ${JSON.stringify({ arriving, arrived })}`)
+
+    await scrollTo("#requests .wall-row:nth-child(2)", "center")
+    await sleep(400)
+    const wall = await page.evaluate(`(async () => {
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      const posters = [...document.querySelectorAll("[data-wall] [data-request]")]
+      for (let i = 0; i < 40 && !posters.some((poster) => poster.dataset.state); i++) await wait(100)
+      const demo = posters.filter((poster) => poster.dataset.state).length
+      const rects = posters.map((poster) => ({ poster, rect: poster.getBoundingClientRect() }))
+      const free = rects.find(({ poster, rect }) => !poster.dataset.state && rect.left > 20 && rect.right < innerWidth - 20 && rect.top > 80 && rect.bottom < innerHeight - 20)
+      free.poster.dataset.check = "picked"
+      const x = free.rect.left + free.rect.width / 2, y = free.rect.top + free.rect.height / 2
+      return { demo, unnamed: posters.filter((poster) => !poster.getAttribute("aria-label")).length, tabStops: posters.filter((poster) => poster.tabIndex === 0).length, hit: document.elementFromPoint(x, y) === free.poster, x, y }
+    })()`)
+    if (metrics.mobile) {
+      await page.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: wall.x, y: wall.y }] })
+      await page.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    } else {
+      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await page.mouse(type, wall.x, wall.y)
     }
-    await checkSpot("arriving", "default")
-    result.cycle = { start: await cycleState() }
-    await sleep(CYCLE_MS + 900)
-    result.cycle.later = await cycleState()
-    if (!result.cycle.start.cycling || result.cycle.later.active !== "upgrade" || !result.cycle.later.cycling) fail(name, `the Living Library did not step through its spots on its own: ${JSON.stringify(result.cycle)}`)
-    for (const spot of ["upgrade", "ghost", "queue", "arriving"]) {
-      const point = await page.center(`[data-spot-button="${spot}"]`)
-      if (metrics.mobile) {
-        await page.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: point.x, y: point.y }] })
-        await page.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-      } else {
-        await page.mouse("mouseMoved", point.x, point.y)
-      }
-      await sleep(350)
-      await checkSpot(spot, metrics.mobile ? "tap" : "hover")
-    }
-    await page.evaluate(`document.querySelector('[data-spot-button="ghost"]').focus({ focusVisible: true })`)
-    await sleep(600)
-    await checkSpot("ghost", "focus")
-    await page.evaluate(`document.querySelector('[data-spot-button="arriving"]').click(), document.activeElement.blur()`)
-    if (!metrics.mobile) await page.mouse("mouseMoved", 5, 5)
-    await sleep(CYCLE_MS + 900)
-    result.cycle.afterClick = await cycleState()
-    if (result.cycle.afterClick.active !== "arriving" || result.cycle.afterClick.cycling) fail(name, `the Living Library kept cycling after a click: ${JSON.stringify(result.cycle)}`)
-    if (!metrics.mobile) {
-      await page.mouse("mouseMoved", 5, 5)
-      await scrollTo("#living .kicker")
-      await page.evaluate("scrollBy(0, -24)")
-      await sleep(500)
-      await capture("desktop-living.png", metrics)
-      await scrollTo("#companion .bento")
-      await page.evaluate("scrollBy(0, -40)")
-      await sleep(500)
-      await capture("desktop-companion.png", metrics)
+    await sleep(200)
+    const picked = () => page.evaluate(`document.querySelector('[data-check="picked"]').dataset.state ?? ""`)
+    wall.loading = await picked()
+    await sleep(2000)
+    wall.ready = await picked()
+    result.wall = wall
+    if (!wall.demo || wall.unnamed || wall.tabStops !== 1 || !wall.hit || wall.loading !== "loading" || wall.ready !== "ready") fail(name, `clicking a poster does not request it: ${JSON.stringify(wall)}`)
+
+    await scrollTo("#franchises [data-missing]", "center")
+    await sleep(700)
+    result.franchise = await page.evaluate(`(async () => {
+      const missing = document.querySelector("#franchises [data-missing]")
+      const owned = document.querySelector("[data-fan-owned]")
+      const before = owned.textContent
+      missing.click()
+      for (let i = 0; i < 40 && missing.dataset.state !== "ready"; i++) await new Promise((resolve) => setTimeout(resolve, 100))
+      return { before, after: owned.textContent }
+    })()`)
+    if (result.franchise.before !== "2" || result.franchise.after !== "3") fail(name, `the missing film does not complete the set: ${JSON.stringify(result.franchise)}`)
+
+    await scrollTo("#ratings .scores", "center")
+    await sleep(2000)
+    result.scores = await page.evaluate(`[...document.querySelectorAll("[data-scores] [data-count]")].map((score) => [score.textContent, score.dataset.count])`)
+    if (!result.scores.length || result.scores.some(([shown, value]) => shown !== value)) fail(name, `the rating scores do not settle on their values: ${JSON.stringify(result.scores)}`)
+
+    for (const id of ["search-video", "player-video"]) {
+      await scrollTo(`#${id}`, "center")
+      await sleep(1300)
+      const video = await page.evaluate(`(async () => {
+        const video = document.getElementById("${id}")
+        const toggle = document.querySelector('[data-video="${id}"]')
+        const playing = !video.paused && video.currentTime > 0 && !video.controls
+        toggle.click()
+        await new Promise((resolve) => setTimeout(resolve, 150))
+        const paused = video.paused && toggle.getAttribute("aria-label") === "Play the recording"
+        toggle.click()
+        await new Promise((resolve) => setTimeout(resolve, 150))
+        return { playing, paused, resumed: !video.paused }
+      })()`)
+      result[id] = video
+      if (!video.playing || !video.paused || !video.resumed) fail(name, `${id} does not play in view and follow its button: ${JSON.stringify(video)}`)
     }
 
-    step(`${name}: playback`)
-    await scrollTo("#player-builtin video", "center")
-    await sleep(1500)
-    result.player = await page.evaluate(`(() => {
-      const video = document.querySelector("#player-builtin video")
-      return { playing: !video.paused, controls: video.controls, time: video.currentTime }
-    })()`)
-    if (!result.player.playing) fail(name, `built-in player recording does not play in view: ${JSON.stringify(result.player)}`)
-    await page.evaluate(`document.getElementById("player-tab-external").click()`)
-    await sleep(250)
-    result.config = await page.evaluate(`[...document.querySelectorAll(".config td:nth-child(2)")].map((cell) => ({ text: cell.textContent, display: getComputedStyle(cell).display, height: cell.getBoundingClientRect().height }))`)
-    for (const cell of result.config) if (cell.display === "none" || cell.height === 0) fail(name, `External mpv row "${cell.text}" is hidden`)
-    await page.evaluate(`document.getElementById("player-tab-builtin").click(), document.activeElement?.blur()`)
+    await page.evaluate(`location.hash = "#details-playback"`)
+    await sleep(1200)
+    result.details = await page.evaluate(`(() => { const details = document.getElementById("details-playback"); const rect = details.getBoundingClientRect(); return { open: details.open, top: Math.round(rect.top), text: details.textContent.includes("Ask me") } })()`)
+    if (!result.details.open || result.details.top < 0 || result.details.top > metrics.height / 2 || !result.details.text) fail(name, `a link to the playback details does not open them: ${JSON.stringify(result.details)}`)
+    await navigate(siteUrl)
+    await sleep(700)
     if (!metrics.mobile) {
-      await scrollTo("#playback .kicker")
-      await page.evaluate("scrollBy(0, -24)")
-      await sleep(1200)
-      await capture("desktop-playback.png", metrics)
-      await scrollTo("#browsing .kicker")
-      await page.evaluate("scrollBy(0, -24)")
-      await sleep(1500)
-      await capture("desktop-speed.png", metrics)
-      await scrollTo("#desktop .kicker")
-      await page.evaluate("scrollBy(0, -24)")
-      await sleep(500)
-      await capture("desktop-desktop.png", metrics)
+      for (const [id, file] of [["requests", "requests"], ["living", "living"], ["ratings", "ratings"], ["playback", "playback"], ["companion", "companion"]]) {
+        await scrollTo(`#${id}`)
+        await sleep(1900)
+        await capture(`desktop-${file}.png`, metrics)
+      }
     }
 
     step(`${name}: accent and lightbox`)
-    await scrollTo("#browsing .swatches", "center")
+    await scrollTo("#look .swatches", "center")
     result.accent = await page.evaluate(`(async () => {
       const primary = () => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim()
       const canvasWavesBefore = Number(document.querySelector(".cinema-canvas")?.dataset.waveCount ?? 0)
@@ -694,9 +655,17 @@ try {
     const accent = result.accent
     if (!accent.visible || accent.amber.primary !== "#ffbd4a" || accent.amber.pressed.some((value) => value !== "true") || accent.amber.stored !== "amber" || accent.after !== "#2bff88" || (accent.dots && accent.violet !== "#b69cff") || accent.canvasWaves < 2 || accent.domWaves < 2) fail(name, `accent swatches did not recolor the page with a color-wave: ${JSON.stringify(accent)}`)
 
-    await scrollTo("#screens .shots", "center")
+    await scrollTo("#screens .reel", "center")
+    await sleep(900)
     const shotCount = await page.evaluate(`document.querySelectorAll("a[data-shot]").length`)
-    const firstShot = await page.center("#screens a[data-shot]")
+    const firstShot = await page.evaluate(`(() => {
+      const shots = [...document.querySelectorAll("a[data-shot]")]
+      for (const [index, shot] of shots.entries()) {
+        const rect = shot.getBoundingClientRect()
+        const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2
+        if (x > 0 && x < innerWidth && y > 80 && y < innerHeight && shot.contains(document.elementFromPoint(x, y))) return { x, y, index }
+      }
+    })()`)
     await page.mouse("mouseMoved", firstShot.x, firstShot.y)
     await page.mouse("mousePressed", firstShot.x, firstShot.y)
     await page.mouse("mouseReleased", firstShot.x, firstShot.y)
@@ -719,7 +688,7 @@ try {
     lightbox.closed = await lightboxState()
     result.lightbox = lightbox
     const pad = (value) => String(value).padStart(2, "0")
-    const firstIndex = await page.evaluate(`[...document.querySelectorAll("a[data-shot]")].indexOf(document.querySelector("#screens a[data-shot]")) + 1`)
+    const firstIndex = firstShot.index + 1
     if (!lightbox.opened.open || lightbox.opened.width < 1200 || lightbox.opened.count !== `${pad(firstIndex)} / ${pad(shotCount)}` || !lightbox.opened.caption || lightbox.opened.captionFont.includes("Mono")) fail(name, `lightbox did not open at full size with a readable caption: ${JSON.stringify(lightbox.opened)}`)
     if (lightbox.next.count !== `${pad(firstIndex + 1)} / ${pad(shotCount)}` || lightbox.next.src === lightbox.opened.src || lightbox.next.width === 0) fail(name, `ArrowRight did not step the lightbox: ${JSON.stringify(lightbox.next)}`)
     if (lightbox.previous.src !== lightbox.opened.src) fail(name, `the previous button did not step back: ${JSON.stringify(lightbox.previous)}`)
@@ -727,8 +696,7 @@ try {
 
     if (!metrics.mobile) {
       await page.evaluate("document.activeElement?.blur()")
-      await scrollTo("#download .kicker")
-      await page.evaluate("scrollBy(0, -40)")
+      await scrollTo("#download")
       await sleep(400)
       await capture("desktop-download.png", metrics)
     }
@@ -741,16 +709,28 @@ try {
     for (const problem of problems) fail(name, problem)
     report.viewports[name] = { ...metrics, ...result }
   }
+  step("intro")
+  await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: introSeen.identifier })
+  report.intro = await checkIntro({ page, siteUrl, viewports, problems, fail, navigate, capture, key })
+
   step("reduced motion")
   problems.length = 0
   await page.send("Emulation.setDeviceMetricsOverride", viewports.desktop)
   await page.send("Emulation.setTouchEmulationEnabled", { enabled: false })
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] })
   await navigate(siteUrl)
+  const reducedIntro = await introState(page)
+  if (reducedIntro.state || reducedIntro.overlay) fail("reduced-motion", `the intro plays under reduced motion: ${JSON.stringify(reducedIntro)}`)
+  if (await page.evaluate(`getComputedStyle(document.querySelector("[data-intro-replay]")).display`) !== "none") fail("reduced-motion", "Replay intro is offered under reduced motion")
   await sleep(600)
   await page.evaluate(`document.querySelector("#living").scrollIntoView({ behavior: "instant" })`)
-  await sleep(CYCLE_MS + 900)
-  const livingReduced = await page.evaluate(`({ active: document.querySelector("[data-living]").dataset.spot, cycling: document.querySelector("[data-living]").hasAttribute("data-cycling") })`)
+  await sleep(600)
+  const still = await page.evaluate(`(() => {
+    const poster = document.querySelector("[data-wall] [data-request]")
+    const demo = document.querySelectorAll("[data-wall] [data-state]").length
+    poster.click()
+    return { inline: [...document.querySelectorAll("[data-scene]")].filter((scene) => scene.style.length).length, demo, clicked: poster.dataset.state ?? "" }
+  })()`)
   await page.evaluate(`document.querySelector("#playback").scrollIntoView({ behavior: "instant" })`)
   await sleep(1200)
   report.reducedMotion = await page.evaluate(`(async () => {
@@ -794,12 +774,12 @@ try {
     }
   })()`)
   const reduced = report.reducedMotion
-  reduced.living = livingReduced
+  reduced.scenes = still
   if (reduced.running.length) fail("reduced-motion", `animations still run: ${[...new Set(reduced.running)].join(", ")}`)
   if (reduced.canvasState !== "static" || reduced.canvasFrames[0] !== 0 || reduced.canvasFrames[1] !== 0) fail("reduced-motion", `the interactive canvas did not stay static under reduced motion: ${JSON.stringify(reduced)}`)
   if (!reduced.seekFrozen) fail("reduced-motion", `the seek bar kept advancing under reduced motion`)
   if (!reduced.introReduced.initialPaused || !reduced.introReduced.initialControls || !reduced.introReduced.railVisible || !reduced.introReduced.actionsHidden || !reduced.introReduced.stayedPaused || reduced.introReduced.ch3Current !== "true" || reduced.introReduced.seekedTime < reduced.introReduced.ch3Start - 0.35) fail("reduced-motion", `the intro video did not stay paused with quiet chapter seeking under reduced motion: ${JSON.stringify(reduced.introReduced)}`)
-  if (livingReduced.cycling || livingReduced.active !== "arriving") fail("reduced-motion", `the Living Library cycles under reduced motion: ${JSON.stringify(livingReduced)}`)
+  if (still.inline || still.demo || still.clicked !== "ready") fail("reduced-motion", `the scenes move under reduced motion: ${JSON.stringify(still)}`)
   if (reduced.motionClass || reduced.hiddenReveals || reduced.videos.some((video) => !video.paused || !video.controls) || reduced.toggles.some((hidden) => !hidden)) fail("reduced-motion", JSON.stringify(reduced))
   if (reduced.escapedControls.length) fail("reduced-motion", `videos with controls are scaled past their frame: ${reduced.escapedControls.join(", ")}`)
   for (const problem of problems) fail("reduced-motion", problem)
@@ -816,8 +796,8 @@ try {
       return { controls: Boolean(video?.hasAttribute("controls")), height: Math.round(video?.getBoundingClientRect().height ?? 0) }
     })(),
     tourChromeHidden: [document.querySelector("[data-tour-actions]"), document.querySelector("[data-tour-rail]")].every((el) => !el || getComputedStyle(el).display === "none"),
-    panels: [...document.querySelectorAll("[role=tabpanel]")].map((panel) => ({ id: panel.id, height: Math.round(panel.getBoundingClientRect().height) })),
-    tablists: [...document.querySelectorAll("[role=tablist]")].map((list) => getComputedStyle(list).display),
+    posters: [...document.querySelectorAll(".poster")].filter((poster) => poster.getBoundingClientRect().height > 60).length,
+    details: document.querySelectorAll("#details summary").length,
     brokenImages: [...document.images].filter((image) => image.complete && image.currentSrc && image.naturalWidth === 0).map((image) => image.currentSrc),
     videosWithControls: [...document.querySelectorAll("video")].every((video) => video.hasAttribute("controls")),
     overflow: document.documentElement.scrollWidth - innerWidth,
@@ -825,8 +805,7 @@ try {
   })`)
   const noScript = report.noScript
   if (!noScript.introVideo.controls || noScript.introVideo.height < 100 || !noScript.tourChromeHidden) fail("no-script", `intro video or controls broken without JavaScript: ${JSON.stringify(noScript)}`)
-  if (noScript.panels.some((panel) => panel.height < 100)) fail("no-script", `panels hidden without JavaScript: ${JSON.stringify(noScript.panels)}`)
-  if (noScript.tablists.some((display) => display !== "none")) fail("no-script", "tab lists still show without JavaScript")
+  if (noScript.posters < 40 || noScript.details < 8) fail("no-script", `pictures or details are missing without JavaScript: ${JSON.stringify(noScript)}`)
   if (noScript.brokenImages.length) fail("no-script", `broken images without JavaScript: ${noScript.brokenImages.join(", ")}`)
   if (!noScript.videosWithControls) fail("no-script", "a video has no controls without JavaScript")
   if (noScript.overflow > 1) fail("no-script", `page overflows horizontally by ${noScript.overflow}px`)

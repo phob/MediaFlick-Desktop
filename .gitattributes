@@ -6,3 +6,4 @@ distribution/**/*.patch -whitespace
 # A released library.db schema is frozen by its SHA-256, so its bytes must not
 # depend on the checkout: Git for Windows' core.autocrlf would write CRLF.
 fixtures/**/*.sql text eol=lf
+website/public/intro/vendor/three.min.js -whitespace

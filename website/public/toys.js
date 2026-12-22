@@ -6,19 +6,12 @@ const SEGMENTS = [
   { id: "credits", start: 0.87, end: 1, target: 0.01, label: "Next episode", toast: "Next episode → 0:00" },
 ]
 
-const SPOT_COORDS = {
-  arriving: { x: 22, y: 34.4, w: 23.44, h: 5.2 },
-  upgrade: { x: 45.44, y: 34.4, w: 19.19, h: 5.2 },
-  ghost: { x: 16.13, y: 61.6, w: 19.75, h: 25.1 },
-  queue: { x: 0.25, y: 86, w: 15.38, h: 4 },
-}
-
 const SERVICES = {
-  seerr: { color: "var(--violet)", rgb: [182, 156, 255], fact: 0 },
-  sonarr: { color: "var(--cobalt)", rgb: [93, 168, 255], fact: 0 },
-  radarr: { color: "var(--amber)", rgb: [255, 189, 74], fact: 0 },
-  mdblist: { color: "var(--signal)", rgb: [43, 255, 136], fact: 1 },
-  tmdb: { color: "var(--cobalt)", rgb: [93, 168, 255], fact: 2 },
+  seerr: { color: "var(--violet)", rgb: [182, 156, 255] },
+  sonarr: { color: "var(--cobalt)", rgb: [93, 168, 255] },
+  radarr: { color: "var(--amber)", rgb: [255, 189, 74] },
+  mdblist: { color: "var(--signal)", rgb: [43, 255, 136] },
+  tmdb: { color: "var(--cobalt)", rgb: [93, 168, 255] },
 }
 
 function formatTime(progress) {
@@ -52,11 +45,7 @@ function initSeekbarToy(reducedMotion) {
   const tip = bar.querySelector(".seek-tip")
   const warp = bar.querySelector(".seek-warp")
   const marks = [...bar.querySelectorAll("[data-seek-segment]")]
-  const modesRoot = bar.closest(".segments")
-  const modeCards = [...(modesRoot?.querySelectorAll("[data-skip-mode]") ?? [])]
-
   let progress = reducedMotion.matches ? 0.34 : 0.115
-  let mode = "ask"
   let inView = false
   let dragging = false
   let paused = false
@@ -65,21 +54,9 @@ function initSeekbarToy(reducedMotion) {
   let toastTimer = 0
   let warpTimer = 0
   let skipCount = 0
-  let autoSkippedId = ""
 
   bar.setAttribute("data-seek-live", "")
-  bar.dataset.seekMode = mode
   bar.dataset.skipCount = "0"
-
-  function syncModeCards() {
-    bar.dataset.seekMode = mode
-    modesRoot?.setAttribute("data-active-mode", mode)
-    for (const card of modeCards) {
-      const active = card.dataset.skipMode === mode
-      card.toggleAttribute("data-mode-active", active)
-      card.setAttribute("aria-pressed", String(active))
-    }
-  }
 
   function showToast(text) {
     if (!toast) return
@@ -115,28 +92,28 @@ function initSeekbarToy(reducedMotion) {
     }
 
     if (pill) {
-      const visible = mode !== "hide" && (Boolean(seg) || mode === "never")
+      const visible = Boolean(seg)
       const shownSeg = seg ?? SEGMENTS[1]
       pill.toggleAttribute("data-visible", visible)
       pill.tabIndex = visible ? 0 : -1
       pill.setAttribute("aria-hidden", String(!visible))
       if (pillLabel) pillLabel.textContent = shownSeg.label
       const segProgress = seg ? Math.max(0, Math.min(1, (progress - seg.start) / (seg.end - seg.start))) : 0
-      const countdown = mode === "never" ? 0 : 1 - segProgress
+      const countdown = 1 - segProgress
       pill.style.setProperty("--count", countdown.toFixed(4))
       const anchor = seg ? (seg.id === "credits" ? 76 : Math.min(72, seg.start * 100)) : 14
       pill.style.setProperty("--pill-x", `${anchor}%`)
     }
   }
 
-  function executeSkip(auto = false) {
+  function executeSkip() {
     const seg = segmentAt(progress) ?? SEGMENTS[1]
     const fromP = progress
     progress = seg.target
     skipCount += 1
     bar.dataset.skipCount = String(skipCount)
     flashWarp(fromP, progress)
-    showToast(auto ? `Auto-${seg.toast.toLowerCase()}` : seg.toast)
+    showToast(seg.toast)
     bar.setAttribute("data-skipped", "")
     setTimeout(() => bar.removeAttribute("data-skipped"), 420)
     syncVisual()
@@ -155,19 +132,7 @@ function initSeekbarToy(reducedMotion) {
     lastTime = now
     if (!dragging && !paused) {
       progress += dt / 12
-      if (progress >= 1) {
-        progress -= 1
-        autoSkippedId = ""
-      }
-      const seg = segmentAt(progress)
-      if (!seg) autoSkippedId = ""
-      if (mode === "always" && seg && seg.id !== autoSkippedId) {
-        const into = (progress - seg.start) / (seg.end - seg.start)
-        if (into >= 0.42) {
-          autoSkippedId = seg.id
-          executeSkip(true)
-        }
-      }
+      if (progress >= 1) progress -= 1
       syncVisual()
     }
     rafId = requestAnimationFrame(tick)
@@ -202,7 +167,6 @@ function initSeekbarToy(reducedMotion) {
       }
       if (dragging) {
         progress = p
-        autoSkippedId = ""
         syncVisual()
       }
     })
@@ -214,7 +178,6 @@ function initSeekbarToy(reducedMotion) {
       dragging = true
       track.setPointerCapture?.(event.pointerId)
       progress = progressFromEvent(event)
-      autoSkippedId = ""
       bar.setAttribute("data-dragging", "")
       syncVisual()
     })
@@ -234,11 +197,6 @@ function initSeekbarToy(reducedMotion) {
       const seg = SEGMENTS.find((item) => item.id === mark.dataset.seekSegment)
       if (!seg) return
       progress = seg.start + (seg.end - seg.start) * 0.16
-      autoSkippedId = ""
-      if (mode === "hide") {
-        mode = "ask"
-        syncModeCards()
-      }
       syncVisual()
       emitPulse(mark, 0.7)
     })
@@ -250,27 +208,7 @@ function initSeekbarToy(reducedMotion) {
     pill.addEventListener("click", (event) => {
       event.stopPropagation()
       paused = false
-      executeSkip(false)
-    })
-  }
-
-  for (const card of modeCards) {
-    card.tabIndex = 0
-    card.setAttribute("role", "button")
-    const activate = () => {
-      mode = card.dataset.skipMode
-      autoSkippedId = ""
-      syncModeCards()
-      if (mode !== "hide" && !segmentAt(progress)) progress = SEGMENTS[1].start + 0.012
-      syncVisual()
-      emitPulse(card, 0.75)
-    }
-    card.addEventListener("click", activate)
-    card.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault()
-        activate()
-      }
+      executeSkip()
     })
   }
 
@@ -282,103 +220,7 @@ function initSeekbarToy(reducedMotion) {
   document.addEventListener("visibilitychange", updateLoop)
   reducedMotion.addEventListener("change", updateLoop)
 
-  syncModeCards()
   syncVisual()
-}
-
-function initLivingReticleToy(reducedMotion) {
-  const living = document.querySelector("[data-living]")
-  if (!living) return
-  const reticle = living.querySelector(".spot-reticle")
-  const loupe = living.querySelector(".loupe")
-  if (!reticle) return
-
-  const initial = SPOT_COORDS[living.dataset.spot] ?? SPOT_COORDS.arriving
-  const current = { ...initial }
-  const vel = { x: 0, y: 0, w: 0, h: 0 }
-  let target = { ...initial }
-  let rafId = 0
-  let lastTime = 0
-  let lockTimer = 0
-  let moves = 0
-
-  function applyRect() {
-    reticle.style.setProperty("--rx", `${current.x.toFixed(3)}%`)
-    reticle.style.setProperty("--ry", `${current.y.toFixed(3)}%`)
-    reticle.style.setProperty("--rw", `${current.w.toFixed(3)}%`)
-    reticle.style.setProperty("--rh", `${current.h.toFixed(3)}%`)
-  }
-
-  function pulseLoupe() {
-    if (!loupe || reducedMotion.matches) return
-    loupe.removeAttribute("data-loupe-lock")
-    void loupe.offsetWidth
-    loupe.setAttribute("data-loupe-lock", "")
-  }
-
-  function stepSpring(now) {
-    rafId = 0
-    if (reducedMotion.matches) {
-      Object.assign(current, target)
-      vel.x = vel.y = vel.w = vel.h = 0
-      reticle.removeAttribute("data-seeking")
-      applyRect()
-      return
-    }
-    const dt = lastTime ? Math.min(0.032, (now - lastTime) / 1000) : 0.016
-    lastTime = now
-    const stiffness = 225
-    const damping = 19.5
-    let energy = 0
-    for (const key of ["x", "y", "w", "h"]) {
-      const disp = target[key] - current[key]
-      const acc = disp * stiffness - vel[key] * damping
-      vel[key] += acc * dt
-      current[key] += vel[key] * dt
-      energy += Math.abs(disp) + Math.abs(vel[key]) * 0.08
-    }
-    applyRect()
-    if (energy < 0.08) {
-      Object.assign(current, target)
-      vel.x = vel.y = vel.w = vel.h = 0
-      applyRect()
-      reticle.removeAttribute("data-seeking")
-      reticle.setAttribute("data-locked", "")
-      clearTimeout(lockTimer)
-      lockTimer = setTimeout(() => reticle.removeAttribute("data-locked"), 620)
-      return
-    }
-    rafId = requestAnimationFrame(stepSpring)
-  }
-
-  function moveTo(spotName) {
-    const next = SPOT_COORDS[spotName]
-    if (!next) return
-    target = { ...next }
-    moves += 1
-    reticle.dataset.reticleSpot = spotName
-    reticle.dataset.reticleMoves = String(moves)
-    pulseLoupe()
-    if (reducedMotion.matches) {
-      Object.assign(current, target)
-      applyRect()
-      return
-    }
-    reticle.removeAttribute("data-locked")
-    reticle.setAttribute("data-seeking", "")
-    if (!rafId) {
-      lastTime = 0
-      rafId = requestAnimationFrame(stepSpring)
-    }
-  }
-
-  reticle.dataset.reticleSpot = living.dataset.spot ?? "arriving"
-  reticle.dataset.reticleMoves = "0"
-  applyRect()
-
-  new MutationObserver(() => {
-    moveTo(living.dataset.spot)
-  }).observe(living, { attributes: true, attributeFilter: ["data-spot"] })
 }
 
 function initCompanionToy(reducedMotion) {
@@ -390,12 +232,10 @@ function initCompanionToy(reducedMotion) {
   const clientNode = nodes[0]
   const vaultNode = schematic.querySelector(".node-server")
   const wires = [...schematic.querySelectorAll(".wire-line")]
-  const vaultFacts = [...(vaultNode?.querySelectorAll(".node-facts li") ?? [])]
   if (!chips.length || wires.length < 2) return
 
   let burstCount = 0
   let timers = []
-  let activeKey = ""
   let cycleIndex = 0
   schematic.dataset.burstCount = "0"
 
@@ -416,7 +256,6 @@ function initCompanionToy(reducedMotion) {
     const spec = SERVICES[key]
     if (!spec) return
     clearStage()
-    activeKey = key
     burstCount += 1
     schematic.dataset.activeService = key
     schematic.dataset.burstCount = String(burstCount)
@@ -424,9 +263,6 @@ function initCompanionToy(reducedMotion) {
 
     for (const chip of chips) {
       chip.toggleAttribute("data-active", chip.dataset.service === key)
-    }
-    for (const [index, fact] of vaultFacts.entries()) {
-      fact.toggleAttribute("data-lit", index === spec.fact)
     }
 
     if (reducedMotion.matches) return
@@ -487,15 +323,10 @@ function initCompanionToy(reducedMotion) {
     triggerService(next, vaultNode)
   })
 
-  schematic.addEventListener("pointerleave", () => {
-    if (!activeKey) return
-    for (const fact of vaultFacts) fact.removeAttribute("data-lit")
-  })
 }
 
 export function initToys() {
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)")
   initSeekbarToy(reducedMotion)
-  initLivingReticleToy(reducedMotion)
   initCompanionToy(reducedMotion)
 }
