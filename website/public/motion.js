@@ -1,11 +1,11 @@
 import { initBackdrop } from "./backdrop.js?v=9"
-import { initToys } from "./toys.js?v=9"
+import { initToys } from "./toys.js?v=10"
 
 const root = document.documentElement
 const chrome = document.querySelector(".chrome")
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)")
-const STAGGERED = ".card, .features li, .callouts > div, .tile, .shots li, .platform"
-const TILT_TARGETS = ".glow, .callouts > div"
+const STAGGERED = ".platform, .score, .extras li"
+const TILT_TARGETS = ".glow"
 const MAGNET_TARGETS = ".btn-primary, .hero-actions .btn-ghost, .repo-url .btn"
 const GLYPHS = "0123456789ABCDEF·▪"
 
@@ -236,40 +236,6 @@ function initMagnets() {
   }
 }
 
-function initSegmentedInks() {
-  const groups = [...document.querySelectorAll(".segmented")]
-  if (!groups.length) return
-
-  function sync(group) {
-    const selected = group.querySelector('[role="tab"][aria-selected="true"]')
-    if (!selected) return
-    group.style.setProperty("--seg-x", `${selected.offsetLeft}px`)
-    group.style.setProperty("--seg-w", `${selected.offsetWidth}px`)
-    group.setAttribute("data-seg-ready", "")
-  }
-
-  for (const group of groups) {
-    if (!group.querySelector(".seg-ink")) {
-      const ink = document.createElement("i")
-      ink.className = "seg-ink"
-      ink.setAttribute("aria-hidden", "true")
-      group.prepend(ink)
-    }
-    sync(group)
-    new MutationObserver(() => sync(group)).observe(group, {
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["aria-selected"],
-    })
-  }
-  addEventListener("resize", () => {
-    for (const group of groups) sync(group)
-  })
-  document.fonts?.ready.then(() => {
-    for (const group of groups) sync(group)
-  })
-}
-
 function initPlayfulChipsAndDots() {
   for (const list of document.querySelectorAll(".chips")) {
     const items = [...list.querySelectorAll("li")]
@@ -344,5 +310,4 @@ initToys()
 initDecode()
 initSprings()
 initMagnets()
-initSegmentedInks()
 initPlayfulChipsAndDots()

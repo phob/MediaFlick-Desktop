@@ -11,9 +11,11 @@ const MOODS = {
   companion: { beamAngle: 0.22, beamSpread: 0.36, beamAlpha: 0.12, frameAlpha: 0.24, linkDist: 215, drift: 0.88, motif: "lattice" },
   playback: { beamAngle: -0.22, beamSpread: 0.48, beamAlpha: 0.135, frameAlpha: 0.22, linkDist: 164, drift: 1.12, motif: "wave" },
   browsing: { beamAngle: 0.12, beamSpread: 0.38, beamAlpha: 0.11, frameAlpha: 0.26, linkDist: 192, drift: 0.96, motif: "index" },
-  desktop: { beamAngle: -0.08, beamSpread: 0.35, beamAlpha: 0.105, frameAlpha: 0.25, linkDist: 175, drift: 0.86, motif: "orbit" },
   screens: { beamAngle: 0.26, beamSpread: 0.45, beamAlpha: 0.12, frameAlpha: 0.3, linkDist: 188, drift: 0.92, motif: "cinema" },
   download: { beamAngle: 0, beamSpread: 0.56, beamAlpha: 0.145, frameAlpha: 0.28, linkDist: 198, drift: 1.08, motif: "beacon" },
+  requests: { beamAngle: -0.18, beamSpread: 0.5, beamAlpha: 0.14, frameAlpha: 0.26, linkDist: 182, drift: 1.1, motif: "cinema" },
+  releases: { beamAngle: 0.16, beamSpread: 0.4, beamAlpha: 0.115, frameAlpha: 0.26, linkDist: 190, drift: 1, motif: "wave" },
+  ratings: { beamAngle: 0.2, beamSpread: 0.42, beamAlpha: 0.12, frameAlpha: 0.24, linkDist: 176, drift: 0.9, motif: "orbit" },
   guide: { beamAngle: 0.15, beamSpread: 0.42, beamAlpha: 0.125, frameAlpha: 0.26, linkDist: 205, drift: 0.9, motif: "lattice" },
 }
 
@@ -794,7 +796,7 @@ export function initBackdrop() {
       drawStatic()
       return
     }
-    if (document.hidden || rafId) return
+    if (document.hidden || rafId || document.documentElement.dataset.intro === "playing") return
     lastTime = 0
     canvas.dataset.backdropState = "running"
     rafId = requestAnimationFrame(loop)
@@ -866,6 +868,12 @@ export function initBackdrop() {
   })
 
   reducedMotion.addEventListener("change", start)
+  addEventListener("mf:intro-start", () => {
+    stop()
+    canvas.dataset.backdropState = "paused"
+  })
+  addEventListener("mf:intro-landing", start)
+  addEventListener("mf:intro-end", start)
   start()
 
   return { triggerPulse, triggerWave }

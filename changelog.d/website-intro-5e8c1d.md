@@ -1,0 +1,3 @@
+### Added
+
+- flick.media opens with a skippable 3D intro on a first visit. It walks through the four steps of getting a missing film with Jellyfin, Seerr and Radarr, then shows MediaFlick doing it from a wall of posters with one click: request, download into the library and play, before landing on the page's hero video. A synthesized cyberpunk synth soundtrack and futuristic UI effects start automatically when the browser allows autoplay, with a Sound/Mute toggle while it plays. It plays once per browser, never under reduced motion or data saver, and the hero's Replay intro button starts it again.

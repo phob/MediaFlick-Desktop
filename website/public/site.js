@@ -36,7 +36,6 @@ spy()
 const loops = [...document.querySelectorAll("video[data-loop]")]
 const toggles = [...document.querySelectorAll("[data-video-toggle]")]
 const introVideo = document.getElementById("intro-video")
-const introCaption = document.querySelector("[data-intro-caption]")
 const tourActions = document.querySelector("[data-tour-actions]")
 const tourTime = document.querySelector("[data-tour-time]")
 const tourRestart = document.querySelector("[data-tour-restart]")
@@ -53,7 +52,6 @@ const introChapters = tourChapters.map((button) => ({
   id: button.dataset.tourChapter ?? "",
   start: Number(button.dataset.start ?? 0),
   end: Number(button.dataset.end ?? 0),
-  caption: button.dataset.caption ?? "",
 }))
 
 function formatClock(seconds) {
@@ -85,10 +83,8 @@ function renderIntro() {
   for (let i = 0; i < introChapters.length; i++) {
     if (t >= introChapters[i].start - 0.05) index = i
   }
-  const activeChapter = introChapters[index]
   const playing = !introVideo.paused && !introVideo.ended && !reducedMotion.matches
 
-  if (introCaption && activeChapter?.caption) introCaption.textContent = activeChapter.caption
   if (tourTime) {
     tourTime.textContent = `${formatClock(t)} / ${formatClock(total)}`
     tourTime.dataset.tourState = playing ? "playing" : "paused"
@@ -157,8 +153,12 @@ function armAutoplayFallback() {
   window.addEventListener("keydown", retry, { capture: true, once: true })
 }
 
+function introPlaying() {
+  return root.dataset.intro === "playing" || root.dataset.intro === "landing"
+}
+
 function syncVideo(video) {
-  const play = !reducedMotion.matches && !document.hidden && inView.has(video) && !pausedByViewer.has(video) && !video.closest("[hidden]")
+  const play = !reducedMotion.matches && !document.hidden && !introPlaying() && inView.has(video) && !pausedByViewer.has(video) && !video.closest("[hidden]")
   if (play) {
     video.preload = "auto"
     video.muted = true
@@ -203,6 +203,9 @@ const videoObserver = new IntersectionObserver(
   { threshold: 0.05 },
 )
 for (const video of loops) videoObserver.observe(video)
+addEventListener("mf:intro-end", () => {
+  for (const video of loops) syncVideo(video)
+})
 
 if (introVideo) {
   const rect = introVideo.getBoundingClientRect()
@@ -294,7 +297,7 @@ for (const toggle of toggles) {
   const video = document.getElementById(toggle.dataset.video)
   if (!video) continue
   const label = () => {
-    toggle.textContent = video.paused ? "Play" : "Pause"
+    toggle.toggleAttribute("data-paused", video.paused)
     toggle.setAttribute("aria-label", `${video.paused ? "Play" : "Pause"} the recording`)
   }
   video.addEventListener("play", label)
@@ -315,102 +318,6 @@ for (const toggle of toggles) {
 }
 applyMotionPreference()
 reducedMotion.addEventListener("change", applyMotionPreference)
-
-for (const group of document.querySelectorAll("[data-tabs]")) {
-  const tabs = [...group.querySelectorAll("[role=tab]")]
-  const panelOf = (tab) => document.getElementById(tab.getAttribute("aria-controls"))
-
-  const select = (tab) => {
-    for (const other of tabs) {
-      const selected = other === tab
-      other.setAttribute("aria-selected", String(selected))
-      other.tabIndex = selected ? 0 : -1
-      panelOf(other).hidden = !selected
-    }
-    for (const caption of group.querySelectorAll("[data-caption-for]")) caption.hidden = caption.dataset.captionFor !== tab.dataset.tab
-    const activePanel = panelOf(tab)
-    for (const video of group.querySelectorAll("video[data-loop]")) {
-      if (activePanel.contains(video)) {
-        pausedByViewer.delete(video)
-        video.preload = "auto"
-        if (!reducedMotion.matches) {
-          inView.add(video)
-          video.muted = true
-          video.play().catch(() => undefined)
-        } else if (!video.paused) {
-          video.pause()
-        }
-      } else {
-        syncVideo(video)
-      }
-    }
-    syncToggles()
-  }
-
-  for (const tab of tabs) tab.addEventListener("click", () => select(tab))
-  group.querySelector("[role=tablist]")?.addEventListener("keydown", (event) => {
-    const current = tabs.indexOf(document.activeElement)
-    if (current < 0) return
-    const next = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: tabs.length - 1 }[event.key]
-    if (next === undefined) return
-    event.preventDefault()
-    const target = tabs[(next + tabs.length) % tabs.length]
-    target.focus()
-    select(target)
-  })
-}
-
-const living = document.querySelector("[data-living]")
-if (living) {
-  const CYCLE_MS = 4500
-  const buttons = [...living.querySelectorAll("[data-spot-button]")]
-  const state = { inView: false, hovering: false, focused: false, chosen: false, timer: 0 }
-  living.style.setProperty("--cycle", `${CYCLE_MS}ms`)
-
-  const activate = (button) => {
-    living.dataset.spot = button.dataset.spotButton
-    for (const other of buttons) other.setAttribute("aria-pressed", String(other === button))
-  }
-
-  const schedule = () => {
-    clearTimeout(state.timer)
-    const cycling = state.inView && !state.hovering && !state.focused && !state.chosen && !reducedMotion.matches
-    living.toggleAttribute("data-cycling", cycling)
-    if (!cycling) return
-    state.timer = setTimeout(() => {
-      const current = buttons.findIndex((button) => button.dataset.spotButton === living.dataset.spot)
-      activate(buttons[(current + 1) % buttons.length])
-      schedule()
-    }, CYCLE_MS)
-  }
-
-  for (const button of buttons) {
-    button.addEventListener("click", () => {
-      state.chosen = true
-      activate(button)
-      schedule()
-    })
-    button.addEventListener("focus", () => activate(button))
-    button.addEventListener("pointerenter", (event) => {
-      if (event.pointerType === "mouse") activate(button)
-    })
-  }
-  const pause = (key, value) => (event) => {
-    if (key === "hovering" && event.pointerType !== "mouse") return
-    state[key] = value
-    schedule()
-  }
-  living.addEventListener("pointerenter", pause("hovering", true))
-  living.addEventListener("pointerleave", pause("hovering", false))
-  living.addEventListener("focusin", pause("focused", true))
-  living.addEventListener("focusout", pause("focused", false))
-  new IntersectionObserver(([entry]) => {
-    state.inView = entry.isIntersecting
-    if (!state.inView && !state.chosen) activate(buttons[0])
-    schedule()
-  }, { threshold: 0.4 }).observe(living)
-  reducedMotion.addEventListener("change", schedule)
-}
 
 const lightbox = document.querySelector("[data-lightbox]")
 const shots = [...document.querySelectorAll("a[data-shot]")]

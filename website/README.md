@@ -4,7 +4,7 @@ This directory contains the static landing page for `flick.media`. It has no
 build step and does not share dependencies with the desktop UI: `worker.js`
 (Cloudflare Worker adding HTTP `206 Partial Content` Range support for
 `/media/*.mp4` and `/media/*.webm`), `public/index.html`, `public/styles.css`,
-`public/motion.css`, `public/site.js`, `public/motion.js`,
+`public/motion.css`, `public/scenes.css`, `public/scenes.js`, `public/site.js`, `public/motion.js`,
 `public/backdrop.js`, `public/toys.js`, `public/accent.js`,
 `public/noscript.css`, the fonts in `public/fonts`, and the screenshots and
 loops in `public/media`.
@@ -15,20 +15,28 @@ loops in `public/media`.
 Jellyfin servers poll the manifest. Change the manifest only through
 `plugin/package.py add` (see [Companion release](../plugin/README.md#release)).
 
-The page leads with what sets MediaFlick apart. After the hero come the
-**Living Library**, then **the Companion** (requests, releases, franchises and
-ratings, then the key boundary), and only then the features any Jellyfin app
-has (playback, browsing, the rest of the desktop app). Keep that order when
-adding features, and give each feature one home on the page. Describe what
-MediaFlick does rather than what other clients lack; nobody can vouch for every
-client. Every Companion feature carries a **Built-in** or **Companion** tag.
+The page is built for visitors who look and don't read. Each feature is one
+scene: a headline of a few words and one large picture, animation or thing to
+click. Everything that needs a sentence belongs in the closed **details** groups
+at the bottom (`#details-*`; a link to one opens it). The check fails when the
+page above them has more than 300 words, so cut something before adding text.
 
-The real captures are the page's pictures. Nothing is drawn over a screenshot:
-the Living Library's outlines appear around the part of the screen its selected
-button names and never take pointer events, and its zoom shows crops of the same
-capture (`living-*.webp`). Phones get crops of the captures instead of shrunken
-full screens (`*-mobile.webp`, through `<picture>`). `just website-encode` cuts both from the encoded captures; nothing is redrawn.
-The hero opens with a continuous, autoplaying 16:10 introduction video (`intro.webm` / `intro.mp4`) recorded live against the local Showcase Stack with the Companion enabled — covering Home & Releases, Living Library on *Les Vampires*, Seerr Discover & Requests, Movie Franchises, and Instant Search — paired with a five-chapter seek rail, live timecode, Restart, and Pause/Play controls below the frame. Full-size `Home` remains inspectable in the Screens gallery lightbox, and each secondary recording lives in one place: the built-in player in Playback, search and the hover card in Browsing.
+The scenes are, in order: hero, requests, Living Library, releases, franchises,
+ratings, search, playback, accent color, every other screen, the Companion and
+download. Give each feature one scene and describe what MediaFlick does rather
+than what other clients lack. A scene whose picture needs the plugin carries the
+**Companion** pill, and macOS is always marked as an untested alpha.
+
+Screens are real captures (`media/`). Around them the scenes use posters from
+the intro's atlas (`intro/media/posters.webp`, placed with the `cN rN` classes),
+rating marks copied from `ui/src/components/RatingSourceIcon.tsx`, and labels
+drawn in HTML. Posters, dates and scores are showcase fixtures, which the
+showcase credits say. Phones get crops of the captures through `<picture>`
+(`*-mobile.webp`), cut by `just website-encode`.
+
+The hero plays a 16:10 introduction video (`intro.webm` / `intro.mp4`) recorded
+against the Showcase Stack, with a five-chapter seek rail, timecode, Restart and
+Pause. The search and player recordings each have one scene.
 
 The page follows the app's "Signal" look, with tokens mirrored from
 `ui/src/app.css`. Type is self-hosted: Space Grotesk for headings, Inter for
@@ -41,11 +49,10 @@ or third-party assets.
 
 `accent.js` applies the accent saved by either page's swatches before the page
 paints, so `/companion/` keeps the visitor's choice. `site.js` is optional.
-Without JavaScript, `noscript.css` shows every tab panel in order and hides the
-tab lists and accent controls, and every video keeps its own controls. With it,
-the script adds the tabs (arrow keys, Home and End), the loops that play only
-while in view and selected, their Pause/Play toggles, the Living Library
-buttons (hover, click, tap or focus), the header's section tracking
+Without JavaScript, `noscript.css` hides the accent controls, every scene shows
+its finished picture, the details still open, and every video keeps its own
+controls. With it, the script adds the loops that play only while in view, their
+Pause/Play buttons, the header's section tracking
 (`aria-current="location"`), the screenshot lightbox (a `<dialog>`; arrow keys
 step through every `a[data-shot]` on the page, Esc closes), and download links
 for the newest GitHub release, picking the visitor's platform for the hero
@@ -54,8 +61,8 @@ button. iPads, which report a Mac, get no platform pick.
 ## Motion
 
 Motion lives in `motion.css`, `motion.js`, `backdrop.js`, and `toys.js`, which
-both pages load through `motion.js`; `site.js` keeps only what is specific to
-the landing page. Every continuous animation sits behind
+both pages load through `motion.js`; `site.js`, `scenes.css` and `scenes.js` hold
+what is specific to the landing page. Every continuous animation sits behind
 `prefers-reduced-motion: no-preference`, `backdrop.js` freezes to a single
 static composition under `reduce` and pauses when `document.hidden` is true, and
 `styles.css` stops any remaining transitions or animations under `reduce`.
@@ -69,34 +76,33 @@ static composition under `reduce` and pauses when `document.hidden` is true, and
   accent color-wave shockwave (paired with `.accent-wave`) from whichever accent
   dot or swatch you click.
 - **Header and controls.** A 2px line under the header shows reading progress,
-  the nav underline and segmented tab indicators slide with spring overshoot,
-  primary buttons apply subtle magnetic pull and hover sheen, accent dots and
-  format chips (`EPUB`–`CBT`) bounce playfully, and monospace section kickers
-  run a brief optical decode shimmer as they enter view.
+  the nav underline slides with spring overshoot, primary buttons apply subtle
+  magnetic pull and hover sheen, and accent dots and the playback chips bounce.
 - **Hero and cards.** The headline, lede and stage rise in turn, corner
-  viewfinder ticks lock in, and cards, tiles and platform boxes follow the mouse
-  with spring-damped 3D tilt and specular rim light while the hero video frame
+  viewfinder ticks lock in, and the platform boxes follow the mouse with
+  spring-damped 3D tilt and specular rim light while the hero video frame
   stays compositor-flat.
-- **Living Library (`toys.js`).** While in view and untouched, the spotlight
-  cycles through its four regions every 4.5 seconds with a progress line on the
-  active button; hovering or focusing pauses it and clicking stops it. A
-  spring-damped four-corner optical reticle glides across the *Les Vampires*
-  screenshot from region to region with a focus-lock scanline and a
-  spring-bouncing loupe zoom.
+- **Scroll scenes (`scenes.js`).** Every `[data-scene]` gets `--p` (0 to 1 while it
+  crosses the screen) and `--in` (0 to 1 while it enters). `scenes.css` turns them
+  into the tilting poster wall, the Living Library screen that stands up, the
+  timeline that slides past Today and the reel of screens. Their defaults are the
+  finished picture, which is what no JavaScript and reduced motion show.
+- **Posters you can request (`scenes.js`).** Clicking a poster fills it and ends in
+  a Play mark. The wall requests posters by itself until the visitor clicks one.
+  It is one tab stop with arrow keys. The missing film in the franchise fan works
+  the same way and completes the count.
 - **Interactive Companion topology (`toys.js`).** Hovering, focusing or clicking
   any service chip (`Seerr`, `Sonarr`, `Radarr`, `MDBList`, `TMDB`) or the
   Companion vault launches glowing packet bursts from Desktop through the
   encrypted Jellyfin Companion shield to that fixed-origin service and back.
-- **Playable segment-skip demo (`toys.js`).** The timeline auto-plays smoothly
-  when untouched, lets visitors hover or drag to scrub with a live timecode
-  tooltip, jump straight to Recap, Intro or Credits markers, click **Skip intro**
-  to warp past the intro with a flash confirmation (`Skipped → 2:10`), and click
-  any of the four skip-mode cards (`Always skip`, `Ask me`, `Never`,
-  `Don't show`) to preview its behavior live.
+- **Playable segment-skip demo (`toys.js`).** The timeline auto-plays when
+  untouched, lets visitors hover or drag to scrub with a live timecode tooltip,
+  jump to the Recap, Intro or Credits markers, and click **Skip intro** to warp
+  past it (`Skipped → 2:10`).
 - **Hero introduction video & recordings.** The hero plays one continuous
   limited-range BT.709 `yuv420p` introduction video (`intro.webm` / `intro.mp4`,
   1-second IDR keyframes for instant chapter seeking, zero overlays over video)
-  with a five-chapter progress rail, dynamic captions, live timecode, click-to-toggle,
+  with a five-chapter progress rail, live timecode, click-to-toggle,
   Restart, and Pause/Play controls driven directly from `video.currentTime`.
   Under reduced motion, the video starts paused with native browser controls
   visible while the five chapter buttons seek quietly without playing. Video
@@ -106,6 +112,46 @@ static composition under `reduce` and pauses when `document.hidden` is true, and
 Under reduced motion nothing moves continuously: the canvas renders static with
 zero animation frames, no beams, reveals, cycling, tilt or seek loop run, and
 recordings wait with their own controls instead of a toggle.
+
+## Intro
+
+`public/intro/` holds the full-screen intro a visitor sees once. Its first 15
+seconds walk through four numbered steps for watching a film you don't have:
+search Jellyfin, request it in Seerr, watch Radarr, go back to Jellyfin and
+search again. It shows no library scan, because MediaFlick also depends on
+Jellyfin noticing the file. Then a WebGL poster wall opens, where one click
+requests the film, downloads it, plays it and lands exactly on the hero video.
+It is live Three.js and DOM, not a video, and is the one place where captures
+are recomposed freely.
+
+- `gate.js` runs before the first paint and decides whether the intro plays. It
+  doesn't on repeat visits (`mf-intro` in `localStorage`), links to a section,
+  reduced motion or data saver. `/#intro` always replays it, and so does the
+  hero's **Replay intro** button, which is hidden under reduced motion.
+- `intro.js` owns the clock, skipping (the Skip button, or any click, key or
+  scroll) and the hand-over. A visitor whose assets fail or take over five
+  seconds, or whose browser lacks WebGL, goes straight to the page. The hero video waits
+  until `mf:intro-end`.
+- `score.js` lists every note and effect against the same beats, and `sound.js`
+  synthesizes a cyberpunk synth soundtrack and futuristic UI effects with Web
+  Audio, so there are no audio files. Sound starts automatically on load unless
+  the visitor muted it (`mf-intro-sound`); when a browser's autoplay policy
+  suspends audio on a cold visit, the **Sound** button unlocks it without
+  skipping the intro.
+- `timeline.js` holds every beat in seconds; the MediaFlick half counts from
+  `SWITCH`. `stage.js`, `shaders.js` and
+  `windows.js` draw the 3D scene, and `overlay.js` the captions, button, cursor
+  and player bar. Each frame depends only on the time.
+- `vendor/three.min.js` is Three.js 0.187.0 (MIT), tree-shaken to the classes
+  `stage.js` imports with `rolldown --format esm --minify`. Rebuild it when that
+  import list changes.
+- `media/jellyfin-*.webp` are captures of an unmodified Jellyfin 12.4 web client
+  serving showcase posters. The Seerr and Radarr windows are simplified
+  drawings. The posters and the *Charge* still are crops of the
+  Commons files in `scripts/website/showcase-catalog.json`.
+
+After changing any of these files, raise their `?v=` in `index.html`, `gate.js`
+and the imports together.
 
 ## Run locally
 
@@ -137,25 +183,31 @@ every request waiting for the keyring. It fails on:
 - missing or undecodable images (including every `<picture>` crop), videos
   that don't load, and self-hosted fonts that don't load
 - horizontal overflow, with JavaScript and without it
+- an intro that doesn't play on a first visit, hold the hero video, hand over to
+  it, or that plays again on a second visit or under reduced motion, a Skip
+  button, Escape or scroll that doesn't end it, a sound button that ends it or
+  plays nothing, or a Replay intro button that doesn't start it over with sound
 - a hero video that starts lower than 400px on the desktop or past 60% of the
   phone viewport, is narrower than 85% of the desktop, is not 16:10, fails to
   autoplay cleanly without native controls, mentions mpv in the hero copy/title,
   or has anything drawn over it
-- sections out of order (`top, living, companion, playback, browsing,
-  desktop, screens, download`), or a header that doesn't mark the section in
+- more than 300 words above the details, or details that start open or don't open
+  from a link
+- sections out of order (`SECTION_ORDER` in the script), or a header that doesn't mark the section in
   view with `aria-current="location"` (and never with an empty value)
 - a page that doesn't say "Untested alpha", "Jellyfin 10.11" and
   "Jellyfin 12.0"
-- a tab that doesn't show its panel alone, or a tab list whose arrow keys,
-  Home and End don't move the selection
 - a hero introduction video whose `currentTime`, decoded video frames, or
   rendered canvas pixels fail to advance across playback, that pauses while
   still partially in view, whose Pause/Play, Restart or chapter-seek controls
-  don't work, or whose caption or clock fails to track the active chapter
-- a Living Library button that doesn't outline its part of the screen and show
-  its zoom on load, hover, tap and keyboard focus
-- a built-in player recording that doesn't play in view, or External mpv rows
-  whose descriptions are hidden
+  don't work, or whose clock fails to track the active chapter
+- a poster wall that doesn't request a poster on its own, on click and on tap,
+  has unnamed posters or more than one tab stop, or a missing film that doesn't
+  complete its franchise
+- a Living Library picture that doesn't follow the scroll, or rating scores that
+  don't settle on their values
+- a search or player recording that doesn't play in view or follow its
+  Pause/Play button
 - accent swatches or header dots that don't recolor the page or aren't
   remembered
 - a lightbox that doesn't open at full size with a readable caption, step with
@@ -167,12 +219,10 @@ every request waiting for the keyring. It fails on:
   that doesn't fire packet bursts, an accent switch that doesn't trigger a
   color-wave, a reading-progress line that doesn't follow the scroll, or a nav
   underline that doesn't slide to the section's link
-- a Living Library spotlight or gliding reticle that doesn't step on its own
-  while in view, or keeps stepping after a click
 - under reduced motion, any running CSS animation, advancing canvas frame,
-  advancing seek bar, cycling spotlight, recordings that play or lack controls,
-  or hidden content; without JavaScript, a hidden panel or a video without
-  controls
+  advancing seek bar, moving scene, recordings that play or lack controls, or
+  hidden content; without JavaScript, missing posters or details or a video
+  without controls
 - an install guide that does not show the repository URL, its three steps and
   the Jellyfin 12.0.0 minimum, link back to the overview, keep the chosen
   accent, or whose copy button does not copy the URL
@@ -182,9 +232,9 @@ every request waiting for the keyring. It fails on:
 
 Pass an output directory as the first argument (default
 `build/website-check`). It receives `report.json` and the screenshots
-`desktop-hero.png`, `desktop-intro-chapter.png`, `desktop-living.png`,
-`desktop-companion.png`, `desktop-playback.png`, `desktop-speed.png`,
-`desktop-desktop.png`, `desktop-download.png`, `desktop-full.png`,
+`desktop-intro.png`, `mobile-intro.png`, `desktop-hero.png`, `desktop-intro-chapter.png`, `desktop-requests.png`, `desktop-living.png`,
+`desktop-ratings.png`, `desktop-playback.png`, `desktop-companion.png`,
+`desktop-download.png`, `desktop-full.png`,
 `mobile-hero.png`, `mobile-full.png`, `companion-desktop.png` and
 `companion-mobile.png`.
 
