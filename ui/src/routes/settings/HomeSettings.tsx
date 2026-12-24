@@ -210,11 +210,7 @@ export default function HomeSettings() {
   })
   if (status.isPending) return <SettingsLoading />
   if (!status.data?.authenticated) return <SignInRequired name={t("sidebar.nav.home")} />
-  if (query.error && !query.data) {
-    return (
-      <SettingsError error={query.error} onRetry={() => void query.refetch()} />
-    )
-  }
+  if (query.error && !query.data) return <SettingsError query={query} />
   if (!query.data || !draft) return <SettingsLoading />
 
   const move = (fromKey: string, toKey: string) => {

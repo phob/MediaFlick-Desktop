@@ -5,7 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-MAX_CLONES = 10
+MAX_CLONES = 9
 MIN_TOKENS = 60
 MIN_LINES = 6
 ROOT = Path(__file__).resolve().parents[2]

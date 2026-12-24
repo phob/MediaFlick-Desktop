@@ -132,14 +132,7 @@ export default function PlaybackSettings() {
     onError: (error: Error) => toastFailure(error),
   })
 
-  if (settingsQuery.error && !settings) {
-    return (
-      <SettingsError
-        error={settingsQuery.error}
-        onRetry={() => void settingsQuery.refetch()}
-      />
-    )
-  }
+  if (settingsQuery.error && !settings) return <SettingsError query={settingsQuery} />
   if (!settings || !playbackDraft || !fullscreenDraft) return <SettingsLoading />
 
   const updatePlayback = <Key extends keyof PlaybackDraft>(key: Key, value: PlaybackDraft[Key]) =>

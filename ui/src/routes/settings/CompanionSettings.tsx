@@ -94,24 +94,10 @@ export function CompanionIntegration() {
   const { data: companion } = companionQuery
   const companionSeerr = Boolean(companion?.compatible && companion.info?.services.seerr)
   const seerrQuery = useSeerrStatus(companionSeerr)
-  if (statusQuery.error && !status) {
-    return (
-      <SettingsError
-        error={statusQuery.error}
-        onRetry={() => void statusQuery.refetch()}
-      />
-    )
-  }
+  if (statusQuery.error && !status) return <SettingsError query={statusQuery} />
   if (statusQuery.isPending) return <SettingsLoading />
   if (!status?.authenticated) return <SignInRequired name={t("settings.nav.item.companion")} />
-  if (companionQuery.error && !companion) {
-    return (
-      <SettingsError
-        error={companionQuery.error}
-        onRetry={() => void companionQuery.refetch()}
-      />
-    )
-  }
+  if (companionQuery.error && !companion) return <SettingsError query={companionQuery} />
   if (!companion) return <SettingsLoading />
 
   const pluginDescription = companion.available

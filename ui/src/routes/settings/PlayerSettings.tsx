@@ -130,14 +130,7 @@ export default function PlayerSettings() {
   }, [cache, updateDraft])
   useShellEvents(onShellEvent)
 
-  if (settingsQuery.error && !settings) {
-    return (
-      <SettingsError
-        error={settingsQuery.error}
-        onRetry={() => void settingsQuery.refetch()}
-      />
-    )
-  }
+  if (settingsQuery.error && !settings) return <SettingsError query={settingsQuery} />
   if (!settings || !draft || !source) return <SettingsLoading />
 
   const saved = settings.client.player

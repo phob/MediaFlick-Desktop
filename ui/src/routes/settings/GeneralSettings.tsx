@@ -145,14 +145,7 @@ export default function GeneralSettings() {
     },
   })
 
-  if (settingsQuery.error && !settings) {
-    return (
-      <SettingsError
-        error={settingsQuery.error}
-        onRetry={() => void settingsQuery.refetch()}
-      />
-    )
-  }
+  if (settingsQuery.error && !settings) return <SettingsError query={settingsQuery} />
   if (!settings || !appDraft || !appSource) return <SettingsLoading />
 
   const updateApp = <Key extends keyof GeneralApplicationSlice>(

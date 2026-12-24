@@ -856,14 +856,7 @@ export default function CollectionSettingsPage() {
     profileId: requestedProfile.id,
   } : null)
 
-  if (statusQuery.error && !status) {
-    return (
-      <SettingsError
-        error={statusQuery.error}
-        onRetry={() => void statusQuery.refetch()}
-      />
-    )
-  }
+  if (statusQuery.error && !status) return <SettingsError query={statusQuery} />
   if (statusQuery.isPending) return <SettingsLoading />
   if (!status?.authenticated) return <SignInRequired name={t("settings.nav.item.collections")} />
   const edit = (profile: CollectionProfile) => {

@@ -528,11 +528,9 @@ function DiscoverRow({
   return (
     <section className="flex flex-col gap-5" aria-labelledby="discover-results">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h2 id="discover-results" className="section-title">
-            {t(rowKeys.title)}
-          </h2>
-        </div>
+        <h2 id="discover-results" className="section-title">
+          {t(rowKeys.title)}
+        </h2>
         {total !== undefined ? (
           <span className="data-label text-muted-foreground">
             {t("discover.loadedOfTotal", { loaded: visible?.length ?? 0, total: total.toLocaleString(locale) })}
@@ -577,11 +575,9 @@ function SearchResults({
   return (
     <section className="flex flex-col gap-5" aria-labelledby="search-results">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h2 id="search-results" className="section-title">
-            {t("discover.searchResultsHeading", { term })}
-          </h2>
-        </div>
+        <h2 id="search-results" className="section-title">
+          {t("discover.searchResultsHeading", { term })}
+        </h2>
         {total !== undefined ? (
           <span className="data-label text-muted-foreground">
             {t("discover.loadedOfTotal", { loaded: visible?.length ?? 0, total: total.toLocaleString(locale) })}

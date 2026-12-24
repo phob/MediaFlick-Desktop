@@ -130,14 +130,7 @@ export default function AudioSubtitlesSettings() {
     onError: (error: Error) => toastFailure(error),
   })
 
-  if (settingsQuery.error && !settings) {
-    return (
-      <SettingsError
-        error={settingsQuery.error}
-        onRetry={() => void settingsQuery.refetch()}
-      />
-    )
-  }
+  if (settingsQuery.error && !settings) return <SettingsError query={settingsQuery} />
   if (!settings || passthroughDraft === undefined || !comfortDraft || !subtitleComfortSource) {
     return <SettingsLoading />
   }

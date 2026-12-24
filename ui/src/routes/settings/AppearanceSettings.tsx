@@ -320,23 +320,9 @@ export function Appearance() {
     onError: (error: Error) => toastFailure(error),
   })
 
-  if (statusQuery.error && !status) {
-    return (
-      <SettingsError
-        error={statusQuery.error}
-        onRetry={() => void statusQuery.refetch()}
-      />
-    )
-  }
+  if (statusQuery.error && !status) return <SettingsError query={statusQuery} />
   if (statusQuery.isPending) return <SettingsLoading />
-  if (settingsQuery.error && !settings) {
-    return (
-      <SettingsError
-        error={settingsQuery.error}
-        onRetry={() => void settingsQuery.refetch()}
-      />
-    )
-  }
+  if (settingsQuery.error && !settings) return <SettingsError query={settingsQuery} />
   if (!settings || !draft || scrollbarsDraft === undefined) return <SettingsLoading />
 
   const update = <Key extends keyof AppearanceSettings>(key: Key, value: AppearanceSettings[Key]) =>

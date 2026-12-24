@@ -136,19 +136,13 @@ export function SettingsLoading() {
   )
 }
 
-export function SettingsError({
-  error,
-  onRetry,
-}: {
-  error: Error
-  onRetry: () => void
-}) {
+export function SettingsError({ query }: { query: { error: Error | null; refetch: () => unknown } }) {
   const { t } = useI18n()
   return (
     <div className="settings-page">
       <PageTitle title={t("settings.shared.errorTitle")} />
-      <Section title={t("settings.shared.errorHeading")} description={error.message}>
-        <Button variant="outline" onClick={onRetry}>
+      <Section title={t("settings.shared.errorHeading")} description={query.error?.message}>
+        <Button variant="outline" onClick={() => void query.refetch()}>
           <RefreshCw /> {t("common.tryAgain")}
         </Button>
       </Section>

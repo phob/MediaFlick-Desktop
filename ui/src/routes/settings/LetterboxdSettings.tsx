@@ -145,14 +145,7 @@ export default function LetterboxdSettings() {
     setRemovals([])
     save.reset()
   }
-  if (statusQuery.error && !status) {
-    return (
-      <SettingsError
-        error={statusQuery.error}
-        onRetry={() => void statusQuery.refetch()}
-      />
-    )
-  }
+  if (statusQuery.error && !status) return <SettingsError query={statusQuery} />
   if (statusQuery.isPending) return <SettingsLoading />
   if (!status?.authenticated) return <SignInRequired name={t("settings.nav.item.letterboxd")} />
   const dirty = Boolean(
