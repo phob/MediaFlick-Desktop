@@ -8,11 +8,23 @@ function clock(ms) {
   return [date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, "0")).join(":")
 }
 
-const readEndTimes = (ctx) => ctx.app.evaluate(`[...document.querySelectorAll("[data-testid=detail-hero-layout] time")].map((node) => ({
-  text: node.textContent.trim(),
-  icon: Boolean(node.querySelector("svg")),
-  row: node.parentElement.closest("p, div").innerText.replace(/\\s+/g, " ").trim(),
-}))`)
+const readEndTimes = (ctx) => ctx.app.evaluate(`[...document.querySelectorAll("[data-testid=detail-hero-layout] time")].map((node) => {
+  const label = node.querySelector(".sr-only")
+  const hiddenLabel = label?.getBoundingClientRect().width <= 1 ? label.textContent : ""
+  return {
+    text: (node.querySelector("[aria-hidden]:not(svg)") ?? node).textContent.trim(),
+    icon: Boolean(node.querySelector("svg")),
+    tooltip: (node.querySelector("[title]") ?? node).title,
+    row: node.parentElement.closest("p, div").innerText.replace(hiddenLabel, "").replace(/\\s+/g, " ").trim(),
+  }
+})`)
+
+async function readAloud(ctx) {
+  const { root } = await ctx.app.send("DOM.getDocument", { depth: 0 })
+  const { nodeId } = await ctx.app.send("DOM.querySelector", { nodeId: root.nodeId, selector: "[data-testid=detail-hero-layout] time" })
+  const { nodes } = await ctx.app.send("Accessibility.queryAXTree", { nodeId, role: "StaticText" })
+  return nodes.filter((node) => !node.ignored).map((node) => node.name.value)
+}
 
 async function open(ctx, title) {
   await ctx.park()
@@ -74,8 +86,12 @@ export default async function detailEndTime(ctx) {
       const expected = clock(Date.now() + remainingTicks / TICKS_PER_MS)
       return times.length === 1 && times[0].text === expected && times[0].row.includes(besideText) ? { ...times[0], expected } : null
     }, `${name}: one end time beside "${besideText}"`, 15000)
-    report.push({ name, ...shown })
+    const label = `Ends at ${shown.text}`
+    const spoken = await readAloud(ctx)
+    report.push({ name, ...shown, spoken })
     ctx.check(shown.icon && !/ends at/i.test(shown.row), `${name}: a clock icon and ${shown.text}, without "Ends at"`)
+    ctx.check(shown.tooltip === label, `${name}: the tooltip reads "${label}" (got ${JSON.stringify(shown.tooltip)})`)
+    ctx.check(spoken.length === 1 && spoken[0] === label, `${name}: a screen reader gets only "${label}" (got ${JSON.stringify(spoken)})`)
     await ctx.screenshot(name)
     return shown.text
   }
