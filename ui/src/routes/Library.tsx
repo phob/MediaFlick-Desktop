@@ -475,7 +475,7 @@ function BrowsePage({
                       ? t("library.person.empty", { name: personName })
                       : search
                         ? t("library.searchEmpty", { term: search })
-                        : t("itemGrid.defaultEmpty")
+                        : undefined
                   }
                   emptyAction={
                     !castPerson && activeLibraryFilterCount(filters) > 0 ? (

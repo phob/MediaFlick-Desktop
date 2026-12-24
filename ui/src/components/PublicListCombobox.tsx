@@ -57,12 +57,12 @@ export default function PublicListCombobox({ account, value, disabled, onValueCh
                 setOpen(false)
               }}>
                 <Check aria-hidden className={cn("size-4", value === list.id ? "opacity-100" : "opacity-0")} />
-                <span className="min-w-0 break-words">{list.name}{list.owner && <span className="ml-2 text-muted-foreground"> {t("publicList.byOwnerSuffix", { owner: list.owner })}</span>}{value === list.id && <span className="sr-only"> {t("publicList.selectedSrOnly")}</span>}</span>
+                <span className="min-w-0 break-words">{list.name}{list.owner && <span className="ml-2 text-muted-foreground"> {t("publicList.byOwnerSuffix", { owner: list.owner })}</span>}{value === list.id && <span className="sr-only"> {t("libraryFilters.facet.selectedSrOnly")}</span>}</span>
               </CommandItem>
             })}
           </CommandGroup>
         </CommandList>
-        {results.error && settled && <Button type="button" variant="ghost" disabled={disabled || results.isFetching} onClick={() => void results.refetch()}>{t("publicList.retry")}</Button>}
+        {results.error && settled && <Button type="button" variant="ghost" disabled={disabled || results.isFetching} onClick={() => void results.refetch()}>{t("common.tryAgain")}</Button>}
       </Command>
     </PopoverContent>
   </Popover>

@@ -29,7 +29,7 @@ async function search(ctx, term) {
   await ctx.until(async () => new URLSearchParams((await ctx.pathname()).split("?")[1] ?? "").get("search") === term, `search=${term} in the URL`)
   await ctx.until(async () => {
     const text = await ctx.app.evaluate("document.querySelector('main')?.innerText ?? ''")
-    return text.includes("Nothing to show") || (await ctx.count(CARD)) > 0
+    return text.includes("Nothing found") || (await ctx.count(CARD)) > 0
   }, `the results for ${term}`, 15000)
   await ctx.park()
 }
@@ -229,7 +229,7 @@ export default async function topLevelTitles(ctx) {
     await search(ctx, term)
     const cards = await cardNames(ctx)
     const cardItems = await cardIds(ctx)
-    const emptyState = await ctx.app.evaluate("(document.querySelector('main')?.innerText ?? '').includes('Nothing to show')")
+    const emptyState = await ctx.app.evaluate("(document.querySelector('main')?.innerText ?? '').includes('Nothing found')")
     const kindless = await items(ctx, { search: term, limit: 60 })
     report.searches[term] = {
       nestedKind: kind,

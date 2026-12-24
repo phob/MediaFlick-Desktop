@@ -68,12 +68,7 @@ export function CastDiscover({ personName, ...creditsInput }: CastDiscoverProps)
 
   return (
     <section className="flex flex-col gap-3 pt-10" aria-labelledby="cast-discover-heading">
-      <div>
-        <h2 id="cast-discover-heading" className="section-title">{t("sidebar.nav.discover")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t("seerr.cast.description", { name: personName })}
-        </p>
-      </div>
+      <h2 id="cast-discover-heading" className="section-title">{t("sidebar.nav.discover")}</h2>
       {content}
     </section>
   )

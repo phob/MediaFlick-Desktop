@@ -65,7 +65,7 @@ function SeasonRail({
   const { t } = useI18n()
   return (
     <ul
-      aria-label={t("detail.seasons.ariaLabel")}
+      aria-label={t("discoverDetail.seasonsHeading")}
       className="media-strip -mx-1 -mt-1 flex gap-4 overflow-x-auto px-1 pt-1 pb-2"
     >
       {entries.map((entry) => {
@@ -318,7 +318,7 @@ export function SeasonBrowser({
   const selected = entries.find((entry) => entry.key === selectedKey)
   return (
     <section className="flex flex-col gap-5 px-6 sm:px-10 lg:px-14">
-      <h2 className="section-title">{t("detail.seasons.episodesHeading")}</h2>
+      <h2 className="section-title">{t("calendar.kind.air")}</h2>
       <SeasonRail entries={entries} selectedKey={selectedKey} onSelect={onSelect} />
       {notice}
       {episodesPending ? (

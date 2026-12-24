@@ -159,7 +159,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       {activeOverride && (
         <div
           role="region"
-          aria-label={translator.t("i18n.preview.regionLabel")}
+          aria-label={translator.t("i18n.preview.label")}
           data-locale-preview-active="true"
           className="fixed top-3 right-3 z-50 flex items-center gap-2 rounded-full border border-edge bg-card/90 px-3 py-1 text-xs text-foreground shadow-lg backdrop-blur-md"
         >

@@ -135,10 +135,9 @@ function GeneralSettings({ draft, onChange }: {
   const { t } = useI18n()
   const query = useCollectionSettings()
   const settings = query.data
-  const description = t("settings.collections.general.description")
   if (query.isError && !settings) {
     return (
-      <Section title={t("settings.collections.general.title")} description={description}>
+      <Section title={t("settings.collections.general.title")}>
         <p className="text-sm text-destructive" role="alert">{t("settings.collections.general.loadError")}</p>
         <Button variant="outline" onClick={() => void query.refetch()}>{t("common.tryAgain")}</Button>
       </Section>
@@ -146,7 +145,7 @@ function GeneralSettings({ draft, onChange }: {
   }
   const loading = !settings || !draft
   return (
-    <Section title={t("settings.collections.general.title")} description={description}>
+    <Section title={t("settings.collections.general.title")}>
       {settings?.recovery && (
         <RecoveryNotice>
           {settings.recovery.restoredBackup
@@ -215,7 +214,7 @@ function ConfiguredProfiles({ profileIds, deletedProfileIds, onProfileIdsChange,
     onProfileIdsChange(next)
   }
   return (
-    <Section title={t("settings.collections.configured.title")} description={t("settings.collections.configured.description")}>
+    <Section title={t("settings.collections.configured.title")}>
       {query.isError ? (
         <div className="flex flex-col items-start gap-2">
           <p className="text-sm text-destructive" role="alert">{t("settings.collections.configured.loadError")}</p>
@@ -494,7 +493,7 @@ function CollectionWizard({
     cancelPoster()
     setPosterName(file.name)
     if (file.size === 0 || file.size > 10 * 1024 * 1024) {
-      setPosterError(t("settings.collections.wizard.posterSizeError"))
+      setPosterError(t("settings.collections.wizard.posterLimits"))
       return
     }
     const controller = new AbortController()
@@ -606,8 +605,8 @@ function CollectionWizard({
             <Textarea id="collection-description" disabled={readOnly} className="min-h-20" value={draft.description} maxLength={2000} onChange={(event) => patch({ description: event.target.value })} />
           </div>
           {settings.data?.effectiveMode === "mediaFlick" && <div className="flex items-center justify-between gap-4 md:col-span-2">
-            <div><Label htmlFor="collection-home">{t("settings.collections.wizard.availableOnHome")}</Label><p id="collection-home-help" className="mt-1 text-sm text-muted-foreground">{t("settings.collections.wizard.availableOnHomeHelp")}</p></div>
-            <Switch id="collection-home" aria-describedby="collection-home-help" checked={draft.availableOnHome} onCheckedChange={(availableOnHome) => patch({ availableOnHome })} disabled={readOnly} />
+            <Label htmlFor="collection-home">{t("settings.collections.wizard.availableOnHome")}</Label>
+            <Switch id="collection-home" checked={draft.availableOnHome} onCheckedChange={(availableOnHome) => patch({ availableOnHome })} disabled={readOnly} />
           </div>}
           {draft.source.kind === "tmdbDiscover" && draft.template.id.endsWith(".custom-discover") && (
             <>
@@ -675,7 +674,7 @@ function CollectionWizard({
           </div>
           <div className="flex flex-col gap-2 md:col-span-2">
             <Label htmlFor="collection-poster-button">{t("settings.collections.wizard.customPosterLabel")}</Label>
-            <p id="collection-poster-help" className="text-sm text-muted-foreground">{t("settings.collections.wizard.customPosterHelp")}</p>
+            <p id="collection-poster-help" className="text-sm text-muted-foreground">{t("settings.collections.wizard.posterLimits")}</p>
             <div className="flex flex-wrap items-center gap-2">
               <Input ref={posterInput} id="collection-poster" className="hidden" disabled={readOnly || busy} type="file" accept="image/png,image/jpeg,image/webp" aria-label={t("settings.collections.wizard.customPosterFileAria")} onChange={(event) => {
                 const file = event.target.files?.[0]
@@ -685,7 +684,7 @@ function CollectionWizard({
               {(uploading || posterError) && <Button type="button" variant="outline" onClick={cancelPoster}>{uploading ? t("settings.collections.wizard.cancelUpload") : t("settings.collections.wizard.discardFailedUpload")}</Button>}
               {draft.customPosterId && <Button type="button" variant="outline" disabled={readOnly || busy} onClick={() => { cancelPoster(); patch({ customPosterId: null }) }}>{t("settings.collections.wizard.removePoster")}</Button>}
             </div>
-            <p id="collection-poster-status" className="text-sm text-muted-foreground" role="status">{uploading ? t("settings.collections.wizard.uploading", { name: posterName }) : posterError ? t("settings.collections.wizard.posterFailed") : posterName || (draft.customPosterId ? t("settings.collections.wizard.posterSelected") : t("settings.collections.wizard.noPosterSelected"))}</p>
+            <p id="collection-poster-status" className="text-sm text-muted-foreground" role="status">{uploading ? t("settings.collections.wizard.uploading", { name: posterName }) : posterError ? t("settings.collections.wizard.posterUploadError") : posterName || (draft.customPosterId ? t("settings.collections.wizard.posterSelected") : t("settings.collections.wizard.noPosterSelected"))}</p>
             {posterError && <p className="text-sm text-destructive" role="alert">{posterError}</p>}
             {draft.customPosterId && <img className="h-32 w-22 rounded object-cover" src={api.collections.artworkUrl(draft.customPosterId)} alt={t("settings.collections.wizard.posterSelectedAlt")} />}
           </div>
@@ -739,11 +738,11 @@ function CollectionWizard({
             <AlertDialogHeader>
               <AlertDialogTitle>{t("settings.collections.wizard.discardTitle")}</AlertDialogTitle>
               <AlertDialogDescription>
-                {t("settings.collections.wizard.discardDescription")}
+                {t("settings.guard.dirtyDescription")}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>{t("settings.application.deleteAccount.keepEditing")}</AlertDialogCancel>
+              <AlertDialogCancel>{t("settings.guard.keepEditing")}</AlertDialogCancel>
               <AlertDialogAction variant="destructive" onClick={closeImmediately}>
                 {t("settings.collections.wizard.discardAction")}
               </AlertDialogAction>
@@ -826,7 +825,7 @@ export default function CollectionSettingsPage() {
       }
       void cache.invalidateQueries({ queryKey: queryKeys.homeSettings })
       void cache.invalidateQueries({ queryKey: queryKeys.home })
-      toast.success(t("settings.collections.saved"))
+      toast.success(t("settings.common.saved"))
     },
   })
 
@@ -860,7 +859,6 @@ export default function CollectionSettingsPage() {
   if (statusQuery.error && !status) {
     return (
       <SettingsError
-        title={t("settings.collections.unavailable")}
         error={statusQuery.error}
         onRetry={() => void statusQuery.refetch()}
       />
@@ -902,7 +900,7 @@ export default function CollectionSettingsPage() {
       {templates.data ? (
         <TemplateCatalog catalog={templates.data} disabled={!settings.data} onAdd={add} />
       ) : templates.isError ? (
-        <Section title={t("settings.collections.templates.title")} description={t("settings.collections.templates.fallbackDescription")}>
+        <Section title={t("settings.collections.templates.title")}>
           <p className="text-sm text-destructive" role="alert">{t("settings.collections.templates.loadError")}</p>
           <Button variant="outline" onClick={() => void templates.refetch()}>{t("common.tryAgain")}</Button>
         </Section>

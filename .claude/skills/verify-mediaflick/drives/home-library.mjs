@@ -75,7 +75,7 @@ export default async function homeLibrary(ctx) {
   await ctx.hover({ css: '[data-sidebar="sidebar"]' })
   await ctx.fill({ role: "textbox", name: "Search the library" }, "zzqqxx")
   await ctx.until(async () => (await ctx.pathname()) === "/library?search=zzqqxx", "the search route")
-  await ctx.until(async () => (await pageText(ctx)).includes("Nothing to show"), "Nothing to show")
+  await ctx.until(async () => (await pageText(ctx)).includes("Nothing found"), "Nothing found")
   ctx.check((await pageText(ctx)).includes("Nothing matches “zzqqxx”."), "the empty reason names the term")
   await ctx.screenshot("06-empty-search")
 

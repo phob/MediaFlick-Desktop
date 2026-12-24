@@ -150,9 +150,9 @@ function regionalReleaseDates(detail: SeerrMediaDetail, locale: string) {
 const RELEASE_LABEL_KEYS = {
   premiere: "discoverDetail.release.premiere",
   "limited-cinema": "discoverDetail.release.limitedCinema",
-  cinema: "discoverDetail.release.cinema",
-  digital: "discoverDetail.release.digital",
-  physical: "discoverDetail.release.physical",
+  cinema: "seerr.activity.inCinemas.label",
+  digital: "calendar.kind.digital",
+  physical: "calendar.kind.physical",
   tv: "discoverDetail.release.tv",
 } satisfies Record<SeerrReleaseDate["type"], TranslationKey>
 
@@ -277,7 +277,7 @@ export default function DiscoverDetail() {
     <div className="p-6 sm:p-10 lg:p-14">
       <PageErrorState
         title={t("discoverDetail.loadErrorTitle")}
-        description={t("discoverDetail.loadErrorDescription")}
+        description={t("discoverDetail.seerrUnavailableForTitle")}
         action={<Button variant="outline" onClick={() => void detail.refetch()}>{t("common.tryAgain")}</Button>}
       />
     </div>
@@ -332,7 +332,7 @@ export default function DiscoverDetail() {
     item.studios.length
       ? {
           key: "studios",
-          label: t("discoverDetail.fact.studios"),
+          label: t("libraryFilters.facet.studio.listLabel"),
           value:
             item.mediaType === "movie" && item.studioRefs?.length ? (
               <CompanyLinks companies={item.studioRefs} filter="studio" />
@@ -344,7 +344,7 @@ export default function DiscoverDetail() {
     item.networks.length
       ? {
           key: "networks",
-          label: t("discoverDetail.fact.networks"),
+          label: t("libraryFilters.facet.network.listLabel"),
           value:
             item.mediaType === "tv" && item.networkRefs?.length ? (
               <CompanyLinks companies={item.networkRefs} filter="network" />

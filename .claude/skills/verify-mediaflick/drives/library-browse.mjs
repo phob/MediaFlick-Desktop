@@ -61,7 +61,7 @@ const sameList = (left, right) => JSON.stringify(left) === JSON.stringify(right)
 const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "library"
 
 const shownTotal = (ctx) => ctx.app.evaluate(`(() => {
-  if (document.body.innerText.includes("Nothing to show")) return 0
+  if (document.body.innerText.includes("Nothing found")) return 0
   const match = document.body.innerText.match(/^([\\d,]+) items?$/m)
   return match ? Number(match[1].replace(/,/g, "")) : null
 })()`)

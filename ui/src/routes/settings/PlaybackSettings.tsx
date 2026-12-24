@@ -44,35 +44,30 @@ const SEGMENTS = [
     id: "settings-introductions",
     titleKey: "settings.playback.segments.intro.title",
     labelKey: "settings.playback.segments.intro.label",
-    descriptionKey: "settings.playback.segments.intro.description",
   },
   {
     key: "skipCredits",
     id: "settings-credits",
     titleKey: "settings.playback.segments.credits.title",
     labelKey: "settings.playback.segments.credits.label",
-    descriptionKey: "settings.playback.segments.credits.description",
   },
   {
     key: "skipRecap",
     id: "settings-recaps",
     titleKey: "settings.playback.segments.recaps.title",
     labelKey: "settings.playback.segments.recaps.label",
-    descriptionKey: "settings.playback.segments.recaps.description",
   },
   {
     key: "skipCommercial",
     id: "settings-commercials",
     titleKey: "settings.playback.segments.commercials.title",
     labelKey: "settings.playback.segments.commercials.label",
-    descriptionKey: "settings.playback.segments.commercials.description",
   },
 ] as const satisfies ReadonlyArray<{
   key: "skipIntro" | "skipCredits" | "skipRecap" | "skipCommercial"
   id: string
   titleKey: TranslationKey
   labelKey: TranslationKey
-  descriptionKey: TranslationKey
 }>
 
 type SubmittedPlayback = {
@@ -140,7 +135,6 @@ export default function PlaybackSettings() {
   if (settingsQuery.error && !settings) {
     return (
       <SettingsError
-        title={t("settings.playback.unavailable")}
         error={settingsQuery.error}
         onRetry={() => void settingsQuery.refetch()}
       />
@@ -188,10 +182,7 @@ export default function PlaybackSettings() {
   return (
     <div className="settings-page">
       <PageTitle title={t("settings.nav.item.playback")} />
-      <Section
-        title={t("settings.playback.qualityVideo.title")}
-        description={t("settings.playback.qualityVideo.description")}
-      >
+      <Section title={t("settings.playback.qualityVideo.title")}>
         <SettingsRow
           controlId="settings-default-quality"
           title={t("settings.playback.defaultQuality.title")}
@@ -209,14 +200,9 @@ export default function PlaybackSettings() {
             }))}
           />
         </SettingsRow>
-        <SettingsRow
-          controlId="settings-start-fullscreen"
-          title={t("settings.player.fullscreen.title")}
-          description={t("settings.player.fullscreen.description")}
-        >
+        <SettingsRow controlId="settings-start-fullscreen" title={t("settings.player.fullscreen.title")}>
           <SelectField
             id="settings-start-fullscreen"
-            aria-describedby="settings-start-fullscreen-help"
             label={t("settings.player.fullscreen.label")}
             value={fullscreenDraft}
             onValueChange={setFullscreenDraft}
@@ -241,13 +227,9 @@ export default function PlaybackSettings() {
           </SettingsRow>
         )}
       </Section>
-      <Section
-        title={t("settings.playback.episodes.title")}
-        description={t("settings.playback.episodes.description")}
-      >
+      <Section title={t("settings.playback.episodes.title")}>
         <AccountSectionContent
           signedIn={signedIn}
-          signInNote={t("settings.playback.episodes.signInNote")}
           error={viewingQuery.error}
           onRetry={() => void viewingQuery.refetch()}
           ready={Boolean(viewingDraft)}
@@ -267,14 +249,9 @@ export default function PlaybackSettings() {
                   ]}
                 />
               </SettingsRow>
-              <SettingsRow
-                controlId="settings-countdown-seconds"
-                title={t("settings.viewing.countdownSeconds.title")}
-                description={t("settings.viewing.countdownSeconds.description")}
-              >
+              <SettingsRow controlId="settings-countdown-seconds" title={t("settings.viewing.countdownSeconds.title")}>
                 <SettingsNumberField
                   id="settings-countdown-seconds"
-                  aria-describedby="settings-countdown-seconds-help"
                   label={t("settings.viewing.countdownSeconds.title")}
                   disabled={viewingDraft.nextEpisode !== "ask"}
                   min={3}
@@ -310,7 +287,7 @@ export default function PlaybackSettings() {
                   value={viewingDraft.playbackEpisodeOrder}
                   onValueChange={(value) => updateViewing("playbackEpisodeOrder", value)}
                   options={[
-                    { value: "sequential", label: t("settings.viewing.playbackEpisodeOrder.sequential") },
+                    { value: "sequential", label: t("detail.nextInOrder") },
                     { value: "unwatched", label: t("settings.viewing.playbackEpisodeOrder.unwatched") },
                   ]}
                 />
@@ -328,7 +305,7 @@ export default function PlaybackSettings() {
                   onValueChange={(value) => updateViewing("seriesNextUpOrder", value)}
                   options={[
                     { value: "unwatched", label: t("settings.viewing.seriesNextUpOrder.unwatched") },
-                    { value: "sequential", label: t("settings.viewing.seriesNextUpOrder.sequential") },
+                    { value: "sequential", label: t("detail.nextInOrder") },
                   ]}
                 />
               </SettingsRow>
@@ -351,10 +328,9 @@ export default function PlaybackSettings() {
       </Section>
       <Section title={t("settings.playback.segments.title")} description={t("settings.playback.segments.description")}>
         {SEGMENTS.map((segment) => (
-          <SettingsRow key={segment.key} controlId={segment.id} title={t(segment.titleKey)} description={t(segment.descriptionKey)}>
+          <SettingsRow key={segment.key} controlId={segment.id} title={t(segment.titleKey)}>
             <SelectField
               id={segment.id}
-              aria-describedby={`${segment.id}-help`}
               label={t(segment.labelKey)}
               value={playbackDraft[segment.key]}
               onValueChange={(value) => updatePlayback(segment.key, value)}

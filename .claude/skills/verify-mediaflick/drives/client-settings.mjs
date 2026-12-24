@@ -29,7 +29,7 @@ export default async function clientSettings(ctx) {
   const backendStatus = await saveBarStatus(ctx)
   ctx.step(`status: ${backendStatus}`)
   if (client.player.playerBackend === "libmpv") {
-    ctx.check(backendStatus === "Restart MediaFlick to switch player backends.", "leaving the Built-in player asks for a restart")
+    ctx.check(backendStatus === "Restart MediaFlick to apply.", "leaving the Built-in player asks for a restart")
   }
   await ctx.snapshot("02-external-mpv")
   await ctx.screenshot("02-external-mpv")
@@ -83,7 +83,7 @@ export default async function clientSettings(ctx) {
   await ctx.press({ role: "link", name: "General" })
   await ctx.until(async () => (await ctx.pathname()) === "/settings/general", "the General shelf")
   await ctx.choose({ name: "Log level" }, "Info")
-  await ctx.until(async () => (await saveBarStatus(ctx)) === "Log-level changes apply after restarting MediaFlick.", "the log-level restart notice")
+  await ctx.until(async () => (await saveBarStatus(ctx)) === "Restart MediaFlick to apply.", "the log-level restart notice")
   await ctx.press({ role: "button", name: "Save" })
   await ctx.until(() => ctx.app.evaluate(`[...document.querySelectorAll("[data-sonner-toast]")].some((t) => t.textContent.trim().startsWith("Settings saved"))`), "the Settings saved toast")
   await ctx.until(() => ctx.readConfig("settings.json")?.log_level === "info", "settings.json to record log_level: info")

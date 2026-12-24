@@ -210,7 +210,7 @@ function UserMenu({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) 
     cleanTitle: t("sidebar.signOutGuard.cleanTitle"),
     savingDescription: t("sidebar.signOutGuard.savingDescription"),
     discardLabel: t("sidebar.signOutGuard.discardLabel"),
-    proceedLabel: t("sidebar.signOutGuard.proceedLabel"),
+    proceedLabel: t("sidebar.user.signOut"),
   }
 
   return (
@@ -366,7 +366,7 @@ export function AppSidebar({ onUserMenuOpenChange, ...props }: AppSidebarProps =
         </SidebarGroup>
 
         <SidebarGroup>
-          <SidebarGroupLabel>{t("sidebar.group.library")}</SidebarGroupLabel>
+          <SidebarGroupLabel>{t("browse.library")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {NAV.map((item) => {

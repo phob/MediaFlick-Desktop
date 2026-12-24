@@ -42,7 +42,7 @@ export function BootstrapRetry({ retry, attempting }: { retry: SyncRetry; attemp
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button className="h-11 sm:flex-1" disabled={trying} onClick={() => request.mutate()}>
           <RefreshCw className={trying ? "animate-spin" : undefined} />
-          {t("bootstrapRetry.retryNow")}
+          {t("common.tryAgain")}
         </Button>
         <Button
           variant="outline"

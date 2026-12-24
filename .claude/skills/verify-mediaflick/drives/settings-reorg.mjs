@@ -1,5 +1,6 @@
 const DEMO = "https://demo.jellyfin.org/stable"
 const NAV = { role: "navigation", name: "Settings navigation" }
+const SIGN_IN_NOTE = "Sign in to change these settings."
 
 async function openByUrl(ctx, path) {
   await ctx.app.evaluate(`history.pushState(null, "", ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent("popstate"))`)
@@ -70,7 +71,7 @@ export default async function settingsReorg(ctx) {
 
     const playbackSignedOutText = await ctx.app.evaluate(`document.querySelector("main")?.textContent ?? ""`)
     record(
-      playbackSignedOutText.includes("Sign in to your Jellyfin server to configure resume rewind, episode progression, and spoiler protection."),
+      playbackSignedOutText.includes(SIGN_IN_NOTE),
       "Signed-out Playback shows inline sign-in guidance while keeping device controls enabled",
     )
 
@@ -79,8 +80,7 @@ export default async function settingsReorg(ctx) {
     await ctx.find({ role: "switch", name: "Audio passthrough" }, { timeout: 15000 })
     const audioSignedOutText = await ctx.app.evaluate(`document.querySelector("main")?.textContent ?? ""`)
     record(
-      audioSignedOutText.includes("Sign in to your Jellyfin server to configure preferred audio languages.")
-        && audioSignedOutText.includes("Sign in to your Jellyfin server to configure preferred subtitle languages and automatic subtitles."),
+      audioSignedOutText.split(SIGN_IN_NOTE).length === 3,
       "Signed-out Audio & Subtitles shows inline sign-in guidance while keeping Audio passthrough enabled",
     )
 
@@ -89,7 +89,7 @@ export default async function settingsReorg(ctx) {
     await ctx.find({ role: "combobox", name: "Close behavior" }, { timeout: 15000 })
     const generalSignedOutText = await ctx.app.evaluate(`document.querySelector("main")?.textContent ?? ""`)
     record(
-      generalSignedOutText.includes("Sign in to your Jellyfin server to configure startup destination and library browsing defaults."),
+      generalSignedOutText.includes(SIGN_IN_NOTE),
       "Signed-out General shows inline sign-in guidance while keeping device controls enabled",
     )
 
@@ -100,9 +100,8 @@ export default async function settingsReorg(ctx) {
     const appearanceSignedOutText = await ctx.app.evaluate(`document.querySelector("main")?.textContent ?? ""`)
     record(!hasSignInLock, "Appearance does not lock out signed-out users with Sign in required")
     record(
-      appearanceSignedOutText.includes("Control how scrollbars appear on this device.")
-        && !appearanceSignedOutText.includes("Lower artwork intensity"),
-      "Signed-out Appearance shows scrollbar-specific section description",
+      appearanceSignedOutText.includes(SIGN_IN_NOTE) && !appearanceSignedOutText.includes("Reduce motion"),
+      "Signed-out Appearance shows inline sign-in guidance and none of the account's artwork controls",
     )
     await ctx.press({ role: "switch", name: "Show scrollbars" })
     await ctx.press({ role: "button", name: "Save" })

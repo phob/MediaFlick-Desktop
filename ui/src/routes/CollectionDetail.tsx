@@ -73,7 +73,7 @@ function CollectionShell({
             <DetailBackLink to={backHref} label={backTo} />
             <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight">{name}</h1>
             {countLine && <p className="data-value mt-1 text-muted-foreground">{countLine}</p>}
-            {status && <div className="mt-2 flex items-center gap-2 text-sm text-amber-300" role="status"><span>{status}</span>{onRetry && <Button size="sm" variant="outline" onClick={onRetry}>{t("collections.detail.retry")}</Button>}</div>}
+            {status && <div className="mt-2 flex items-center gap-2 text-sm text-amber-300" role="status"><span>{status}</span>{onRetry && <Button size="sm" variant="outline" onClick={onRetry}>{t("common.tryAgain")}</Button>}</div>}
           </div>
         </div>
         {overview && (
@@ -262,7 +262,7 @@ function SnapshotSections({
       </section>
       {missing.length > 0 && (
         <section className="flex flex-col gap-4 px-6 sm:px-10 lg:px-14">
-          <h2 className="section-title">{t("collections.detail.missingHeading")}</h2>
+          <h2 className="section-title">{t("home.release.missing")}</h2>
           <CollectionTitleGrid
             items={visibleMissing}
             itemKey={(title) => `${title.mediaType}:${title.tmdbId}`}
@@ -330,7 +330,7 @@ export function MyCollectionDetail() {
   } : undefined
   return (
     <CollectionShell
-      backTo={t("collections.my.title")}
+      backTo={t("sidebar.nav.myCollections")}
       backHref="/collections/mine"
       name={profile?.title ?? "…"}
       countLine={data?.status === "updating"
@@ -364,7 +364,7 @@ export function FranchiseCollectionDetail() {
   const data = query.data
   return (
     <CollectionShell
-      backTo={t("collections.franchises.title")}
+      backTo={t("sidebar.nav.movieFranchises")}
       backHref="/collections/franchises"
       name={data?.name ?? "…"}
       countLine={data?.ownershipAvailable === false
@@ -391,7 +391,7 @@ export function JellyfinCollectionDetail() {
   const data = query.data
   return (
     <CollectionShell
-      backTo={t("collections.jellyfin.title")}
+      backTo={t("sidebar.nav.jellyfinCollections")}
       backHref="/collections/jellyfin"
       name={data?.name ?? "…"}
       countLine={data ? tPlural("common.itemCount", data.items.length) : null}

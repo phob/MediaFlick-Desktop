@@ -342,7 +342,7 @@ export default function Calendar() {
   return (
     <div ref={calendarRoot} className="flex min-h-full min-w-0 flex-col">
       <PageHeader
-        eyebrow={t("home.release.heading")}
+        eyebrow={t("sidebar.nav.releases")}
         title={month.toLocaleDateString(locale, { month: "long", year: "numeric" })}
         contentClassName={view === "agenda" ? "max-w-6xl" : undefined}
         actions={

@@ -223,11 +223,11 @@ export function formatEta(seconds: number | null | undefined, i18n: Translator =
   if (seconds == null || seconds < 0) return null
   if (seconds < 60) return i18n.t("living.etaLessThanMinute")
   const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return i18n.t("living.etaMinutes", { minutes })
+  if (minutes < 60) return i18n.t("format.runtimeMinutes", { minutes })
   const hours = Math.floor(minutes / 60)
   if (hours < 24) {
     return minutes % 60
-      ? i18n.t("living.etaHoursMinutes", { hours, minutes: minutes % 60 })
+      ? i18n.t("format.runtimeHoursMinutes", { hours, minutes: minutes % 60 })
       : i18n.t("living.etaHours", { hours })
   }
   const days = Math.floor(hours / 24)
@@ -246,11 +246,11 @@ export function arrivalSummary(arrival: LivingArrival, i18n: Translator = defaul
         : i18n.t("living.statusDownloading", { percent })
     }
     case "importing":
-      return i18n.t("living.statusImporting")
+      return i18n.t("living.ghost.state.importing")
     case "stalled":
-      return arrival.statusHint ?? i18n.t("living.statusStalled")
+      return arrival.statusHint ?? i18n.t("living.ghost.state.stalled")
     case "queued":
-      return i18n.t("living.statusQueued")
+      return i18n.t("living.ghost.state.queued")
     case "warning":
       return arrival.statusHint ?? i18n.t("living.statusWarning")
     default:

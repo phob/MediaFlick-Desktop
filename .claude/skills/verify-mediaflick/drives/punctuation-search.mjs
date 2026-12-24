@@ -8,7 +8,7 @@ export default async function punctuationSearch(ctx) {
     const outcome = await ctx.until(async () => {
       const text = await ctx.app.evaluate("document.querySelector('main')?.innerText ?? ''")
       if (text.includes("Could not load these items")) return "error"
-      if (text.includes("Nothing to show")) return "empty"
+      if (text.includes("Nothing found")) return "empty"
       if ((await ctx.count({ css: 'main a[aria-label^="Open details for"]' })) > 0) return "results"
       return null
     }, `the library page to settle for ${term}`, 15000)

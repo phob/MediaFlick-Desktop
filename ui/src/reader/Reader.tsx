@@ -208,7 +208,7 @@ function ReaderMessage({ title, detail, onLeave }: { title: string; detail: stri
       {detail && <p className="max-w-xl text-sm text-muted-foreground">{detail}</p>}
       {onLeave && (
         <Button autoFocus variant="outline" onClick={onLeave}>
-          {t("reader.back")}
+          {t("navigation.back")}
         </Button>
       )}
     </div>

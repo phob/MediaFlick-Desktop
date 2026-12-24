@@ -194,7 +194,7 @@ export default function HomeSettings() {
       void cache.invalidateQueries({ queryKey: queryKeys.home })
       void cache.invalidateQueries({ queryKey: queryKeys.homeResume })
       cache.removeQueries({ queryKey: queryKeys.billboard })
-      toast.success(t("settings.home.saved"))
+      toast.success(t("settings.common.saved"))
     },
     onError: (error: Error, { account: submittedAccount }) => {
       if (
@@ -209,10 +209,10 @@ export default function HomeSettings() {
     },
   })
   if (status.isPending) return <SettingsLoading />
-  if (!status.data?.authenticated) return <SignInRequired name={t("settings.nav.item.home")} />
+  if (!status.data?.authenticated) return <SignInRequired name={t("sidebar.nav.home")} />
   if (query.error && !query.data) {
     return (
-      <SettingsError title={t("settings.home.unavailable")} error={query.error} onRetry={() => void query.refetch()} />
+      <SettingsError error={query.error} onRetry={() => void query.refetch()} />
     )
   }
   if (!query.data || !draft) return <SettingsLoading />
@@ -266,16 +266,11 @@ export default function HomeSettings() {
 
   return (
     <div className="settings-page">
-      <PageTitle title={t("settings.nav.item.home")} />
-      <Section title={t("settings.home.billboard.title")} description={t("settings.home.billboard.description")}>
-        <SettingsRow
-          controlId="settings-show-billboard"
-          title={t("settings.home.billboard.rowTitle")}
-          description={t("settings.home.billboard.rowDescription")}
-        >
+      <PageTitle title={t("sidebar.nav.home")} />
+      <Section title={t("settings.home.billboard.title")}>
+        <SettingsRow controlId="settings-show-billboard" title={t("settings.home.billboard.rowTitle")}>
           <Checkbox
             id="settings-show-billboard"
-            aria-describedby="settings-show-billboard-help"
             checked={draft.billboard}
             onCheckedChange={(checked) => setDraft({ ...draft, billboard: checked === true })}
             aria-label={t("settings.home.billboard.rowTitle")}

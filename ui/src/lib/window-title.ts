@@ -13,16 +13,16 @@ export function windowTitle(
   i18n: Translator = defaultTranslator,
 ): string {
   if (pathname === "/") {
-    const section = context.authenticated ? i18n.t("windowTitle.home") : i18n.t("windowTitle.signIn")
+    const section = context.authenticated ? i18n.t("sidebar.nav.home") : i18n.t("signIn.submit")
     return i18n.t("windowTitle.pattern", { section, appName: APP_NAME })
   }
   const section =
-    pathname.startsWith("/settings") ? i18n.t("windowTitle.settings")
+    pathname.startsWith("/settings") ? i18n.t("sidebar.nav.settings")
     : pathname.startsWith("/item/") ? null
-    : pathname.startsWith("/library") ? i18n.t("windowTitle.library")
-    : pathname.startsWith("/calendar") ? i18n.t("windowTitle.releases")
+    : pathname.startsWith("/library") ? i18n.t("browse.library")
+    : pathname.startsWith("/calendar") ? i18n.t("sidebar.nav.releases")
     : pathname.startsWith("/discover") ? i18n.t("windowTitle.discover")
-    : pathname.startsWith("/requests") ? i18n.t("windowTitle.requests")
+    : pathname.startsWith("/requests") ? i18n.t("sidebar.nav.requests")
     : null
   if (section) return i18n.t("windowTitle.pattern", { section, appName: APP_NAME })
   return context.itemTitle

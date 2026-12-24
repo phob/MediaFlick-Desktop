@@ -9,12 +9,12 @@ import { useUnwatchedSpoilerProtection } from "@/lib/viewing"
 
 const STATE_LABEL_KEYS: Record<LivingEpisodeState, TranslationKey> = {
   available: "living.ghost.state.available",
-  downloading: "living.ghost.state.downloading",
+  downloading: "seerr.activity.downloading.label",
   importing: "living.ghost.state.importing",
   stalled: "living.ghost.state.stalled",
   queued: "living.ghost.state.queued",
   upcoming: "living.ghost.state.upcoming",
-  missing: "living.ghost.state.missing",
+  missing: "home.release.missing",
   unmonitored: "living.ghost.state.unmonitored",
 }
 
@@ -82,7 +82,7 @@ export function UpgradeBadge({ arrival }: { arrival: LivingArrival }) {
   return (
     <span
       role="group"
-      aria-label={i18n.t("living.ghost.upgradeAria", { summary })}
+      aria-label={i18n.t("living.detail.upgradePrefix", { summary })}
       className={cn(
         "pointer-events-none absolute top-2 left-2 z-[3] inline-flex items-center gap-1 rounded-md border bg-scrim/75 px-1.5 py-0.5 text-[0.65rem] font-medium text-foreground",
         arrivalNeedsAttention(arrival) ? "border-warning/50" : "border-primary/50",

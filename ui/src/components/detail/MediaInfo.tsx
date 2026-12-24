@@ -133,7 +133,7 @@ function SourceCard({ source, selected }: { source: MediaSource; selected: boole
         />
         <StreamGroup
           icon={<Captions className="size-3.5" aria-hidden />}
-          title={t("detail.media.subtitles")}
+          title={t("player.subtitles")}
           streams={source.subtitles}
           kind="subtitle"
         />
@@ -252,7 +252,7 @@ function PlaybackTrackControls({
 
       {source.subtitles.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1.5">
-          <Label htmlFor="subtitle-track-select">{t("detail.media.subtitles")}</Label>
+          <Label htmlFor="subtitle-track-select">{t("player.subtitles")}</Label>
           <Select
             value={
               preference?.subtitleStreamIndex == null

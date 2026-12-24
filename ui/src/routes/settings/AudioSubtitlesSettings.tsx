@@ -133,7 +133,6 @@ export default function AudioSubtitlesSettings() {
   if (settingsQuery.error && !settings) {
     return (
       <SettingsError
-        title={t("settings.audioSubtitles.unavailable")}
         error={settingsQuery.error}
         onRetry={() => void settingsQuery.refetch()}
       />
@@ -201,13 +200,9 @@ export default function AudioSubtitlesSettings() {
   return (
     <div className="settings-page">
       <PageTitle title={t("settings.nav.item.audioSubtitles")} />
-      <Section
-        title={t("settings.audioSubtitles.audio.title")}
-        description={t("settings.audioSubtitles.audio.description")}
-      >
+      <Section title={t("detail.media.audio")}>
         <AccountSectionContent
           signedIn={signedIn}
-          signInNote={t("settings.audioSubtitles.audio.signInNote")}
           error={viewingQuery.error}
           onRetry={() => void viewingQuery.refetch()}
           ready={Boolean(viewingDraft)}
@@ -237,14 +232,9 @@ export default function AudioSubtitlesSettings() {
                   )}
                 </div>
               </SettingsRow>
-              <SettingsRow
-                controlId="settings-prefer-original-audio"
-                title={t("settings.viewing.preferOriginalAudio.title")}
-                description={t("settings.viewing.preferOriginalAudio.description")}
-              >
+              <SettingsRow controlId="settings-prefer-original-audio" title={t("settings.viewing.preferOriginalAudio.title")}>
                 <Switch
                   id="settings-prefer-original-audio"
-                  aria-describedby="settings-prefer-original-audio-help"
                   aria-label={t("settings.viewing.preferOriginalAudio.title")}
                   checked={viewingDraft.preferOriginalAudio}
                   onCheckedChange={(value) => updateViewing("preferOriginalAudio", value)}
@@ -267,13 +257,9 @@ export default function AudioSubtitlesSettings() {
           />
         </SettingsRow>
       </Section>
-      <Section
-        title={t("settings.audioSubtitles.subtitles.title")}
-        description={t("settings.audioSubtitles.subtitles.description")}
-      >
+      <Section title={t("player.subtitles")}>
         <AccountSectionContent
           signedIn={signedIn}
-          signInNote={t("settings.audioSubtitles.subtitles.signInNote")}
           error={viewingQuery.error}
           onRetry={() => void viewingQuery.refetch()}
           ready={Boolean(viewingDraft)}

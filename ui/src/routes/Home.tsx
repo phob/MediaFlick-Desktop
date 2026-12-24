@@ -238,7 +238,7 @@ function UpcomingRow({
   const todayIndex = entries.findIndex((item) => !item.past)
   return (
     <MediaRail
-      title={t("home.release.heading")}
+      title={t("sidebar.nav.releases")}
       viewAll="/calendar"
       itemCount={entries.length}
       resetKey={`${first.kind}-${first.date}`}

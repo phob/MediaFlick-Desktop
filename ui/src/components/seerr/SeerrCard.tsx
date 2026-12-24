@@ -131,9 +131,9 @@ export const SeerrCard = memo(function SeerrCard({
         </Link>
         {quickRequestable && (
           <Pressable
-            aria-label={t("seerr.card.requestTitle", { title: result.title })}
+            aria-label={t("seerr.request.title", { title: result.title })}
             aria-haspopup="dialog"
-            title={t("seerr.card.requestTitle", { title: result.title })}
+            title={t("seerr.request.title", { title: result.title })}
             onClick={() => setRequesting(true)}
             className={cn(
               "quick-request-action absolute right-2 z-20 grid size-11 place-items-center rounded-media border border-primary/45 bg-background/90 text-primary shadow-lg shadow-scrim/60 backdrop-blur-sm outline-none transition-[opacity,transform,background-color,border-color] duration-150 hover:border-primary hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",

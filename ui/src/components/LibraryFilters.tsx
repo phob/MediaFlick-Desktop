@@ -87,7 +87,7 @@ const FACET_KEYS: Record<FacetKind, {
   },
   tag: {
     search: "libraryFilters.facet.tag.search",
-    listLabel: "libraryFilters.facet.tag.listLabel",
+    listLabel: "detail.facts.tags",
     any: "libraryFilters.facet.tag.any",
     error: "libraryFilters.facet.tag.error",
     loading: "libraryFilters.facet.tag.loading",
@@ -276,7 +276,7 @@ function DesktopFilters({
   const watchedLabel = watchedOptions.find((option) => option.id === (value.watched || ANY))?.label
   const anyLabel = t("libraryFilters.any")
   const persistenceStatus = filterPersistence ? t(DESKTOP_PERSISTENCE_KEY[filterPersistence]) : null
-  const persistenceAction = t("libraryFilters.persistence.settingsAction")
+  const persistenceAction = t("sidebar.nav.settings")
   const pick = (patch: Partial<LibraryFilterState>) => {
     onChange(patch)
     setOpen(false)
@@ -479,7 +479,7 @@ function DesktopFilters({
         {offered("favorite") && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger className="min-h-9">
-              <span>{t("libraryFilters.favorites")}</span>
+              <span>{t("sidebar.nav.favorites")}</span>
               <span className="ml-auto text-xs text-muted-foreground">
                 {value.favorite ? t("libraryFilters.only") : anyLabel}
               </span>
@@ -722,7 +722,7 @@ function TouchFilters({
 
           {offered("favorite") && (
             <TouchGroup
-              label={t("libraryFilters.favorites")}
+              label={t("sidebar.nav.favorites")}
               value={value.favorite ? "favorite" : ANY}
               onValueChange={(favorite) => onChange({ favorite: favorite === "favorite" })}
             >
@@ -794,7 +794,7 @@ function ActiveFilters({
     value.seriesStatus
       ? { key: "seriesStatus", label: seriesStatusLabel(value.seriesStatus, i18n), patch: { seriesStatus: "" } }
       : null,
-    value.favorite ? { key: "favorite", label: t("libraryFilters.chip.favorites"), patch: { favorite: false } } : null,
+    value.favorite ? { key: "favorite", label: t("sidebar.nav.favorites"), patch: { favorite: false } } : null,
   ]
   const chips = candidates.filter((chip) => chip !== null)
 

@@ -19,7 +19,7 @@ export function DetailFacts({ item, about }: { item: ItemDetail | GenericItemDet
     studios.length
       ? {
           key: "studio",
-          label: t("detail.facts.studio"),
+          label: t("libraryFilters.facet.studio.label"),
           value: title
             ? studios.map((studio, index) => (
                 <span key={studio}>

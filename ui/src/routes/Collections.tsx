@@ -163,8 +163,8 @@ export function FranchiseCollections() {
   const rows = query.data?.franchises
   return (
     <CollectionPage
-      eyebrow={t("collections.eyebrow")}
-      title={t("collections.franchises.title")}
+      eyebrow={t("settings.nav.item.collections")}
+      title={t("sidebar.nav.movieFranchises")}
     >
       {query.error && !rows ? (
         <PageErrorState title={t("collections.franchises.errorTitle")} description={query.error.message} />
@@ -268,8 +268,8 @@ export function MyCollections() {
   const profiles = query.data?.profiles
   return (
     <CollectionPage
-      eyebrow={t("collections.eyebrow")}
-      title={t("collections.my.title")}
+      eyebrow={t("settings.nav.item.collections")}
+      title={t("sidebar.nav.myCollections")}
     >
       {query.error && !profiles ? (
         <PageErrorState title={t("collections.my.errorTitle")} description={query.error.message} />
@@ -316,8 +316,8 @@ export function JellyfinCollections() {
   const rows = query.data?.collections
   return (
     <CollectionPage
-      eyebrow={t("collections.eyebrow")}
-      title={t("collections.jellyfin.title")}
+      eyebrow={t("settings.nav.item.collections")}
+      title={t("sidebar.nav.jellyfinCollections")}
     >
       {query.error && !rows ? (
         <PageErrorState title={t("collections.jellyfin.errorTitle")} description={query.error.message} />

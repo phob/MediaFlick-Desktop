@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite"
 const DEMO = "https://demo.jellyfin.org/stable"
 const STORAGE_TITLE = "MediaFlick couldn't save your library"
 const REASON = { role: "heading", name: STORAGE_TITLE }
-const RETRY = { role: "button", name: "Retry now" }
+const RETRY = { role: "button", name: "Try again" }
 const SWALLOWED = "could not sync the library list"
 const USER_FILES = ["settings.json", "accounts.json"]
 
@@ -114,7 +114,7 @@ export default async function storageFailure(ctx) {
     lock.release()
   }
 
-  await ctx.until(async () => (await ctx.state(RETRY)).disabled !== true, "Retry now to be available")
+  await ctx.until(async () => (await ctx.state(RETRY)).disabled !== true, "Try again to be available")
   await ctx.press(RETRY)
   await ctx.find({ role: "link", name: "Settings" }, { timeout: 60000 })
   await ctx.until(async () => (await ctx.pathname()) === "/", "Home")

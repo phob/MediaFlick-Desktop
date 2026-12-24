@@ -65,10 +65,8 @@ export default function SignIn() {
   const quickConnectAvailable = Boolean(serverAddress && info.data?.quickConnect)
   const tooOld = info.data?.tooOld
   let quickConnectHelp = t("signIn.quickConnect.enterServerFirst")
-  if (serverAddress) {
-    if (!probeTarget && !addressComplete) {
-      quickConnectHelp = t("signIn.quickConnect.finishAddress")
-    } else if (!probeTarget || info.isPending) {
+  if (serverAddress && (probeTarget || addressComplete)) {
+    if (!probeTarget || info.isPending) {
       quickConnectHelp = t("signIn.quickConnect.checking")
     } else if (info.error) {
       quickConnectHelp = t("signIn.quickConnect.checkFailed")

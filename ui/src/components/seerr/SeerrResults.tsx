@@ -69,8 +69,8 @@ export function SeerrResults({
     return (
       <PageEmptyState
         icon={<SearchX className="size-6" />}
-        title={t("seerr.results.emptyTitle")}
-        description={empty ?? t("seerr.results.defaultEmpty")}
+        title={t("common.nothingFound")}
+        description={empty}
       />
     )
   }

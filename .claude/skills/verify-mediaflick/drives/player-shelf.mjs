@@ -49,7 +49,7 @@ export default async function playerShelf(ctx) {
     await ctx.fill({ role: "spinbutton", name: "Seek backward seconds" }, "15")
     await ctx.press({ role: "button", name: "Save" })
     results.playerToast = await ctx.until(() => toasts(ctx), "the save toast")
-    ctx.check(results.playerToast.includes("Player settings saved"), "the Player shelf's own toast")
+    ctx.check(results.playerToast.includes("Settings saved"), "the Player shelf's save toast")
     await ctx.until(async () => (await ctx.state({ role: "button", name: "Save" })).disabled === true, "Player save bar settles")
     await ctx.screenshot("02-player-saved")
 

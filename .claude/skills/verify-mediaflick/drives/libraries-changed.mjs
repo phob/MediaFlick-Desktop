@@ -65,7 +65,7 @@ const queryCache = (ctx) => ctx.app.evaluate(`(() => {
   return null
 })()`)
 
-const gridState = (ctx) => ctx.app.evaluate(`document.body.innerText.includes("Nothing to show") ? "empty" : document.querySelector(${JSON.stringify(CARD)}) ? "titles" : "placeholder"`)
+const gridState = (ctx) => ctx.app.evaluate(`document.body.innerText.includes("Nothing found") ? "empty" : document.querySelector(${JSON.stringify(CARD)}) ? "titles" : "placeholder"`)
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -182,7 +182,7 @@ export default async function librariesChanged(ctx) {
   expect(firstTitles >= 0, `${fill.target?.name}: the grid opened during the first download shows titles once they arrive (${fill.grid.at(-1)?.state})`)
   expect(
     beforeTitles.every((sample) => sample.state === "placeholder"),
-    `${fill.target?.name}: opened during the first download with ${fill.openedTotal} titles, the grid showed its placeholder in ${beforeTitles.length} samples and never "Nothing to show" before its titles arrived (${[...new Set(beforeTitles.map((sample) => sample.state))].join(", ") || "titles at once"})`,
+    `${fill.target?.name}: opened during the first download with ${fill.openedTotal} titles, the grid showed its placeholder in ${beforeTitles.length} samples and never "Nothing found" before its titles arrived (${[...new Set(beforeTitles.map((sample) => sample.state))].join(", ") || "titles at once"})`,
   )
   ctx.step(`first fill: ${fill.exercised ? "the grid was opened while the library held no titles" : "the library already held titles when its grid opened, so the grid check proves nothing on this run"}`)
   expect(!shown.names.includes("Playlists"), `the sidebar starts without Playlists (${shown.names.join(", ")})`)

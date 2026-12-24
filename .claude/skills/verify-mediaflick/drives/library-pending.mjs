@@ -12,7 +12,7 @@ const movieWalk = (url) =>
   && url.searchParams.get("IncludeItemTypes") === "Movie"
   && url.searchParams.get("SortBy") === "DateCreated,SortName"
 
-const gridState = (ctx) => ctx.app.evaluate(`document.body.innerText.includes("Nothing to show") ? "empty" : document.querySelector(${JSON.stringify(CARD)}) ? "titles" : document.querySelector('[data-slot="skeleton"]') ? "placeholder" : "blank"`)
+const gridState = (ctx) => ctx.app.evaluate(`document.body.innerText.includes("Nothing found") ? "empty" : document.querySelector(${JSON.stringify(CARD)}) ? "titles" : document.querySelector('[data-slot="skeleton"]') ? "placeholder" : "blank"`)
 
 async function openByUrl(ctx, path) {
   await ctx.app.evaluate(`history.pushState(null, "", ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent("popstate"))`)
@@ -99,7 +99,7 @@ export default async function libraryPending(ctx) {
     await ctx.until(async () => (await ctx.pathname()).startsWith(`/library/${pending.id}?genre=`) && (await ctx.app.evaluate("document.readyState")) === "complete", "the filtered library to reload", 30000)
     await ctx.find({ role: "heading", name: pending.name }, { timeout: 30000 })
     report.rewalkStates = await sample(ctx)
-    expect(report.rewalkStates.every((state) => state === "empty"), `while the re-walk of ${pending.name} fails its empty filtered grid says Nothing to show in all ${SAMPLES} samples (${[...new Set(report.rewalkStates)].join(", ")})`)
+    expect(report.rewalkStates.every((state) => state === "empty"), `while the re-walk of ${pending.name} fails its empty filtered grid says Nothing found in all ${SAMPLES} samples (${[...new Set(report.rewalkStates)].join(", ")})`)
     await ctx.screenshot("03-rewalk-failing-empty")
   } finally {
     ctx.writeEvidence("library-pending.json", report)

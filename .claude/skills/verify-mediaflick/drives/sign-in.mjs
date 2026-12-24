@@ -20,7 +20,7 @@ export default async function signIn(ctx) {
   await ctx.screenshot("01-signed-out")
 
   const typed = `${DEMO}/`
-  const finishHelp = "Finish the server address to check Quick Connect availability."
+  const finishHelp = "Enter the server address first."
   await ctx.fill(SERVER, "https://demo")
   await ctx.until(async () => (await quickConnectHelp(ctx)) === finishHelp, "the incomplete-address help")
   ctx.check((await ctx.state(USE_QUICK_CONNECT)).disabled === true, "Use Quick Connect stays disabled for https://demo")

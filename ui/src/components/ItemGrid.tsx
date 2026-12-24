@@ -88,7 +88,6 @@ export function ItemGrid({
 
   const t = useT()
   const queryClient = useQueryClient()
-  const emptyMessage = empty ?? t("itemGrid.defaultEmpty")
 
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   const scrollMargin = useScrollMargin(content, scroller)
@@ -187,8 +186,8 @@ export function ItemGrid({
       ) : total === 0 ? (
         <PageEmptyState
           icon={<LibraryBig className="size-6" />}
-          title={t("itemGrid.emptyTitle")}
-          description={emptyMessage}
+          title={t("common.nothingFound")}
+          description={empty}
           action={emptyAction}
         />
       ) : (

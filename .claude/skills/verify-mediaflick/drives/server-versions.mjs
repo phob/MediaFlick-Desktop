@@ -10,7 +10,6 @@ const QUICK_CONNECT = { role: "button", name: "Use Quick Connect" }
 const CARD = (name) => ({ role: "link", name: `Open details for ${name}` })
 const SIDEBAR = { css: '[data-sidebar="sidebar"]' }
 const SETTINGS = { role: "link", name: "Settings" }
-const WHATS_NEW = { role: "dialog", name: "What's new since MediaFlick 0.1.6" }
 const numbers = (version) => version.split(".").map(Number)
 const older = (left, right) => {
   for (let index = 0; index < 3; index++) if (left[index] !== right[index]) return left[index] < right[index]
@@ -123,11 +122,7 @@ async function signIn(ctx, server) {
   await ctx.fill({ role: "textbox", name: "Password" }, server.password)
   if (!server.password) await ctx.key("Backspace", { keyCode: 8 })
   await ctx.press(SIGN_IN)
-  const shown = await ctx.until(async () => ((await ctx.exists(WHATS_NEW)) ? "dialog" : (await ctx.exists(SETTINGS)) ? "home" : null), "Home or What's new", 60000)
-  if (shown === "dialog") {
-    await ctx.press({ role: "button", name: "Got it", within: WHATS_NEW })
-    await ctx.find(SETTINGS, { timeout: 30000 })
-  }
+  await ctx.find(SETTINGS, { timeout: 60000 })
 }
 
 async function supported(ctx, server, report) {

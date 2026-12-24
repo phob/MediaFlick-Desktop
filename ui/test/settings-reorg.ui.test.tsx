@@ -187,9 +187,8 @@ describe("Pre-sign-in accessibility across reorganized Settings", () => {
     const base = clientSettingsFixture()
     renderSettings("/settings/appearance", { authenticated: false, settings: base })
     expect(screen.queryByText("Sign in required")).toBeNull()
-    expect(screen.getByText(/customize theme, scale, cards, and artwork settings/i)).toBeTruthy()
-    expect(screen.getByText(/Control how scrollbars appear on this device/i)).toBeTruthy()
-    expect(screen.queryByText(/Lower artwork intensity/i)).toBeNull()
+    expect(screen.getByText("Sign in to change these settings.")).toBeTruthy()
+    expect(screen.queryByRole("switch", { name: "Reduce motion" })).toBeNull()
     const appSave = vi.spyOn(api.settingsPatch, "application").mockImplementation(async (patch) => ({
       ...base,
       client: { ...base.client, application: { ...base.client.application, ...patch } },
@@ -215,19 +214,34 @@ describe("Pre-sign-in accessibility across reorganized Settings", () => {
     expect(screen.getByText("Sign in required")).toBeTruthy()
   })
 
-  test("Audio & Subtitles shows comma-separated language-code guidance and Player & Controls preserves executable-path privacy note", async () => {
+  test.each([
+    "/settings/playback",
+    "/settings/audio-subtitles",
+    "/settings/player",
+    "/settings/appearance",
+    "/settings/general",
+  ])("every description a control on %s names is on the page", async (route) => {
+    renderSettings(route)
+    await waitFor(() => expect(document.querySelectorAll("[aria-describedby]").length).toBeGreaterThan(0))
+    const missing = [...document.querySelectorAll("[aria-describedby]")].flatMap((control) =>
+      control.getAttribute("aria-describedby")?.split(/\s+/).filter((id) => !document.getElementById(id)) ?? [])
+    expect(missing).toEqual([])
+  })
+
+  test("Audio & Subtitles shows comma-separated language-code guidance and Player & Controls describes the executable field", async () => {
     const { unmount } = renderSettings("/settings/audio-subtitles")
     const audioInput = screen.getByRole("textbox", { name: "Audio languages" })
     const subtitleInput = screen.getByRole("textbox", { name: "Subtitle languages" })
     expect(audioInput.getAttribute("aria-describedby")).toContain("settings-audio-languages-help")
     expect(subtitleInput.getAttribute("aria-describedby")).toContain("settings-subtitle-languages-help")
-    expect(screen.getAllByText(/separated by commas \(for example en, de, ja\)/i)).toHaveLength(2)
+    expect(screen.getAllByText(/such as en, de, ja/)).toHaveLength(2)
     unmount()
 
     renderSettings("/settings/player")
     fireEvent.click(screen.getByRole("combobox", { name: "Player backend" }))
     fireEvent.click(await screen.findByRole("option", { name: "External mpv" }))
-    expect(screen.getByText(/never sent to your Jellyfin server/i)).toBeTruthy()
+    expect(screen.getByRole("textbox", { name: "mpv executable" }).getAttribute("aria-describedby")).toBe("mpv-path-help")
+    expect(screen.getByText("Choose mpv.exe or use the installer.").id).toBe("mpv-path-help")
   })
 })
 

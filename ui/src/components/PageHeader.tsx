@@ -40,7 +40,7 @@ export function PageEmptyState({
 }: {
   icon: ReactNode
   title: string
-  description: string
+  description?: string
   action?: ReactNode
 }) {
   return (
@@ -50,7 +50,7 @@ export function PageEmptyState({
       </div>
       <div className="max-w-md space-y-1.5">
         <h2 className="text-lg font-semibold">{title}</h2>
-        <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
+        {description && <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>}
       </div>
       {action}
     </div>

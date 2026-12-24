@@ -245,37 +245,37 @@ const SCENARIOS = [
     },
   },
   {
-    id: "whats-new-member-companion",
-    title: "What's new on a 0.1.6 profile, your own server with the Companion, non-administrator: shown once, no install offer, not again after a restart",
+    id: "companion-install-member",
+    title: "A 0.1.6 profile, your own server with the Companion, non-administrator: no dialog after sign-in or a restart, no install guide",
     async run() {
       const made = await legacyProfile("own-server", ["--url", options.account, "--mpv-path", MPV])
-      const run = await session(this.id, "whats-new", ["--account", options.account, "--signed-out", "--seed", made.config, "--seed-data", made.data], {}, 600)
-      return collect(this.id, run, { checksFile: "whats-new.json", screenshot: "01-whats-new.png" })
+      const run = await session(this.id, "companion-install", ["--account", options.account, "--signed-out", "--seed", made.config, "--seed-data", made.data], {}, 600)
+      return collect(this.id, run, { checksFile: "companion-install.json", screenshot: "01-companion-settings.png" })
     },
   },
   {
-    id: "whats-new-fresh",
-    title: "No What's new for a fresh profile",
+    id: "companion-install-fresh",
+    title: "A fresh profile on your own server with the Companion: no install guide",
     async run() {
-      const run = await session(this.id, "whats-new", ["--account", options.account, "--signed-out"], {}, 600)
-      return collect(this.id, run, { checksFile: "whats-new.json", screenshot: "01-companion-settings.png" })
+      const run = await session(this.id, "companion-install", ["--account", options.account, "--signed-out"], {}, 600)
+      return collect(this.id, run, { checksFile: "companion-install.json", screenshot: "01-companion-settings.png" })
     },
   },
   ...[
-    ["whats-new-admin-no-companion", "12.4", "an administrator on Jellyfin 12 without the Companion gets the install offer"],
-    ["whats-new-admin-companion", "12.4+companion", "an administrator on Jellyfin 12 with the Companion installed gets no install offer"],
-    ["whats-new-admin-10-11", "10.11.11", "an administrator on Jellyfin 10.11 is not offered a Companion that needs 12.0.0"],
+    ["companion-install-admin-missing", "12.4", "an administrator on Jellyfin 12 without the Companion gets the install guide"],
+    ["companion-install-admin-installed", "12.4+companion", "an administrator on Jellyfin 12 with the Companion installed gets no install guide"],
+    ["companion-install-admin-10-11", "10.11.11", "an administrator on Jellyfin 10.11 reads that the Companion needs 12.0.0"],
   ].map(([id, requested, title]) => ({
     id,
-    title: `What's new on a 0.1.6 profile: ${title}`,
+    title: `Companion settings on a 0.1.6 profile: ${title}`,
     async run() {
       const local = server(requested)
       const seed = path.join(out, id, "seed")
       mkdirSync(seed, { recursive: true })
       writeFileSync(path.join(seed, "config.json"), pretty({ jellyfin_url: local.url, mpv_path: MPV }))
-      const env = { MEDIAFLICK_VERIFY_WHATS_NEW_SERVER: local.url, MEDIAFLICK_VERIFY_WHATS_NEW_USER: local.username, MEDIAFLICK_VERIFY_WHATS_NEW_PASSWORD: local.password }
-      const run = await session(id, "whats-new", ["--seed", seed], env, 600)
-      return collect(id, run, { checksFile: "whats-new.json", screenshot: "01b-whats-new-end.png" })
+      const env = { MEDIAFLICK_VERIFY_COMPANION_SERVER: local.url, MEDIAFLICK_VERIFY_COMPANION_USER: local.username, MEDIAFLICK_VERIFY_COMPANION_PASSWORD: local.password }
+      const run = await session(id, "companion-install", ["--seed", seed], env, 600)
+      return collect(id, run, { checksFile: "companion-install.json", screenshot: "01-companion-settings.png" })
     },
   })),
   {
@@ -284,8 +284,8 @@ const SCENARIOS = [
     async run() {
       const dir = path.join(out, this.id)
       const made = await legacyProfile("demo", ["--url", DEMO, "--mpv-path", MPV, "--web-user", "demo"])
-      const used = await session(`${this.id}-0.2.0`, "whats-new", ["--seed", made.config, "--seed-data", made.data, "--keep-profile"], {}, 600)
-      const first = collect(`${this.id}/1-this-build`, used, { checksFile: "whats-new.json", screenshot: "03-after-relaunch.png" })
+      const used = await session(`${this.id}-0.2.0`, "companion-install", ["--seed", made.config, "--seed-data", made.data, "--keep-profile"], {}, 600)
+      const first = collect(`${this.id}/1-this-build`, used, { checksFile: "companion-install.json", screenshot: "02-after-relaunch.png" })
       const kept = JSON.parse(readFileSync(path.join(used.evidence, "pids.json"), "utf8")).profile
       const profile = path.join(dir, "profile")
       for (const kind of ["config", "data"]) cpSync(path.join(kept, kind), path.join(profile, kind), { recursive: true })
@@ -363,7 +363,7 @@ function OUTSTANDING() {
         "Start it, enter your Jellyfin server, sign in to Jellyfin Web, and in its settings choose External mpv with an mpv path (or MPC-HC on a second run).",
         "Close it. Note %APPDATA%\\mediaflick-desktop\\config.json and the install directory (%LOCALAPPDATA%\\Programs\\MediaFlick Desktop by default).",
         "Build or download this build's MediaFlickDesktop-Setup-<version>.exe and run it with the arguments 0.1.6's updater uses (`git show v0.1.6:src/maintenance/updater.rs`, start_installer).",
-        "Expected: the installer upgrades in place, the app restarts on the sign-in screen with the 0.1.6 server filled in, Settings → Player shows External mpv with the same path (Built-in player after MPC-HC), and after sign-in What's new opens once.",
+        "Expected: the installer upgrades in place, the app restarts on the sign-in screen with the 0.1.6 server filled in, Settings → Player shows External mpv with the same path (Built-in player after MPC-HC).",
         "Record a screenshot of the sign-in screen and %APPDATA%\\mediaflick-desktop\\mediaflick-desktop.log.",
       ],
     },
