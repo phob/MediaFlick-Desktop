@@ -1,5 +1,6 @@
 import { Check, Heart, Play, RotateCcw, SkipForward } from "lucide-react"
 import { toast } from "sonner"
+import { EndTime } from "@/components/detail/EndTime"
 import { ExternalLinksMenu } from "@/components/detail/ExternalLinksMenu"
 import { RequestSeasonsButton } from "@/components/seerr/RequestSeasonsButton"
 import { Button } from "@/components/ui/button"
@@ -118,8 +119,12 @@ export function DetailActions({
           <div className="h-[3px] flex-1 overflow-hidden bg-secondary">
             <div className="h-full bg-primary" style={{ width: `${progress * 100}%` }} />
           </div>
-          {remaining && (
-            <span className="data-value whitespace-nowrap text-muted-foreground">{remaining}</span>
+          {remaining && target?.runtimeTicks && (
+            <span className="data-value flex items-center gap-2 whitespace-nowrap text-muted-foreground">
+              {remaining}
+              <span aria-hidden>·</span>
+              <EndTime remainingTicks={target.runtimeTicks - target.positionTicks} />
+            </span>
           )}
         </div>
       )}

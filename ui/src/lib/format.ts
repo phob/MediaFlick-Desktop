@@ -37,6 +37,10 @@ export function formatDate(value: string | null | undefined, locale: string = DE
   return date.toLocaleDateString(locale, { year: "numeric", month: "long", day: "numeric" })
 }
 
+export function formatClockTime(date: Date, locale: string = DEFAULT_LOCALE) {
+  return date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+}
+
 export function formatYearOnly(value: string | null | undefined) {
   if (!value) return null
   const date = new Date(value)

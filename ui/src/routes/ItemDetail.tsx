@@ -9,6 +9,7 @@ import { DetailHero } from "@/components/detail/DetailHero"
 import { MediaInfo } from "@/components/detail/MediaInfo"
 import { LetterboxdReviews } from "@/components/detail/LetterboxdReviews"
 import { DetailPageSkeleton, DetailBackdrop } from "@/components/detail/DetailPrimitives"
+import { EndTime } from "@/components/detail/EndTime"
 import { AudioPage } from "@/components/detail/AudioPage"
 import { BookItemPage } from "@/components/detail/BookItemPage"
 import { GenericItemPage } from "@/components/detail/GenericItemPage"
@@ -61,8 +62,14 @@ function NextUpNote({ episode }: { episode: ItemSummary }) {
   const { t } = useI18n()
   const hidden = useSpoilerProtection(episode)
   return (
-    <p className="text-sm text-muted-foreground">
+    <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
       {t("itemDetail.nextUpNote", { summary: [episodeCode(episode), hidden ? null : episode.name].filter(Boolean).join(" · ") })}
+      {episode.runtimeTicks && episode.positionTicks <= 0 ? (
+        <>
+          <span className="text-primary/45" aria-hidden>/</span>
+          <EndTime remainingTicks={episode.runtimeTicks} />
+        </>
+      ) : null}
     </p>
   )
 }
