@@ -14,7 +14,7 @@ Settings → MediaFlick Companion shows an `Install` row with a `Companion insta
 
 Preconditions: a server without the Companion. The demo server's `demo` is a non-administrator; an administrator needs your own server, read from `MEDIAFLICK_VERIFY_COMPANION_SERVER`, `_USER` and `_PASSWORD`.
 
-- **Install row.** `{ role: "link", name: "Companion install guide" }` on the Companion page (read its `href`), with the wording for the account. *Proven by `companion-install` (`01-companion-settings`) for a non-administrator; the administrator wording needs your own server.*
+- **Install row.** `{ role: "link", name: "Companion install guide" }` on the Companion page (read its `href`), with the wording for the account. *Proven by `companion-install` (`01-companion-settings`).*
 - **After a 0.1.6 update.** `--seed .claude/skills/verify-mediaflick/seeds/upgrade-0-1-6`: signing in opens Home with no dialog, a relaunch starts signed in with none either, and `config.json` is unchanged. *Proven by `companion-install` (`02-after-relaunch`).*
 
 ## Gotchas
