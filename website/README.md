@@ -177,7 +177,24 @@ check does not depend on the network; the hero button is expected to name the
 platform the check runs on. Set `CHROME_NO_SANDBOX=1` to pass `--no-sandbox`,
 which Playwright's Chromium needs under Ubuntu's AppArmor rules. Chrome starts
 with `--password-store=basic`; without it, Chrome on a GNOME desktop can hold
-every request waiting for the keyring. It fails on:
+every request waiting for the keyring.
+
+The check is split into independent parts (`parts` in the script). Each runs in
+its own browser and profile, several at a time depending on the CPU, on the
+ports from `CDP_PORT` (default 9351) up. Keep the list longest first, and don't
+raise the number of workers: more of them starve the animations being timed. On
+Linux, Chrome uses the GPU when `/dev/dri` is accessible; without one, fewer
+parts run at once and the check takes longer. Wait for a result with `until`
+rather than a fixed `sleep`.
+
+The intro parts watch all 25 seconds of it three times, so they only run when
+something they depend on differs from `main` and from the last run where the
+intro passed: `public/intro/`, the hero video, the intro's lines in `index.html`,
+`_headers`, the page's scripts and stylesheets, or the check's own intro code
+(`scripts/website/intro-changes.mjs`). Text and pictures elsewhere don't count.
+`just website-check --all` runs them anyway, for example after a browser update.
+
+It fails on:
 
 - console errors, CSP violations and 404s
 - missing or undecodable images (including every `<picture>` crop), videos

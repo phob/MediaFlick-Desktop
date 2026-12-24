@@ -1,16 +1,20 @@
 import { createServer } from "node:http"
-import { readFile, stat, mkdir, writeFile, rm } from "node:fs/promises"
-import { existsSync } from "node:fs"
-import { spawn } from "node:child_process"
-import { tmpdir } from "node:os"
+import { readFile, stat, mkdir, rm, writeFile } from "node:fs/promises"
+import { availableParallelism } from "node:os"
 import path from "node:path"
-import { connect, sleep } from "./cdp.mjs"
-import { checkIntro, introState } from "./check-intro.mjs"
+import { sleep } from "./cdp.mjs"
+import { browserPath, openSession, softwareRendering } from "./check-browser.mjs"
+import { checkFirstVisit, checkSkip, checkSound, introState } from "./check-intro.mjs"
+import { introFingerprints } from "./intro-changes.mjs"
 
 const root = path.resolve(import.meta.dirname, "../..")
 const siteDir = path.join(root, "website", "public")
-const outDir = path.resolve(process.argv[2] ?? path.join(root, "build", "website-check"))
+const args = process.argv.slice(2)
+const checkAll = args.includes("--all")
+const outDir = path.resolve(args.find((arg) => arg !== "--all") ?? path.join(root, "build", "website-check"))
+const introPassedFile = path.join(outDir, "intro-passed.txt")
 const CDP_PORT = Number(process.env.CDP_PORT ?? 9351)
+const WORKERS = Math.max(1, Math.min(8, Math.floor(availableParallelism() * (softwareRendering ? 0.5 : 0.75))))
 
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
@@ -114,113 +118,33 @@ const address = server.address()
 if (typeof address !== "object" || !address) throw new Error("static server has no address")
 const siteUrl = `http://127.0.0.1:${address.port}/`
 
-const browserPath = [
-  process.env.CHROME_PATH,
-  "C:/Program Files/Google/Chrome/Application/chrome.exe",
-  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-  "/usr/bin/google-chrome",
-  "/usr/bin/chromium",
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-].find((candidate) => candidate && existsSync(candidate))
-if (!browserPath) throw new Error("no Chrome or Edge found; set CHROME_PATH")
-
-const profileDir = path.join(tmpdir(), `mediaflick-site-check-${process.pid}`)
-const browser = spawn(browserPath, [
-  "--headless=new", `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profileDir}`,
-  "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required",
-  "--hide-scrollbars", "--mute-audio", "--password-store=basic",
-  ...(process.env.CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : []),
-  "about:blank",
-], { stdio: "ignore" })
-
-const report = { site: siteUrl, browser: path.basename(browserPath), checkedAt: new Date().toISOString(), release: { source: "fixture", tag: RELEASE_TAG }, viewports: {}, screenshots: [], failures: [] }
-const fail = (scope, message) => report.failures.push(`${scope}: ${message}`)
-const step = (message) => console.log(`  · ${message}`)
+const report = { site: siteUrl, browser: path.basename(browserPath), checkedAt: new Date().toISOString(), release: { source: "fixture", tag: RELEASE_TAG }, viewports: {}, companionPage: {}, intro: {}, skipped: [], screenshots: [], failures: [] }
+const fail = (scope, message) => {
+  const failure = `${scope}: ${message}`
+  if (!report.failures.includes(failure)) report.failures.push(failure)
+}
 
 const viewports = {
   desktop: { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false },
   mobile: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
 }
 
-let page
-try {
-  page = await connect(CDP_PORT, (target) => target.url === "about:blank" || target.url.startsWith(siteUrl))
-  const problems = []
-  page.on("Runtime.consoleAPICalled", (event) => {
-    if (event.type === "error" || event.type === "assert") problems.push(`console.${event.type}: ${event.args.map((arg) => arg.value ?? arg.description).join(" ")}`)
-  })
-  page.on("Runtime.exceptionThrown", (event) => problems.push(`exception: ${event.exceptionDetails.exception?.description ?? event.exceptionDetails.text}`))
-  page.on("Log.entryAdded", ({ entry }) => {
-    if (entry.level === "error") problems.push(`log.${entry.source}: ${entry.text}${entry.url ? ` (${entry.url})` : ""}`)
-  })
-  let releaseRequests = 0
-  page.on("Fetch.requestPaused", (event) => {
-    releaseRequests += 1
-    const found = event.request.url === "https://api.github.com/repos/phob/MediaFlick-Desktop/releases/latest"
-    page.send("Fetch.fulfillRequest", {
-      requestId: event.requestId,
-      responseCode: found ? 200 : 404,
-      responseHeaders: [{ name: "Content-Type", value: "application/json" }, { name: "Access-Control-Allow-Origin", value: "*" }],
-      body: Buffer.from(JSON.stringify(found ? RELEASE : { message: "Not Found" })).toString("base64"),
-    }).catch((error) => problems.push(`release fixture: ${error.message}`))
-  })
-  await page.send("Runtime.enable")
-  await page.send("Log.enable")
-  await page.send("Page.enable")
-  await page.send("Fetch.enable", { patterns: [{ urlPattern: "https://api.github.com/*" }] })
-  await page.send("Page.addScriptToEvaluateOnNewDocument", {
-    source: `window.__cspViolations = []; document.addEventListener("securitypolicyviolation", (event) => window.__cspViolations.push(event.violatedDirective + " " + event.blockedURI))`,
-  })
-  const introSeen = await page.send("Page.addScriptToEvaluateOnNewDocument", {
-    source: `if (location.protocol.startsWith("http")) localStorage.setItem("mf-intro", "seen")`,
-  })
-  await mkdir(outDir, { recursive: true })
+async function checkViewport(part, session, name) {
+  const { page, problems, emulate, navigate } = session
+  const metrics = viewports[name]
+  await emulate(metrics)
+  await navigate(siteUrl)
+  await sleep(1200)
+  const result = await viewportParts[part](session, name, metrics)
+  const csp = await page.evaluate("window.__cspViolations")
+  if (csp.length) fail(name, `CSP violations: ${csp.join("; ")}`)
+  for (const problem of problems) fail(name, problem)
+  Object.assign(report.viewports[name], result)
+}
 
-  const navigate = async (url) => {
-    const loaded = new Promise((resolve) => {
-      const off = page.on("Page.loadEventFired", () => {
-        off()
-        resolve()
-      })
-    })
-    await page.send("Page.navigate", { url })
-    await loaded
-  }
-
-  const capture = async (file, metrics, full = false) => {
-    const options = { format: "png" }
-    if (full) {
-      const height = await page.evaluate("document.documentElement.scrollHeight")
-      options.captureBeyondViewport = true
-      options.clip = { x: 0, y: 0, width: metrics.width, height, scale: Math.min(1, 16000 / (height * metrics.deviceScaleFactor)) }
-    }
-    const { data } = await page.send("Page.captureScreenshot", options)
-    const shot = path.join(outDir, file)
-    await writeFile(shot, Buffer.from(data, "base64"))
-    report.screenshots.push(file)
-    return file
-  }
-
-  const scrollTo = async (selector, block = "start") => {
-    await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: ${JSON.stringify(block)}, behavior: "instant" })`)
-    await sleep(900)
-  }
-
-  const key = async (keyName, code) => {
-    await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: keyName, code: keyName, windowsVirtualKeyCode: code })
-    await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: keyName, code: keyName, windowsVirtualKeyCode: code })
-    await sleep(250)
-  }
-
-  for (const [name, metrics] of Object.entries(viewports)) {
-    problems.length = 0
+const viewportParts = {
+  async overview({ page, capture, scrollTo }, name, metrics) {
     const result = {}
-    step(`${name}: load`)
-    await page.send("Emulation.setDeviceMetricsOverride", metrics)
-    await page.send("Emulation.setTouchEmulationEnabled", { enabled: metrics.mobile })
-    await navigate(siteUrl)
-    await sleep(1200)
-
     result.hero = await page.evaluate(`(async () => {
       await document.fonts.ready
       const video = document.getElementById("intro-video")
@@ -267,12 +191,14 @@ try {
     if (hero.cta.label !== EXPECTED_CTA.label || hero.cta.href !== EXPECTED_CTA.href || hero.cta.version !== RELEASE_TAG) fail(name, `hero download button did not follow the platform and release: ${JSON.stringify(hero.cta)}, expected ${JSON.stringify(EXPECTED_CTA)}`)
     await capture(`${name}-hero.png`, metrics)
 
-    step(`${name}: scroll the page`)
     const height = await page.evaluate("document.documentElement.scrollHeight")
-    for (let y = 0; y < height; y += Math.round(metrics.height * 0.6)) {
-      await page.evaluate(`scrollTo(0, ${y})`)
-      await sleep(160)
-    }
+    await page.evaluate(`(async () => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+      for (let y = 0; y < ${height}; y += ${Math.round(metrics.height * 0.6)}) {
+        scrollTo({ top: y, behavior: "instant" })
+        for (let count = 0; count < 3; count++) await frame()
+      }
+    })()`)
     await sleep(900)
 
     result.page = await page.evaluate(`(() => ({
@@ -326,7 +252,10 @@ try {
     if (result.assets.failed.length) fail(name, `images do not decode: ${result.assets.failed.join(", ")}`)
     for (const video of result.assets.videos) if (!video.ok) fail(name, `video did not load: ${video.src}`)
 
-    step(`${name}: living motion and interactive toys`)
+    await page.evaluate(`scrollTo({ top: 0, behavior: "instant" })`)
+    await sleep(900)
+    result.screenshot = await capture(`${name}-full.png`, metrics, true)
+
     await scrollTo(".seekbar", "center")
     await sleep(400)
     result.motion = await page.evaluate(`(async () => {
@@ -347,9 +276,10 @@ try {
       }
 
       document.querySelector('[data-seek-segment="intro"]')?.click()
-      await wait(120)
       const skipButton = document.querySelector("[data-seek-skip]")
-      const introReady = bar?.dataset.seekSegment === "intro" && Boolean(skipButton?.hasAttribute("data-visible"))
+      const skipOffered = () => bar?.dataset.seekSegment === "intro" && Boolean(skipButton?.hasAttribute("data-visible"))
+      for (let i = 0; i < 20 && !skipOffered(); i++) await wait(50)
+      const introReady = skipOffered()
       skipButton?.click()
       await wait(140)
       const afterSkip = {
@@ -391,14 +321,19 @@ try {
     if (!motion.seekToy.introReady || motion.seekToy.progress < 0.22 || motion.seekToy.count < 1 || !motion.seekToy.toast.includes("2:10")) fail(name, `the playable segment-skip demo did not respond: ${JSON.stringify(motion.seekToy)}`)
     if (motion.topology.service !== "mdblist" || motion.topology.bursts < 2) fail(name, `the Companion topology did not launch packet bursts: ${JSON.stringify(motion.topology)}`)
     if (!(motion.progress.top < 0.02) || Math.abs(motion.progress.middle - 0.5) > 0.05) fail(name, `the reading progress line does not follow the scroll: ${JSON.stringify(motion.progress)}`)
-
-    step(`${name}: navigation tracking`)
+    return result
+  },
+  async tracking({ page, scrollTo, until }, name) {
+    const result = {}
     result.tracking = []
     for (const id of SECTION_ORDER.slice(1)) {
-      await scrollTo(`#${id}`)
-      await page.evaluate("scrollBy(0, 40)")
-      await sleep(550)
-      const state = await page.evaluate(`({
+      await scrollTo(`#${id}`, "start", 0)
+      await page.evaluate(`scrollBy({ top: 40, behavior: "instant" })`)
+      await sleep(300)
+      const linked = NAV_SECTIONS.includes(id)
+      const marked = (state) => state.current.join() === (linked || id === "download" ? `#${id}=location` : "")
+      const underlined = ({ ink }) => !ink || (linked ? ink.opacity === "1" && Math.abs(ink.dx) <= 1 && Math.abs(ink.dw) <= 1 : ink.opacity === "0")
+      const state = await until(`({
         current: [...document.querySelectorAll(".chrome [aria-current]")].map((element) => element.getAttribute("href") + "=" + element.getAttribute("aria-current")),
         ink: (() => {
           const nav = document.querySelector(".chrome-nav")
@@ -409,14 +344,15 @@ try {
           const target = link?.getBoundingClientRect()
           return { opacity: getComputedStyle(ink).opacity, dx: target ? Math.round(rect.left - target.left) : null, dw: target ? Math.round(rect.width - target.width) : null }
         })(),
-      })`)
+      })`, (state) => marked(state) && underlined(state), 1500)
       result.tracking.push({ id, ...state })
-      if (state.current.join() !== (NAV_SECTIONS.includes(id) || id === "download" ? `#${id}=location` : "")) fail(name, `scrolled to #${id}, the header marks ${JSON.stringify(state.current)}`)
-      const linked = NAV_SECTIONS.includes(id)
-      if (state.ink && (linked ? state.ink.opacity !== "1" || Math.abs(state.ink.dx) > 1 || Math.abs(state.ink.dw) > 1 : state.ink.opacity !== "0")) fail(name, `the nav underline did not slide to #${id}: ${JSON.stringify(state.ink)}`)
+      if (!marked(state)) fail(name, `scrolled to #${id}, the header marks ${JSON.stringify(state.current)}`)
+      if (!underlined(state)) fail(name, `the nav underline did not slide to #${id}: ${JSON.stringify(state.ink)}`)
     }
-
-    step(`${name}: hero intro video motion and chapters`)
+    return result
+  },
+  async hero({ page, capture }, name, metrics) {
+    const result = {}
     await page.evaluate(`(() => {
       const video = document.getElementById("intro-video")
       const rect = video.getBoundingClientRect()
@@ -546,8 +482,10 @@ try {
     if (intro.ch3.current !== "true" || intro.ch3.currentTime < intro.ch3.start - 0.35 || intro.ch3.currentTime > intro.ch3.end + 0.5) fail(name, `clicking Chapter 3 (Discover & Requests) did not seek cleanly: ${JSON.stringify(intro.ch3)}`)
     if (intro.ch5.current !== "true" || intro.ch5.currentTime < intro.ch5.start - 0.35) fail(name, `clicking Chapter 5 (Instant Search) did not seek cleanly: ${JSON.stringify(intro.ch5)}`)
     if (intro.restarted.paused || intro.restarted.state !== "playing" || intro.restarted.currentTime >= 1.0 || intro.restarted.firstCurrent !== "true") fail(name, `Restart did not reset intro video to 0:00: ${JSON.stringify(intro.restarted)}`)
-
-    step(`${name}: pictures that move and respond`)
+    return result
+  },
+  async pictures({ page, scrollTo, until }, name, metrics) {
+    const result = {}
     const sceneState = (id) => page.evaluate(`(() => { const style = getComputedStyle(document.getElementById(${JSON.stringify(id)})); return { p: Number(style.getPropertyValue("--p")), entered: Number(style.getPropertyValue("--in")) } })()`)
     if (!metrics.mobile) await page.mouse("mouseMoved", 5, 5)
     await page.evaluate(`(() => { const top = document.getElementById("living").getBoundingClientRect().top + scrollY; scrollTo({ top: top - innerHeight * 0.8, behavior: "instant" }) })()`)
@@ -578,10 +516,9 @@ try {
       for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await page.mouse(type, wall.x, wall.y)
     }
     await sleep(200)
-    const picked = () => page.evaluate(`document.querySelector('[data-check="picked"]').dataset.state ?? ""`)
-    wall.loading = await picked()
-    await sleep(2000)
-    wall.ready = await picked()
+    const picked = `document.querySelector('[data-check="picked"]').dataset.state ?? ""`
+    wall.loading = await page.evaluate(picked)
+    wall.ready = await until(picked, (state) => state === "ready", 2000)
     result.wall = wall
     if (!wall.demo || wall.unnamed || wall.tabStops !== 1 || !wall.hit || wall.loading !== "loading" || wall.ready !== "ready") fail(name, `clicking a poster does not request it: ${JSON.stringify(wall)}`)
 
@@ -598,13 +535,12 @@ try {
     if (result.franchise.before !== "2" || result.franchise.after !== "3") fail(name, `the missing film does not complete the set: ${JSON.stringify(result.franchise)}`)
 
     await scrollTo("#ratings .scores", "center")
-    await sleep(2000)
-    result.scores = await page.evaluate(`[...document.querySelectorAll("[data-scores] [data-count]")].map((score) => [score.textContent, score.dataset.count])`)
+    result.scores = await until(`[...document.querySelectorAll("[data-scores] [data-count]")].map((score) => [score.textContent, score.dataset.count])`, (scores) => scores.every(([shown, value]) => shown === value), 2000)
     if (!result.scores.length || result.scores.some(([shown, value]) => shown !== value)) fail(name, `the rating scores do not settle on their values: ${JSON.stringify(result.scores)}`)
 
     for (const id of ["search-video", "player-video"]) {
       await scrollTo(`#${id}`, "center")
-      await sleep(1300)
+      await until(`(() => { const video = document.getElementById("${id}"); return !video.paused && video.currentTime > 0 })()`, Boolean, 1300)
       const video = await page.evaluate(`(async () => {
         const video = document.getElementById("${id}")
         const toggle = document.querySelector('[data-video="${id}"]')
@@ -624,17 +560,10 @@ try {
     await sleep(1200)
     result.details = await page.evaluate(`(() => { const details = document.getElementById("details-playback"); const rect = details.getBoundingClientRect(); return { open: details.open, top: Math.round(rect.top), text: details.textContent.includes("Ask me") } })()`)
     if (!result.details.open || result.details.top < 0 || result.details.top > metrics.height / 2 || !result.details.text) fail(name, `a link to the playback details does not open them: ${JSON.stringify(result.details)}`)
-    await navigate(siteUrl)
-    await sleep(700)
-    if (!metrics.mobile) {
-      for (const [id, file] of [["requests", "requests"], ["living", "living"], ["ratings", "ratings"], ["playback", "playback"], ["companion", "companion"]]) {
-        await scrollTo(`#${id}`)
-        await sleep(1900)
-        await capture(`desktop-${file}.png`, metrics)
-      }
-    }
-
-    step(`${name}: accent and lightbox`)
+    return result
+  },
+  async controls({ page, scrollTo, key }, name) {
+    const result = {}
     await scrollTo("#look .swatches", "center")
     result.accent = await page.evaluate(`(async () => {
       const primary = () => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim()
@@ -693,30 +622,23 @@ try {
     if (lightbox.next.count !== `${pad(firstIndex + 1)} / ${pad(shotCount)}` || lightbox.next.src === lightbox.opened.src || lightbox.next.width === 0) fail(name, `ArrowRight did not step the lightbox: ${JSON.stringify(lightbox.next)}`)
     if (lightbox.previous.src !== lightbox.opened.src) fail(name, `the previous button did not step back: ${JSON.stringify(lightbox.previous)}`)
     if (lightbox.closed.open || lightbox.closed.focused !== "A[data-shot]") fail(name, `Esc did not close the lightbox and return focus: ${JSON.stringify(lightbox.closed)}`)
-
-    if (!metrics.mobile) {
-      await page.evaluate("document.activeElement?.blur()")
-      await scrollTo("#download")
-      await sleep(400)
-      await capture("desktop-download.png", metrics)
+    return result
+  },
+  async screenshots({ page, capture, scrollTo }, name, metrics) {
+    for (const id of ["requests", "living", "ratings", "playback", "companion"]) {
+      await scrollTo(`#${id}`)
+      await sleep(1900)
+      await capture(`${name}-${id}.png`, metrics)
     }
+    await page.evaluate("document.activeElement?.blur()")
+    await scrollTo("#download")
+    await sleep(400)
+    await capture(`${name}-download.png`, metrics)
+  },
+}
 
-    await page.evaluate("document.activeElement?.blur(), scrollTo(0, 0)")
-    await sleep(900)
-    result.csp = await page.evaluate("window.__cspViolations")
-    if (result.csp.length) fail(name, `CSP violations: ${result.csp.join("; ")}`)
-    result.screenshot = await capture(`${name}-full.png`, metrics, true)
-    for (const problem of problems) fail(name, problem)
-    report.viewports[name] = { ...metrics, ...result }
-  }
-  step("intro")
-  await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: introSeen.identifier })
-  report.intro = await checkIntro({ page, siteUrl, viewports, problems, fail, navigate, capture, key })
-
-  step("reduced motion")
-  problems.length = 0
-  await page.send("Emulation.setDeviceMetricsOverride", viewports.desktop)
-  await page.send("Emulation.setTouchEmulationEnabled", { enabled: false })
+async function checkReducedMotion({ page, problems, emulate, navigate }) {
+  await emulate(viewports.desktop)
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] })
   await navigate(siteUrl)
   const reducedIntro = await introState(page)
@@ -783,10 +705,10 @@ try {
   if (reduced.motionClass || reduced.hiddenReveals || reduced.videos.some((video) => !video.paused || !video.controls) || reduced.toggles.some((hidden) => !hidden)) fail("reduced-motion", JSON.stringify(reduced))
   if (reduced.escapedControls.length) fail("reduced-motion", `videos with controls are scaled past their frame: ${reduced.escapedControls.join(", ")}`)
   for (const problem of problems) fail("reduced-motion", problem)
-  await page.send("Emulation.setEmulatedMedia", { features: [] })
+}
 
-  step("no script")
-  problems.length = 0
+async function checkNoScript({ page, problems, emulate, navigate }) {
+  await emulate(viewports.desktop)
   await page.send("Emulation.setScriptExecutionDisabled", { value: true })
   await navigate(siteUrl)
   await sleep(600)
@@ -811,9 +733,9 @@ try {
   if (noScript.overflow > 1) fail("no-script", `page overflows horizontally by ${noScript.overflow}px`)
   if (noScript.escapedControls.length) fail("no-script", `videos with controls are scaled past their frame: ${noScript.escapedControls.join(", ")}`)
   for (const problem of problems) fail("no-script", problem)
-  await page.send("Emulation.setScriptExecutionDisabled", { value: false })
-  if (releaseRequests === 0) fail("release", "the page never asked GitHub for the latest release")
+}
 
+async function checkManifest() {
   const manifestResponse = await fetch(`${siteUrl}companion/manifest.json`)
   const manifestText = await manifestResponse.text()
   let manifest = null
@@ -833,15 +755,14 @@ try {
     versions: Array.isArray(manifest) ? manifest.flatMap((plugin) => (Array.isArray(plugin?.versions) ? plugin.versions.map((entry) => entry?.version) : [])) : null,
     problems: manifestIssues,
   }
+}
 
+async function checkCompanionPage({ page, problems, emulate, navigate, capture }) {
   await page.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin: siteUrl.replace(/\/$/, "") })
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true })
-  step("Companion guide")
-  report.companionPage = {}
   for (const [name, metrics] of Object.entries(viewports)) {
     problems.length = 0
-    await page.send("Emulation.setDeviceMetricsOverride", metrics)
-    await page.send("Emulation.setTouchEmulationEnabled", { enabled: metrics.mobile })
+    await emulate(metrics)
     await navigate(`${siteUrl}companion/`)
     await sleep(400)
     await page.evaluate(`localStorage.setItem("mf-accent", "cobalt")`)
@@ -899,23 +820,67 @@ try {
     for (const problem of problems) fail(`companion-${name}`, problem)
     report.companionPage[name] = { ...guide, screenshot: await capture(`companion-${name}.png`, metrics, true) }
   }
+}
 
-  report.notFound = [...new Set(requests.filter((entry) => entry.status === 404).map((entry) => entry.path))]
-  for (const missing of report.notFound) report.failures.push(`404: ${missing}`)
-} finally {
-  page?.close()
-  browser.kill()
-  server.close()
-  await sleep(500)
-  await rm(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {})
+for (const [name, metrics] of Object.entries(viewports)) report.viewports[name] = { ...metrics }
+const viewportPart = (part) => Object.keys(viewports).map((name) => ({ label: `${name}: ${part}`, run: (session) => checkViewport(part, session, name) }))
+const intro = (label, check) => ({ label: `intro: ${label}`, intro: true, run: async (session) => { report.intro[label] = await check({ ...session, siteUrl, fail }) } })
+const parts = [
+  intro("sound", (session) => checkSound(session, viewports.desktop)),
+  ...Object.entries(viewports).map(([name, metrics]) => intro(name, (session) => checkFirstVisit(session, name, metrics))),
+  { label: "desktop: screenshots", run: (session) => checkViewport("screenshots", session, "desktop") },
+  ...["pictures", "overview", "tracking", "controls"].flatMap(viewportPart),
+  intro("skip", (session) => checkSkip(session, viewports.desktop)),
+  ...viewportPart("hero"),
+  { label: "Companion guide", run: checkCompanionPage },
+  { label: "reduced motion", run: checkReducedMotion },
+  { label: "no script", run: checkNoScript },
+]
+
+async function runPart({ label, run, intro }, port) {
+  const started = Date.now()
+  let session
+  try {
+    session = await openSession({ port, siteUrl, outDir, release: RELEASE, firstVisit: intro })
+    await run(session)
+  } catch (error) {
+    fail(label, `the check stopped: ${error.stack ?? error}`)
+  } finally {
+    await session?.close()
+  }
+  report.screenshots.push(...(session?.screenshots ?? []))
+  console.log(`  · ${label} (${((Date.now() - started) / 1000).toFixed(1)} s)`)
+  return session?.releaseRequests ?? 0
 }
 
 await mkdir(outDir, { recursive: true })
+const introNow = introFingerprints(root)
+const introPassed = await readFile(introPassedFile, "utf8").catch(() => null)
+const skipIntro = !checkAll && (introNow.current === introPassed || introNow.current === introNow.main)
+if (skipIntro) {
+  report.skipped.push("intro")
+  console.log(`  · intro skipped: unchanged since ${introNow.current === introPassed ? "it last passed" : "main"} (--all checks it anyway)`)
+} else await rm(introPassedFile, { force: true })
+let releaseRequests = 0
+const queue = parts.filter((part) => !(skipIntro && part.intro))
+await Promise.all(Array.from({ length: Math.min(WORKERS, parts.length) }, async (_, worker) => {
+  while (queue.length) {
+    const asked = await runPart(queue.shift(), CDP_PORT + worker)
+    releaseRequests += asked
+  }
+}))
+if (releaseRequests === 0) fail("release", "the page never asked GitHub for the latest release")
+await checkManifest()
+server.close()
+report.notFound = [...new Set(requests.filter((entry) => entry.status === 404).map((entry) => entry.path))]
+for (const missing of report.notFound) report.failures.push(`404: ${missing}`)
+
+if (!skipIntro && !report.failures.some((failure) => failure.startsWith("intro"))) await writeFile(introPassedFile, introNow.current)
 await writeFile(path.join(outDir, "report.json"), JSON.stringify(report, null, 2))
 console.log(`report: ${path.join(outDir, "report.json")}`)
 if (report.failures.length) {
   console.error(report.failures.map((failure) => `  ✗ ${failure}`).join("\n"))
   process.exitCode = 1
 } else {
-  console.log(`  ✓ desktop, mobile, reduced motion, no-script and the Companion guide passed (${report.screenshots.length} screenshots)`)
+  console.log(`  ✓ desktop, mobile, reduced motion, no-script and the Companion guide passed${skipIntro ? ", intro skipped" : ""} (${report.screenshots.length} screenshots)`)
 }
