@@ -188,14 +188,14 @@ The shipped drives, with what each proves, the flags it needs and the evidence i
 Re-run all of them:
 
 ```powershell
-foreach ($d in 'smoke', 'application-settings', 'browse', 'home-library', 'detail-crew', 'item-detail', 'client-settings', 'labels', 'bootstrap-retry', 'sidebar-user-menu', 'sidebar-stable-icons', 'library-filters', 'library-parity', 'player-shelf', 'home-settings', 'home-library-shelves', 'punctuation-search', 'top-level-titles', 'person-discover', 'libraries-api', 'generic-detail', 'live-libraries', 'library-browse', 'library-pending') { just verify $d --run-id "all-$d-$(Get-Date -Format HHmmss)" }
+foreach ($d in 'smoke', 'application-settings', 'browse', 'home-library', 'detail-crew', 'item-detail', 'detail-end-time', 'client-settings', 'labels', 'bootstrap-retry', 'sidebar-user-menu', 'sidebar-stable-icons', 'library-filters', 'library-parity', 'player-shelf', 'home-settings', 'home-library-shelves', 'punctuation-search', 'top-level-titles', 'person-discover', 'libraries-api', 'generic-detail', 'live-libraries', 'library-browse', 'library-pending') { just verify $d --run-id "all-$d-$(Get-Date -Format HHmmss)" }
 just verify sign-in --run-id "all-sign-in-$(Get-Date -Format HHmmss)" --url https://demo.jellyfin.org/stable
 node .claude/skills/verify-mediaflick/scripts/startup-destination-seed.mjs https://demo.jellyfin.org/stable build/verify-seeds/startup-demo
 foreach ($c in 'movies', 'library', 'missing') { just verify startup-library --run-id "all-startup-$c-$(Get-Date -Format HHmmss)" --seed "build/verify-seeds/startup-demo/$c" }
 ```
 
 ```sh
-for d in smoke application-settings browse home-library detail-crew item-detail client-settings labels close-minimize close-guard bootstrap-retry sidebar-user-menu sidebar-stable-icons library-filters library-parity player-shelf home-settings home-library-shelves punctuation-search top-level-titles person-discover libraries-api generic-detail live-libraries library-browse library-pending; do just verify "$d" --run-id "all-$d-$(date +%H%M%S)"; done
+for d in smoke application-settings browse home-library detail-crew item-detail detail-end-time client-settings labels close-minimize close-guard bootstrap-retry sidebar-user-menu sidebar-stable-icons library-filters library-parity player-shelf home-settings home-library-shelves punctuation-search top-level-titles person-discover libraries-api generic-detail live-libraries library-browse library-pending; do just verify "$d" --run-id "all-$d-$(date +%H%M%S)"; done
 just verify sign-in --run-id "all-sign-in-$(date +%H%M%S)" --url https://demo.jellyfin.org/stable
 node .claude/skills/verify-mediaflick/scripts/startup-destination-seed.mjs https://demo.jellyfin.org/stable build/verify-seeds/startup-demo
 for c in movies library missing; do just verify startup-library --run-id "all-startup-$c-$(date +%H%M%S)" --seed "build/verify-seeds/startup-demo/$c"; done

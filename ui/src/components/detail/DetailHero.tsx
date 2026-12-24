@@ -2,6 +2,7 @@ import { Star } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { DetailHeroLayout } from "@/components/detail/DetailHeroLayout"
+import { EndTime } from "@/components/detail/EndTime"
 import { DetailRatingReadout } from "@/components/RatingOverlay"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -98,13 +99,18 @@ export function DetailHero({
       ? `S${item.parentIndexNumber}E${item.indexNumber}`
       : null
   const seasons = item.kind === "Series" && item.childCount ? item.childCount : null
-  const facts = [
+  const isContainer = item.kind === "Series" || item.kind === "Season"
+  const runtime = formatRuntime(item.runtimeTicks, i18n)
+  const facts: ReactNode[] = [
     episodeCode,
     item.year != null ? String(item.year) : formatYearOnly(item.premiereDate),
-    formatRuntime(item.runtimeTicks, i18n),
+    runtime,
+    runtime && item.runtimeTicks && item.positionTicks <= 0 && !isContainer
+      ? <EndTime remainingTicks={item.runtimeTicks} />
+      : null,
     seasons ? tPlural("detail.seasonCount", seasons) : null,
     episodeCount ? tPlural("detail.episodeCount", episodeCount) : null,
-  ].filter((fact): fact is string => Boolean(fact))
+  ].filter(Boolean)
   const poster = item.primaryImageTag
     ? {
         src: imageUrl(item, "Primary", DETAIL_POSTER_WIDTH),

@@ -140,6 +140,7 @@
   "detail.crew": "Crew",
   "detail.crewMemberFallback": "Crew member",
   "detail.emptyFolder": "There is nothing in here.",
+  "detail.endsAt": "Ends at {{time}}",
   "detail.episodeCount_one": "{{count}} episode",
   "detail.episodeCount_other": "{{count}} episodes",
   "detail.externalLinks.moreInfo": "More info",
