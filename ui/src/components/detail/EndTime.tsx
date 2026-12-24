@@ -22,12 +22,13 @@ export function EndTime({ remainingTicks }: { remainingTicks: number }) {
   return (
     <time
       dateTime={end.toISOString()}
-      title={label}
-      aria-label={label}
-      className="data-value flex items-center gap-1.5 font-semibold whitespace-nowrap text-foreground"
+      className="data-value relative block font-semibold whitespace-nowrap text-foreground"
     >
-      <Clock className="size-3.5 text-muted-foreground" aria-hidden />
-      {time}
+      <span className="flex items-center gap-1.5" title={label} aria-hidden>
+        <Clock className="size-3.5 text-muted-foreground" />
+        {time}
+      </span>
+      <span className="sr-only">{label}</span>
     </time>
   )
 }

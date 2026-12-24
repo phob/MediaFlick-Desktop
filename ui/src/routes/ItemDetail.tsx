@@ -21,6 +21,7 @@ import { RequestDialog } from "@/components/seerr/RequestDialog"
 import { PageErrorState } from "@/components/PageHeader"
 import { Button } from "@/components/ui/button"
 import { backdropUrl, type ItemAbout, type ItemDetail as Item, type ItemSummary } from "@/lib/api"
+import { formatRuntime } from "@/lib/format"
 import { useI18n, type Translator } from "@/lib/i18n"
 import {
   defaultDetailNavigationState,
@@ -59,12 +60,13 @@ function CollectionChip({ tmdbId }: { tmdbId: number }) {
 }
 
 function NextUpNote({ episode }: { episode: ItemSummary }) {
-  const { t } = useI18n()
+  const i18n = useI18n()
+  const { t } = i18n
   const hidden = useSpoilerProtection(episode)
   return (
     <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
       {t("itemDetail.nextUpNote", { summary: [episodeCode(episode), hidden ? null : episode.name].filter(Boolean).join(" · ") })}
-      {episode.runtimeTicks && episode.positionTicks <= 0 ? (
+      {episode.runtimeTicks && formatRuntime(episode.runtimeTicks, i18n) && episode.positionTicks <= 0 ? (
         <>
           <span className="text-primary/45" aria-hidden>/</span>
           <EndTime remainingTicks={episode.runtimeTicks} />
