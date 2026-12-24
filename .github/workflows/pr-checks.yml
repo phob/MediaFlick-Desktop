@@ -76,8 +76,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
 
-      - name: Test CDP client
-        run: node --test scripts/website/cdp.test.mjs
+      - name: Test website check helpers
+        run: node --test scripts/website/cdp.test.mjs scripts/website/intro-changes.test.mjs
 
       - name: Install UI dependencies
         run: pnpm --dir ui install --frozen-lockfile
