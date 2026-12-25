@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
+use crate::app::logger::redact_text;
 use crate::app::urls::percent_decode;
 
 pub const TICKS_PER_SECOND: f64 = 10_000_000.0;
@@ -383,13 +384,53 @@ impl StopReason {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaybackErrorCode {
+    PlaybackFailed,
+    PlayerBusy,
+    PlayerCrashed,
+    PlayerUnavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackFailure {
+    code: PlaybackErrorCode,
+    detail: Option<String>,
+}
+
+impl PlaybackFailure {
+    pub fn new(code: PlaybackErrorCode, detail: Option<&str>) -> Self {
+        Self {
+            code,
+            detail: non_empty(detail).map(redact_text),
+        }
+    }
+
+    pub fn code(&self) -> PlaybackErrorCode {
+        self.code
+    }
+
+    pub fn detail(&self) -> Option<&str> {
+        self.detail.as_deref()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum BackendEvent {
     StateChanged(PlayerSnapshot),
-    Started { playback_id: i64 },
+    Started {
+        playback_id: i64,
+    },
     Stopped(PlayerSnapshot),
-    Failed { load_id: i64, message: String },
-    TrackRequested { next: bool },
+    Failed {
+        load_id: i64,
+        failure: PlaybackFailure,
+    },
+    TrackRequested {
+        next: bool,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -397,7 +438,7 @@ pub enum PlaybackEvent {
     StateChanged(PlayerSnapshot),
     ItemFinished(PlayerSnapshot),
     Stopped(PlayerSnapshot),
-    Failed { message: String },
+    Failed(PlaybackFailure),
 }
 
 #[derive(Debug, Clone)]
@@ -462,7 +503,25 @@ fn redact_url_query_value(url: &str, keys: &[&str]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{PlaybackRequest, StopReason, seconds_to_ticks, ticks_to_milliseconds};
+    use super::{
+        PlaybackErrorCode, PlaybackFailure, PlaybackRequest, StopReason, seconds_to_ticks,
+        ticks_to_milliseconds,
+    };
+
+    #[test]
+    fn a_failure_detail_keeps_the_reason_and_hides_the_token() {
+        let detail = |url: &str| format!("HTTP 403 for \"{url}\"");
+        let failure = PlaybackFailure::new(
+            PlaybackErrorCode::PlaybackFailed,
+            Some(&detail(
+                "https://jellyfin.test/Videos/1/stream?api_key=t0ken",
+            )),
+        );
+        assert_eq!(
+            failure.detail(),
+            Some(detail("https://jellyfin.test/Videos/1/stream?api_key=REDACTED").as_str())
+        );
+    }
 
     #[test]
     fn stop_reasons_the_ui_keys_on_keep_their_wire_names() {

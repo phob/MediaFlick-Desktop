@@ -8,8 +8,8 @@ use crate::app::logger;
 use crate::jellyfin::playback_reporter::PlaybackReporter;
 use crate::playback::segments::{SegmentSkipState, SkipSegment};
 use crate::playback::{
-    BackendEvent, NativeWindowHandle, PlaybackDiagnostics, PlaybackRequest, PlayerCommand,
-    PlayerSnapshot, PlayerTrack, ReportingState, StopReason,
+    BackendEvent, NativeWindowHandle, PlaybackDiagnostics, PlaybackErrorCode, PlaybackRequest,
+    PlayerCommand, PlayerSnapshot, PlayerTrack, ReportingState, StopReason,
 };
 use crate::players::mpv::ipc::{IpcCommandFailure, IpcWorker, MpvEvent};
 use crate::players::mpv::runtime::{LibmpvProfile, MpvRuntime, MpvRuntimeKind};
@@ -50,7 +50,6 @@ const MPV_RAISE_PULSE_DELAY: Duration = Duration::from_millis(1200);
 const PROGRESS_INTERVAL: Duration = Duration::from_secs(10);
 const DUPLICATE_DEBOUNCE: Duration = Duration::from_secs(2);
 const MPV_SESSION_POLL_INTERVAL: Duration = Duration::from_secs(2);
-pub(super) const REJECTED_LOAD: &str = "mpv did not accept the video. Try playing again.";
 const SHUTDOWN_WAIT: Duration = Duration::from_millis(750);
 const CONTROLLER_SHUTDOWN_ACK_TIMEOUT: Duration = Duration::from_secs(15);
 const PLAYSTATE_SHUTDOWN_FLUSH_TIMEOUT: Duration = Duration::from_secs(11);
@@ -746,7 +745,8 @@ impl ControllerState {
             );
             self.report_playback_failure(
                 launch.load_id,
-                "Could not start mpv. Check that the mpv path in Settings is correct.",
+                PlaybackErrorCode::PlayerUnavailable,
+                None,
             );
             return;
         };
@@ -804,14 +804,14 @@ impl ControllerState {
             Err(IpcCommandFailure::Rejected(error)) => {
                 tracing::warn!(target: "mpv.ipc", "mpv rejected loadfile command: {error}");
                 self.notify_replaced_stop(previous_stopped);
-                self.handle_rejected_loadfile(replacing_active_file, identity);
+                self.handle_rejected_loadfile(replacing_active_file, identity, &error.to_string());
             }
             Err(error) => {
                 tracing::warn!(target: "mpv.ipc", "failed to send mpv loadfile command after reconnect attempt: {error}");
                 self.mpv_playback_active = false;
                 self.ipc.pending_stop = true;
                 self.notify_replaced_stop(previous_stopped);
-                self.report_playback_failure(launch.load_id, REJECTED_LOAD);
+                self.report_refused_load(launch.load_id, &error.to_string());
                 self.handle_mpv_session_lost("loadfile transport failed");
             }
         }
@@ -861,10 +861,7 @@ impl ControllerState {
                 incoming_dedupe_key = %key,
                 "refused playback load while another load is pending"
             );
-            self.report_playback_failure(
-                load_id,
-                "Another title is still starting. Try again in a moment.",
-            );
+            self.report_playback_failure(load_id, PlaybackErrorCode::PlayerBusy, None);
             return false;
         }
         tracing::info!(

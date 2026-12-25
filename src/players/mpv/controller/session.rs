@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::app::logger;
 use crate::jellyfin::playback_reporter::flush_playstate_reports;
-use crate::playback::{PlaybackRequest, PlayerCommand, StopReason, non_empty};
+use crate::playback::{PlaybackErrorCode, PlaybackRequest, PlayerCommand, StopReason, non_empty};
 use crate::players::mpv::input::{INPUT_SECTION_NAME, section_contents};
 use crate::players::mpv::ipc::{
     IpcCommandFailure, IpcWorker, cleanup_ipc_path, make_ipc_path as make_mpv_ipc_path,
@@ -773,7 +773,7 @@ impl ControllerState {
                 timeout_ms = PENDING_FILE_LOADED_TIMEOUT.as_millis(),
                 "pending playback timed out waiting for mpv file-loaded"
             );
-            self.finish_active(Some(StopReason::Error));
+            self.fail_active(PlaybackErrorCode::PlaybackFailed, None);
             self.phase.take_pending();
             self.stop_mpv("abandoned a load that never reached file-loaded");
         }

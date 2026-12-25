@@ -197,6 +197,7 @@ fn stop_sync_queues_stopped_report_sends_mpv_stop_and_ignores_later_end_file() {
             &MpvEvent {
                 name: "end-file".to_string(),
                 reason: Some("stop".to_string()),
+                file_error: None,
                 property: None,
                 data: None,
                 args: Vec::new(),

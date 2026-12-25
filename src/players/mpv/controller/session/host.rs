@@ -11,7 +11,7 @@ use std::time::Instant;
 
 #[cfg(target_os = "linux")]
 use crate::playback::NativeOverlayFrame;
-use crate::playback::{NativeWindowHandle, StopReason};
+use crate::playback::{NativeWindowHandle, PlaybackErrorCode, PlaybackFailure, StopReason};
 #[cfg(target_os = "linux")]
 use crate::players::mpv::runtime::helper::HelperOverlayError;
 #[cfg(target_os = "linux")]
@@ -22,7 +22,7 @@ use crate::players::mpv::runtime::{MpvRuntime, MpvRuntimeKind};
 #[cfg(target_os = "linux")]
 use crate::preferences::FullscreenBehavior;
 
-use super::super::{ControllerState, PlaybackIdentity, REJECTED_LOAD};
+use super::super::{ControllerState, PlaybackIdentity};
 
 #[cfg(target_os = "linux")]
 pub(in crate::players::mpv::controller) enum LinuxHostWindow {
@@ -199,12 +199,7 @@ impl ControllerState {
         {
             return false;
         }
-        let had_active = self.mpv_playback_active || !self.phase.is_idle();
-        let active_load_id = self.current_identity().map(|id| id.playback_id);
-        self.finish_active(Some(StopReason::Error));
-        if had_active && let Some(load_id) = active_load_id {
-            self.report_playback_failure(load_id, "Built-in player crashed and restarted cleanly.");
-        }
+        self.fail_active(PlaybackErrorCode::PlayerCrashed, None);
         self.reset_mpv();
         if !self.helper_restarts.record_and_allow(Instant::now()) {
             tracing::error!(
@@ -343,6 +338,7 @@ impl ControllerState {
         &mut self,
         replacing_active_file: bool,
         identity: PlaybackIdentity,
+        error: &str,
     ) {
         self.mpv_playback_active = false;
         let load_id = identity.playback_id;
@@ -365,18 +361,27 @@ impl ControllerState {
             let snapshot = self.publish_snapshot_with_stop_reason(Some(StopReason::Error));
             self.notify_playback_stopped(snapshot);
         }
-        self.report_playback_failure(load_id, REJECTED_LOAD);
+        self.report_refused_load(load_id, error);
+    }
+
+    pub(in crate::players::mpv::controller) fn report_refused_load(
+        &self,
+        load_id: i64,
+        error: &str,
+    ) {
+        self.report_playback_failure(load_id, PlaybackErrorCode::PlaybackFailed, Some(error));
     }
 
     pub(in crate::players::mpv::controller) fn report_playback_failure(
         &self,
         load_id: i64,
-        message: impl Into<String>,
+        code: PlaybackErrorCode,
+        detail: Option<&str>,
     ) {
         if let Some(tx) = &self.event_tx {
             let _ = tx.send(crate::playback::BackendEvent::Failed {
                 load_id,
-                message: message.into(),
+                failure: PlaybackFailure::new(code, detail),
             });
         }
     }

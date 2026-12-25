@@ -74,6 +74,7 @@ pub fn cleanup_ipc_path(_path: &str) {}
 pub(super) struct MpvEvent {
     pub(super) name: String,
     pub(super) reason: Option<String>,
+    pub(super) file_error: Option<String>,
     pub(super) property: Option<String>,
     pub(super) data: Option<Value>,
     pub(super) args: Vec<String>,
@@ -93,9 +94,10 @@ impl MpvEvent {
                     .unwrap_or_else(|| "null".to_string())
             ),
             "end-file" => format!(
-                "end-file reason={} entry={:?}",
+                "end-file reason={} entry={:?} error={}",
                 self.reason.as_deref().unwrap_or("unknown"),
-                self.playlist_entry_id
+                self.playlist_entry_id,
+                self.file_error.as_deref().unwrap_or("none")
             ),
             "start-file" => format!("start-file entry={:?}", self.playlist_entry_id),
             "client-message" => format!("client-message args={:?}", self.args),
@@ -779,6 +781,10 @@ fn read_events(stream: &IpcConnection, tx: &Sender<MpvEvent>, stop: &AtomicBool)
                     .get("reason")
                     .and_then(Value::as_str)
                     .map(str::to_string);
+                let file_error = value
+                    .get("file_error")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
                 let property = value
                     .get("name")
                     .and_then(Value::as_str)
@@ -802,6 +808,7 @@ fn read_events(stream: &IpcConnection, tx: &Sender<MpvEvent>, stop: &AtomicBool)
                 let event = MpvEvent {
                     name,
                     reason,
+                    file_error,
                     property,
                     data,
                     args,

@@ -11,8 +11,8 @@ use super::model::{AudioNowPlaying, AudioPhase, allocate_playback_id, ticks_to_m
 use super::queue::{AudioQueue, AudioTrack};
 use super::{
     AudioSource, AudioStart, BackendEvent, NativeWindowHandle, NowPlaying, PlaybackContent,
-    PlaybackEvent, PlaybackOwner, PlaybackRequest, PlayerBackend, PlayerCommand, PlayerSnapshot,
-    PreparedAudio, StopReason,
+    PlaybackErrorCode, PlaybackEvent, PlaybackFailure, PlaybackOwner, PlaybackRequest,
+    PlayerBackend, PlayerCommand, PlayerSnapshot, PreparedAudio, StopReason,
 };
 
 const PREVIOUS_RESTARTS_AFTER_MS: f64 = 3000.0;
@@ -596,10 +596,12 @@ impl Actor {
             Ok(prepared) => prepared,
             Err(message) => {
                 let title = queue.current().track.display.title.clone();
-                tracing::warn!(target: "playback", title, "could not prepare an audio queue entry: {message}");
-                let _ = self.shell.send(PlaybackEvent::Failed {
-                    message: format!("Could not play {title}: {message}"),
-                });
+                let failure = PlaybackFailure::new(
+                    PlaybackErrorCode::PlaybackFailed,
+                    Some(&format!("{title}: {message}")),
+                );
+                tracing::warn!(target: "playback", detail = failure.detail(), "could not prepare an audio queue entry");
+                let _ = self.shell.send(PlaybackEvent::Failed(failure));
                 self.stop_audio(StopReason::Error);
                 return;
             }
@@ -663,8 +665,8 @@ impl Actor {
             } else {
                 PlayerCommand::PreviousTrack
             }),
-            BackendEvent::Failed { load_id, message } => {
-                let _ = self.shell.send(PlaybackEvent::Failed { message });
+            BackendEvent::Failed { load_id, failure } => {
+                let _ = self.shell.send(PlaybackEvent::Failed(failure));
                 if self.live == Some(load_id) {
                     self.stopped(PlayerSnapshot {
                         playback_id: Some(load_id),

@@ -2,6 +2,7 @@ const ALBUM = "Test Tones"
 const ALBUM_ARTIST = "MediaFlick Fixtures"
 const MISSING_MPV = "/nonexistent/mpv"
 const FAILED = "player backend reported a playback failure"
+const UNAVAILABLE = "Could not start the player. Check it in Settings."
 const BAR_LEAVES_WITHIN_MS = 3000
 const WATCH_MS = 15000
 
@@ -43,6 +44,7 @@ export default async function audioRefused(ctx) {
     if (!(await ctx.exists({ role: "button", name: "Next track" }))) barLeftAfterMs = Date.now() - failedAt
     return barLeftAfterMs !== null || Date.now() - failedAt > WATCH_MS
   }, `the bar to leave, or ${WATCH_MS / 1000} s`, WATCH_MS + 5000)
+  const messages = await ctx.app.evaluate(`[...document.querySelectorAll('[data-sonner-toast][data-type="error"] [data-content]')].map((toast) => toast.textContent)`)
   await ctx.screenshot("01-after-refusal")
   const player = await ctx.player()
   const stops = dispatchedStops(sinceFailure())
@@ -50,6 +52,7 @@ export default async function audioRefused(ctx) {
   Object.assign(report, { barLeftAfterMs, stops, failures, player: { active: player.active, nowPlaying: player.nowPlaying ?? null } })
 
   check(failures === 1, "the refusal reached the UI as one playback failure", failures)
+  check(messages.length === 1 && messages[0] === UNAVAILABLE, "the user sees one message that the player did not start", messages)
   check(stops.length === 1 && stops[0].kind === "Audio" && stops[0].reason === "Error", "then one Stopped ended the audio queue with an error", stops)
   check(barLeftAfterMs !== null && barLeftAfterMs < BAR_LEAVES_WITHIN_MS, `the bar left within ${BAR_LEAVES_WITHIN_MS / 1000} s of the failure`, barLeftAfterMs)
   check(player.active === false, "the player reports nothing playing", report.player)
