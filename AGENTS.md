@@ -13,6 +13,8 @@ Desktop-only Jellyfin client (Windows, macOS, Linux). Read on demand: `README.md
 
 - `src/` owns the native app, CEF shell, persistence, Jellyfin client, playback policy, and player adapters. Keep policy in domain modules (e.g. `src/playback/segments.rs`) and protocol details in adapters.
 - `ui/` owns the embedded React interface and talks only to `src/shell/cef/api/` (never Jellyfin or provider services directly). Settings shelves must use `SettingsSaveBar`, `SettingsDraftGuard`, and draft hooks (Save, Reset, Discard—no immediate save).
+- **Keep `ui/src/locales/en.json` stable; volunteers translate it.** Change existing English text only when it is wrong or the feature changes, never to polish wording.
+- **When the meaning of an English text changes, give it a new key and remove the old one.** Reusing the key keeps showing the outdated translation; a new key falls back to English until it is translated. Fixes that keep the meaning, such as typos, keep their key.
 - `plugin/` (Jellyfin Companion) owns admin credentials and fixed-origin calls to Seerr, Sonarr, Radarr, MDBList, and TMDB. Never expose service URLs, API keys, bearer tokens, or a generic proxy to Desktop.
 - Carry contract changes across every affected boundary in the same PR (Rust `wire_types!`, `just wire-types`, UI callers/tests, Companion models/fixtures). Shared media features must cover both Movies and Series.
 - In Rust, release lock guards before networking, callbacks, logging, sleeps, or unrelated work. Do not edit generated outputs (`build/`, `dist/`, `ui/dist/`, `plugin/bin/`, `plugin/obj/`).
