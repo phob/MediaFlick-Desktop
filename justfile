@@ -92,10 +92,10 @@ website-showcase *scenes:
 website-encode:
     node scripts/website/encode.mjs
 
-# Check the website in headless Chrome with its production CSP
+# Check the website in headless Chrome with its production CSP (`--all` includes an unchanged intro)
 [group('website')]
-website-check:
-    node scripts/website/check-site.mjs
+website-check *args:
+    node scripts/website/check-site.mjs {{args}}
 
 # Format the Rust crate
 [group('lint')]
@@ -163,7 +163,7 @@ check-pr base="origin/main": fmt-check ui
     python3 scripts/ci/check_ui_ratchet.py {{base}}
     python3 -m unittest discover -s scripts/ci -p 'test_*.py'
     python3 -m unittest discover -s scripts -p 'test_prepare_release.py'
-    node --test scripts/website/cdp.test.mjs
+    node --test scripts/website/cdp.test.mjs scripts/website/intro-changes.test.mjs
     python3 scripts/prepare-release.py --transition {{base}}
     shellcheck distribution/libmpv/linux/build.sh distribution/linux/build-appimage.sh
     python3 -m unittest discover -s distribution/libmpv/linux -p 'test_*.py'
