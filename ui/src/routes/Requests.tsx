@@ -15,9 +15,9 @@ import { titleKindLabel, titleKindOfSeerr } from "@/lib/kinds"
 
 const FILTERS = [
   { id: "all", labelKey: "requests.filter.all" },
-  { id: "pending", labelKey: "requests.filter.pending" },
+  { id: "pending", labelKey: "seerr.requestStatus.pending" },
   { id: "processing", labelKey: "requests.filter.processing" },
-  { id: "available", labelKey: "requests.filter.available" },
+  { id: "available", labelKey: "seerr.card.inYourLibrary" },
 ] as const satisfies ReadonlyArray<{ id: string; labelKey: TranslationKey }>
 
 function requestedSeasons(request: SeerrRequest, i18n: Translator) {
@@ -133,8 +133,8 @@ export default function Requests() {
   return (
     <div className="flex min-h-full min-w-0 flex-col">
       <PageHeader
-        eyebrow={t("discover.eyebrow")}
-        title={t("requests.title")}
+        eyebrow={t("settings.companion.service.seerr.name")}
+        title={t("sidebar.nav.requests")}
         contentClassName="max-w-6xl"
         actions={
           <Tabs value={filter} onValueChange={setFilter}>
@@ -157,7 +157,6 @@ export default function Requests() {
         <div className="max-w-6xl">
           {requests.error && !requests.data ? (
             <PageErrorState
-              title={t("requests.errorTitle")}
               description={requests.error.message}
               action={<Button variant="outline" onClick={() => void requests.refetch()}>{t("common.tryAgain")}</Button>}
             />

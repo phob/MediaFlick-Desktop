@@ -168,7 +168,7 @@ export function useSeerrRequest() {
     }) => api.seerr.request(body),
     onError: reportError(client),
     onSuccess: (created) => {
-      toast.success(created.status === "approved" ? t("seerr.toast.approved") : t("seerr.toast.requested"))
+      toast.success(created.status === "approved" ? t("seerr.requestStatus.approved") : t("seerr.status.pending"))
       invalidateSeerrSurfaces(client)
     },
   })

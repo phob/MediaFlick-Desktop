@@ -33,7 +33,7 @@ export default async function discoverRequests(ctx) {
   await ctx.find({ role: "textbox", name: "Search Seerr" })
   for (const tab of ["Trending", "Popular movies", "Popular series", "Upcoming movies", "Upcoming series"]) await ctx.find({ role: "tab", name: tab })
   ctx.check((await ctx.state({ role: "tab", name: "Trending" })).selected === true, "Trending is the first row")
-  await ctx.find({ role: "heading", name: "What everyone is watching" }, { timeout: 30000 })
+  await ctx.find({ role: "heading", name: "Trending" }, { timeout: 30000 })
   evidence.trendingLoaded = await ctx.until(async () => (await loadedCount(ctx)) || null, "Trending titles to load", 30000)
   await ctx.park()
   await ctx.snapshot("01-discover-trending")

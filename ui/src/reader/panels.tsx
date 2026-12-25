@@ -60,11 +60,11 @@ interface PanelsProps {
 }
 
 const TITLE_KEYS: Record<Exclude<ReaderLayer["kind"], "reading">, TranslationKey> = {
-  menu: "reader.panel.menu",
-  toc: "reader.panel.toc",
+  menu: "reader.menu",
+  toc: "reader.menu.contents",
   goto: "reader.panel.goto",
-  settings: "reader.panel.settings",
-  keys: "reader.panel.keys",
+  settings: "settings.nav.item.appearance",
+  keys: "reader.menu.keys",
 }
 
 export function ReaderPanels(props: PanelsProps) {
@@ -160,7 +160,7 @@ function Menu({ focus, run, position, layout, leave }: PanelsProps & { focus: Me
     <nav ref={list} className="flex flex-col gap-1" aria-label={t("reader.menu.ariaLabel")}>
       <Row entry="toc" onSelect={() => open("toc")}>{layout === "fixed" ? t("reader.menu.contentsAndPages") : t("reader.menu.contents")}</Row>
       <Row entry="goto" onSelect={() => open("goto")}>{t("reader.menu.goto")}</Row>
-      <Row entry="settings" onSelect={() => open("settings")}>{t("reader.menu.appearance")}</Row>
+      <Row entry="settings" onSelect={() => open("settings")}>{t("settings.nav.item.appearance")}</Row>
       <Row entry="previous" onSelect={() => back({ kind: "section", to: "prev" })}>{t("reader.menu.previousChapter")}</Row>
       <Row entry="next" onSelect={() => back({ kind: "section", to: "next" })}>{t("reader.menu.nextChapter")}</Row>
       {position?.canReturn && (
@@ -262,7 +262,7 @@ function settingRows(layout: "reflowable" | "fixed", appearance: ReaderAppearanc
     {
       kind: "slider",
       key: "fontSize",
-      label: t("reader.settings.textSize"),
+      label: t("settings.viewing.textSize.title"),
       text: `${appearance.fontSize}%`,
       value: appearance.fontSize,
       min: FONT_SIZE.min,
@@ -370,8 +370,8 @@ const KEY_TRANSLATION_KEYS: Readonly<Record<string, TranslationKey>> = {
   "Alt+ArrowLeft": "reader.keys.chord.altLeft",
   Click: "reader.keys.chord.click",
   RightClick: "reader.keys.chord.rightClick",
-  MediaTrackNext: "reader.keys.chord.mediaNext",
-  MediaTrackPrevious: "reader.keys.chord.mediaPrevious",
+  MediaTrackNext: "player.nextTrack",
+  MediaTrackPrevious: "player.previousTrack",
   MediaFastForward: "reader.keys.chord.mediaFastForward",
   MediaRewind: "reader.keys.chord.mediaRewind",
 }

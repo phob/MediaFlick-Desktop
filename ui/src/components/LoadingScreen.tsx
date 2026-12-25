@@ -63,7 +63,7 @@ export function LoadingScreen({
           className="loading-screen-progress"
           role="progressbar"
           aria-label={t("loading.ariaLabel")}
-          aria-valuetext={t("loading.valueText")}
+          aria-valuetext={t("common.loading")}
         >
           <span className="loading-screen-progress-fill" />
         </div>

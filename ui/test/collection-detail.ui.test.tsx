@@ -76,7 +76,7 @@ afterEach(() => {
 })
 
 describe("MyCollectionDetail", () => {
-  test("offers a Retry action instead of stranding an updating manual collection", async () => {
+  test("offers a Try again action instead of stranding an updating manual collection", async () => {
     const detail = vi.spyOn(api.api.collections, "mineDetail")
       .mockResolvedValueOnce(manualDetail({ status: "updating" }))
       .mockResolvedValueOnce(manualDetail({
@@ -98,13 +98,13 @@ describe("MyCollectionDetail", () => {
 
     renderDetail()
 
-    const retry = await screen.findByRole("button", { name: "Retry" })
+    const retry = await screen.findByRole("button", { name: "Try again" })
     expect(screen.getByText("Updating results")).toBeTruthy()
     fireEvent.click(retry)
 
     await waitFor(() => expect(refresh).toHaveBeenCalledWith(PROFILE_ID))
     await waitFor(() => expect(detail).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Retry" })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull())
   })
 
   test("leaves Updating results when the collection provider is unavailable", async () => {
@@ -116,6 +116,6 @@ describe("MyCollectionDetail", () => {
     await screen.findByText("Provider unavailable.")
     expect(screen.queryByText("Updating results")).toBeNull()
     expect(screen.getByText("Results unavailable")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
   })
 })

@@ -64,7 +64,7 @@ test("shortcut drafts reject conflicts, Discard restores, and Save and Reset use
   const recorder = screen.getByRole("button", {name:"Stop playback key"})
   fireEvent.click(recorder)
   fireEvent.keyDown(recorder, {key:"w"})
-  expect(screen.getByRole("alert").textContent).toContain("conflicts")
+  expect(screen.getByRole("alert").textContent).toBe("Assign each key combination to only one action.")
   expect(screen.getByRole("button", {name:"Save"}).hasAttribute("disabled")).toBe(true)
   fireEvent.click(screen.getByRole("button", {name:"Discard"}))
   expect(recorder.textContent).toBe("Q")
@@ -356,21 +356,21 @@ test("General preserves recovery and restart-required notices across Save and un
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
   await waitFor(() => expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true))
-  expect(screen.getByText("Log-level changes apply after restarting MediaFlick.")).toBeTruthy()
+  expect(screen.getByText("Restart MediaFlick to apply.")).toBeTruthy()
   expect(screen.getByText(/Application settings: the last valid backup was restored\./)).toBeTruthy()
 
   fireEvent.click(screen.getByRole("combobox", { name: "Close behavior" }))
   fireEvent.click(await screen.findByRole("option", { name: "Minimize window" }))
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
-  expect(screen.getByText("Log-level changes apply after restarting MediaFlick.")).toBeTruthy()
+  expect(screen.getByText("Restart MediaFlick to apply.")).toBeTruthy()
   expect(screen.getByText(/Application settings: the last valid backup was restored\./)).toBeTruthy()
 
   fireEvent.click(screen.getByRole("combobox", { name: "Log level" }))
   fireEvent.click(await screen.findByRole("option", { name: "Debug" }))
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(save).toHaveBeenCalledTimes(3))
-  await waitFor(() => expect(screen.queryByText("Log-level changes apply after restarting MediaFlick.")).toBeNull())
+  await waitFor(() => expect(screen.queryByText("Restart MediaFlick to apply.")).toBeNull())
 })
 
 test("Player settings displays detected libmpv version only when built-in libmpv is selected and detected", async () => {

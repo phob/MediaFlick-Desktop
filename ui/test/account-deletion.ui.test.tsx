@@ -116,7 +116,7 @@ describe("local account deletion", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete local account data" }))
 
     const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete local account data?" })
-    expect(confirmDialog.textContent).toContain("Your unsaved General settings will also be discarded.")
+    expect(confirmDialog.textContent).toContain("Your unsaved changes will be lost.")
     expect(remove).not.toHaveBeenCalled()
     fireEvent.click(within(confirmDialog).getByRole("button", { name: "Keep editing" }))
 
@@ -164,7 +164,7 @@ describe("local account deletion", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Delete local account data" }))
     const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete local account data?" })
-    expect(confirmDialog.textContent).toContain("Wait for the save to finish before deleting local account data.")
+    expect(confirmDialog.textContent).toContain("Wait for the save to finish.")
     expect(within(confirmDialog).getByRole("button", { name: "Discard and delete" }).hasAttribute("disabled")).toBe(true)
 
     act(() => deferred.resolve?.({

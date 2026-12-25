@@ -60,7 +60,7 @@ function JellyfinRatings({ item, about }: { item: ItemDetail; about?: ItemAbout 
         <span
           className="flex items-center gap-1 text-foreground"
           title={t("detail.ratings.jellyfinTitle", { rating: communityRating })}
-          aria-label={t("detail.ratings.jellyfinAria", { rating: communityRating })}
+          aria-label={t("detail.ratings.jellyfinTitle", { rating: communityRating })}
         >
           <Star className="size-3.5 fill-current text-amber-400" aria-hidden />
           {communityRating}

@@ -2,8 +2,6 @@ import { readFileSync } from "node:fs"
 import { listProcesses } from "../scripts/platform.mjs"
 import playback from "./playback.mjs"
 
-const DIALOG = { role: "dialog", name: "What's new since MediaFlick 0.1.6" }
-
 export default async function upgradeExternalMpv(ctx) {
   const report = { checks: [] }
   const record = (ok, message, detail) => {
@@ -28,10 +26,7 @@ async function steps(ctx, report, record) {
   if (typeof config.mpv_path !== "string" || config.player_backend !== undefined) throw new Error("the seed must name mpv_path and, as 0.1.6 saved its default player, no player_backend")
   record(ctx.configStat("settings.json") === null, "the profile starts without settings.json, as a 0.1.6 install")
 
-  await ctx.find(DIALOG, { timeout: 60000 })
-  await ctx.screenshot("01-whats-new")
-  await ctx.press({ role: "button", name: "Got it", within: DIALOG })
-  await ctx.until(async () => (await ctx.count(DIALOG)) === 0, "What's new to close")
+  await ctx.find({ role: "link", name: "Settings" }, { timeout: 60000 })
 
   const { client } = (await ctx.api("/api/settings")).body
   report.player = client.player

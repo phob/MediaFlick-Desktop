@@ -100,7 +100,7 @@ export default async function collections(ctx) {
   await ctx.press(COLLECTION_SETTINGS)
 
   const EDIT_DIALOG = { role: "dialog", name: "Edit collection" }
-  const DISCARD_DIALOG = { role: "alertdialog", name: "Discard unsaved changes?" }
+  const DISCARD_DIALOG = { role: "alertdialog", name: "Leave without saving?" }
   const unsavedTitle = `${title} (unsaved)`
   await ctx.press({ role: "button", name: `Edit ${title}` })
   await ctx.find(EDIT_DIALOG, { timeout: 15000 })
@@ -110,15 +110,15 @@ export default async function collections(ctx) {
     if (await ctx.exists(DISCARD_DIALOG)) return "prompt"
     if (!(await ctx.exists(EDIT_DIALOG))) return "closed"
     return false
-  }, "Discard unsaved changes? dialog after pressing Escape on a dirty Edit collection wizard", 10000)
+  }, "Leave without saving? dialog after pressing Escape on a dirty Edit collection wizard", 10000)
   ctx.check(
     escapeOutcome === "prompt",
-    "Escape on a dirty Edit collection wizard opens Discard unsaved changes? instead of closing immediately",
+    "Escape on a dirty Edit collection wizard opens Leave without saving? instead of closing immediately",
   )
   await ctx.snapshot("04a-wizard-discard-prompt")
   await ctx.screenshot("04a-wizard-discard-prompt")
   await ctx.press({ role: "button", name: "Keep editing", within: DISCARD_DIALOG })
-  await ctx.until(async () => !(await ctx.exists(DISCARD_DIALOG)), "Discard unsaved changes? dialog to close on Keep editing")
+  await ctx.until(async () => !(await ctx.exists(DISCARD_DIALOG)), "Leave without saving? dialog to close on Keep editing")
   await ctx.find(EDIT_DIALOG, { timeout: 10000 })
   const keptTitle = await ctx.app.evaluate(`document.getElementById("collection-title")?.value ?? null`)
   ctx.check(keptTitle === unsavedTitle, "Keep editing preserves the edited collection title")

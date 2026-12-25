@@ -125,7 +125,6 @@ impl std::error::Error for PreferencesError {}
 pub struct PreferencesService {
     state: Mutex<PreferencesState>,
     accounts: Arc<AccountConfigurationService>,
-    upgraded_from_0_1_6: bool,
     config_path: Option<PathBuf>,
     startup_log_level: String,
     startup_backend: PlayerBackend,
@@ -158,15 +157,8 @@ impl PreferencesService {
         settings: AppSettings,
         accounts: Arc<AccountConfigurationService>,
         active_account: Option<AccountKey>,
-        upgraded_from_0_1_6: bool,
     ) -> Self {
-        Self::with_path(
-            settings,
-            accounts,
-            active_account,
-            upgraded_from_0_1_6,
-            None,
-        )
+        Self::with_path(settings, accounts, active_account, None)
     }
 
     #[cfg(test)]
@@ -175,22 +167,14 @@ impl PreferencesService {
         settings: AppSettings,
         accounts: Arc<AccountConfigurationService>,
         active_account: Option<AccountKey>,
-        upgraded_from_0_1_6: bool,
     ) -> Self {
-        Self::with_path(
-            settings,
-            accounts,
-            active_account,
-            upgraded_from_0_1_6,
-            Some(config_path),
-        )
+        Self::with_path(settings, accounts, active_account, Some(config_path))
     }
 
     fn with_path(
         mut settings: AppSettings,
         accounts: Arc<AccountConfigurationService>,
         active_account: Option<AccountKey>,
-        upgraded_from_0_1_6: bool,
         config_path: Option<PathBuf>,
     ) -> Self {
         settings.sanitize();
@@ -208,7 +192,6 @@ impl PreferencesService {
                 listener: None,
             }),
             accounts,
-            upgraded_from_0_1_6,
             config_path,
             startup_log_level,
             startup_backend,
@@ -452,18 +435,6 @@ impl PreferencesService {
         .map(|_| ())
     }
 
-    pub fn whats_new_pending(&self) -> bool {
-        self.upgraded_from_0_1_6 && !self.snapshot().whats_new_seen
-    }
-
-    pub fn close_whats_new(&self) -> Result<(), PreferencesError> {
-        self.update(|next| {
-            next.whats_new_seen = true;
-            Ok(())
-        })
-        .map(|_| ())
-    }
-
     pub fn set_server_url(&self, server_url: String) -> Result<(), PreferencesError> {
         self.update(move |next| {
             next.jellyfin_url = Some(server_url);
@@ -616,7 +587,7 @@ mod tests {
         let alice = AccountKey::new("server", "alice").expect("alice account");
         let bob = AccountKey::new("server", "bob").expect("bob account");
         let service =
-            PreferencesService::new(AppSettings::default(), accounts, Some(alice.clone()), false);
+            PreferencesService::new(AppSettings::default(), accounts, Some(alice.clone()));
 
         service
             .patch_appearance(
@@ -659,7 +630,6 @@ mod tests {
             AppSettings::default(),
             accounts.clone(),
             Some(alice.clone()),
-            false,
         );
 
         service
@@ -703,8 +673,7 @@ mod tests {
             ..AppSettings::default()
         };
         let original_comfort = initial.comfort.clone();
-        let service =
-            PreferencesService::new_in(settings_path.clone(), initial, accounts, None, false);
+        let service = PreferencesService::new_in(settings_path.clone(), initial, accounts, None);
 
         let conflicting = super::super::PlayerComfort {
             stop_key: "k".into(),
@@ -743,7 +712,6 @@ mod tests {
             AppSettings::default(),
             accounts,
             None,
-            false,
         ));
         let receiver = service.subscribe();
 
@@ -792,8 +760,7 @@ mod tests {
             log_level: "debug".to_string(),
             ..AppSettings::default()
         };
-        let service =
-            PreferencesService::new_in(settings_path.clone(), initial, accounts, None, false);
+        let service = PreferencesService::new_in(settings_path.clone(), initial, accounts, None);
 
         assert_eq!(
             service.restart_required(&service.snapshot()),
@@ -876,7 +843,6 @@ mod tests {
             AppSettings::default(),
             accounts,
             None,
-            false,
         );
 
         let set = service

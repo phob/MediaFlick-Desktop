@@ -135,12 +135,11 @@ function CollectionPage({
 }
 
 export default function Collections() {
-  const { t } = useI18n()
   const settings = useCollectionSettings()
   if (settings.error) {
     return (
       <div className="p-6 sm:p-10 lg:p-14">
-        <PageErrorState title={t("collections.openErrorTitle")} description={settings.error.message} />
+        <PageErrorState description={settings.error.message} />
       </div>
     )
   }
@@ -163,14 +162,14 @@ export function FranchiseCollections() {
   const rows = query.data?.franchises
   return (
     <CollectionPage
-      eyebrow={t("collections.eyebrow")}
-      title={t("collections.franchises.title")}
+      eyebrow={t("settings.nav.item.collections")}
+      title={t("sidebar.nav.movieFranchises")}
     >
       {query.error && !rows ? (
-        <PageErrorState title={t("collections.franchises.errorTitle")} description={query.error.message} />
+        <PageErrorState description={query.error.message} />
       ) : query.isPending || query.data?.status === "updating" ? (
         <>
-          <p className="px-6 text-sm text-muted-foreground sm:px-10 lg:px-14">{t("collections.franchises.finding")}</p>
+          <p className="px-6 text-sm text-muted-foreground sm:px-10 lg:px-14">{t("common.loading")}</p>
           <LoadingGrid />
         </>
       ) : query.data?.status === "resultsUnavailable" ? (
@@ -181,7 +180,7 @@ export function FranchiseCollections() {
       ) : !rows?.length ? (
         <PageEmptyState
           icon={<Layers className="size-6" />}
-          title={t("collections.franchises.emptyTitle")}
+          title={t("common.nothingFound")}
           description={t("collections.franchises.emptyDescription")}
         />
       ) : (
@@ -268,11 +267,11 @@ export function MyCollections() {
   const profiles = query.data?.profiles
   return (
     <CollectionPage
-      eyebrow={t("collections.eyebrow")}
-      title={t("collections.my.title")}
+      eyebrow={t("settings.nav.item.collections")}
+      title={t("sidebar.nav.myCollections")}
     >
       {query.error && !profiles ? (
-        <PageErrorState title={t("collections.my.errorTitle")} description={query.error.message} />
+        <PageErrorState description={query.error.message} />
       ) : query.isPending ? (
         <LoadingGrid />
       ) : !profiles?.length ? (
@@ -316,17 +315,17 @@ export function JellyfinCollections() {
   const rows = query.data?.collections
   return (
     <CollectionPage
-      eyebrow={t("collections.eyebrow")}
-      title={t("collections.jellyfin.title")}
+      eyebrow={t("settings.nav.item.collections")}
+      title={t("sidebar.nav.jellyfinCollections")}
     >
       {query.error && !rows ? (
-        <PageErrorState title={t("collections.jellyfin.errorTitle")} description={query.error.message} />
+        <PageErrorState description={query.error.message} />
       ) : query.isPending ? (
         <LoadingGrid />
       ) : !rows?.length ? (
         <PageEmptyState
           icon={<Layers className="size-6" />}
-          title={t("collections.jellyfin.emptyTitle")}
+          title={t("collections.my.emptyTitle")}
           description={t("collections.jellyfin.emptyDescription")}
         />
       ) : (

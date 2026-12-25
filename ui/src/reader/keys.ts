@@ -49,7 +49,7 @@ const KEYMAP: Readonly<Record<LayerKind, readonly Binding[]>> = {
     { chords: ["Enter", "ContextMenu", "m"], command: { kind: "open", layer: "menu" }, labelKey: "reader.menu" },
     { chords: ["t"], command: { kind: "open", layer: "toc" }, labelKey: "reader.menu.contents" },
     { chords: ["g"], command: { kind: "open", layer: "goto" }, labelKey: "reader.menu.goto" },
-    { chords: ["a"], command: { kind: "open", layer: "settings" }, labelKey: "reader.menu.appearance" },
+    { chords: ["a"], command: { kind: "open", layer: "settings" }, labelKey: "settings.nav.item.appearance" },
     { chords: ["?"], command: { kind: "open", layer: "keys" }, labelKey: "reader.menu.keys" },
     { ...BACK, labelKey: "reader.menu.closeBook" },
   ],

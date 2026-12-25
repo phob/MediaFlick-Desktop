@@ -2,7 +2,7 @@ const DEMO = "https://demo.jellyfin.org/stable"
 const SERVER = { role: "textbox", name: "Server" }
 const COVER = { role: "progressbar", name: "Loading MediaFlick" }
 const REASON = { role: "heading", name: "Can't reach your Jellyfin server" }
-const RETRY = { role: "button", name: "Retry now" }
+const RETRY = { role: "button", name: "Try again" }
 const SIGN_OUT = { role: "button", name: "Sign out" }
 
 const bootstrapPage = (url) =>
@@ -73,7 +73,7 @@ export default async function bootstrapRetry(ctx) {
   await ctx.until(() => proxy.stats.failed > failedBefore, "the pressed attempt to reach the server", 5000)
   const reached = Date.now() / 1000
   ctx.check(reached < due, `the pressed attempt reached the server ${(due - reached).toFixed(1)} s before the automatic retry was due`)
-  await ctx.until(async () => (await pageText(ctx)).includes("Trying again now") && (await ctx.state(RETRY)).disabled === true, "Retry now to start an attempt while the server is still down", 5000)
+  await ctx.until(async () => (await pageText(ctx)).includes("Trying again now") && (await ctx.state(RETRY)).disabled === true, "Try again to start an attempt while the server is still down", 5000)
   await ctx.screenshot("05-retry-attempt-running")
   await ctx.until(async () => /Trying again in \d+ s/.test(await pageText(ctx)) && (await ctx.state(RETRY)).disabled !== true, "the retry screen to return after the attempt fails")
   ctx.check(await ctx.exists(REASON), "the failed pressed attempt kept the reason on screen")
@@ -89,7 +89,7 @@ export default async function bootstrapRetry(ctx) {
   await ctx.find({ role: "link", name: "Settings" }, { timeout: 30000 })
   await ctx.until(async () => (await ctx.pathname()) === "/", "Home")
   const seconds = (Date.now() - pressed) / 1000
-  ctx.check(Date.now() / 1000 < scheduled, `Home appeared ${seconds.toFixed(1)} s after Retry now, before the automatic retry`)
+  ctx.check(Date.now() / 1000 < scheduled, `Home appeared ${seconds.toFixed(1)} s after Try again, before the automatic retry`)
   ctx.check((await status(ctx)).bootstrap?.state === "ready", "/api/status reports bootstrap ready")
   ctx.step(`proxy forwarded ${proxy.stats.forwarded} requests and dropped ${proxy.stats.failed}`)
   await ctx.snapshot("06-home")

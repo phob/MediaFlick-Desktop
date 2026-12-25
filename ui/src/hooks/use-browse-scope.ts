@@ -21,7 +21,7 @@ export type BrowseScope =
 const KIND_TITLE_KEYS: Record<string, TranslationKey> = {
   Movie: "browse.movies",
   Series: "browse.series",
-  "Movie,Series": "browse.moviesAndSeries",
+  "Movie,Series": "discover.format.all",
 }
 
 export function useBrowseScope(): BrowseScope {
@@ -43,12 +43,12 @@ export function useBrowseScope(): BrowseScope {
     const title = search
       ? t("browse.resultsFor", { search })
       : params.get("favorite") === "true" && !params.has("kind")
-        ? t("browse.favorites")
+        ? t("sidebar.nav.favorites")
         : kindKey ? t(kindKey) : t("browse.library")
     return {
       status: "ready",
       title,
-      eyebrow: search ? t("browse.eyebrow.search") : t("browse.eyebrow.library"),
+      eyebrow: search ? t("sidebar.search.label") : t("browse.library"),
       browse,
       library: null,
       source: (current) => ({ scope: "titles", query: libraryItemQuery(current, browse) }),
@@ -60,7 +60,7 @@ export function useBrowseScope(): BrowseScope {
   return {
     status: "ready",
     title: library.name,
-    eyebrow: t("browse.eyebrow.library"),
+    eyebrow: t("browse.library"),
     browse: library.browse,
     library,
     source: (current) => ({

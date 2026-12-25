@@ -39,7 +39,7 @@ function ArrivalRow({ arrival, discover, onOpen }: { arrival: LivingArrival; dis
       {path ? (
         <Link
           to={path}
-          aria-label={t("living.arrivalLinkAria", { title, summary })}
+          aria-label={t("living.arrivalLabel", { title, summary })}
           onClick={onOpen}
           className="flex flex-col gap-1.5 rounded-md px-3 py-2.5 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
         >

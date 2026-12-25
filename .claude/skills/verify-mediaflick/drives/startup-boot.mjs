@@ -382,7 +382,7 @@ export default async function startupBoot(ctx) {
     await ctx.relaunch({
       beforeLaunch: () => {
         seedAuthenticatedProfile(ctx.dataDir, mock.url, mockToken)
-        writeFileSync(ctx.configFile("settings.json"), JSON.stringify({ whats_new_seen: true }, null, 2))
+        writeFileSync(ctx.configFile("settings.json"), JSON.stringify({}, null, 2))
       },
     })
 
@@ -524,7 +524,7 @@ export default async function startupBoot(ctx) {
       beforeLaunch: () => {
         writeFileSync(
           ctx.configFile("settings.json"),
-          JSON.stringify({ show_scrollbars: true, player_backend: "mpv", mpv_path: "/usr/bin/mpv", whats_new_seen: true }, null, 2),
+          JSON.stringify({ show_scrollbars: true, player_backend: "mpv", mpv_path: "/usr/bin/mpv" }, null, 2),
         )
       },
     })

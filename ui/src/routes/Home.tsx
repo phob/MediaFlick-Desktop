@@ -238,7 +238,7 @@ function UpcomingRow({
   const todayIndex = entries.findIndex((item) => !item.past)
   return (
     <MediaRail
-      title={t("home.release.heading")}
+      title={t("sidebar.nav.releases")}
       viewAll="/calendar"
       itemCount={entries.length}
       resetKey={`${first.kind}-${first.date}`}
@@ -469,7 +469,7 @@ export default function Home() {
   )
   const upcoming = useMemo(() => upcomingEntries(calendar.data?.entries ?? [], releaseWindow.today), [calendar.data?.entries, releaseWindow.today])
 
-  if (home.error && !home.data) return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title={t("home.error.title")} description={home.error.message} action={<Button variant="outline" onClick={() => void home.refetch()}>{t("common.tryAgain")}</Button>} /></div>
+  if (home.error && !home.data) return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState description={home.error.message} action={<Button variant="outline" onClick={() => void home.refetch()}>{t("common.tryAgain")}</Button>} /></div>
   if (home.isPending || !configuration) return <HomeSkeleton />
 
   const configured = configuration.billboard || shown.length > 0

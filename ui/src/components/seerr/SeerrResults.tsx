@@ -36,7 +36,6 @@ export function SeerrResults({
   isPending,
   error,
   errorTitle,
-  empty,
   placeholders = 6,
   resultSetKey,
   ownedAsLocal = false,
@@ -45,7 +44,6 @@ export function SeerrResults({
   isPending?: boolean
   error?: Error | null
   errorTitle?: string
-  empty?: string
   placeholders?: number
   resultSetKey?: string
   ownedAsLocal?: boolean
@@ -54,11 +52,11 @@ export function SeerrResults({
   const status = useSeerrStatus()
 
   if (error && !results?.length) {
-    return <PageErrorState title={errorTitle ?? t("seerr.results.defaultErrorTitle")} description={error.message} />
+    return <PageErrorState title={errorTitle ?? t("itemGrid.loadErrorTitle")} description={error.message} />
   }
   if (isPending) {
     return (
-      <div role="status" aria-label={t("seerr.results.loadingAria")} className="flex flex-wrap gap-[var(--card-gap)]">
+      <div role="status" aria-label={t("common.loading")} className="flex flex-wrap gap-[var(--card-gap)]">
         {Array.from({ length: placeholders }, (_, index) => (
           <Skeleton key={index} className="h-poster-h w-poster-w shrink-0 rounded-lg" />
         ))}
@@ -69,8 +67,7 @@ export function SeerrResults({
     return (
       <PageEmptyState
         icon={<SearchX className="size-6" />}
-        title={t("seerr.results.emptyTitle")}
-        description={empty ?? t("seerr.results.defaultEmpty")}
+        title={t("common.nothingFound")}
       />
     )
   }

@@ -75,7 +75,7 @@ export default function PlayerSettings() {
 
   const mutation = useMutation({
     mutationFn: async (value: PlayerControlsSlice) => {
-      if (!settings) throw new Error(t("settings.player.unavailable"))
+      if (!settings) throw new Error(t("settings.shared.errorTitle"))
       return patchScopedPlayer(cache, settings, {
         playerBackend: value.playerBackend,
         mpvPath: value.mpvPath,
@@ -89,8 +89,8 @@ export default function PlayerSettings() {
       const needsRestart = saved.restartRequired.playerBackend && submitted.playerBackend !== previousBackend
       toast.success(
         needsRestart
-          ? t("settings.player.savedRestartBuiltIn")
-          : t("settings.player.saved"),
+          ? t("settings.common.restartToApply")
+          : t("settings.common.saved"),
       )
     },
     onError: (error: Error) => toastFailure(error),
@@ -130,15 +130,7 @@ export default function PlayerSettings() {
   }, [cache, updateDraft])
   useShellEvents(onShellEvent)
 
-  if (settingsQuery.error && !settings) {
-    return (
-      <SettingsError
-        title={t("settings.player.unavailable")}
-        error={settingsQuery.error}
-        onRetry={() => void settingsQuery.refetch()}
-      />
-    )
-  }
+  if (settingsQuery.error && !settings) return <SettingsError query={settingsQuery} />
   if (!settings || !draft || !source) return <SettingsLoading />
 
   const saved = settings.client.player
@@ -153,9 +145,7 @@ export default function PlayerSettings() {
   const backendChangeNeedsRestart = backendChanged &&
     (draft.playerBackend === "libmpv" || saved.playerBackend === "libmpv")
   const restartMessage = settings.restartRequired.playerBackend || backendChangeNeedsRestart
-    ? draft.playerBackend === "libmpv"
-      ? t("settings.player.restartEnableBuiltIn")
-      : t("settings.player.restartSwitchBackend")
+    ? t("settings.common.restartToApply")
     : undefined
   const installing = ["queued", "downloading", "extracting"].includes(install.state)
   const update = <Key extends keyof PlayerControlsSlice>(key: Key, value: PlayerControlsSlice[Key]) =>
@@ -178,7 +168,7 @@ export default function PlayerSettings() {
     void api.shell.filePicker(id).then((response) => {
       if (response.requestId === id) return
       settle()
-      toast.error(t("settings.player.filePickerUnexpectedId"))
+      toast.error(t("common.unexpectedError"))
     }).catch((error: Error) => {
       settle()
       toastFailure(error)
@@ -192,7 +182,7 @@ export default function PlayerSettings() {
     void api.shell.installMpv(id).then((response) => {
       if (response.requestId === id) return
       if (pendingInstall.current === id) pendingInstall.current = null
-      const message = t("settings.player.install.unexpectedId")
+      const message = t("common.unexpectedError")
       setInstall({ state: "failed", message })
       toast.error(message)
     }).catch((error: Error) => {
@@ -205,10 +195,7 @@ export default function PlayerSettings() {
   return (
     <div className="settings-page">
       <PageTitle title={t("settings.nav.item.player")} />
-      <Section
-        title={t("settings.player.backend.title")}
-        description={t("settings.player.backend.description")}
-      >
+      <Section title={t("settings.player.backend.title")}>
         <SettingsRow
           controlId="settings-player"
           title={t("settings.player.backend.label")}
@@ -231,10 +218,7 @@ export default function PlayerSettings() {
           && (settings.capabilities.libmpvVersion || settings.capabilities.libmpvBuildFlags) && (
             <div className="space-y-2.5">
               {settings.capabilities.libmpvVersion && (
-                <SettingsRow
-                  title={t("settings.player.version.libmpvTitle")}
-                  description={t("settings.player.version.libmpvDescription")}
-                >
+                <SettingsRow title={t("settings.player.version.libmpvTitle")}>
                   <Badge variant="secondary" className="font-mono">
                     {settings.capabilities.libmpvVersion}
                   </Badge>
@@ -281,12 +265,10 @@ export default function PlayerSettings() {
             <SettingsRow
               controlId="mpv-path"
               title={t("settings.player.executables.mpvTitle")}
-              description={t("settings.player.executables.mpvDescription")}
             >
               <div className="flex w-full max-w-md gap-2">
                 <Input
                   id="mpv-path"
-                  aria-describedby="mpv-path-help"
                   value={draft.mpvPath ?? ""}
                   onChange={(event) => update("mpvPath", event.target.value || null)}
                   placeholder={t("settings.player.executables.mpvPlaceholder")}
@@ -304,10 +286,7 @@ export default function PlayerSettings() {
               </div>
             </SettingsRow>
             {saved.mpvVersion && (draft.mpvPath ?? null) === (saved.mpvPath ?? null) && (
-              <SettingsRow
-                title={t("settings.player.version.mpvTitle")}
-                description={t("settings.player.version.mpvDescription")}
-              >
+              <SettingsRow title={t("settings.player.version.mpvTitle")}>
                 <Badge variant="secondary" className="font-mono">
                   {saved.mpvVersion}
                 </Badge>
@@ -326,7 +305,7 @@ export default function PlayerSettings() {
                 </div>
               </SettingsRow>
             ) : (
-              <SettingsRow title={t("settings.player.install.button")} description={t("settings.player.install.guideDescription")}>
+              <SettingsRow title={t("settings.player.install.button")}>
                 <Button variant="ghost" onClick={openMpvHelp}>{t("settings.player.install.help")}</Button>
               </SettingsRow>
             )}
@@ -334,10 +313,7 @@ export default function PlayerSettings() {
         )}
       </Section>
       {draft.playerBackend === "libmpv" && (
-        <Section
-          title={t("settings.player.seeking.title")}
-          description={t("settings.player.seeking.description")}
-        >
+        <Section title={t("settings.player.seeking.title")}>
           <ComfortNumberRows
             fields={SEEK_NUMBERS}
             values={comfort}

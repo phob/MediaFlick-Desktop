@@ -73,7 +73,7 @@ function CollectionShell({
             <DetailBackLink to={backHref} label={backTo} />
             <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight">{name}</h1>
             {countLine && <p className="data-value mt-1 text-muted-foreground">{countLine}</p>}
-            {status && <div className="mt-2 flex items-center gap-2 text-sm text-amber-300" role="status"><span>{status}</span>{onRetry && <Button size="sm" variant="outline" onClick={onRetry}>{t("collections.detail.retry")}</Button>}</div>}
+            {status && <div className="mt-2 flex items-center gap-2 text-sm text-amber-300" role="status"><span>{status}</span>{onRetry && <Button size="sm" variant="outline" onClick={onRetry}>{t("common.tryAgain")}</Button>}</div>}
           </div>
         </div>
         {overview && (
@@ -262,7 +262,7 @@ function SnapshotSections({
       </section>
       {missing.length > 0 && (
         <section className="flex flex-col gap-4 px-6 sm:px-10 lg:px-14">
-          <h2 className="section-title">{t("collections.detail.missingHeading")}</h2>
+          <h2 className="section-title">{t("home.release.missing")}</h2>
           <CollectionTitleGrid
             items={visibleMissing}
             itemKey={(title) => `${title.mediaType}:${title.tmdbId}`}
@@ -285,12 +285,11 @@ function SnapshotSections({
   )
 }
 
-function ErrorPage({ title, error, retry }: { title: string; error: Error; retry: () => void }) {
+function ErrorPage({ error, retry }: { error: Error; retry: () => void }) {
   const { t } = useI18n()
   return (
     <div className="p-6 sm:p-10 lg:p-14">
       <PageErrorState
-        title={title}
         description={error.message}
         action={<Button variant="outline" onClick={() => void retry()}>{t("common.tryAgain")}</Button>}
       />
@@ -308,7 +307,7 @@ export function MyCollectionDetail() {
   const query = useMyCollection(profileId ?? null)
   const settings = useCollectionSettings()
   const [refreshing, setRefreshing] = useState(false)
-  if (query.error && !query.data) return <ErrorPage title={t("collections.detail.loadError")} error={query.error} retry={() => { void query.refetch() }} />
+  if (query.error && !query.data) return <ErrorPage error={query.error} retry={() => { void query.refetch() }} />
   const data = query.data
   const profile = data?.profile
   const updated = lastUpdated(data?.refresh?.lastSuccess, locale)
@@ -320,7 +319,7 @@ export function MyCollectionDetail() {
     ? updated ? t("collections.detail.updateFailedWithDate", { date: updated }) : t("collections.detail.updateFailed")
     : data?.status === "updating"
       ? providerUnavailable ? t("collections.detail.providerUnavailable") : t("collections.detail.waitingForResults")
-      : data?.overdue ? updated ? t("collections.detail.lastUpdated", { date: updated }) : t("collections.detail.resultsUnavailableSentence") : null
+      : data?.overdue ? updated ? t("collections.detail.lastUpdated", { date: updated }) : t("collections.franchises.resultsUnavailableTitle") : null
   const retry = profile && stale && providerAvailable ? () => {
     setRefreshing(true)
     void api.collections.refreshProfile(profile.id).then(
@@ -330,7 +329,7 @@ export function MyCollectionDetail() {
   } : undefined
   return (
     <CollectionShell
-      backTo={t("collections.my.title")}
+      backTo={t("sidebar.nav.myCollections")}
       backHref="/collections/mine"
       name={profile?.title ?? "…"}
       countLine={data?.status === "updating"
@@ -360,11 +359,11 @@ export function FranchiseCollectionDetail() {
   const id = Number.isSafeInteger(numericId) && numericId > 0 ? numericId : null
   const date = useLocalDate()
   const query = useFranchise(id, date)
-  if (query.error && !query.data) return <ErrorPage title={t("collections.detail.loadFranchiseError")} error={query.error} retry={() => { void query.refetch() }} />
+  if (query.error && !query.data) return <ErrorPage error={query.error} retry={() => { void query.refetch() }} />
   const data = query.data
   return (
     <CollectionShell
-      backTo={t("collections.franchises.title")}
+      backTo={t("sidebar.nav.movieFranchises")}
       backHref="/collections/franchises"
       name={data?.name ?? "…"}
       countLine={data?.ownershipAvailable === false
@@ -387,11 +386,11 @@ export function JellyfinCollectionDetail() {
   const { t, tPlural } = useI18n()
   const { boxSetId } = useParams<{ boxSetId: string }>()
   const query = useJellyfinCollection(boxSetId ?? null)
-  if (query.error && !query.data) return <ErrorPage title={t("collections.detail.loadJellyfinError")} error={query.error} retry={() => { void query.refetch() }} />
+  if (query.error && !query.data) return <ErrorPage error={query.error} retry={() => { void query.refetch() }} />
   const data = query.data
   return (
     <CollectionShell
-      backTo={t("collections.jellyfin.title")}
+      backTo={t("sidebar.nav.jellyfinCollections")}
       backHref="/collections/jellyfin"
       name={data?.name ?? "…"}
       countLine={data ? tPlural("common.itemCount", data.items.length) : null}

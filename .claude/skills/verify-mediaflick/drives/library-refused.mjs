@@ -69,7 +69,7 @@ export default async function libraryRefused(ctx) {
     record(screen, "the startup error screen is shown")
     const text = await ctx.app.evaluate("document.body.innerText")
     record(logged !== null && collapsed(text).includes(collapsed(logged)), "the screen shows the reason app.log gave", text)
-    record(!(await ctx.exists({ role: "button", name: "Sign in" })) && !text.includes("Welcome to MediaFlick"), "the sign-in screen is not shown")
+    record(!(await ctx.exists({ role: "button", name: "Sign in" })) && !text.includes("Quick Connect"), "the sign-in screen is not shown")
     record(opens() === 1, "the open was tried once, not again for each request", opens())
     const file = path.join(ctx.configDir, "../../data/mediaflick-desktop/library.db")
     const sha = createHash("sha256").update(readFileSync(file)).digest("hex")

@@ -38,7 +38,7 @@ const NAVIGATION: SettingsPage[] = [
   { to: "/settings/audio-subtitles", titleKey: "settings.nav.item.audioSubtitles", icon: Captions, groupKey: "settings.nav.group.watching" },
   { to: "/settings/player", titleKey: "settings.nav.item.player", icon: SlidersHorizontal, groupKey: "settings.nav.group.watching" },
   { to: "/settings/appearance", titleKey: "settings.nav.item.appearance", icon: Palette, groupKey: "settings.nav.group.interface" },
-  { to: "/settings/home", titleKey: "settings.nav.item.home", icon: House, signedIn: true, groupKey: "settings.nav.group.interface" },
+  { to: "/settings/home", titleKey: "sidebar.nav.home", icon: House, signedIn: true, groupKey: "settings.nav.group.interface" },
   { to: "/settings/collections", titleKey: "settings.nav.item.collections", icon: Layers, signedIn: true, groupKey: "settings.nav.group.interface" },
   {
     to: "/settings/integrations/companion",
@@ -63,7 +63,7 @@ function SettingsNavigation() {
           <span>{t("settings.nav.backToSignIn")}</span>
         </RouterLink>
       )}
-      <span className="settings-nav-label">{t("settings.nav.heading")}</span>
+      <span className="settings-nav-label">{t("sidebar.nav.settings")}</span>
       {NAVIGATION.map((item, index) => {
         const active = location.pathname === item.to || location.pathname.startsWith(`${item.to}/`)
         const previousGroup = NAVIGATION[index - 1]?.groupKey

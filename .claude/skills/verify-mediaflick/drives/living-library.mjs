@@ -325,7 +325,7 @@ export default async function livingLibrary(ctx) {
     expect(LEAKS.every((leak) => !popover.includes(leak)), "no release, tracker, client, path or status text reaches the popover")
     await ctx.screenshot("02-arrivals-popover")
 
-    await ctx.press({ role: "link", name: `${series.name} S1E${last + 1}, Downloading 40% · 5m left` })
+    await ctx.press({ role: "link", name: `${series.name} S1E${last + 1}: Downloading 40% · 5m left` })
     await ctx.until(async () => (await ctx.pathname()).startsWith(`/item/${encodeURIComponent(series.id)}`), "the series page from the popover")
     await ctx.park()
     await ctx.until(async () => (await episodeCards(ctx)).length === last + 4, "the owned and ghost episodes of season 1", 30000)
@@ -350,7 +350,7 @@ export default async function livingLibrary(ctx) {
     await ctx.until(async () => (await ctx.state(ghostTab)).pressed === true, "the ghost season to be selected")
     await ctx.until(async () => (await episodeCards(ctx)).filter((card) => card.ghost === "upcoming").length === 2, "the ghost season's upcoming episodes")
     await ctx.screenshot("04-ghost-season")
-    await ctx.press({ role: "button", name: `Request Season ${series.ghostSeason}` })
+    await ctx.press({ role: "button", name: `Request season ${series.ghostSeason}` })
     await ctx.find({ role: "dialog" })
     const dialogRows = await ctx.app.evaluate(`[...document.querySelectorAll('[role="dialog"] label')].filter((row) => row.querySelector('[role="checkbox"]')).map((row) => ({ text: row.innerText.replace(/\\s+/g, " ").trim(), checked: row.querySelector('[role="checkbox"]').getAttribute("data-state") === "checked" }))`)
     report.requestDialog = dialogRows
@@ -361,7 +361,7 @@ export default async function livingLibrary(ctx) {
     await ctx.until(async () => !(await ctx.exists({ role: "dialog" })), "the request dialog to close")
 
     await openPopover()
-    await ctx.press({ role: "link", name: `${owned.name}, Downloading 50% · 10m left` })
+    await ctx.press({ role: "link", name: `${owned.name}: Downloading 50% · 10m left` })
     await ctx.until(async () => (await ctx.pathname()).startsWith(`/item/${encodeURIComponent(owned.id)}`), `the ${owned.name} page from the popover`)
     await ctx.park()
     await ctx.find({ role: "group", name: "Upgrade: Downloading 50% · 10m left" }, { timeout: 30000 })
@@ -380,7 +380,7 @@ export default async function livingLibrary(ctx) {
     await openPopover()
     const guarded = await popoverText(ctx)
     expect(!guarded.includes("Living probe") && guarded.includes(`${series.name} S1E${last + 1}`), "with spoiler protection the popover names episodes only by code", guarded)
-    await ctx.press({ role: "link", name: `${series.name} S1E${last + 1}, Downloading 40% · 5m left` })
+    await ctx.press({ role: "link", name: `${series.name} S1E${last + 1}: Downloading 40% · 5m left` })
     await ctx.until(async () => (await ctx.pathname()).startsWith(`/item/${encodeURIComponent(series.id)}`), "the series page again")
     await ctx.park()
     await ctx.until(async () => (await episodeCards(ctx)).length === last + 4, "the season 1 cards again", 30000)
@@ -389,7 +389,7 @@ export default async function livingLibrary(ctx) {
     await ctx.screenshot("07-spoiler-protected")
 
     await openPopover()
-    await ctx.press({ role: "link", name: `${movie.name}, Downloading 74% · 3m left` })
+    await ctx.press({ role: "link", name: `${movie.name}: Downloading 74% · 3m left` })
     await ctx.until(async () => (await ctx.pathname()) === `/discover/movie/${movie.tmdb}`, "the movie's Discover page from the popover")
     await ctx.park()
     const cta = { role: "group", name: "Downloading 74% · 3m left" }

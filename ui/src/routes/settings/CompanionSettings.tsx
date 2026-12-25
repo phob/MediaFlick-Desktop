@@ -24,43 +24,36 @@ const COMPANION_FEATURES: ReadonlyArray<{
   capability: string
   requires: string
   nameKey: TranslationKey
-  descriptionKey: TranslationKey
 }> = [
   {
     capability: "franchise-memberships-v1",
     requires: "collection-experience-v1",
     nameKey: "settings.companion.feature.franchises.name",
-    descriptionKey: "settings.companion.feature.franchises.description",
   },
   {
     capability: "seerr-person-discovery",
     requires: "seerr",
     nameKey: "settings.companion.feature.castDiscovery.name",
-    descriptionKey: "settings.companion.feature.castDiscovery.description",
   },
   {
     capability: "seerr-discovery-v4",
     requires: "seerr",
     nameKey: "settings.companion.feature.decades.name",
-    descriptionKey: "settings.companion.feature.decades.description",
   },
   {
     capability: "seerr-discovery-v5",
     requires: "seerr",
     nameKey: "settings.companion.feature.studioNetwork.name",
-    descriptionKey: "settings.companion.feature.studioNetwork.description",
   },
   {
     capability: "living-library-v1",
     requires: "calendar",
     nameKey: "settings.companion.feature.livingLibrary.name",
-    descriptionKey: "settings.companion.feature.livingLibrary.description",
   },
   {
     capability: "seerr-request-profiles",
     requires: "seerr",
     nameKey: "settings.companion.feature.requestProfiles.name",
-    descriptionKey: "settings.companion.feature.requestProfiles.description",
   },
 ]
 
@@ -101,26 +94,10 @@ export function CompanionIntegration() {
   const { data: companion } = companionQuery
   const companionSeerr = Boolean(companion?.compatible && companion.info?.services.seerr)
   const seerrQuery = useSeerrStatus(companionSeerr)
-  if (statusQuery.error && !status) {
-    return (
-      <SettingsError
-        title={t("settings.companion.unavailable")}
-        error={statusQuery.error}
-        onRetry={() => void statusQuery.refetch()}
-      />
-    )
-  }
+  if (statusQuery.error && !status) return <SettingsError query={statusQuery} />
   if (statusQuery.isPending) return <SettingsLoading />
   if (!status?.authenticated) return <SignInRequired name={t("settings.nav.item.companion")} />
-  if (companionQuery.error && !companion) {
-    return (
-      <SettingsError
-        title={t("settings.companion.unavailable")}
-        error={companionQuery.error}
-        onRetry={() => void companionQuery.refetch()}
-      />
-    )
-  }
+  if (companionQuery.error && !companion) return <SettingsError query={companionQuery} />
   if (!companion) return <SettingsLoading />
 
   const pluginDescription = companion.available
@@ -187,15 +164,12 @@ export function CompanionIntegration() {
             </SettingsRow>
           )}
           {missingFeatures.map((feature) => (
-            <SettingsRow key={feature.capability} title={t(feature.nameKey)} description={t(feature.descriptionKey)}>
+            <SettingsRow key={feature.capability} title={t(feature.nameKey)}>
               <FeatureCompatibility compatible={false} />
             </SettingsRow>
           ))}
           {companion.compatible && missingFeatures.length === 0 && (
-            <SettingsRow
-              title={t("settings.companion.desktopFeatures.title")}
-              description={t("settings.companion.desktopFeatures.description")}
-            >
+            <SettingsRow title={t("settings.companion.desktopFeatures.title")}>
               <FeatureCompatibility compatible />
             </SettingsRow>
           )}
@@ -203,7 +177,6 @@ export function CompanionIntegration() {
       )}
       <Section
         title={t("settings.companion.services.title")}
-        description={t("settings.companion.services.description")}
       >
         {COMPANION_SERVICES.map((service) => {
           const available = Boolean(pluginAvailable && companion.info?.services[service.id])

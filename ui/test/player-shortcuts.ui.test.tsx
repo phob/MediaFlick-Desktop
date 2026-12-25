@@ -15,7 +15,7 @@ afterEach(() => vi.restoreAllMocks())
 
 test("shortcut normalization shares the native contract, including Command combinations", () => {
   for (const entry of cases) expect(normalizeShortcut(entry.input)).toBe(entry.normalized)
-  expect(shortcutError({...DEFAULT_COMFORT, pauseKey:"Ctrl+Shift+p"}, "control+P")).toContain("conflicts")
+  expect(shortcutError({...DEFAULT_COMFORT, pauseKey:"Ctrl+Shift+p"}, "control+P")).toBe("Assign each key combination to only one action.")
 })
 
 test("the Player write contract sends all bindings together and omits computed fields", () => {

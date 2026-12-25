@@ -27,10 +27,10 @@ export function StudioCombobox({ value, onValueChange }: {
     retry: false,
   })
   const page = settled ? results.data : undefined
-  const message = search.trim().length < 2 ? t("seerr.studio.minChars")
-    : !settled || results.isFetching ? t("seerr.studio.searching")
-    : results.error ? t("seerr.studio.error")
-    : t("seerr.studio.empty")
+  const message = search.trim().length < 2 ? t("publicList.typeMore")
+    : !settled || results.isFetching ? t("publicList.searching")
+    : results.error ? t("common.listFailed")
+    : t("common.nothingFound")
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -43,14 +43,14 @@ export function StudioCombobox({ value, onValueChange }: {
           aria-haspopup="listbox"
           className="h-10 w-52 justify-between border-edge bg-field font-normal"
         >
-          <span className="truncate">{value?.name ?? t("seerr.studio.anyStudio")}</span>
+          <span className="truncate">{value?.name ?? t("libraryFilters.facet.studio.any")}</span>
           <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 max-w-[calc(100vw-2rem)] p-0">
-        <Command shouldFilter={false} label={t("seerr.studio.searchLabel")}>
-          <CommandInput aria-label={t("seerr.studio.searchLabel")} placeholder={t("seerr.studio.searchLabel")} value={search} onValueChange={setSearch} />
-          <CommandList label={t("seerr.studio.listLabel")} aria-busy={results.isFetching}>
+        <Command shouldFilter={false} label={t("libraryFilters.facet.studio.search")}>
+          <CommandInput aria-label={t("libraryFilters.facet.studio.search")} placeholder={t("libraryFilters.facet.studio.search")} value={search} onValueChange={setSearch} />
+          <CommandList label={t("libraryFilters.facet.studio.listLabel")} aria-busy={results.isFetching}>
             <CommandEmpty>{message}</CommandEmpty>
             {page && (
               <CommandGroup>
@@ -72,7 +72,7 @@ export function StudioCombobox({ value, onValueChange }: {
           </CommandList>
           {results.error && settled && (
             <Button type="button" variant="ghost" disabled={results.isFetching} onClick={() => void results.refetch()}>
-              {t("seerr.studio.retry")}
+              {t("common.tryAgain")}
             </Button>
           )}
         </Command>

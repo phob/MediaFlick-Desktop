@@ -58,7 +58,7 @@ test("disabled Quick Connect stays visible and password sign-in remains availabl
   vi.mocked(api.connect).mockResolvedValue({ ...serverInfo, quickConnect: false })
   renderSignIn()
   enterServer()
-  expect(await screen.findByText(/Quick Connect is not enabled on this server/)).toBeTruthy()
+  expect(await screen.findByText("Quick Connect is off on this server.")).toBeTruthy()
   expect(quickConnectButton().disabled).toBe(true)
 
   fireEvent.change(screen.getByLabelText("Username"), { target: { value: "viewer" } })

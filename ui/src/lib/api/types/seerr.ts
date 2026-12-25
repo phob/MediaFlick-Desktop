@@ -200,40 +200,9 @@ export interface SeerrStatusInfo {
   mapped: boolean
 }
 
-export const SEERR_DISCOVER_ROWS = [
-  {
-    id: "trending",
-    label: "Trending",
-    title: "What everyone is watching",
-    description: "The movies and series gaining momentum on TMDB right now.",
-  },
-  {
-    id: "movies",
-    label: "Popular movies",
-    title: "Popular movies",
-    description: "Shape Seerr’s movie catalogue by genre, score, and release date.",
-  },
-  {
-    id: "tv",
-    label: "Popular series",
-    title: "Popular series",
-    description: "Find the series people keep coming back to.",
-  },
-  {
-    id: "upcoming-movies",
-    label: "Upcoming movies",
-    title: "Movies on the horizon",
-    description: "Get requests in before the next wave of premieres lands.",
-  },
-  {
-    id: "upcoming-tv",
-    label: "Upcoming series",
-    title: "Series on the horizon",
-    description: "New and returning series with their first air dates ahead.",
-  },
-] as const
+export const SEERR_DISCOVER_ROWS = ["trending", "movies", "tv", "upcoming-movies", "upcoming-tv"] as const
 
-export type SeerrDiscoverRow = (typeof SEERR_DISCOVER_ROWS)[number]["id"]
+export type SeerrDiscoverRow = (typeof SEERR_DISCOVER_ROWS)[number]
 
 type SeerrDiscoverSort = "popular" | "rating" | "newest"
 

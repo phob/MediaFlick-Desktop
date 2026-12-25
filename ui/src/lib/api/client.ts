@@ -137,8 +137,6 @@ export const api = {
     probe: () => request("POST /api/companion/probe"),
   },
   settings: () => request("GET /api/settings"),
-  whatsNew: () => request("GET /api/settings/whats-new"),
-  closeWhatsNew: () => request("POST /api/settings/whats-new/seen"),
   homeSettings: (account?: string) => request("GET /api/settings/home", { query: { account } }),
   saveHomeSettings: (body: HomeSettingsWrite, account?: string) =>
     request("PATCH /api/settings/home", { body, query: { account } }),

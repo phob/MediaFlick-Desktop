@@ -120,7 +120,7 @@ export default function LetterboxdSettings() {
         setAdditions((current) => current.filter((added) => added !== input))
       }
     },
-    onSuccess: () => toast.success(t("settings.letterboxd.saved")),
+    onSuccess: () => toast.success(t("settings.common.saved")),
     onError: (error: Error) => toastFailure(error),
     onSettled: refresh,
   })
@@ -145,15 +145,7 @@ export default function LetterboxdSettings() {
     setRemovals([])
     save.reset()
   }
-  if (statusQuery.error && !status) {
-    return (
-      <SettingsError
-        title={t("settings.letterboxd.unavailable")}
-        error={statusQuery.error}
-        onRetry={() => void statusQuery.refetch()}
-      />
-    )
-  }
+  if (statusQuery.error && !status) return <SettingsError query={statusQuery} />
   if (statusQuery.isPending) return <SettingsLoading />
   if (!status?.authenticated) return <SignInRequired name={t("settings.nav.item.letterboxd")} />
   const dirty = Boolean(
@@ -163,7 +155,7 @@ export default function LetterboxdSettings() {
 
   let connected
   if (profiles.isPending) {
-    connected = <p className="text-sm text-muted-foreground">{t("settings.letterboxd.connected.loading")}</p>
+    connected = <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
   } else if (profiles.error && !profiles.data) {
     connected = (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm">
@@ -212,7 +204,7 @@ export default function LetterboxdSettings() {
       <PageTitle title={t("settings.nav.item.letterboxd")} />
       <fieldset disabled={save.isPending} className="min-w-0 space-y-5">
         <legend className="sr-only">{t("settings.letterboxd.legend")}</legend>
-        <Section title={t("settings.letterboxd.add.title")} description={t("settings.letterboxd.add.description")}>
+        <Section title={t("settings.letterboxd.add.title")}>
           <form
             className="max-w-xl space-y-2"
             onSubmit={(event) => {
@@ -222,18 +214,13 @@ export default function LetterboxdSettings() {
             }}
           >
             <Label htmlFor="letterboxd-profile">{t("settings.letterboxd.add.label")}</Label>
-            <p id="letterboxd-profile-help" className="text-sm text-muted-foreground">
-              {t("settings.letterboxd.add.help")}
-            </p>
             <div className="flex gap-2">
               <Input
                 id="letterboxd-profile"
-                aria-describedby="letterboxd-profile-help"
                 value={entry}
                 onChange={(event) => setEntry(event.target.value)}
-                placeholder={t("settings.letterboxd.add.placeholder")}
               />
-              <Button disabled={!entry.trim() || !profiles.data}>{t("settings.letterboxd.add.button")}</Button>
+              <Button disabled={!entry.trim() || !profiles.data}>{t("settings.letterboxd.add.title")}</Button>
             </div>
           </form>
           {additions.map((input) => (
@@ -253,7 +240,7 @@ export default function LetterboxdSettings() {
             />
           ))}
         </Section>
-        <Section title={t("settings.letterboxd.connected.title")} description={t("settings.letterboxd.connected.description")}>
+        <Section title={t("settings.letterboxd.connected.title")}>
           {connected}
         </Section>
       </fieldset>

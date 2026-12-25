@@ -100,7 +100,7 @@ export function Section({ title, description, children }: { title: string; descr
     <Card>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
+        {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
       <CardContent className="space-y-5">{children}</CardContent>
     </Card>
@@ -131,26 +131,18 @@ export function SettingsLoading() {
   const { t } = useI18n()
   return (
     <div className="settings-page text-sm text-muted-foreground" role="status">
-      {t("settings.shared.loading")}
+      {t("common.loading")}
     </div>
   )
 }
 
-export function SettingsError({
-  title,
-  error,
-  onRetry,
-}: {
-  title?: string
-  error: Error
-  onRetry: () => void
-}) {
+export function SettingsError({ query }: { query: { error: Error | null; refetch: () => unknown } }) {
   const { t } = useI18n()
   return (
     <div className="settings-page">
-      <PageTitle title={title ?? t("settings.shared.errorTitle")} />
-      <Section title={t("settings.shared.errorHeading")} description={error.message}>
-        <Button variant="outline" onClick={onRetry}>
+      <PageTitle title={t("settings.shared.errorTitle")} />
+      <Section title={t("page.defaultErrorTitle")} description={query.error?.message}>
+        <Button variant="outline" onClick={() => void query.refetch()}>
           <RefreshCw /> {t("common.tryAgain")}
         </Button>
       </Section>
@@ -163,7 +155,7 @@ export function SignInRequired({ name }: { name: string }) {
   return (
     <div className="settings-page">
       <PageTitle title={name} />
-      <Section title={t("settings.shared.signInTitle")} description={t("settings.shared.signInDescription", { name })}>
+      <Section title={t("settings.shared.signInTitle")} description={t("settings.shared.signInDescription")}>
         <Button asChild>
           <RouterLink to="/">{t("settings.shared.goToSignIn")}</RouterLink>
         </Button>
@@ -172,11 +164,11 @@ export function SignInRequired({ name }: { name: string }) {
   )
 }
 
-export function AccountSectionSignInNote({ description }: { description: string }) {
+export function AccountSectionSignInNote() {
   const { t } = useI18n()
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
-      <p className="text-muted-foreground">{description}</p>
+      <p className="text-muted-foreground">{t("settings.shared.signInDescription")}</p>
       <Button asChild variant="outline" size="sm">
         <RouterLink to="/">{t("settings.shared.goToSignIn")}</RouterLink>
       </Button>
@@ -186,21 +178,19 @@ export function AccountSectionSignInNote({ description }: { description: string 
 
 export function AccountSectionContent({
   signedIn,
-  signInNote,
   error,
   onRetry,
   ready,
   children,
 }: {
   signedIn: boolean
-  signInNote: string
   error: Error | null
   onRetry: () => void
   ready: boolean
   children: ReactNode
 }) {
   const { t } = useI18n()
-  if (!signedIn) return <AccountSectionSignInNote description={signInNote} />
+  if (!signedIn) return <AccountSectionSignInNote />
   if (error && !ready) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm">
@@ -211,7 +201,7 @@ export function AccountSectionContent({
       </div>
     )
   }
-  if (!ready) return <p className="text-sm text-muted-foreground" role="status">{t("settings.shared.loading")}</p>
+  if (!ready) return <p className="text-sm text-muted-foreground" role="status">{t("common.loading")}</p>
   return <>{children}</>
 }
 

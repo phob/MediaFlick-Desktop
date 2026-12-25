@@ -5,19 +5,15 @@ import { useI18n, type TranslationKey } from "@/lib/i18n"
 import type { CastCreditsInput, CastCreditsPhase } from "@/components/seerr/use-cast-credits"
 import { useCastCredits } from "@/components/seerr/use-cast-credits"
 
-export interface CastDiscoverProps extends CastCreditsInput {
-  personName: string
-}
-
 const PHASE_COPY_KEYS = {
-  "checking-seerr": "seerr.cast.checking",
+  "checking-seerr": "common.loading",
   "not-linked": "seerr.cast.notLinked",
   "needs-plugin": "seerr.cast.needsPlugin",
-  resolving: "seerr.cast.resolving",
+  resolving: "common.loading",
   "waiting-for-catalog": "seerr.cast.waitingForCatalog",
 } satisfies Partial<Record<CastCreditsPhase, TranslationKey>>
 
-export function CastDiscover({ personName, ...creditsInput }: CastDiscoverProps) {
+export function CastDiscover(creditsInput: CastCreditsInput) {
   const { t } = useI18n()
   const { credits, phase, seerrError } = useCastCredits(creditsInput)
 
@@ -41,13 +37,13 @@ export function CastDiscover({ personName, ...creditsInput }: CastDiscoverProps)
       </p>
     )
   } else if (phase !== "ready") {
-    const copy = t(PHASE_COPY_KEYS[phase] ?? "seerr.cast.checking")
+    const copy = t(PHASE_COPY_KEYS[phase] ?? "common.loading")
     content =
       phase === "not-linked" ? (
         <p className="py-4 text-sm text-muted-foreground">
           {copy}
           <Link to="/" className="text-primary hover:underline">
-            {t("seerr.cast.backToHome")}
+            {t("navigation.backToHome")}
           </Link>
           .
         </p>
@@ -61,19 +57,13 @@ export function CastDiscover({ personName, ...creditsInput }: CastDiscoverProps)
         isPending={credits.isPending}
         error={credits.error}
         placeholders={4}
-        empty={t("seerr.cast.empty", { name: personName })}
       />
     )
   }
 
   return (
     <section className="flex flex-col gap-3 pt-10" aria-labelledby="cast-discover-heading">
-      <div>
-        <h2 id="cast-discover-heading" className="section-title">{t("sidebar.nav.discover")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t("seerr.cast.description", { name: personName })}
-        </p>
-      </div>
+      <h2 id="cast-discover-heading" className="section-title">{t("sidebar.nav.discover")}</h2>
       {content}
     </section>
   )

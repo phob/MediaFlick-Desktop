@@ -72,14 +72,14 @@ describe("living library surfaces", () => {
   test("the arrivals popover says when a queue was truncated", async () => {
     renderWith(<ArrivalsIndicator />, companion(["calendar", "seerr", "living-library-v1"], false), arrivals(true))
     fireEvent.click(await screen.findByRole("button", { name: "Downloading · 1" }))
-    expect(await screen.findByText("More downloads are queued than this list shows.")).toBeTruthy()
+    expect(await screen.findByText("More downloads are queued.")).toBeTruthy()
   })
 
   test("the arrivals popover has no truncation note for a complete queue", async () => {
     renderWith(<ArrivalsIndicator />, companion(["calendar", "seerr", "living-library-v1"], false), arrivals(false))
     fireEvent.click(await screen.findByRole("button", { name: "Downloading · 1" }))
     await screen.findByRole("list", { name: "Live arrivals" })
-    expect(screen.queryByText("More downloads are queued than this list shows.")).toBeNull()
+    expect(screen.queryByText("More downloads are queued.")).toBeNull()
   })
 
   test("cached arrivals disappear when the Companion stops advertising the living library", async () => {

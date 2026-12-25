@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 import appIcon from "../../../distribution/app-icon.svg"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
-export function CoverCard({ title, description, children }: { title: string; description: ReactNode; children?: ReactNode }) {
+export function CoverCard({ title, description, children }: { title: string; description?: ReactNode; children?: ReactNode }) {
   return (
     <div className="signin-page relative grid h-full place-items-center overflow-x-hidden overflow-y-auto p-6">
       <div className="relative z-10 flex w-full max-w-md flex-col gap-7">
@@ -16,7 +16,7 @@ export function CoverCard({ title, description, children }: { title: string; des
             <CardTitle role="heading" aria-level={1} className="text-xl">
               {title}
             </CardTitle>
-            <CardDescription>{description}</CardDescription>
+            {description ? <CardDescription>{description}</CardDescription> : null}
           </CardHeader>
           {children ? <CardContent className="flex flex-col gap-4">{children}</CardContent> : null}
         </Card>

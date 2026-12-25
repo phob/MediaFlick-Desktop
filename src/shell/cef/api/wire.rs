@@ -58,7 +58,6 @@ use super::recovery::{DataFolderOpened, LibraryRecreated, StartupRecovery};
 use super::seerr::{SeerrRequestBody, SeerrRequestCancelled};
 use super::settings::{
     BrowsingBody, BrowsingRoutes, BrowsingSaved, SettingsView, ViewingSettingsWrite, ViewingView,
-    WhatsNew,
 };
 use super::shell::{MpvHelpOpened, ShellQueued, ShellRequestBody, ShellRequestQueued};
 use super::{ApiResponse, AppStatus, NO_STORE, StartupResponse};
@@ -206,7 +205,6 @@ wire_types! {
     UploadedArtwork,
     ViewingSettingsWrite,
     ViewingView,
-    WhatsNew,
 }
 
 #[derive(Serialize, TS)]

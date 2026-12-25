@@ -73,25 +73,25 @@ const FACET_KEYS: Record<FacetKind, {
     search: "libraryFilters.facet.studio.search",
     listLabel: "libraryFilters.facet.studio.listLabel",
     any: "libraryFilters.facet.studio.any",
-    error: "libraryFilters.facet.studio.error",
-    loading: "libraryFilters.facet.studio.loading",
-    empty: "libraryFilters.facet.studio.empty",
+    error: "common.listFailed",
+    loading: "common.loading",
+    empty: "common.nothingFound",
   },
   network: {
     search: "libraryFilters.facet.network.search",
     listLabel: "libraryFilters.facet.network.listLabel",
     any: "libraryFilters.facet.network.any",
-    error: "libraryFilters.facet.network.error",
-    loading: "libraryFilters.facet.network.loading",
-    empty: "libraryFilters.facet.network.empty",
+    error: "common.listFailed",
+    loading: "common.loading",
+    empty: "common.nothingFound",
   },
   tag: {
     search: "libraryFilters.facet.tag.search",
-    listLabel: "libraryFilters.facet.tag.listLabel",
+    listLabel: "detail.facts.tags",
     any: "libraryFilters.facet.tag.any",
-    error: "libraryFilters.facet.tag.error",
-    loading: "libraryFilters.facet.tag.loading",
-    empty: "libraryFilters.facet.tag.empty",
+    error: "common.listFailed",
+    loading: "common.loading",
+    empty: "common.nothingFound",
   },
 }
 
@@ -276,7 +276,7 @@ function DesktopFilters({
   const watchedLabel = watchedOptions.find((option) => option.id === (value.watched || ANY))?.label
   const anyLabel = t("libraryFilters.any")
   const persistenceStatus = filterPersistence ? t(DESKTOP_PERSISTENCE_KEY[filterPersistence]) : null
-  const persistenceAction = t("libraryFilters.persistence.settingsAction")
+  const persistenceAction = t("sidebar.nav.settings")
   const pick = (patch: Partial<LibraryFilterState>) => {
     onChange(patch)
     setOpen(false)
@@ -321,7 +321,7 @@ function DesktopFilters({
               </DropdownMenuRadioGroup>
               {genresLoading && (
                 <DropdownMenuItem disabled className="min-h-9">
-                  {t("libraryFilters.loadingGenres")}
+                  {t("common.loading")}
                 </DropdownMenuItem>
               )}
             </DropdownMenuSubContent>
@@ -443,7 +443,7 @@ function DesktopFilters({
               </DropdownMenuRadioGroup>
               {ratingsLoading && (
                 <DropdownMenuItem disabled className="min-h-9">
-                  {t("libraryFilters.loadingRatings")}
+                  {t("common.loading")}
                 </DropdownMenuItem>
               )}
             </DropdownMenuSubContent>
@@ -479,7 +479,7 @@ function DesktopFilters({
         {offered("favorite") && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger className="min-h-9">
-              <span>{t("libraryFilters.favorites")}</span>
+              <span>{t("sidebar.nav.favorites")}</span>
               <span className="ml-auto text-xs text-muted-foreground">
                 {value.favorite ? t("libraryFilters.only") : anyLabel}
               </span>
@@ -637,7 +637,7 @@ function TouchFilters({
                 <TouchChoice key={genre} value={genre}>{genre}</TouchChoice>
               ))}
               {genresLoading && (
-                <p className="px-3 py-2 text-sm text-muted-foreground">{t("libraryFilters.loadingGenres")}</p>
+                <p className="px-3 py-2 text-sm text-muted-foreground">{t("common.loading")}</p>
               )}
             </TouchGroup>
           )}
@@ -702,7 +702,7 @@ function TouchFilters({
                 <TouchChoice key={rating} value={rating}>{rating}</TouchChoice>
               ))}
               {ratingsLoading && (
-                <p className="px-3 py-2 text-sm text-muted-foreground">{t("libraryFilters.loadingRatings")}</p>
+                <p className="px-3 py-2 text-sm text-muted-foreground">{t("common.loading")}</p>
               )}
             </TouchGroup>
           )}
@@ -722,7 +722,7 @@ function TouchFilters({
 
           {offered("favorite") && (
             <TouchGroup
-              label={t("libraryFilters.favorites")}
+              label={t("sidebar.nav.favorites")}
               value={value.favorite ? "favorite" : ANY}
               onValueChange={(favorite) => onChange({ favorite: favorite === "favorite" })}
             >
@@ -794,7 +794,7 @@ function ActiveFilters({
     value.seriesStatus
       ? { key: "seriesStatus", label: seriesStatusLabel(value.seriesStatus, i18n), patch: { seriesStatus: "" } }
       : null,
-    value.favorite ? { key: "favorite", label: t("libraryFilters.chip.favorites"), patch: { favorite: false } } : null,
+    value.favorite ? { key: "favorite", label: t("sidebar.nav.favorites"), patch: { favorite: false } } : null,
   ]
   const chips = candidates.filter((chip) => chip !== null)
 

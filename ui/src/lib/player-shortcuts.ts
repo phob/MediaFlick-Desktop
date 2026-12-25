@@ -63,7 +63,7 @@ export function shortcutError(
   const watched = normalizeShortcut(watchedNext ?? "")
   if (watched === null) return i18n.t("settings.player.shortcuts.invalidWatchedNext")
   if (watched && (enabled.includes(watched) || (RESERVED_KEYS.has(watched) || watched.split("+").at(-1) === "F11"))) {
-    return i18n.t("settings.player.shortcuts.conflictWatchedNext")
+    return i18n.t("settings.player.shortcuts.conflict")
   }
   return null
 }

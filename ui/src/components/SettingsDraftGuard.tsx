@@ -16,7 +16,6 @@ export default function SettingsDraftGuard({ children }: { children: ReactNode }
   const leaveCopy: GuardedActionCopy = {
     dirtyTitle: t("settings.guard.leaveDirtyTitle"),
     cleanTitle: t("settings.guard.leaveCleanTitle"),
-    savingDescription: t("settings.guard.leaveSavingDescription"),
     discardLabel: t("settings.guard.leaveDiscardLabel"),
     proceedLabel: t("settings.guard.leaveProceedLabel"),
   }
@@ -86,7 +85,7 @@ export default function SettingsDraftGuard({ children }: { children: ReactNode }
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{saving ? t("settings.guard.savingTitle") : dirty ? copy.dirtyTitle : copy.cleanTitle}</DialogTitle>
-          <DialogDescription>{saving ? copy.savingDescription : dirty ? t("settings.guard.dirtyDescription") : t("settings.guard.cleanDescription")}</DialogDescription>
+          <DialogDescription>{saving ? t("settings.guard.savingDescription") : dirty ? t("settings.guard.dirtyDescription") : t("settings.guard.cleanDescription")}</DialogDescription>
         </DialogHeader>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={stay}>{t("settings.guard.keepEditing")}</Button>

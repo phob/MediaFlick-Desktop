@@ -7,7 +7,6 @@ import { BootstrapRetry } from "@/components/BootstrapRetry"
 import { LoadingScreen } from "@/components/LoadingScreen"
 import { StartupFailure } from "@/components/StartupFailure"
 import { SeerrGate } from "@/components/seerr/SeerrGate"
-import { WhatsNewDialog } from "@/components/WhatsNewDialog"
 import { WindowTitleSync } from "@/components/WindowTitleSync"
 import { ApiError } from "@/lib/api"
 import { RatingsProvider } from "@/lib/ratings"
@@ -140,7 +139,6 @@ export default function App() {
             </Routes>
             </Suspense>
             </AppShell>
-            <WhatsNewDialog />
           </TechnicalProvider>
         </RatingsProvider>
       )}

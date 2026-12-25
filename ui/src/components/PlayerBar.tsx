@@ -202,7 +202,7 @@ function ActivePlayerBar({
     item?.kind === "Episode" && item.parentIndexNumber != null && item.indexNumber != null
       ? `S${item.parentIndexNumber}E${item.indexNumber}`
       : null
-  const title = item?.kind === "Episode" ? (item.seriesName ?? item.name) : (item?.name ?? t("player.playing"))
+  const title = item?.kind === "Episode" ? (item.seriesName ?? item.name) : (item?.name ?? t("playback.playing"))
   const subtitle = item?.kind === "Episode" ? [episode, item.name].filter(Boolean).join(" · ") : null
   const source =
     media.data?.sources?.find((candidate) => candidate.id === player.mediaSourceId) ??
@@ -240,7 +240,7 @@ function ActivePlayerBar({
 
   const togglePause = () => {
     patchPlayerState({ paused: !paused })
-    send({ command: paused ? "resume" : "pause" }, paused ? t("player.playing") : t("player.paused"))
+    send({ command: paused ? "resume" : "pause" }, paused ? t("playback.playing") : t("player.paused"))
   }
 
   const toggleMute = () => {
@@ -391,7 +391,7 @@ function ActivePlayerBar({
       <Button
         variant="ghost"
         size="icon"
-        title={neighbors.data?.previous ? t("player.previousEpisodeTitle", { name: neighbors.data.previous.name }) : t("player.noPreviousEpisode")}
+        title={neighbors.data?.previous ? t("player.previousEpisodeTitle", { name: neighbors.data.previous.name }) : t("playback.noPreviousEpisode")}
         aria-label={t("player.previousEpisode")}
         disabled={!neighbors.data?.previous || neighborPlayback.isPending}
         onClick={() => itemId && neighborPlayback.mutate({ itemId, direction: "previous" })}
@@ -431,7 +431,7 @@ function ActivePlayerBar({
       <Button
         variant="ghost"
         size="icon"
-        title={neighbors.data?.next ? t("player.nextEpisodeTitle", { name: hideNextTitle ? t("common.unwatchedEpisode") : neighbors.data.next.name }) : t("player.noNextEpisode")}
+        title={neighbors.data?.next ? t("player.nextEpisodeTitle", { name: hideNextTitle ? t("common.unwatchedEpisode") : neighbors.data.next.name }) : t("playback.noNextEpisode")}
         aria-label={t("player.nextEpisode")}
         disabled={!neighbors.data?.next || neighborPlayback.isPending}
         onClick={() => itemId && neighborPlayback.mutate({ itemId, direction: "next" })}

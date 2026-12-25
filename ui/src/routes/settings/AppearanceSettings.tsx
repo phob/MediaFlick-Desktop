@@ -87,7 +87,7 @@ export function RatingSourceSelector({
   const chosen = new Set(selected)
   const helpId = useId()
   return (
-    <fieldset className="rating-source-selector" disabled={!enabled} aria-describedby={helpId}>
+    <fieldset className="rating-source-selector" disabled={!enabled} aria-describedby={enabled ? undefined : helpId}>
       <legend className="sr-only">{legend ?? t("settings.appearance.ratingSources.title")}</legend>
       <div className="rating-source-options">
         {sources.map((source) => {
@@ -117,11 +117,11 @@ export function RatingSourceSelector({
           )
         })}
       </div>
-      <p id={helpId} className="mt-3 text-xs text-muted-foreground">
-        {enabled
-          ? t("settings.appearance.ratingSources.enabledHelp")
-          : t("settings.appearance.ratingSources.unavailableHelp")}
-      </p>
+      {!enabled && (
+        <p id={helpId} className="mt-3 text-xs text-muted-foreground">
+          {t("settings.appearance.ratingSources.unavailableHelp")}
+        </p>
+      )}
     </fieldset>
   )
 }
@@ -183,7 +183,7 @@ function AppearancePreview({ appearance, previewDelay }: { appearance: Appearanc
       aria-describedby="appearance-preview-description appearance-preview-motion-status"
     >
       <figcaption className="sr-only">
-        <span id="appearance-preview-title">{t("settings.appearance.preview.title")}</span>
+        <span id="appearance-preview-title">{t("settings.appearance.preview.sectionTitle")}</span>
         <span id="appearance-preview-description">
           {t("settings.appearance.preview.description")}
         </span>
@@ -316,29 +316,13 @@ export function Appearance() {
         acceptViewing(pickAppearanceViewing(savedViewing), submitted.viewing)
       }
     },
-    onSuccess: () => toast.success(t("settings.appearance.saved")),
+    onSuccess: () => toast.success(t("settings.common.saved")),
     onError: (error: Error) => toastFailure(error),
   })
 
-  if (statusQuery.error && !status) {
-    return (
-      <SettingsError
-        title={t("settings.appearance.unavailable")}
-        error={statusQuery.error}
-        onRetry={() => void statusQuery.refetch()}
-      />
-    )
-  }
+  if (statusQuery.error && !status) return <SettingsError query={statusQuery} />
   if (statusQuery.isPending) return <SettingsLoading />
-  if (settingsQuery.error && !settings) {
-    return (
-      <SettingsError
-        title={t("settings.appearance.settingsUnavailable")}
-        error={settingsQuery.error}
-        onRetry={() => void settingsQuery.refetch()}
-      />
-    )
-  }
+  if (settingsQuery.error && !settings) return <SettingsError query={settingsQuery} />
   if (!settings || !draft || scrollbarsDraft === undefined) return <SettingsLoading />
 
   const update = <Key extends keyof AppearanceSettings>(key: Key, value: AppearanceSettings[Key]) =>
@@ -381,21 +365,13 @@ export function Appearance() {
       <PageTitle title={t("settings.nav.item.appearance")} />
       {signedIn ? (
         <>
-          <Section
-            title={t("settings.appearance.preview.sectionTitle")}
-            description={t("settings.appearance.preview.sectionDescription")}
-          >
+          <Section title={t("settings.appearance.preview.sectionTitle")}>
             <AppearancePreview appearance={previewAppearance} previewDelay={effectiveDelay} />
           </Section>
-          <Section title={t("settings.appearance.style.title")} description={t("settings.appearance.style.description")}>
-            <SettingsRow
-              controlId="settings-accent"
-              title={t("settings.appearance.accent.title")}
-              description={t("settings.appearance.accent.description")}
-            >
+          <Section title={t("settings.appearance.style.title")}>
+            <SettingsRow controlId="settings-accent" title={t("settings.appearance.accent.title")}>
               <SelectField
                 id="settings-accent"
-                aria-describedby="settings-accent-help"
                 label={t("settings.appearance.accent.title")}
                 value={draft.accent}
                 onValueChange={(accent) => update("accent", accent)}
@@ -410,11 +386,9 @@ export function Appearance() {
             <SettingsRow
               controlId="settings-density"
               title={t("settings.appearance.density.title")}
-              description={t("settings.appearance.density.description")}
             >
               <SelectField
                 id="settings-density"
-                aria-describedby="settings-density-help"
                 label={t("settings.appearance.density.title")}
                 value={draft.density}
                 onValueChange={(density) => update("density", density)}
@@ -448,7 +422,7 @@ export function Appearance() {
               </>
             )}
           </Section>
-          <Section title={t("settings.appearance.cards.title")} description={t("settings.appearance.cards.description")}>
+          <Section title={t("settings.appearance.cards.title")}>
             <SettingsRow
               controlId="settings-card-previews"
               title={t("settings.appearance.cardPreviews.title")}
@@ -480,7 +454,7 @@ export function Appearance() {
                 onValueChange={(value) => updateViewing("previewDelayMs", value)}
               />
               {viewing.error && (
-                <Button variant="ghost" onClick={() => void viewing.refetch()}>{t("settings.appearance.cardPreviewDelay.retry")}</Button>
+                <Button variant="ghost" onClick={() => void viewing.refetch()}>{t("common.tryAgain")}</Button>
               )}
             </SettingsRow>
             <SettingsRow
@@ -503,7 +477,7 @@ export function Appearance() {
               </p>
               {ratingsQuery.error && !ratings ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm">
-                  <span>{t("settings.appearance.ratingSources.loadFailed")}</span>
+                  <span>{t("common.listFailed")}</span>
                   <Button size="sm" variant="outline" onClick={() => void ratingsQuery.refetch()}>{t("common.tryAgain")}</Button>
                 </div>
               ) : (
@@ -518,19 +492,11 @@ export function Appearance() {
           </Section>
         </>
       ) : (
-        <Section
-          title={t("settings.appearance.accountSection.title")}
-          description={t("settings.appearance.accountSection.description")}
-        >
-          <AccountSectionSignInNote description={t("settings.appearance.accountSection.signInNote")} />
+        <Section title={t("settings.appearance.accountSection.title")}>
+          <AccountSectionSignInNote />
         </Section>
       )}
-      <Section
-        title={t("settings.appearance.artworkMotion.title")}
-        description={signedIn
-          ? t("settings.appearance.artworkMotion.description")
-          : t("settings.appearance.artworkMotion.signedOutDescription")}
-      >
+      <Section title={t("settings.appearance.artworkMotion.title")}>
         {signedIn && (
           <>
             <SettingsRow
@@ -565,14 +531,9 @@ export function Appearance() {
                 onValueChange={(backdropIntensity) => update("backdropIntensity", backdropIntensity)}
               />
             </SettingsRow>
-            <SettingsRow
-              controlId="settings-reduce-motion"
-              title={t("settings.appearance.reduceMotion.title")}
-              description={t("settings.appearance.reduceMotion.description")}
-            >
+            <SettingsRow controlId="settings-reduce-motion" title={t("settings.appearance.reduceMotion.title")}>
               <Switch
                 id="settings-reduce-motion"
-                aria-describedby="settings-reduce-motion-help"
                 aria-label={t("settings.appearance.reduceMotion.title")}
                 checked={draft.reducedMotion}
                 onCheckedChange={(reducedMotion) => update("reducedMotion", reducedMotion)}
@@ -580,14 +541,9 @@ export function Appearance() {
             </SettingsRow>
           </>
         )}
-        <SettingsRow
-          controlId="settings-show-scrollbars"
-          title={t("settings.application.scrollbars.title")}
-          description={t("settings.application.scrollbars.description")}
-        >
+        <SettingsRow controlId="settings-show-scrollbars" title={t("settings.application.scrollbars.title")}>
           <Switch
             id="settings-show-scrollbars"
-            aria-describedby="settings-show-scrollbars-help"
             aria-label={t("settings.application.scrollbars.title")}
             checked={scrollbarsDraft}
             onCheckedChange={setScrollbarsDraft}

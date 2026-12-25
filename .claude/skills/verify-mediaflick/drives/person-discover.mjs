@@ -33,7 +33,7 @@ export default async function personDiscover(ctx) {
 
   const settled = await ctx.until(async () => {
     const text = await discoverText(ctx)
-    return text && !/Checking Seerr|Matching this person|Finishing the progressive/.test(text) ? text : null
+    return text && !/Loading…|Waiting for your library/.test(text) ? text : null
   }, "the Discover section to settle", 60000)
   ctx.writeEvidence("person-discover.json", { server: ctx.account?.server ?? DEMO, movie: name, person, discover: settled })
   ctx.step(`Discover reads: ${JSON.stringify(settled)}`)
@@ -46,7 +46,7 @@ export default async function personDiscover(ctx) {
   if (ctx.account) {
     ctx.check(!settled.includes("Seerr is unavailable") && !settled.includes("not connected"), "with the Companion's Seerr, Discover shows Seerr's own answer")
   } else {
-    ctx.check(settled.includes("Seerr is not connected. Your server results above are still complete."), "without the Companion, Discover says Seerr is not connected")
-    await ctx.find({ role: "link", name: "Back to Home" })
+    ctx.check(settled.includes("Seerr is not connected."), "without the Companion, Discover says Seerr is not connected")
+    await ctx.find({ role: "link", name: "Back to home" })
   }
 }

@@ -24,10 +24,6 @@ pub(super) fn import(dir: &Path) -> AppSettings {
     settings
 }
 
-pub fn carries_0_1_6_data(dir: &Path) -> bool {
-    dir.join("config.json").is_file()
-}
-
 fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,

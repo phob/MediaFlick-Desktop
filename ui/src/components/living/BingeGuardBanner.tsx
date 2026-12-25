@@ -69,7 +69,7 @@ export function BingeGuardBanner({
       {alert.kind === "request-next-season" && onRequest && (
         <Button size="sm" onClick={() => onRequest(alert.seasonNumber)}>
           <Plus className="size-3.5" />
-          {t("living.binge.requestSeasonButton", { season: alert.seasonNumber })}
+          {t("seerr.request.singleSeasonButton", { season: alert.seasonNumber })}
         </Button>
       )}
     </div>
@@ -92,7 +92,7 @@ export function GhostSeasonNotice({
       {requestable && onRequest && (
         <Button size="sm" onClick={() => onRequest(seasonNumber)}>
           <Plus className="size-3.5" />
-          {t("living.binge.requestSeasonButton", { season: seasonNumber })}
+          {t("seerr.request.singleSeasonButton", { season: seasonNumber })}
         </Button>
       )}
     </div>

@@ -408,7 +408,7 @@ export function createHarness({ app: firstApp, currentChild, evidence, configDir
     const help = () => app.evaluate(`document.getElementById("quick-connect-help")?.textContent.trim() ?? ""`)
     await until(async () => {
       const text = await help()
-      if (/not enabled|Could not check/.test(text)) throw new Error(`Quick Connect is unavailable on ${server.properties.value}: ${text}`)
+      if (/is off on this server|Could not check/.test(text)) throw new Error(`Quick Connect is unavailable on ${server.properties.value}: ${text}`)
       return !(await state(useQuickConnect)).disabled
     }, "Use Quick Connect enabled", 30000)
     await press(useQuickConnect)

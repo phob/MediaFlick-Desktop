@@ -342,7 +342,7 @@ export default function Calendar() {
   return (
     <div ref={calendarRoot} className="flex min-h-full min-w-0 flex-col">
       <PageHeader
-        eyebrow={t("home.release.heading")}
+        eyebrow={t("sidebar.nav.releases")}
         title={month.toLocaleDateString(locale, { month: "long", year: "numeric" })}
         contentClassName={view === "agenda" ? "max-w-6xl" : undefined}
         actions={
@@ -397,7 +397,6 @@ export default function Calendar() {
         {calendar.error && !calendar.data ? (
           <div className={cn(view === "agenda" && "max-w-6xl")}>
             <PageErrorState
-              title={t("calendar.errorTitle")}
               description={calendar.error.message}
               action={<Button variant="outline" onClick={() => void calendar.refetch()}>{t("common.tryAgain")}</Button>}
             />

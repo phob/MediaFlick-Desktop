@@ -150,9 +150,9 @@ function regionalReleaseDates(detail: SeerrMediaDetail, locale: string) {
 const RELEASE_LABEL_KEYS = {
   premiere: "discoverDetail.release.premiere",
   "limited-cinema": "discoverDetail.release.limitedCinema",
-  cinema: "discoverDetail.release.cinema",
-  digital: "discoverDetail.release.digital",
-  physical: "discoverDetail.release.physical",
+  cinema: "seerr.activity.inCinemas.label",
+  digital: "calendar.kind.digital",
+  physical: "calendar.kind.physical",
   tv: "discoverDetail.release.tv",
 } satisfies Record<SeerrReleaseDate["type"], TranslationKey>
 
@@ -266,7 +266,7 @@ export default function DiscoverDetail() {
   const [requesting, setRequesting] = useState(false)
 
   if (!validMediaType || !validId) {
-    return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title={t("discoverDetail.invalidTitle")} description={t("discoverDetail.invalidDescription")} /></div>
+    return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title={t("discoverDetail.unavailableTitle")} description={t("discoverDetail.unavailableDescription")} /></div>
   }
   if (detail.isPending) return <DetailPageSkeleton />
   if (detail.error && !detail.data && collectionTitle.isPending) return <DetailPageSkeleton />
@@ -276,8 +276,7 @@ export default function DiscoverDetail() {
   if (detail.error && !detail.data) return (
     <div className="p-6 sm:p-10 lg:p-14">
       <PageErrorState
-        title={t("discoverDetail.loadErrorTitle")}
-        description={t("discoverDetail.loadErrorDescription")}
+        description={t("discoverDetail.seerrUnavailableForTitle")}
         action={<Button variant="outline" onClick={() => void detail.refetch()}>{t("common.tryAgain")}</Button>}
       />
     </div>
@@ -295,7 +294,7 @@ export default function DiscoverDetail() {
     item.year ? String(item.year) : null,
     runtimeLabel(item.runtimeMinutes, i18n),
     item.numberOfSeasons ? tPlural("detail.seasonCount", item.numberOfSeasons) : null,
-    item.numberOfEpisodes ? t("discoverDetail.episodesCount", { count: item.numberOfEpisodes }) : null,
+    item.numberOfEpisodes ? tPlural("detail.episodeCount", item.numberOfEpisodes) : null,
   ].filter(Boolean)
   const nextEpisode = item.nextEpisode
   const nextEpisodeCode =
@@ -332,7 +331,7 @@ export default function DiscoverDetail() {
     item.studios.length
       ? {
           key: "studios",
-          label: t("discoverDetail.fact.studios"),
+          label: t("libraryFilters.facet.studio.listLabel"),
           value:
             item.mediaType === "movie" && item.studioRefs?.length ? (
               <CompanyLinks companies={item.studioRefs} filter="studio" />
@@ -344,7 +343,7 @@ export default function DiscoverDetail() {
     item.networks.length
       ? {
           key: "networks",
-          label: t("discoverDetail.fact.networks"),
+          label: t("libraryFilters.facet.network.listLabel"),
           value:
             item.mediaType === "tv" && item.networkRefs?.length ? (
               <CompanyLinks companies={item.networkRefs} filter="network" />

@@ -27,27 +27,6 @@ routes! {
         patch_application_settings(services, body),
     PATCH ["settings", "appearance"] (body: AppearanceSettingsPatch) -> SettingsView =
         patch_appearance_settings(services, body),
-    GET ["settings", "whats-new"] -> WhatsNew = Ok(whats_new(services)),
-    POST ["settings", "whats-new", "seen"] -> WhatsNew = close_whats_new(services),
-}
-
-#[derive(Serialize, ts_rs::TS)]
-pub(super) struct WhatsNew {
-    pending: bool,
-}
-
-fn whats_new(services: &Services) -> WhatsNew {
-    WhatsNew {
-        pending: services.preferences.whats_new_pending(),
-    }
-}
-
-fn close_whats_new(services: &Services) -> Result<WhatsNew, ApiResponse> {
-    services
-        .preferences
-        .close_whats_new()
-        .map_err(|error| ApiResponse::error(500, error.to_string()))?;
-    Ok(whats_new(services))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

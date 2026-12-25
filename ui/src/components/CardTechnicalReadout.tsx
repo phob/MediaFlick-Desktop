@@ -32,7 +32,7 @@ export function CardTechnicalReadout({
     >
       {technical.video.length > 0 && (
         <div className="card-technical-row">
-          <dt className="sr-only">{t("technical.video")}</dt>
+          <dt className="sr-only">{t("detail.media.video")}</dt>
           <ScanLine aria-hidden />
           <dd className="card-technical-values">
             {technical.video.map((fact, index) => (
@@ -46,7 +46,7 @@ export function CardTechnicalReadout({
       )}
       {technical.audio.length > 0 && (
         <div className="card-technical-row">
-          <dt className="sr-only">{t("technical.audio")}</dt>
+          <dt className="sr-only">{t("detail.media.audio")}</dt>
           <AudioLines aria-hidden />
           <dd className="card-technical-values">
             {technical.audio.map((fact, index) => (

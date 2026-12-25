@@ -27,7 +27,7 @@ function redactSummary(raw: string, fallback: string): string {
 }
 
 export function formatRootErrorSummary(error: unknown, i18n: Translator = defaultTranslator): string {
-  const fallback = i18n.t("rootError.fallbackSummary")
+  const fallback = i18n.t("rootError.title")
   if (isRouteErrorResponse(error)) {
     const statusLine = [error.status, error.statusText].filter(Boolean).join(" ")
     return redactSummary(statusLine || fallback, fallback)

@@ -71,7 +71,7 @@ export default async function accountSettings(ctx) {
   await ctx.until(() => !account(ctx)?.appearance?.accent, "the accent back to its default (key left out)")
 
   await openShelf(ctx, "Letterboxd")
-  await ctx.fill({ role: "textbox", name: "Letterboxd username or profile URL" }, LETTERBOXD_USER)
+  await ctx.fill({ role: "textbox", name: "Username or profile URL" }, LETTERBOXD_USER)
   await ctx.press({ role: "button", name: "Add profile" })
   await ctx.find({ role: "button", name: `Cancel adding ${LETTERBOXD_USER}` })
   await ctx.press({ role: "button", name: "Save" })

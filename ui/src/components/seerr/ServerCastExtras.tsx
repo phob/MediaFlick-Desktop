@@ -29,12 +29,7 @@ export function ServerCastExtras({
       className="flex flex-col gap-4 pt-8"
       aria-label={t("seerr.serverExtras.ariaLabel", { name: personName })}
     >
-      <div>
-        <h2 className="section-title">{t("seerr.serverExtras.heading")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t("seerr.serverExtras.description", { name: personName })}
-        </p>
-      </div>
+      <h2 className="section-title">{t("seerr.serverExtras.heading")}</h2>
       <div className="flex flex-wrap gap-[var(--card-gap)]">
         {extras.map((item) => (
           <MediaCard key={item.id} item={item} className="catalog-card" />

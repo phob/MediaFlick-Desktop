@@ -20,7 +20,7 @@ export default async function signIn(ctx) {
   await ctx.screenshot("01-signed-out")
 
   const typed = `${DEMO}/`
-  const finishHelp = "Finish the server address to check Quick Connect availability."
+  const finishHelp = "Enter the server address first."
   await ctx.fill(SERVER, "https://demo")
   await ctx.until(async () => (await quickConnectHelp(ctx)) === finishHelp, "the incomplete-address help")
   ctx.check((await ctx.state(USE_QUICK_CONNECT)).disabled === true, "Use Quick Connect stays disabled for https://demo")
@@ -31,7 +31,7 @@ export default async function signIn(ctx) {
     const text = await quickConnectHelp(ctx)
     return text !== finishHelp ? text : null
   }, "the help to change after the full address", 2000)
-  ctx.check(nextHelp === "Checking Quick Connect availability…", `the help reads Checking while the probe waits (read ${JSON.stringify(nextHelp)})`)
+  ctx.check(nextHelp === "Checking Quick Connect…", `the help reads Checking while the probe waits (read ${JSON.stringify(nextHelp)})`)
   await ctx.until(async () => !(await ctx.state(USE_QUICK_CONNECT)).disabled, "Use Quick Connect enabled without leaving the Server field", 30000)
   ctx.check(await serverFocused(ctx), "the Server field still has focus with Use Quick Connect enabled")
   ctx.step(`Quick Connect help: ${await quickConnectHelp(ctx)}`)

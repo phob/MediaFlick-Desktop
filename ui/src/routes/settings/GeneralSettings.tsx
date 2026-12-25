@@ -70,7 +70,7 @@ function startupOptions(
     { value: "home", label: i18n.t("sidebar.nav.home") },
     ...(unlisted ? [{ value: startupOption(destination), label: i18n.t("settings.viewing.startup.savedLibrary") }] : []),
     ...libraries.map((library) => ({ value: startupOption({ library: library.id }), label: library.name })),
-    { value: "calendar", label: i18n.t("home.release.heading") },
+    { value: "calendar", label: i18n.t("sidebar.nav.releases") },
     { value: "last", label: i18n.t("settings.viewing.startup.lastPage") },
   ]
 }
@@ -145,15 +145,7 @@ export default function GeneralSettings() {
     },
   })
 
-  if (settingsQuery.error && !settings) {
-    return (
-      <SettingsError
-        title={t("settings.general.unavailable")}
-        error={settingsQuery.error}
-        onRetry={() => void settingsQuery.refetch()}
-      />
-    )
-  }
+  if (settingsQuery.error && !settings) return <SettingsError query={settingsQuery} />
   if (!settings || !appDraft || !appSource) return <SettingsLoading />
 
   const updateApp = <Key extends keyof GeneralApplicationSlice>(
@@ -181,9 +173,9 @@ export default function GeneralSettings() {
     ...SUPPORTED_LOCALES.map((entry) => ({ value: entry.code, label: entry.nativeName })),
   ]
   const deleteExtra = saving
-    ? t("settings.application.deleteAccount.dialogSavingNote")
+    ? ` ${t("settings.guard.savingDescription")}`
     : dirty
-      ? t("settings.application.deleteAccount.dialogDirtyNote")
+      ? ` ${t("settings.guard.dirtyDescription")}`
       : ""
 
   const discardAll = () => {
@@ -208,18 +200,10 @@ export default function GeneralSettings() {
           ))}
         </Section>
       )}
-      <Section
-        title={t("settings.application.language.title")}
-        description={t("settings.application.language.description")}
-      >
-        <SettingsRow
-          controlId="settings-language"
-          title={t("settings.application.language.rowTitle")}
-          description={t("settings.application.language.rowDescription")}
-        >
+      <Section title={t("settings.application.language.title")}>
+        <SettingsRow controlId="settings-language" title={t("settings.application.language.rowTitle")}>
           <SelectField
             id="settings-language"
-            aria-describedby="settings-language-help"
             label={t("settings.application.language.rowTitle")}
             value={appDraft.language ?? SYSTEM_LANGUAGE}
             onValueChange={(value) => updateApp("language", value === SYSTEM_LANGUAGE ? null : value)}
@@ -227,18 +211,13 @@ export default function GeneralSettings() {
           />
         </SettingsRow>
       </Section>
-      <Section
-        title={t("settings.general.windowStartup.title")}
-        description={t("settings.general.windowStartup.description")}
-      >
+      <Section title={t("settings.general.windowStartup.title")}>
         <SettingsRow
           controlId="settings-when-the-window-closes"
           title={t("settings.application.closeBehavior.title")}
-          description={t("settings.application.closeBehavior.description")}
         >
           <SelectField
             id="settings-when-the-window-closes"
-            aria-describedby="settings-when-the-window-closes-help"
             label={t("settings.application.closeBehavior.label")}
             value={appDraft.closeBehavior}
             onValueChange={(closeBehavior) => updateApp("closeBehavior", closeBehavior)}
@@ -260,13 +239,9 @@ export default function GeneralSettings() {
           </SettingsRow>
         )}
       </Section>
-      <Section
-        title={t("settings.general.browsing.title")}
-        description={t("settings.general.browsing.description")}
-      >
+      <Section title={t("settings.general.browsing.title")}>
         <AccountSectionContent
           signedIn={signedIn}
-          signInNote={t("settings.general.browsing.signInNote")}
           error={viewingQuery.error}
           onRetry={() => void viewingQuery.refetch()}
           ready={Boolean(viewingDraft)}
@@ -276,11 +251,9 @@ export default function GeneralSettings() {
               <SettingsRow
                 controlId="settings-remember-library-filters"
                 title={t("settings.viewing.rememberFilters.title")}
-                description={t("settings.viewing.rememberFilters.description")}
               >
                 <Switch
                   id="settings-remember-library-filters"
-                  aria-describedby="settings-remember-library-filters-help"
                   aria-label={t("settings.viewing.rememberFilters.title")}
                   checked={viewingDraft.rememberFilters}
                   onCheckedChange={(value) => updateViewing("rememberFilters", value)}
@@ -289,11 +262,9 @@ export default function GeneralSettings() {
               <SettingsRow
                 controlId="settings-hide-watched-by-default"
                 title={t("settings.viewing.hideWatched.title")}
-                description={t("settings.viewing.hideWatched.description")}
               >
                 <Switch
                   id="settings-hide-watched-by-default"
-                  aria-describedby="settings-hide-watched-by-default-help"
                   aria-label={t("settings.viewing.hideWatched.title")}
                   checked={viewingDraft.hideWatched}
                   onCheckedChange={(value) => updateViewing("hideWatched", value)}
@@ -303,10 +274,7 @@ export default function GeneralSettings() {
           )}
         </AccountSectionContent>
       </Section>
-      <Section
-        title={t("settings.application.diagnostics.title")}
-        description={t("settings.application.diagnostics.description")}
-      >
+      <Section title={t("settings.application.diagnostics.title")}>
         <SettingsRow
           controlId="settings-log-level"
           title={t("settings.application.logLevel.title")}
@@ -364,7 +332,7 @@ export default function GeneralSettings() {
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>
-                      {dirty || saving ? t("settings.application.deleteAccount.keepEditing") : t("common.cancel")}
+                      {dirty || saving ? t("settings.guard.keepEditing") : t("common.cancel")}
                     </AlertDialogCancel>
                     <AlertDialogAction
                       variant="destructive"
@@ -402,7 +370,7 @@ export default function GeneralSettings() {
           if (signedIn && viewingSource) setViewingDraft(pickGeneralViewing(DEFAULT_VIEWING))
         }}
         restartMessage={(settings.restartRequired.logLevel || appDraft.logLevel !== appSource.logLevel)
-          ? t("settings.application.logLevel.restartMessage")
+          ? t("settings.common.restartToApply")
           : undefined}
       />
     </div>

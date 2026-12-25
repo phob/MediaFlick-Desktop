@@ -47,19 +47,19 @@ import { Pressable } from "@/components/ui/pressable"
 type AvailabilityFilter = DiscoveryAvailability
 type SearchMediaFilter = "all" | SeerrMediaType
 const BASIC_DISCOVERY_ROWS = SEERR_DISCOVER_ROWS.filter((entry) =>
-  ["trending", "movies", "tv"].includes(entry.id),
+  ["trending", "movies", "tv"].includes(entry),
 )
 
-const ROW_KEYS: Record<SeerrDiscoverRow, { label: TranslationKey; title: TranslationKey; description: TranslationKey }> = {
-  trending: { label: "discover.row.trending.label", title: "discover.row.trending.title", description: "discover.row.trending.description" },
-  movies: { label: "discover.row.movies.label", title: "discover.row.movies.title", description: "discover.row.movies.description" },
-  tv: { label: "discover.row.tv.label", title: "discover.row.tv.title", description: "discover.row.tv.description" },
-  "upcoming-movies": { label: "discover.row.upcomingMovies.label", title: "discover.row.upcomingMovies.title", description: "discover.row.upcomingMovies.description" },
-  "upcoming-tv": { label: "discover.row.upcomingTv.label", title: "discover.row.upcomingTv.title", description: "discover.row.upcomingTv.description" },
+const ROW_LABELS: Record<SeerrDiscoverRow, TranslationKey> = {
+  trending: "discover.row.trending.label",
+  movies: "discover.row.movies.label",
+  tv: "discover.row.tv.label",
+  "upcoming-movies": "discover.row.upcomingMovies.label",
+  "upcoming-tv": "discover.row.upcomingTv.label",
 }
 
 function discoverRow(value: string | null): SeerrDiscoverRow {
-  return SEERR_DISCOVER_ROWS.find((row) => row.id === value)?.id ?? "trending"
+  return SEERR_DISCOVER_ROWS.find((row) => row === value) ?? "trending"
 }
 
 function availabilityFilter(value: string | null): AvailabilityFilter {
@@ -126,7 +126,7 @@ function PaginationTail({
   return (
     <>
       {isFetchingNextPage ? (
-        <div className="flex flex-wrap gap-[var(--card-gap)]" aria-label={t("discover.loadingMoreAria")}>
+        <div className="flex flex-wrap gap-[var(--card-gap)]" aria-label={t("common.loading")}>
           {Array.from({ length: 6 }, (_, index) => (
             <Skeleton key={index} className="h-poster-h w-poster-w shrink-0 rounded-media" />
           ))}
@@ -155,13 +155,13 @@ function AvailabilitySelect({
 }) {
   const { t } = useI18n()
   return (
-    <FilterField label={t("discover.libraryLabel")}>
+    <FilterField label={t("browse.library")}>
       <Select value={value} onValueChange={(next) => onChange(availabilityFilter(next))}>
         <SelectTrigger className="h-10 min-w-40 border-edge bg-field">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">{t("discover.availability.all")}</SelectItem>
+          <SelectItem value="all">{t("libraryFilters.allTitles")}</SelectItem>
           <SelectItem value="outside">{t("discover.availability.outside")}</SelectItem>
           <SelectItem value="library">{t("discover.availability.library")}</SelectItem>
         </SelectContent>
@@ -261,7 +261,7 @@ function NetworkSelect({
     retry: false,
   })
   if (networks.error) {
-    return <p className="flex h-10 items-center text-sm text-destructive">{t("discover.networksError")}</p>
+    return <p className="flex h-10 items-center text-sm text-destructive">{t("common.listFailed")}</p>
   }
   const listed = networks.data?.networks
   const options = [
@@ -281,7 +281,7 @@ function NetworkSelect({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">{t("discover.anyNetwork")}</SelectItem>
+        <SelectItem value="all">{t("libraryFilters.facet.network.any")}</SelectItem>
         {options.map((network) => (
           <SelectItem key={network.id} value={String(network.id)}>
             {network.name}
@@ -384,7 +384,7 @@ function DiscoveryControls({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="day">{t("discover.window.today")}</SelectItem>
+                <SelectItem value="day">{t("home.release.today")}</SelectItem>
                 <SelectItem value="week">{t("discover.window.thisWeek")}</SelectItem>
               </SelectContent>
             </Select>
@@ -415,7 +415,7 @@ function DiscoveryControls({
             </Select>
           </FilterField>
           {decadeDiscovery ? (
-            <FilterField label={t("discover.releaseDecade")}>
+            <FilterField label={t("libraryFilters.releaseDecade")}>
               <Select
                 value={filters.decade ? String(filters.decade) : "all"}
                 onValueChange={(decade) =>
@@ -432,10 +432,10 @@ function DiscoveryControls({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">{t("discover.anyDecade")}</SelectItem>
+                  <SelectItem value="all">{t("libraryFilters.anyDecade")}</SelectItem>
                   {RELEASE_DECADES[catalogueMediaType].map((decade) => (
                     <SelectItem key={decade.value} value={String(decade.value)}>
-                      {t("discover.decade", { decade: decade.value })}
+                      {t("libraryFilters.decade", { decade: decade.value })}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -443,7 +443,7 @@ function DiscoveryControls({
             </FilterField>
           ) : null}
           {studioNetworkDiscovery && row === "movies" ? (
-            <FilterField label={t("detail.facts.studio")}>
+            <FilterField label={t("libraryFilters.facet.studio.label")}>
               <StudioCombobox
                 value={filters.studio}
                 onValueChange={(studio) => onFiltersChange({ ...filters, studio })}
@@ -451,7 +451,7 @@ function DiscoveryControls({
             </FilterField>
           ) : null}
           {studioNetworkDiscovery && row === "tv" ? (
-            <FilterField label={t("discover.network")}>
+            <FilterField label={t("libraryFilters.facet.network.label")}>
               <NetworkSelect
                 value={filters.network}
                 onChange={(network) => onFiltersChange({ ...filters, network })}
@@ -485,17 +485,17 @@ function DiscoveryControls({
       <AvailabilitySelect value={availability} onChange={onAvailabilityChange} />
 
       {filters.studio || filters.network ? (
-        <div className="flex h-10 flex-wrap items-center gap-2" aria-label={t("discover.activeFiltersAria")} role="group">
+        <div className="flex h-10 flex-wrap items-center gap-2" aria-label={t("libraryFilters.activeFiltersAria")} role="group">
           {filters.studio ? (
             <CompanyFilterChip
-              label={t("detail.facts.studio")}
+              label={t("libraryFilters.facet.studio.label")}
               company={filters.studio}
               onClear={() => onFiltersChange({ ...filters, studio: undefined })}
             />
           ) : null}
           {filters.network ? (
             <CompanyFilterChip
-              label={t("discover.network")}
+              label={t("libraryFilters.facet.network.label")}
               company={filters.network}
               onClear={() => onFiltersChange({ ...filters, network: undefined })}
             />
@@ -522,18 +522,15 @@ function DiscoverRow({
   const pages = results.data?.pages
   const items = discoveryResultsForSet(resultSetKey, pages)
   const visible = filterResults(items, availability)
-  const rowKeys = ROW_KEYS[row]
+  const rowKey = ROW_LABELS[row]
   const total = pages?.find((page) => page.resultSetKey === resultSetKey)?.totalResults
 
   return (
     <section className="flex flex-col gap-5" aria-labelledby="discover-results">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h2 id="discover-results" className="section-title">
-            {t(rowKeys.title)}
-          </h2>
-          <p className="text-sm text-muted-foreground">{t(rowKeys.description)}</p>
-        </div>
+        <h2 id="discover-results" className="section-title">
+          {t(rowKey)}
+        </h2>
         {total !== undefined ? (
           <span className="data-label text-muted-foreground">
             {t("discover.loadedOfTotal", { loaded: visible?.length ?? 0, total: total.toLocaleString(locale) })}
@@ -544,7 +541,6 @@ function DiscoverRow({
         results={visible}
         isPending={results.isPending}
         error={results.error}
-        empty={t("discover.emptyFeed")}
         placeholders={12}
         resultSetKey={resultSetKey}
       />
@@ -578,14 +574,9 @@ function SearchResults({
   return (
     <section className="flex flex-col gap-5" aria-labelledby="search-results">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h2 id="search-results" className="section-title">
-            {t("discover.searchResultsHeading", { term })}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {t("discover.searchResultsHint")}
-          </p>
-        </div>
+        <h2 id="search-results" className="section-title">
+          {t("browse.resultsFor", { search: term })}
+        </h2>
         {total !== undefined ? (
           <span className="data-label text-muted-foreground">
             {t("discover.loadedOfTotal", { loaded: visible?.length ?? 0, total: total.toLocaleString(locale) })}
@@ -615,7 +606,6 @@ function SearchResults({
         results={visible}
         isPending={search.isPending}
         error={search.error}
-        empty={t("discover.searchEmpty", { term })}
         placeholders={12}
       />
       <PaginationTail
@@ -664,7 +654,7 @@ export default function Discover() {
     : BASIC_DISCOVERY_ROWS
   const requestedRowValue = params.get("row")
   const requestedRow = discoverRow(requestedRowValue)
-  const row = discoveryRows.some((entry) => entry.id === requestedRow)
+  const row = discoveryRows.includes(requestedRow)
     ? requestedRow
     : "trending"
   const filters = readDiscoveryFilters(
@@ -681,7 +671,7 @@ export default function Discover() {
     if (companion.isPending) return
     const unsupportedRow =
       requestedRowValue !== null &&
-      !discoveryRows.some((entry) => entry.id === requestedRowValue)
+      !discoveryRows.some((entry) => entry === requestedRowValue)
     const hasAdvancedFilters = DISCOVERY_FILTER_KEYS.some((key) => params.has(key))
     const clearAdvancedFilters = !advancedDiscovery && hasAdvancedFilters
     const clearUnsupportedDecade = !decadeDiscovery && params.has("decade")
@@ -751,7 +741,7 @@ export default function Discover() {
   return (
     <div className="flex min-h-full min-w-0 flex-col">
       <PageHeader
-        eyebrow={t("discover.eyebrow")}
+        eyebrow={t("settings.companion.service.seerr.name")}
         title={t("sidebar.nav.discover")}
       />
       <div className="flex min-w-0 flex-col gap-7 px-6 pb-10 sm:px-10 lg:px-14">
@@ -819,11 +809,11 @@ export default function Discover() {
               <TabsList className="h-11 rounded-xl border border-hairline bg-field p-1">
                 {discoveryRows.map((entry) => (
                   <TabsTrigger
-                    key={entry.id}
-                    value={entry.id}
+                    key={entry}
+                    value={entry}
                     className="h-full rounded-media px-5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                   >
-                    {t(ROW_KEYS[entry.id].label)}
+                    {t(ROW_LABELS[entry])}
                   </TabsTrigger>
                 ))}
               </TabsList>

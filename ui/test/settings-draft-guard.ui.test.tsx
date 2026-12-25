@@ -394,7 +394,7 @@ describe("settings draft guard on sidebar sign-out and account change", () => {
     await selectSidebarSignOut()
 
     const dialog = await screen.findByRole("dialog", { name: "Saving settings…" })
-    expect(dialog.textContent).toContain("Wait for the save to finish before signing out.")
+    expect(dialog.textContent).toContain("Wait for the save to finish.")
     expect(logout).not.toHaveBeenCalled()
     expect(within(dialog).getByRole("button", { name: "Discard and sign out" }).hasAttribute("disabled")).toBe(true)
 

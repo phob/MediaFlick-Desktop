@@ -11,7 +11,8 @@ import { LetterJumpRail } from "@/components/LetterJumpRail"
 import { LibraryFilters } from "@/components/LibraryFilters"
 import { MediaCard } from "@/components/MediaCard"
 import { PageErrorState, PageHeader } from "@/components/PageHeader"
-import { CastDiscover, type CastDiscoverProps } from "@/components/seerr/CastDiscover"
+import { CastDiscover } from "@/components/seerr/CastDiscover"
+import type { CastCreditsInput } from "@/components/seerr/use-cast-credits"
 import { NotInYourLibrary } from "@/components/seerr/NotInYourLibrary"
 import { ServerCastExtras, type ServerCastExtrasProps } from "@/components/seerr/ServerCastExtras"
 import { Button } from "@/components/ui/button"
@@ -51,7 +52,7 @@ const SEARCH_PERSON_ROW_LIMIT = 12
 
 interface LibraryComponents {
   ItemGrid: ComponentType<ItemGridProps>
-  CastDiscover: ComponentType<CastDiscoverProps>
+  CastDiscover: ComponentType<CastCreditsInput>
   ServerCastExtras: ComponentType<ServerCastExtrasProps>
 }
 
@@ -152,7 +153,6 @@ export default function Library({ components }: LibraryProps = {}) {
       return (
         <div className="p-6 sm:p-10 lg:p-14">
           <PageErrorState
-            title={t("library.error.loadLibraries")}
             description={scope.error.message}
             action={<Button variant="outline" onClick={scope.retry}>{t("common.tryAgain")}</Button>}
           />
@@ -383,7 +383,6 @@ function BrowsePage({
   const title = castPerson ? personName : scope.title
   const castDiscover = castPerson ? (
     <CastDiscovery
-      personName={personName}
       jellyfinId={jellyfinPersonId}
       tmdbId={tmdbPersonId}
       resolving={resolution.isPending}
@@ -428,7 +427,7 @@ function BrowsePage({
             {resolution.isPending ? (
               <div
                 className="flex flex-wrap gap-[var(--card-gap)]"
-                aria-label={t("library.person.loadingAria")}
+                aria-label={t("common.loading")}
               >
                 {Array.from({ length: 4 }, (_, index) => (
                   <Skeleton key={index} className="h-poster-h w-poster-w rounded-lg" />
@@ -436,7 +435,6 @@ function BrowsePage({
               </div>
             ) : resolution.error ? (
               <PageErrorState
-                title={t("library.person.resolveErrorTitle")}
                 description={resolution.error.message}
                 action={<Button variant="outline" onClick={() => void resolution.refetch()}>{t("common.tryAgain")}</Button>}
               />
@@ -470,13 +468,6 @@ function BrowsePage({
                   scroller={gridScroller}
                   onTotal={setTotal}
                   emptyIsPending={Boolean(library?.membershipPending) && !castPerson}
-                  empty={
-                    castPerson
-                      ? t("library.person.empty", { name: personName })
-                      : search
-                        ? t("library.searchEmpty", { term: search })
-                        : t("itemGrid.defaultEmpty")
-                  }
                   emptyAction={
                     !castPerson && activeLibraryFilterCount(filters) > 0 ? (
                       <Button variant="outline" onClick={() => updateFilters(CLEARED_LIBRARY_FILTERS)}>
