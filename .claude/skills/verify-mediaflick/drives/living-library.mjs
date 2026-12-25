@@ -325,7 +325,7 @@ export default async function livingLibrary(ctx) {
     expect(LEAKS.every((leak) => !popover.includes(leak)), "no release, tracker, client, path or status text reaches the popover")
     await ctx.screenshot("02-arrivals-popover")
 
-    await ctx.press({ role: "link", name: `${series.name} S1E${last + 1}, Downloading 40% · 5m left` })
+    await ctx.press({ role: "link", name: `${series.name} S1E${last + 1}: Downloading 40% · 5m left` })
     await ctx.until(async () => (await ctx.pathname()).startsWith(`/item/${encodeURIComponent(series.id)}`), "the series page from the popover")
     await ctx.park()
     await ctx.until(async () => (await episodeCards(ctx)).length === last + 4, "the owned and ghost episodes of season 1", 30000)
@@ -380,7 +380,7 @@ export default async function livingLibrary(ctx) {
     await openPopover()
     const guarded = await popoverText(ctx)
     expect(!guarded.includes("Living probe") && guarded.includes(`${series.name} S1E${last + 1}`), "with spoiler protection the popover names episodes only by code", guarded)
-    await ctx.press({ role: "link", name: `${series.name} S1E${last + 1}, Downloading 40% · 5m left` })
+    await ctx.press({ role: "link", name: `${series.name} S1E${last + 1}: Downloading 40% · 5m left` })
     await ctx.until(async () => (await ctx.pathname()).startsWith(`/item/${encodeURIComponent(series.id)}`), "the series page again")
     await ctx.park()
     await ctx.until(async () => (await episodeCards(ctx)).length === last + 4, "the season 1 cards again", 30000)

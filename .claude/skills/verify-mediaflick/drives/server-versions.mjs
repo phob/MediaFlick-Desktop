@@ -100,7 +100,7 @@ async function companionPage(ctx) {
   await ctx.press({ role: "link", name: "Settings" })
   await ctx.press({ role: "link", name: "MediaFlick Companion" })
   await ctx.until(async () => (await ctx.pathname()) === "/settings/integrations/companion", "the Companion page")
-  return ctx.until(() => ctx.app.evaluate(`(() => { const text = document.querySelector("main")?.innerText ?? ""; return /MediaFlick Companion (needs|was not found|is installed)[^\\n]*/.exec(text)?.[0] ?? null })()`), "the Companion connection text", 30000)
+  return ctx.until(() => ctx.app.evaluate(`(() => { const text = document.querySelector("main")?.innerText ?? ""; return /(Needs Jellyfin|Not found on this server|Installed and responding)[^\\n]*/.exec(text)?.[0] ?? null })()`), "the Companion connection text", 30000)
 }
 
 async function signOut(ctx, server) {

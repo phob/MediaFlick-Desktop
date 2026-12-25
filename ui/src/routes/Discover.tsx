@@ -47,7 +47,7 @@ import { Pressable } from "@/components/ui/pressable"
 type AvailabilityFilter = DiscoveryAvailability
 type SearchMediaFilter = "all" | SeerrMediaType
 const BASIC_DISCOVERY_ROWS = SEERR_DISCOVER_ROWS.filter((entry) =>
-  ["trending", "movies", "tv"].includes(entry.id),
+  ["trending", "movies", "tv"].includes(entry),
 )
 
 const ROW_LABELS: Record<SeerrDiscoverRow, TranslationKey> = {
@@ -59,7 +59,7 @@ const ROW_LABELS: Record<SeerrDiscoverRow, TranslationKey> = {
 }
 
 function discoverRow(value: string | null): SeerrDiscoverRow {
-  return SEERR_DISCOVER_ROWS.find((row) => row.id === value)?.id ?? "trending"
+  return SEERR_DISCOVER_ROWS.find((row) => row === value) ?? "trending"
 }
 
 function availabilityFilter(value: string | null): AvailabilityFilter {
@@ -654,7 +654,7 @@ export default function Discover() {
     : BASIC_DISCOVERY_ROWS
   const requestedRowValue = params.get("row")
   const requestedRow = discoverRow(requestedRowValue)
-  const row = discoveryRows.some((entry) => entry.id === requestedRow)
+  const row = discoveryRows.includes(requestedRow)
     ? requestedRow
     : "trending"
   const filters = readDiscoveryFilters(
@@ -671,7 +671,7 @@ export default function Discover() {
     if (companion.isPending) return
     const unsupportedRow =
       requestedRowValue !== null &&
-      !discoveryRows.some((entry) => entry.id === requestedRowValue)
+      !discoveryRows.some((entry) => entry === requestedRowValue)
     const hasAdvancedFilters = DISCOVERY_FILTER_KEYS.some((key) => params.has(key))
     const clearAdvancedFilters = !advancedDiscovery && hasAdvancedFilters
     const clearUnsupportedDecade = !decadeDiscovery && params.has("decade")
@@ -809,11 +809,11 @@ export default function Discover() {
               <TabsList className="h-11 rounded-xl border border-hairline bg-field p-1">
                 {discoveryRows.map((entry) => (
                   <TabsTrigger
-                    key={entry.id}
-                    value={entry.id}
+                    key={entry}
+                    value={entry}
                     className="h-full rounded-media px-5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                   >
-                    {t(ROW_LABELS[entry.id])}
+                    {t(ROW_LABELS[entry])}
                   </TabsTrigger>
                 ))}
               </TabsList>

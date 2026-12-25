@@ -33,7 +33,7 @@ export default async function personDiscover(ctx) {
 
   const settled = await ctx.until(async () => {
     const text = await discoverText(ctx)
-    return text && !/Checking Seerr|Matching this person|Finishing the progressive/.test(text) ? text : null
+    return text && !/Loading…|Waiting for your library/.test(text) ? text : null
   }, "the Discover section to settle", 60000)
   ctx.writeEvidence("person-discover.json", { server: ctx.account?.server ?? DEMO, movie: name, person, discover: settled })
   ctx.step(`Discover reads: ${JSON.stringify(settled)}`)
