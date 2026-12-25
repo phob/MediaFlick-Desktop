@@ -67,7 +67,30 @@ function Providers({ children }: { children: ReactNode }) {
     candidates: [],
     ambiguous: false,
   })
+  client.setQueryData(queryKeys.personResolution("", 26085, "Richard Dean Anderson"), {
+    person: null,
+    candidates: [],
+    ambiguous: false,
+  })
+  client.setQueryData(queryKeys.personResolution("", null, "Alex Smith"), {
+    person: null,
+    candidates: [
+      { jellyfinId: "jf-alex-1", tmdbId: 101, name: "Alex Smith", imageTag: null },
+      { jellyfinId: "jf-alex-2", tmdbId: 102, name: "Alex Smith", imageTag: null },
+    ],
+    ambiguous: true,
+  })
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+}
+
+function renderLibrary(entry: string) {
+  render(
+    <Providers>
+      <MemoryRouter initialEntries={[entry]}>
+        <Library components={{ ItemGrid: QueryProbeGrid, CastDiscover: CastDiscoverProbe }} />
+      </MemoryRouter>
+    </Providers>,
+  )
 }
 
 describe("person-mode Search route", () => {
@@ -105,5 +128,21 @@ describe("person-mode Search route", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Forward" }))
     await waitFor(() => expect(routeQuery()).toEqual({ personId: "jf-keanu" }))
+  })
+
+  test("a person the server does not have reads Nothing found and keeps Discover", () => {
+    renderLibrary("/library?mode=person&tmdbPersonId=26085&personName=Richard+Dean+Anderson")
+
+    expect(screen.getByText("Nothing found")).toBeTruthy()
+    expect(screen.queryByText(/could not tell/)).toBeNull()
+    expect(document.querySelector("[data-cast-discover]")).toBeTruthy()
+  })
+
+  test("several people with the same name still offer the picker", () => {
+    renderLibrary("/library?mode=person&personName=Alex+Smith")
+
+    expect(screen.getByText("Several people have this name. Choose one:")).toBeTruthy()
+    expect(screen.getAllByRole("listitem")).toHaveLength(2)
+    expect(screen.queryByText("Nothing found")).toBeNull()
   })
 })

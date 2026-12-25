@@ -94,18 +94,12 @@ export function SearchPersonSection({ term }: { term: string }) {
   )
 }
 
-function CastCandidates({
-  candidates,
-  personName,
-}: {
-  candidates: PersonIdentity[]
-  personName: string
-}) {
+function CastCandidates({ candidates }: { candidates: PersonIdentity[] }) {
   const { t } = useI18n()
   if (!candidates.length) {
     return (
       <p className="py-4 text-sm text-muted-foreground">
-        {t("library.person.ambiguousNone", { name: personName })}
+        {t("common.nothingFound")}
       </p>
     )
   }
@@ -439,10 +433,7 @@ function BrowsePage({
                 action={<Button variant="outline" onClick={() => void resolution.refetch()}>{t("common.tryAgain")}</Button>}
               />
             ) : (
-              <CastCandidates
-                candidates={resolution.data?.candidates ?? []}
-                personName={personName}
-              />
+              <CastCandidates candidates={resolution.data?.candidates ?? []} />
             )}
             {castDiscover}
           </div>
