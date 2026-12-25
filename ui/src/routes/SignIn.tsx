@@ -214,7 +214,7 @@ function CopyCodeButton({ code }: { code: string }) {
       type="button"
       size="icon-sm"
       variant="ghost"
-      aria-label={copied ? t("common.copied") : t("signIn.copyCode")}
+      aria-label={copied ? t("signIn.copied") : t("signIn.copyCode")}
       className="absolute top-1/2 left-full ml-1 -translate-y-1/2 text-muted-foreground hover:text-foreground"
       onClick={() => {
         navigator.clipboard.writeText(code).then(

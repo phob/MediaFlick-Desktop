@@ -1127,6 +1127,7 @@
   "sidebar.user.notConnected": "Not connected",
   "sidebar.user.signOut": "Sign out",
   "sidebar.user.signedIn": "Signed in",
+  "signIn.copied": "Copied",
   "signIn.copyCode": "Copy code",
   "signIn.copyFailed": "Could not copy the code",
   "signIn.passwordLabel": "Password",
