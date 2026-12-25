@@ -286,7 +286,6 @@
   "library.missing.goHome": "Go home",
   "library.missing.title": "Library not available",
   "library.person.ambiguousMultiple": "Several people have this name. Choose one:",
-  "library.person.ambiguousNone": "Jellyfin could not tell which {{name}} this is, so no titles are shown.",
   "library.person.eyebrow": "Person",
   "library.person.jellyfinId": " · Jellyfin {{id}}",
   "library.person.matchingPeopleAria": "Matching people",
