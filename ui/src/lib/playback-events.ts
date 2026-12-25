@@ -3,6 +3,7 @@ import { useEffect } from "react"
 import { toast } from "sonner"
 import { toastFailure } from "./failure-toast"
 import { useI18n } from "./i18n"
+import { dismissPlaybackFailure, showPlaybackFailure } from "./playback-failure"
 import { useViewing } from "./viewing"
 import { accountKey, useStatus } from "./session-queries"
 import { api, type PlayerState } from "./api"
@@ -19,6 +20,7 @@ declare global {
   interface Window {
     __mediaFlickDesktopPlaybackStateChanged?: (payload: PlayerState) => void
     __mediaFlickDesktopPlaybackStopped?: (payload: PlayerState) => void
+    __mediaFlickDesktopPlaybackFailed?: (payload: Wire.PlaybackFailure) => void
     __mediaFlickDesktopPlaybackCacheRefreshed?: (payload: Wire.PlaybackCacheRefreshed) => void
   }
 }
@@ -47,6 +49,7 @@ export function usePlaybackEventsBridge() {
     }
     const manualPlay = () => { cancel(); completed = 0; continuing = false; stoppedItem = undefined }
     window.addEventListener("mediaflick-manual-play", manualPlay)
+    window.addEventListener("mediaflick-manual-play", dismissPlaybackFailure)
 
     window.__mediaFlickDesktopPlaybackStateChanged = (payload) => {
       if (payload.active) { cancel(); stoppedItem = undefined }
@@ -118,6 +121,8 @@ export function usePlaybackEventsBridge() {
       }).catch((error: Error) => { if (!disposed && generation === promptGeneration) toastFailure(error) })
     }
 
+    window.__mediaFlickDesktopPlaybackFailed = (payload) => showPlaybackFailure(payload, i18n)
+
     window.__mediaFlickDesktopPlaybackCacheRefreshed = (payload) => {
       invalidateMediaSurfaces(queryClient, payload?.itemId)
     }
@@ -126,8 +131,10 @@ export function usePlaybackEventsBridge() {
       disposed = true
       cancel()
       window.removeEventListener("mediaflick-manual-play", manualPlay)
+      window.removeEventListener("mediaflick-manual-play", dismissPlaybackFailure)
       delete window.__mediaFlickDesktopPlaybackStateChanged
       delete window.__mediaFlickDesktopPlaybackStopped
+      delete window.__mediaFlickDesktopPlaybackFailed
       delete window.__mediaFlickDesktopPlaybackCacheRefreshed
     }
   }, [account, i18n, queryClient, status?.authenticated, viewing.data])

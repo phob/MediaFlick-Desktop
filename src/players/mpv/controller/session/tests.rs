@@ -54,6 +54,7 @@ fn external_watched_next_message_uses_the_completion_handoff() {
     let event = MpvEvent {
         name: "client-message".to_string(),
         reason: None,
+        file_error: None,
         property: None,
         data: None,
         args: vec![
@@ -196,6 +197,7 @@ fn an_end_file_error_ends_a_pending_replacement_load() {
     let end_file = MpvEvent {
         name: "end-file".to_string(),
         reason: Some("error".to_string()),
+        file_error: Some("unrecognized file format".to_string()),
         property: None,
         data: None,
         args: Vec::new(),
@@ -210,6 +212,11 @@ fn an_end_file_error_ends_a_pending_replacement_load() {
         next_terminal_event(&event_rx),
         BackendEvent::Stopped(snapshot)
             if !snapshot.active && snapshot.stop_reason == Some(StopReason::Error)
+    ));
+    assert!(matches!(
+        next_terminal_event(&event_rx),
+        BackendEvent::Failed { load_id: 1, failure }
+            if failure.detail() == Some("unrecognized file format")
     ));
 }
 
@@ -566,7 +573,7 @@ fn library_rejected_replacement_loadfile_preserves_host_runtime() {
     let launch = PlaybackRequest::new("https://example.test/video.mkv");
     let identity = PlaybackIdentity::from_launch(9, &launch);
 
-    state.handle_rejected_loadfile(true, identity);
+    state.handle_rejected_loadfile(true, identity, "invalid parameter");
 
     assert!(!stopped.load(std::sync::atomic::Ordering::SeqCst));
     assert_eq!(

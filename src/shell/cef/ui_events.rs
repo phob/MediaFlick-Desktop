@@ -6,7 +6,7 @@ use ts_rs::TS;
 use super::api::Wire;
 use super::document::js_json;
 use super::*;
-use crate::playback::PlayerSnapshot;
+use crate::playback::{PlaybackFailure, PlayerSnapshot};
 
 pub(super) struct Channel<T> {
     listener: Listener,
@@ -79,6 +79,10 @@ pub(super) const PLAYBACK_STATE_CHANGED: Channel<PlayerSnapshot> = Channel::new(
 );
 pub(super) const PLAYBACK_STOPPED: Channel<PlayerSnapshot> = Channel::new(
     Listener::Hook("__mediaFlickDesktopPlaybackStopped"),
+    "mediaflick-desktop://playback-event",
+);
+pub(super) const PLAYBACK_FAILED: Channel<PlaybackFailure> = Channel::new(
+    Listener::Hook("__mediaFlickDesktopPlaybackFailed"),
     "mediaflick-desktop://playback-event",
 );
 pub(super) const PLAYBACK_CACHE_REFRESHED: Channel<PlaybackCacheRefreshed> = Channel::new(

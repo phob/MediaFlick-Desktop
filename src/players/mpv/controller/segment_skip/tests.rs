@@ -67,6 +67,7 @@ fn mpv_event(name: &str, property: Option<&str>, data: Option<Value>) -> MpvEven
     MpvEvent {
         name: name.to_string(),
         reason: None,
+        file_error: None,
         property: property.map(str::to_string),
         data,
         args: Vec::new(),

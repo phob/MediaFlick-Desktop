@@ -8,10 +8,11 @@ pub mod segments;
 pub use coordinator::{AudioPlan, PlaybackCoordinator};
 pub use model::{
     ArtworkRef, AudioDisplay, AudioKind, BackendEvent, HttpHeader, NowPlaying, PlaybackContent,
-    PlaybackDiagnostics, PlaybackEvent, PlaybackRequest, PlayerChapter, PlayerCommand,
-    PlayerSnapshot, PlayerTrack, PlayerTrackKind, QueueReport, ReportingState, StopReason,
-    TICKS_PER_MILLISECOND, TICKS_PER_SECOND, TOKEN_QUERY_KEYS, ToneMapping, VideoAspect, VideoFit,
-    non_empty, query_auth_token, seconds_to_ticks, ticks_to_milliseconds,
+    PlaybackDiagnostics, PlaybackErrorCode, PlaybackEvent, PlaybackFailure, PlaybackRequest,
+    PlayerChapter, PlayerCommand, PlayerSnapshot, PlayerTrack, PlayerTrackKind, QueueReport,
+    ReportingState, StopReason, TICKS_PER_MILLISECOND, TICKS_PER_SECOND, TOKEN_QUERY_KEYS,
+    ToneMapping, VideoAspect, VideoFit, non_empty, query_auth_token, seconds_to_ticks,
+    ticks_to_milliseconds,
 };
 pub use queue::{AudioTrack, MAX_QUEUE_LENGTH};
 

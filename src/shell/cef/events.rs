@@ -4,9 +4,9 @@ use std::time::Instant;
 use super::bridge::*;
 use super::ui_events::{
     CatalogChanges, DownloadProgress, ERROR_TOAST, ErrorToast, ItemChanges, LiveChanges,
-    MpvInstallProgress, MpvInstallState, PLAYBACK_CACHE_REFRESHED, PLAYBACK_STATE_CHANGED,
-    PLAYBACK_STOPPED, PlaybackCacheRefreshOutcome, PlaybackCacheRefreshed, SHELL_EVENTS,
-    ShellEvent, UPDATE_AVAILABLE, UPDATE_PROGRESS, UpdateProgress,
+    MpvInstallProgress, MpvInstallState, PLAYBACK_CACHE_REFRESHED, PLAYBACK_FAILED,
+    PLAYBACK_STATE_CHANGED, PLAYBACK_STOPPED, PlaybackCacheRefreshOutcome, PlaybackCacheRefreshed,
+    SHELL_EVENTS, ShellEvent, UPDATE_AVAILABLE, UPDATE_PROGRESS, UpdateProgress,
 };
 use super::*;
 use crate::jellyfin::session::Stale;
@@ -449,9 +449,9 @@ pub(super) fn post_browser_load_url(state: BrowserState, browser: Browser, url: 
 }
 
 fn dispatch_playback_event(state: &BrowserState, event: &PlaybackEvent, log_event: bool) {
-    if let PlaybackEvent::Failed { message } = &event {
-        tracing::warn!(target: "bridge", message, "player backend reported a playback failure");
-        dispatch_error_toast(state, "Playback error", message);
+    if let PlaybackEvent::Failed(failure) = &event {
+        tracing::warn!(target: "bridge", code = ?failure.code(), detail = failure.detail(), "player backend reported a playback failure");
+        PLAYBACK_FAILED.broadcast(state, failure);
         return;
     }
 

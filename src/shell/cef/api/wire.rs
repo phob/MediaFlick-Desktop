@@ -16,7 +16,7 @@ use crate::library::ItemPage;
 use crate::library::browse::FilterOptions;
 use crate::library::model::{DetailView, ItemSummary};
 use crate::maintenance::updater::UpdateRelease;
-use crate::playback::PlayerSnapshot;
+use crate::playback::{PlaybackFailure, PlayerSnapshot};
 use crate::preferences::{
     AppearanceSettingsPatch, ApplicationSettingsPatch, HomeSettings, PlaybackSettingsPatch,
     PlayerSettingsPatch,
@@ -155,6 +155,7 @@ wire_types! {
     PlayQueueBody,
     PlayStarted,
     PlaybackCacheRefreshed,
+    PlaybackFailure,
     PlaybackNeighbors,
     PlaybackPreferenceBody,
     PlaybackPreferenceSaved,

@@ -3,7 +3,9 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use crate::app::logger;
-use crate::playback::{PlayerChapter, StopReason, seconds_to_ticks, ticks_to_milliseconds};
+use crate::playback::{
+    PlaybackErrorCode, PlayerChapter, StopReason, seconds_to_ticks, ticks_to_milliseconds,
+};
 use crate::players::mpv::commands::next_request_id;
 
 use super::{
@@ -572,6 +574,16 @@ impl ControllerState {
         self.notify_playback_stopped(snapshot);
         if reason == Some(StopReason::Eof) {
             self.arm_next_playback_handoff(StopReason::Eof);
+        }
+    }
+
+    pub(super) fn fail_active(&mut self, code: PlaybackErrorCode, detail: Option<&str>) {
+        let failed_load = (self.mpv_playback_active || !self.phase.is_idle())
+            .then(|| self.current_identity().map(|identity| identity.playback_id))
+            .flatten();
+        self.finish_active(Some(StopReason::Error));
+        if let Some(load_id) = failed_load {
+            self.report_playback_failure(load_id, code, detail);
         }
     }
 

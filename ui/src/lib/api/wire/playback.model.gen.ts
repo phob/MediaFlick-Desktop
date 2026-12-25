@@ -69,6 +69,17 @@ export type PlaybackDiagnostics = {
   audioChannels: string | null,
 };
 
+export type PlaybackErrorCode =
+  | "playback_failed"
+  | "player_busy"
+  | "player_crashed"
+  | "player_unavailable";
+
+export type PlaybackFailure = {
+  code: PlaybackErrorCode,
+  detail: string | null,
+};
+
 export type PlayerChapter = {
   title: string,
   startMs: number,

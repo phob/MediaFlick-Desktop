@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::app::logger;
 use crate::playback::BackendEvent;
 use crate::playback::{
-    PlayerCommand, PlayerTrack, PlayerTrackKind, StopReason, seconds_to_ticks,
+    PlaybackErrorCode, PlayerCommand, PlayerTrack, PlayerTrackKind, StopReason, seconds_to_ticks,
     ticks_to_milliseconds,
 };
 use crate::players::mpv::input::{
@@ -94,9 +94,9 @@ impl ControllerState {
                     (Some(_), Some(_)) => {
                         self.replacement_end_file_pending = false;
                         self.next_playback_handoff_until = None;
-                        self.finish_active(reason);
+                        self.end_file(reason, event.file_error.as_deref());
                     }
-                    _ => self.finish_active(reason),
+                    _ => self.end_file(reason, event.file_error.as_deref()),
                 }
             }
             "shutdown" => {
@@ -159,6 +159,14 @@ impl ControllerState {
                 }
             }
             _ => tracing::trace!(target: "mpv.ipc", name = %event.name, "ignored mpv event"),
+        }
+    }
+
+    fn end_file(&mut self, reason: Option<StopReason>, file_error: Option<&str>) {
+        if reason == Some(StopReason::Error) {
+            self.fail_active(PlaybackErrorCode::PlaybackFailed, file_error);
+        } else {
+            self.finish_active(reason);
         }
     }
 
