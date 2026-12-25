@@ -389,6 +389,10 @@ impl StopReason {
 pub enum PlaybackErrorCode {
     PlaybackFailed,
     PlayerBusy,
+    #[cfg_attr(
+        not(target_os = "linux"),
+        expect(dead_code, reason = "only the Linux player helper reports a crash")
+    )]
     PlayerCrashed,
     PlayerUnavailable,
 }
