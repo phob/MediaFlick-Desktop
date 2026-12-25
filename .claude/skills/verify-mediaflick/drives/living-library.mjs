@@ -361,7 +361,7 @@ export default async function livingLibrary(ctx) {
     await ctx.until(async () => !(await ctx.exists({ role: "dialog" })), "the request dialog to close")
 
     await openPopover()
-    await ctx.press({ role: "link", name: `${owned.name}, Downloading 50% · 10m left` })
+    await ctx.press({ role: "link", name: `${owned.name}: Downloading 50% · 10m left` })
     await ctx.until(async () => (await ctx.pathname()).startsWith(`/item/${encodeURIComponent(owned.id)}`), `the ${owned.name} page from the popover`)
     await ctx.park()
     await ctx.find({ role: "group", name: "Upgrade: Downloading 50% · 10m left" }, { timeout: 30000 })
@@ -389,7 +389,7 @@ export default async function livingLibrary(ctx) {
     await ctx.screenshot("07-spoiler-protected")
 
     await openPopover()
-    await ctx.press({ role: "link", name: `${movie.name}, Downloading 74% · 3m left` })
+    await ctx.press({ role: "link", name: `${movie.name}: Downloading 74% · 3m left` })
     await ctx.until(async () => (await ctx.pathname()) === `/discover/movie/${movie.tmdb}`, "the movie's Discover page from the popover")
     await ctx.park()
     const cta = { role: "group", name: "Downloading 74% · 3m left" }
