@@ -285,12 +285,11 @@ function SnapshotSections({
   )
 }
 
-function ErrorPage({ title, error, retry }: { title: string; error: Error; retry: () => void }) {
+function ErrorPage({ error, retry }: { error: Error; retry: () => void }) {
   const { t } = useI18n()
   return (
     <div className="p-6 sm:p-10 lg:p-14">
       <PageErrorState
-        title={title}
         description={error.message}
         action={<Button variant="outline" onClick={() => void retry()}>{t("common.tryAgain")}</Button>}
       />
@@ -308,7 +307,7 @@ export function MyCollectionDetail() {
   const query = useMyCollection(profileId ?? null)
   const settings = useCollectionSettings()
   const [refreshing, setRefreshing] = useState(false)
-  if (query.error && !query.data) return <ErrorPage title={t("collections.detail.loadError")} error={query.error} retry={() => { void query.refetch() }} />
+  if (query.error && !query.data) return <ErrorPage error={query.error} retry={() => { void query.refetch() }} />
   const data = query.data
   const profile = data?.profile
   const updated = lastUpdated(data?.refresh?.lastSuccess, locale)
@@ -320,7 +319,7 @@ export function MyCollectionDetail() {
     ? updated ? t("collections.detail.updateFailedWithDate", { date: updated }) : t("collections.detail.updateFailed")
     : data?.status === "updating"
       ? providerUnavailable ? t("collections.detail.providerUnavailable") : t("collections.detail.waitingForResults")
-      : data?.overdue ? updated ? t("collections.detail.lastUpdated", { date: updated }) : t("collections.detail.resultsUnavailableSentence") : null
+      : data?.overdue ? updated ? t("collections.detail.lastUpdated", { date: updated }) : t("collections.franchises.resultsUnavailableTitle") : null
   const retry = profile && stale && providerAvailable ? () => {
     setRefreshing(true)
     void api.collections.refreshProfile(profile.id).then(
@@ -360,7 +359,7 @@ export function FranchiseCollectionDetail() {
   const id = Number.isSafeInteger(numericId) && numericId > 0 ? numericId : null
   const date = useLocalDate()
   const query = useFranchise(id, date)
-  if (query.error && !query.data) return <ErrorPage title={t("collections.detail.loadFranchiseError")} error={query.error} retry={() => { void query.refetch() }} />
+  if (query.error && !query.data) return <ErrorPage error={query.error} retry={() => { void query.refetch() }} />
   const data = query.data
   return (
     <CollectionShell
@@ -387,7 +386,7 @@ export function JellyfinCollectionDetail() {
   const { t, tPlural } = useI18n()
   const { boxSetId } = useParams<{ boxSetId: string }>()
   const query = useJellyfinCollection(boxSetId ?? null)
-  if (query.error && !query.data) return <ErrorPage title={t("collections.detail.loadJellyfinError")} error={query.error} retry={() => { void query.refetch() }} />
+  if (query.error && !query.data) return <ErrorPage error={query.error} retry={() => { void query.refetch() }} />
   const data = query.data
   return (
     <CollectionShell

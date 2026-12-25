@@ -26,7 +26,7 @@ function subtitleFor(item: ItemSummary, i18n: Translator) {
     return [item.seriesName, code].filter(Boolean).join(" · ")
   }
   if (item.kind === "Series" && item.childCount) {
-    return i18n.tPlural("mediaCard.seasonCount", item.childCount)
+    return i18n.tPlural("detail.seasonCount", item.childCount)
   }
   return item.year ? String(item.year) : ""
 }

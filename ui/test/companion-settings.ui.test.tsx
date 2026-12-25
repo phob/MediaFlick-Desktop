@@ -34,12 +34,12 @@ function renderCompanion(companion: CompanionStatus) {
 test("a server older than Jellyfin 12 says the Companion needs Jellyfin 12.0.0", async () => {
   renderCompanion(missingCompanion({ version: "10.11.11", minimum: "12.0.0" }))
   expect(await screen.findByText(
-    "MediaFlick Companion needs Jellyfin 12.0.0 or newer. This server runs Jellyfin 10.11.11.",
+    "Needs Jellyfin 12.0.0 or newer. This server runs Jellyfin 10.11.11.",
   )).toBeTruthy()
   expect(screen.queryByText(/was not found/)).toBeNull()
 })
 
 test("a supported server without the plugin keeps the not-found text", async () => {
   renderCompanion(missingCompanion(null))
-  expect(await screen.findByText("MediaFlick Companion was not found on this Jellyfin server.")).toBeTruthy()
+  expect(await screen.findByText("Not found on this server.")).toBeTruthy()
 })

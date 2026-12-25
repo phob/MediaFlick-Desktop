@@ -21,7 +21,7 @@ export function windowTitle(
     : pathname.startsWith("/item/") ? null
     : pathname.startsWith("/library") ? i18n.t("browse.library")
     : pathname.startsWith("/calendar") ? i18n.t("sidebar.nav.releases")
-    : pathname.startsWith("/discover") ? i18n.t("windowTitle.discover")
+    : pathname.startsWith("/discover") ? i18n.t("sidebar.nav.discover")
     : pathname.startsWith("/requests") ? i18n.t("sidebar.nav.requests")
     : null
   if (section) return i18n.t("windowTitle.pattern", { section, appName: APP_NAME })

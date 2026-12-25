@@ -10,7 +10,7 @@ const params = async (ctx) => Object.fromEntries(new URL(`mediaflick-desktop://a
 async function waitCards(ctx, kind, description) {
   return ctx.until(async () => {
     const ids = await cardIds(ctx, kind)
-    const busy = await ctx.app.evaluate(`Boolean(document.querySelector('[aria-label="Loading more titles"]'))`)
+    const busy = await ctx.app.evaluate(`Boolean(document.querySelector('[aria-label="Loading…"]'))`)
     return ids.length && !busy ? ids : null
   }, description, 30000)
 }

@@ -463,7 +463,7 @@ function BillboardCopy({
   const communityRating = formatCommunityRating(item.communityRating)
   const logo = logoUrl(item)
   const kicker = item.positionTicks > 0
-    ? t("billboard.kicker.continueWatching")
+    ? t("home.row.continueWatching")
     : item.played
       ? t("billboard.kicker.watchAgain")
       : t("billboard.kicker.featured")

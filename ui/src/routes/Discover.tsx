@@ -50,12 +50,12 @@ const BASIC_DISCOVERY_ROWS = SEERR_DISCOVER_ROWS.filter((entry) =>
   ["trending", "movies", "tv"].includes(entry.id),
 )
 
-const ROW_KEYS: Record<SeerrDiscoverRow, { label: TranslationKey; title: TranslationKey }> = {
-  trending: { label: "discover.row.trending.label", title: "discover.row.trending.title" },
-  movies: { label: "discover.row.movies.label", title: "discover.row.movies.label" },
-  tv: { label: "discover.row.tv.label", title: "discover.row.tv.label" },
-  "upcoming-movies": { label: "discover.row.upcomingMovies.label", title: "discover.row.upcomingMovies.title" },
-  "upcoming-tv": { label: "discover.row.upcomingTv.label", title: "discover.row.upcomingTv.title" },
+const ROW_LABELS: Record<SeerrDiscoverRow, TranslationKey> = {
+  trending: "discover.row.trending.label",
+  movies: "discover.row.movies.label",
+  tv: "discover.row.tv.label",
+  "upcoming-movies": "discover.row.upcomingMovies.label",
+  "upcoming-tv": "discover.row.upcomingTv.label",
 }
 
 function discoverRow(value: string | null): SeerrDiscoverRow {
@@ -126,7 +126,7 @@ function PaginationTail({
   return (
     <>
       {isFetchingNextPage ? (
-        <div className="flex flex-wrap gap-[var(--card-gap)]" aria-label={t("discover.loadingMoreAria")}>
+        <div className="flex flex-wrap gap-[var(--card-gap)]" aria-label={t("common.loading")}>
           {Array.from({ length: 6 }, (_, index) => (
             <Skeleton key={index} className="h-poster-h w-poster-w shrink-0 rounded-media" />
           ))}
@@ -261,7 +261,7 @@ function NetworkSelect({
     retry: false,
   })
   if (networks.error) {
-    return <p className="flex h-10 items-center text-sm text-destructive">{t("libraryFilters.facet.network.error")}</p>
+    return <p className="flex h-10 items-center text-sm text-destructive">{t("common.listFailed")}</p>
   }
   const listed = networks.data?.networks
   const options = [
@@ -522,14 +522,14 @@ function DiscoverRow({
   const pages = results.data?.pages
   const items = discoveryResultsForSet(resultSetKey, pages)
   const visible = filterResults(items, availability)
-  const rowKeys = ROW_KEYS[row]
+  const rowKey = ROW_LABELS[row]
   const total = pages?.find((page) => page.resultSetKey === resultSetKey)?.totalResults
 
   return (
     <section className="flex flex-col gap-5" aria-labelledby="discover-results">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id="discover-results" className="section-title">
-          {t(rowKeys.title)}
+          {t(rowKey)}
         </h2>
         {total !== undefined ? (
           <span className="data-label text-muted-foreground">
@@ -541,7 +541,6 @@ function DiscoverRow({
         results={visible}
         isPending={results.isPending}
         error={results.error}
-        empty={t("discover.emptyFeed")}
         placeholders={12}
         resultSetKey={resultSetKey}
       />
@@ -576,7 +575,7 @@ function SearchResults({
     <section className="flex flex-col gap-5" aria-labelledby="search-results">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id="search-results" className="section-title">
-          {t("discover.searchResultsHeading", { term })}
+          {t("browse.resultsFor", { search: term })}
         </h2>
         {total !== undefined ? (
           <span className="data-label text-muted-foreground">
@@ -607,7 +606,6 @@ function SearchResults({
         results={visible}
         isPending={search.isPending}
         error={search.error}
-        empty={t("discover.searchEmpty", { term })}
         placeholders={12}
       />
       <PaginationTail
@@ -743,7 +741,7 @@ export default function Discover() {
   return (
     <div className="flex min-h-full min-w-0 flex-col">
       <PageHeader
-        eyebrow={t("discover.eyebrow")}
+        eyebrow={t("settings.companion.service.seerr.name")}
         title={t("sidebar.nav.discover")}
       />
       <div className="flex min-w-0 flex-col gap-7 px-6 pb-10 sm:px-10 lg:px-14">
@@ -815,7 +813,7 @@ export default function Discover() {
                     value={entry.id}
                     className="h-full rounded-media px-5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                   >
-                    {t(ROW_KEYS[entry.id].label)}
+                    {t(ROW_LABELS[entry.id])}
                   </TabsTrigger>
                 ))}
               </TabsList>

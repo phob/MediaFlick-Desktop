@@ -21,7 +21,7 @@ export type BrowseScope =
 const KIND_TITLE_KEYS: Record<string, TranslationKey> = {
   Movie: "browse.movies",
   Series: "browse.series",
-  "Movie,Series": "browse.moviesAndSeries",
+  "Movie,Series": "discover.format.all",
 }
 
 export function useBrowseScope(): BrowseScope {

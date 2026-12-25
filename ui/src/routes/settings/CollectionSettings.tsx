@@ -93,8 +93,8 @@ const CATEGORY_LABEL_KEYS = {
 } satisfies Record<CollectionCategory, TranslationKey>
 
 function providerLabel(profile: Pick<CollectionProfileDraft, "source">, i18n: Translator) {
-  if (profile.source.kind === "mdbListPublicList") return i18n.t("settings.collections.provider.mdblist")
-  if (profile.source.kind === "tmdbCollection" || profile.source.kind === "tmdbDiscover") return i18n.t("settings.collections.provider.tmdb")
+  if (profile.source.kind === "mdbListPublicList") return i18n.t("settings.companion.service.mdblist.name")
+  if (profile.source.kind === "tmdbCollection" || profile.source.kind === "tmdbDiscover") return i18n.t("settings.companion.service.tmdb.name")
   return i18n.t("settings.collections.provider.unavailable")
 }
 
@@ -137,15 +137,15 @@ function GeneralSettings({ draft, onChange }: {
   const settings = query.data
   if (query.isError && !settings) {
     return (
-      <Section title={t("settings.collections.general.title")}>
-        <p className="text-sm text-destructive" role="alert">{t("settings.collections.general.loadError")}</p>
+      <Section title={t("settings.nav.item.general")}>
+        <p className="text-sm text-destructive" role="alert">{t("settings.shared.errorTitle")}</p>
         <Button variant="outline" onClick={() => void query.refetch()}>{t("common.tryAgain")}</Button>
       </Section>
     )
   }
   const loading = !settings || !draft
   return (
-    <Section title={t("settings.collections.general.title")}>
+    <Section title={t("settings.nav.item.general")}>
       {settings?.recovery && (
         <RecoveryNotice>
           {settings.recovery.restoredBackup
@@ -162,7 +162,7 @@ function GeneralSettings({ draft, onChange }: {
           id="collection-mode"
           aria-describedby="collection-mode-help"
           label={t("settings.collections.general.modeLabel")}
-          placeholder={t("settings.collections.general.loading")}
+          placeholder={t("common.loading")}
           disabled={loading}
           value={draft?.modeSelection ?? ""}
           onValueChange={(modeSelection) => { if (draft) onChange({ ...draft, modeSelection }) }}
@@ -217,7 +217,7 @@ function ConfiguredProfiles({ profileIds, deletedProfileIds, onProfileIdsChange,
     <Section title={t("settings.collections.configured.title")}>
       {query.isError ? (
         <div className="flex flex-col items-start gap-2">
-          <p className="text-sm text-destructive" role="alert">{t("settings.collections.configured.loadError")}</p>
+          <p className="text-sm text-destructive" role="alert">{t("common.listFailed")}</p>
           <Button variant="outline" onClick={() => void query.refetch()}>{t("common.tryAgain")}</Button>
         </div>
       ) : !profiles.length ? (
@@ -278,7 +278,7 @@ function TemplateCatalog({
     [catalog.templates, locale, normalized],
   )
   return (
-    <Section title={t("settings.collections.templates.title")} description={t("settings.collections.templates.description")}>
+    <Section title={t("settings.collections.templates.title")}>
       <div className="relative max-w-md">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("settings.collections.templates.searchPlaceholder")} aria-label={t("settings.collections.templates.searchPlaceholder")} />
@@ -641,8 +641,8 @@ function CollectionWizard({
           )}
           {draft.source.kind === "tmdbCollection" && (
             <div className="flex items-center justify-between gap-4 md:col-span-2">
-              <div><Label htmlFor="collection-unreleased">{t("settings.collections.general.includeUnreleasedTitle")}</Label><p id="collection-unreleased-help" className="mt-1 text-sm text-muted-foreground">{t("settings.collections.wizard.includeUnreleasedHelp")}</p></div>
-              <Switch id="collection-unreleased" aria-describedby="collection-unreleased-help" checked={draft.source.includeUnreleased} onCheckedChange={(includeUnreleased) => {
+              <Label htmlFor="collection-unreleased">{t("settings.collections.general.includeUnreleasedTitle")}</Label>
+              <Switch id="collection-unreleased" checked={draft.source.includeUnreleased} onCheckedChange={(includeUnreleased) => {
                 if (draft.source.kind !== "tmdbCollection") return
                 patchSource({ kind: "tmdbCollection", collectionId: draft.source.collectionId, includeUnreleased })
               }} disabled={readOnly || !providerAvailable} />
@@ -686,7 +686,7 @@ function CollectionWizard({
             </div>
             <p id="collection-poster-status" className="text-sm text-muted-foreground" role="status">{uploading ? t("settings.collections.wizard.uploading", { name: posterName }) : posterError ? t("settings.collections.wizard.posterUploadError") : posterName || (draft.customPosterId ? t("settings.collections.wizard.posterSelected") : t("settings.collections.wizard.noPosterSelected"))}</p>
             {posterError && <p className="text-sm text-destructive" role="alert">{posterError}</p>}
-            {draft.customPosterId && <img className="h-32 w-22 rounded object-cover" src={api.collections.artworkUrl(draft.customPosterId)} alt={t("settings.collections.wizard.posterSelectedAlt")} />}
+            {draft.customPosterId && <img className="h-32 w-22 rounded object-cover" src={api.collections.artworkUrl(draft.customPosterId)} alt={t("settings.collections.wizard.posterSelected")} />}
           </div>
         </div>
         <div className="rounded-lg border p-3">
@@ -736,7 +736,7 @@ function CollectionWizard({
         >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>{t("settings.collections.wizard.discardTitle")}</AlertDialogTitle>
+              <AlertDialogTitle>{t("settings.guard.leaveDirtyTitle")}</AlertDialogTitle>
               <AlertDialogDescription>
                 {t("settings.guard.dirtyDescription")}
               </AlertDialogDescription>
@@ -894,13 +894,13 @@ export default function CollectionSettingsPage() {
         <TemplateCatalog catalog={templates.data} disabled={!settings.data} onAdd={add} />
       ) : templates.isError ? (
         <Section title={t("settings.collections.templates.title")}>
-          <p className="text-sm text-destructive" role="alert">{t("settings.collections.templates.loadError")}</p>
+          <p className="text-sm text-destructive" role="alert">{t("common.listFailed")}</p>
           <Button variant="outline" onClick={() => void templates.refetch()}>{t("common.tryAgain")}</Button>
         </Section>
       ) : (
-        <Section title={t("settings.collections.templates.title")} description={t("settings.collections.templates.loadingDescription")}>
+        <Section title={t("settings.collections.templates.title")}>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Layers className="size-4" /> {t("settings.collections.templates.loading")}
+            <Layers className="size-4" /> {t("common.loading")}
           </div>
         </Section>
       )}

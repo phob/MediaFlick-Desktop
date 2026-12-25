@@ -4,7 +4,7 @@ const GUIDE = "https://flick.media/companion/"
 const GUIDE_LINK = { role: "link", name: "Companion install guide" }
 const COMPANION_NAV = { role: "link", name: "MediaFlick Companion", within: { role: "navigation", name: "Settings navigation" } }
 const COMPANION_MINIMUM = [12, 0, 0]
-const TOO_OLD_LINE = "MediaFlick Companion needs Jellyfin 12.0.0 or newer."
+const TOO_OLD_LINE = "Needs Jellyfin 12.0.0 or newer."
 const ADMIN_LINE = "The guide shows how to add it to Jellyfin."
 const MEMBER_LINE = "Your administrator can add it with this guide."
 

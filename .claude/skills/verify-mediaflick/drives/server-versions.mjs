@@ -158,8 +158,8 @@ async function supported(ctx, server, report) {
   entry.companion = await companionPage(ctx)
   const tooOld = older(numbers(server.version), numbers(COMPANION_MINIMUM))
   const expected = tooOld
-    ? `MediaFlick Companion needs Jellyfin ${COMPANION_MINIMUM} or newer. This server runs Jellyfin ${server.version}.`
-    : "MediaFlick Companion was not found on this Jellyfin server."
+    ? `Needs Jellyfin ${COMPANION_MINIMUM} or newer. This server runs Jellyfin ${server.version}.`
+    : "Not found on this server."
   ctx.check(entry.companion === expected, `the Companion page says "${entry.companion}"`)
   entry.companionStatus = (await ctx.api("/api/companion/info")).body
   await ctx.screenshot(`${server.version}-companion`)

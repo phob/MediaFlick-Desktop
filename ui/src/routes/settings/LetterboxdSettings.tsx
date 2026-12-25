@@ -155,7 +155,7 @@ export default function LetterboxdSettings() {
 
   let connected
   if (profiles.isPending) {
-    connected = <p className="text-sm text-muted-foreground">{t("settings.letterboxd.connected.loading")}</p>
+    connected = <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
   } else if (profiles.error && !profiles.data) {
     connected = (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm">
@@ -219,7 +219,6 @@ export default function LetterboxdSettings() {
                 id="letterboxd-profile"
                 value={entry}
                 onChange={(event) => setEntry(event.target.value)}
-                placeholder={t("settings.letterboxd.add.placeholder")}
               />
               <Button disabled={!entry.trim() || !profiles.data}>{t("settings.letterboxd.add.title")}</Button>
             </div>

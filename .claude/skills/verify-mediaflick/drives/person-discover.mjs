@@ -46,7 +46,7 @@ export default async function personDiscover(ctx) {
   if (ctx.account) {
     ctx.check(!settled.includes("Seerr is unavailable") && !settled.includes("not connected"), "with the Companion's Seerr, Discover shows Seerr's own answer")
   } else {
-    ctx.check(settled.includes("Seerr is not connected. Your server results above are still complete."), "without the Companion, Discover says Seerr is not connected")
-    await ctx.find({ role: "link", name: "Back to Home" })
+    ctx.check(settled.includes("Seerr is not connected."), "without the Companion, Discover says Seerr is not connected")
+    await ctx.find({ role: "link", name: "Back to home" })
   }
 }

@@ -1,6 +1,6 @@
 # Installing the MediaFlick Companion
 
-Settings → MediaFlick Companion shows an `Install` row with a `Companion install guide` link to `https://flick.media/companion/` whenever a server of Jellyfin 12.0.0 or newer has no Companion. An administrator reads `The guide shows how to add it to Jellyfin.`, everyone else `Your administrator can add it with this guide.` An older server reads `MediaFlick Companion needs Jellyfin 12.0.0 or newer.` and shows no guide, since the Companion cannot be installed there.
+Settings → MediaFlick Companion shows an `Install` row with a `Companion install guide` link to `https://flick.media/companion/` whenever a server of Jellyfin 12.0.0 or newer has no Companion. An administrator reads `The guide shows how to add it to Jellyfin.`, everyone else `Your administrator can add it with this guide.` An older server reads `Needs Jellyfin 12.0.0 or newer.` and shows no guide, since the Companion cannot be installed there.
 
 ## Sub-features
 

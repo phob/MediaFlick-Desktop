@@ -131,7 +131,7 @@ export function SettingsLoading() {
   const { t } = useI18n()
   return (
     <div className="settings-page text-sm text-muted-foreground" role="status">
-      {t("settings.shared.loading")}
+      {t("common.loading")}
     </div>
   )
 }
@@ -141,7 +141,7 @@ export function SettingsError({ query }: { query: { error: Error | null; refetch
   return (
     <div className="settings-page">
       <PageTitle title={t("settings.shared.errorTitle")} />
-      <Section title={t("settings.shared.errorHeading")} description={query.error?.message}>
+      <Section title={t("page.defaultErrorTitle")} description={query.error?.message}>
         <Button variant="outline" onClick={() => void query.refetch()}>
           <RefreshCw /> {t("common.tryAgain")}
         </Button>
@@ -201,7 +201,7 @@ export function AccountSectionContent({
       </div>
     )
   }
-  if (!ready) return <p className="text-sm text-muted-foreground" role="status">{t("settings.shared.loading")}</p>
+  if (!ready) return <p className="text-sm text-muted-foreground" role="status">{t("common.loading")}</p>
   return <>{children}</>
 }
 

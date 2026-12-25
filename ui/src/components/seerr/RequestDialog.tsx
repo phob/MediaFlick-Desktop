@@ -188,13 +188,7 @@ export function RequestDialog({
         )}
         {nothingLeft && (
           <p className="text-sm text-muted-foreground">
-            {isSeries
-              ? is4k
-                ? t("seerr.request.allSeasons4kPresent")
-                : t("seerr.request.allSeasonsPresent")
-              : is4k
-                ? t("seerr.request.version4kPresent")
-                : t("seerr.request.versionPresent")}
+            {t("seerr.request.versionPresent")}
           </p>
         )}
 
@@ -241,11 +235,6 @@ export function RequestDialog({
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">
-              {isSeries
-                ? t("seerr.request.destinationHintSonarr")
-                : t("seerr.request.destinationHintRadarr")}
-            </p>
           </div>
         )}
         {qualityLoading && <Skeleton className="h-16" />}

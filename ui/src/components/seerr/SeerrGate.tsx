@@ -51,7 +51,7 @@ export function SeerrGate({ children }: { children: ReactNode }) {
           </p>
           {status.error && <p className="text-sm text-destructive">{status.error.message}</p>}
           <Button asChild className="self-start">
-            <Link to="/">{t("seerr.cast.backToHome")}</Link>
+            <Link to="/">{t("navigation.backToHome")}</Link>
           </Button>
         </CardContent>
       </Card>

@@ -343,15 +343,12 @@ export function LetterboxdReviewList({ reviews }: { reviews: LetterboxdReview[] 
   )
 }
 
-function UnavailableProfiles({ unavailable, configured }: { unavailable: number; configured: number }) {
-  const { t, tPlural } = useI18n()
+function UnavailableProfiles({ unavailable }: { unavailable: number }) {
+  const { t } = useI18n()
   if (unavailable <= 0) return null
-  const allUnavailable = configured > 0 && unavailable === configured
   return (
     <p className="px-6 text-xs text-muted-foreground sm:px-10 lg:px-14" role="status">
-      {allUnavailable
-        ? t("detail.letterboxd.refreshFailed")
-        : tPlural("detail.letterboxd.profilesUnavailable", unavailable)}
+      {t("detail.letterboxd.refreshFailed")}
     </p>
   )
 }
@@ -372,7 +369,7 @@ function LetterboxdReviewSection({
     return (
       <section className="flex min-w-0 flex-col gap-4" aria-labelledby="letterboxd-reviews-heading">
         <h2 id="letterboxd-reviews-heading" className="section-title px-6 sm:px-10 lg:px-14">
-          {t("detail.letterboxd.heading")}
+          {t("settings.nav.item.letterboxd")}
         </h2>
         <p className="px-6 text-xs text-muted-foreground sm:px-10 lg:px-14" role="status">
           {t("detail.letterboxd.refreshFailed")}
@@ -386,12 +383,9 @@ function LetterboxdReviewSection({
   return (
     <section className="flex min-w-0 flex-col gap-4" aria-labelledby="letterboxd-reviews-heading">
       <h2 id="letterboxd-reviews-heading" className="section-title px-6 sm:px-10 lg:px-14">
-        {t("detail.letterboxd.heading")}
+        {t("settings.nav.item.letterboxd")}
       </h2>
-      <UnavailableProfiles
-        unavailable={result.unavailableProfiles}
-        configured={result.configuredProfiles}
-      />
+      <UnavailableProfiles unavailable={result.unavailableProfiles} />
       <LetterboxdReviewList reviews={result.reviews} />
     </section>
   )

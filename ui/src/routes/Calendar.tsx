@@ -397,7 +397,6 @@ export default function Calendar() {
         {calendar.error && !calendar.data ? (
           <div className={cn(view === "agenda" && "max-w-6xl")}>
             <PageErrorState
-              title={t("calendar.errorTitle")}
               description={calendar.error.message}
               action={<Button variant="outline" onClick={() => void calendar.refetch()}>{t("common.tryAgain")}</Button>}
             />

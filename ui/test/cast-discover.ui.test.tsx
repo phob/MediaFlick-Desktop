@@ -90,7 +90,7 @@ describe("cast Discover results", () => {
       },
     })
     render(
-      <CastDiscover personName="Keanu Reeves" jellyfinId={null} tmdbId={6384} />,
+      <CastDiscover jellyfinId={null} tmdbId={6384} />,
       { wrapper: providers(client) },
     )
 

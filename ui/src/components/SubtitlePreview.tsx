@@ -20,10 +20,6 @@ export function SubtitlePreview({ comfort }: { comfort: PlayerComfort }) {
   const [scene, setScene] = useState<keyof typeof scenes>("Day")
   const id = useId()
   const [sky, horizon, mountain, foreground, water] = scenes[scene]
-  const sampleLines = [
-    t("settings.subtitlePreview.sampleLine1"),
-    t("settings.subtitlePreview.sampleLine2"),
-  ]
   return <figure className="space-y-3" aria-label={t("settings.subtitlePreview.label")}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="text-sm font-medium">{t("settings.subtitlePreview.label")}</span>
@@ -56,13 +52,13 @@ export function SubtitlePreview({ comfort }: { comfort: PlayerComfort }) {
           fontSize: `${3.5 * comfort.subtitleSize / 100}cqw`,
           lineHeight: 1.4,
         }}>
-          {sampleLines.map((line, index) => <div key={index}><span style={{
+          <span style={{
             backgroundColor: `rgb(0 0 0 / ${comfort.subtitleBackground}%)`,
             padding: "0.08em 0.25em",
             paintOrder: "stroke fill",
             WebkitTextFillColor: "white",
             WebkitTextStroke: `${comfort.subtitleOutline * 0.16}cqw black`,
-          }}>{line}</span></div>)}
+          }}>{t("settings.subtitlePreview.label")}</span>
         </div>
       </div>
     </div>

@@ -350,7 +350,7 @@ export default async function livingLibrary(ctx) {
     await ctx.until(async () => (await ctx.state(ghostTab)).pressed === true, "the ghost season to be selected")
     await ctx.until(async () => (await episodeCards(ctx)).filter((card) => card.ghost === "upcoming").length === 2, "the ghost season's upcoming episodes")
     await ctx.screenshot("04-ghost-season")
-    await ctx.press({ role: "button", name: `Request Season ${series.ghostSeason}` })
+    await ctx.press({ role: "button", name: `Request season ${series.ghostSeason}` })
     await ctx.find({ role: "dialog" })
     const dialogRows = await ctx.app.evaluate(`[...document.querySelectorAll('[role="dialog"] label')].filter((row) => row.querySelector('[role="checkbox"]')).map((row) => ({ text: row.innerText.replace(/\\s+/g, " ").trim(), checked: row.querySelector('[role="checkbox"]').getAttribute("data-state") === "checked" }))`)
     report.requestDialog = dialogRows

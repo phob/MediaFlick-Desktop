@@ -199,7 +199,7 @@ function EpisodeCard({
               <span
                 className="flex items-center gap-1 text-foreground"
                 title={t("detail.ratings.jellyfinTitle", { rating })}
-                aria-label={t("detail.ratings.jellyfinAria", { rating })}
+                aria-label={t("detail.ratings.jellyfinTitle", { rating })}
               >
                 <Star className="size-3 fill-current text-amber-400" aria-hidden />
                 {rating}

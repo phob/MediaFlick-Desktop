@@ -208,7 +208,6 @@ function UserMenu({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) 
   const signOutGuard: GuardedActionCopy = {
     dirtyTitle: t("sidebar.signOutGuard.dirtyTitle"),
     cleanTitle: t("sidebar.signOutGuard.cleanTitle"),
-    savingDescription: t("sidebar.signOutGuard.savingDescription"),
     discardLabel: t("sidebar.signOutGuard.discardLabel"),
     proceedLabel: t("sidebar.user.signOut"),
   }
@@ -456,7 +455,7 @@ export function AppSidebar({ onUserMenuOpenChange, ...props }: AppSidebarProps =
 
         {companionSeerr && (
           <SidebarGroup>
-            <SidebarGroupLabel>{t("sidebar.group.seerr")}</SidebarGroupLabel>
+            <SidebarGroupLabel>{t("settings.companion.service.seerr.name")}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {SEERR_NAV.map((item) => {

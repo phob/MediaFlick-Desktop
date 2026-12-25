@@ -63,7 +63,7 @@ export function GhostEpisodeCard({ episode }: { episode: LivingEpisode }) {
           <ArrivalProgress
             className="absolute inset-x-0 bottom-0 rounded-none"
             progress={episode.state === "importing" ? null : episode.arrival.progress}
-            label={t("living.ghost.episodeProgressAria", { number: episode.episodeNumber, status })}
+            label={t("living.ghost.episodeAria", { number: episode.episodeNumber, status })}
             attention={attention}
           />
         )}

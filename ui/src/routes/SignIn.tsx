@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -91,8 +90,7 @@ export default function SignIn() {
 
       <Card className="cinematic-panel w-full gap-5 rounded-2xl py-7">
         <CardHeader className="gap-2">
-          <CardTitle className="text-xl">{t("signIn.title")}</CardTitle>
-          <CardDescription>{t("signIn.description")}</CardDescription>
+          <CardTitle className="text-xl">{t("signIn.submit")}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <form
@@ -161,7 +159,6 @@ export default function SignIn() {
                 id="username"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
-                placeholder={t("signIn.usernamePlaceholder")}
                 autoComplete="username"
                 className="h-11 border-edge bg-field"
               />
@@ -173,7 +170,6 @@ export default function SignIn() {
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder={t("signIn.passwordPlaceholder")}
                 autoComplete="current-password"
                 className="h-11 border-edge bg-field"
               />

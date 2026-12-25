@@ -183,7 +183,7 @@ function AppearancePreview({ appearance, previewDelay }: { appearance: Appearanc
       aria-describedby="appearance-preview-description appearance-preview-motion-status"
     >
       <figcaption className="sr-only">
-        <span id="appearance-preview-title">{t("settings.appearance.preview.title")}</span>
+        <span id="appearance-preview-title">{t("settings.appearance.preview.sectionTitle")}</span>
         <span id="appearance-preview-description">
           {t("settings.appearance.preview.description")}
         </span>
@@ -386,11 +386,9 @@ export function Appearance() {
             <SettingsRow
               controlId="settings-density"
               title={t("settings.appearance.density.title")}
-              description={t("settings.appearance.density.description")}
             >
               <SelectField
                 id="settings-density"
-                aria-describedby="settings-density-help"
                 label={t("settings.appearance.density.title")}
                 value={draft.density}
                 onValueChange={(density) => update("density", density)}
@@ -479,7 +477,7 @@ export function Appearance() {
               </p>
               {ratingsQuery.error && !ratings ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm">
-                  <span>{t("settings.appearance.ratingSources.loadFailed")}</span>
+                  <span>{t("common.listFailed")}</span>
                   <Button size="sm" variant="outline" onClick={() => void ratingsQuery.refetch()}>{t("common.tryAgain")}</Button>
                 </div>
               ) : (

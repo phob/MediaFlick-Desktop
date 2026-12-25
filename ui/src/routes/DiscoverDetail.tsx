@@ -266,7 +266,7 @@ export default function DiscoverDetail() {
   const [requesting, setRequesting] = useState(false)
 
   if (!validMediaType || !validId) {
-    return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title={t("discoverDetail.invalidTitle")} description={t("discoverDetail.invalidDescription")} /></div>
+    return <div className="p-6 sm:p-10 lg:p-14"><PageErrorState title={t("discoverDetail.unavailableTitle")} description={t("discoverDetail.unavailableDescription")} /></div>
   }
   if (detail.isPending) return <DetailPageSkeleton />
   if (detail.error && !detail.data && collectionTitle.isPending) return <DetailPageSkeleton />
@@ -276,7 +276,6 @@ export default function DiscoverDetail() {
   if (detail.error && !detail.data) return (
     <div className="p-6 sm:p-10 lg:p-14">
       <PageErrorState
-        title={t("discoverDetail.loadErrorTitle")}
         description={t("discoverDetail.seerrUnavailableForTitle")}
         action={<Button variant="outline" onClick={() => void detail.refetch()}>{t("common.tryAgain")}</Button>}
       />
@@ -295,7 +294,7 @@ export default function DiscoverDetail() {
     item.year ? String(item.year) : null,
     runtimeLabel(item.runtimeMinutes, i18n),
     item.numberOfSeasons ? tPlural("detail.seasonCount", item.numberOfSeasons) : null,
-    item.numberOfEpisodes ? t("discoverDetail.episodesCount", { count: item.numberOfEpisodes }) : null,
+    item.numberOfEpisodes ? tPlural("detail.episodeCount", item.numberOfEpisodes) : null,
   ].filter(Boolean)
   const nextEpisode = item.nextEpisode
   const nextEpisodeCode =

@@ -177,7 +177,6 @@ export function CompanionIntegration() {
       )}
       <Section
         title={t("settings.companion.services.title")}
-        description={t("settings.companion.services.description")}
       >
         {COMPANION_SERVICES.map((service) => {
           const available = Boolean(pluginAvailable && companion.info?.services[service.id])

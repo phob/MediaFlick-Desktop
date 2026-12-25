@@ -67,7 +67,7 @@ test("profile additions and removals can be undone or discarded without writes",
   const add = vi.spyOn(api.api.letterboxd, "add")
   const remove = vi.spyOn(api.api.letterboxd, "remove")
   renderProfiles()
-  fireEvent.change(screen.getByRole("textbox", { name: "Letterboxd username or profile URL" }), { target: { value: "trinity" } })
+  fireEvent.change(screen.getByRole("textbox", { name: "Username or profile URL" }), { target: { value: "trinity" } })
   fireEvent.click(screen.getByRole("button", { name: "Add profile" }))
   fireEvent.click(screen.getByRole("button", { name: "Remove profile" }))
   expect(screen.getByRole("button", { name: "Cancel adding trinity" })).toBeTruthy()
@@ -90,7 +90,7 @@ test("Save commits a pending removal and addition", async () => {
   renderProfiles()
   fireEvent.click(screen.getByRole("switch", { name: "Enable Neo" }))
   fireEvent.click(screen.getByRole("button", { name: "Remove profile" }))
-  fireEvent.change(screen.getByRole("textbox", { name: "Letterboxd username or profile URL" }), { target: { value: "trinity" } })
+  fireEvent.change(screen.getByRole("textbox", { name: "Username or profile URL" }), { target: { value: "trinity" } })
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(remove).toHaveBeenCalledWith(profile.id))
   await waitFor(() => expect(add).toHaveBeenCalledWith("trinity"))
@@ -141,7 +141,7 @@ test("in-flight refresh returning 404 after removing the profile does not toast 
   await waitFor(() =>
     expect(client.getMutationCache().getAll().some((mutation) => mutation.state.status === "error")).toBe(true),
   )
-  expect(screen.getByText("No Letterboxd profiles connected yet.")).toBeTruthy()
+  expect(screen.getByText("No profiles connected yet.")).toBeTruthy()
   expect(screen.queryByRole("switch", { name: "Enable Neo" })).toBeNull()
   expect(toastError).not.toHaveBeenCalled()
 })

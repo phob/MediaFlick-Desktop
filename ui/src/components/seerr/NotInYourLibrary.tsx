@@ -22,7 +22,6 @@ export function NotInYourLibrary({ term }: { term: string }) {
         results={results}
         isPending={search.isPending}
         placeholders={4}
-        empty={t("seerr.notInYourLibrary.empty")}
       />
     </section>
   )

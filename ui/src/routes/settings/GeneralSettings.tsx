@@ -173,9 +173,9 @@ export default function GeneralSettings() {
     ...SUPPORTED_LOCALES.map((entry) => ({ value: entry.code, label: entry.nativeName })),
   ]
   const deleteExtra = saving
-    ? t("settings.application.deleteAccount.dialogSavingNote")
+    ? ` ${t("settings.guard.savingDescription")}`
     : dirty
-      ? t("settings.application.deleteAccount.dialogDirtyNote")
+      ? ` ${t("settings.guard.dirtyDescription")}`
       : ""
 
   const discardAll = () => {
@@ -215,11 +215,9 @@ export default function GeneralSettings() {
         <SettingsRow
           controlId="settings-when-the-window-closes"
           title={t("settings.application.closeBehavior.title")}
-          description={t("settings.application.closeBehavior.description")}
         >
           <SelectField
             id="settings-when-the-window-closes"
-            aria-describedby="settings-when-the-window-closes-help"
             label={t("settings.application.closeBehavior.label")}
             value={appDraft.closeBehavior}
             onValueChange={(closeBehavior) => updateApp("closeBehavior", closeBehavior)}
@@ -253,11 +251,9 @@ export default function GeneralSettings() {
               <SettingsRow
                 controlId="settings-remember-library-filters"
                 title={t("settings.viewing.rememberFilters.title")}
-                description={t("settings.viewing.rememberFilters.description")}
               >
                 <Switch
                   id="settings-remember-library-filters"
-                  aria-describedby="settings-remember-library-filters-help"
                   aria-label={t("settings.viewing.rememberFilters.title")}
                   checked={viewingDraft.rememberFilters}
                   onCheckedChange={(value) => updateViewing("rememberFilters", value)}
@@ -266,11 +262,9 @@ export default function GeneralSettings() {
               <SettingsRow
                 controlId="settings-hide-watched-by-default"
                 title={t("settings.viewing.hideWatched.title")}
-                description={t("settings.viewing.hideWatched.description")}
               >
                 <Switch
                   id="settings-hide-watched-by-default"
-                  aria-describedby="settings-hide-watched-by-default-help"
                   aria-label={t("settings.viewing.hideWatched.title")}
                   checked={viewingDraft.hideWatched}
                   onCheckedChange={(value) => updateViewing("hideWatched", value)}

@@ -69,7 +69,6 @@ export interface ItemGridProps {
   source: BrowseSource
   scroller: HTMLElement | null
   onTotal?: (total: number | null) => void
-  empty?: string
   emptyAction?: ReactNode
   emptyIsPending?: boolean
   ref?: Ref<ItemGridHandle>
@@ -79,7 +78,6 @@ export function ItemGrid({
   source,
   scroller,
   onTotal,
-  empty,
   emptyAction,
   emptyIsPending = false,
   ref,
@@ -187,7 +185,6 @@ export function ItemGrid({
         <PageEmptyState
           icon={<LibraryBig className="size-6" />}
           title={t("common.nothingFound")}
-          description={empty}
           action={emptyAction}
         />
       ) : (

@@ -29,8 +29,8 @@ export function StudioCombobox({ value, onValueChange }: {
   const page = settled ? results.data : undefined
   const message = search.trim().length < 2 ? t("publicList.typeMore")
     : !settled || results.isFetching ? t("publicList.searching")
-    : results.error ? t("seerr.studio.error")
-    : t("libraryFilters.facet.studio.empty")
+    : results.error ? t("common.listFailed")
+    : t("common.nothingFound")
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>

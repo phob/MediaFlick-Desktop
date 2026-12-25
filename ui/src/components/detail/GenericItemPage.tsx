@@ -62,11 +62,10 @@ export function GenericItemPage({
 
       {item.isFolder && (
         <section className="flex flex-col gap-4 px-6 sm:px-10 lg:px-14">
-          <h2 className="section-title">{t("detail.contents")}</h2>
+          <h2 className="section-title">{t("reader.menu.contents")}</h2>
           <ItemGrid
             source={{ scope: "children", itemId: item.id }}
             scroller={scroller}
-            empty={t("detail.emptyFolder")}
           />
         </section>
       )}

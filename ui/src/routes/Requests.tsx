@@ -133,7 +133,7 @@ export default function Requests() {
   return (
     <div className="flex min-h-full min-w-0 flex-col">
       <PageHeader
-        eyebrow={t("discover.eyebrow")}
+        eyebrow={t("settings.companion.service.seerr.name")}
         title={t("sidebar.nav.requests")}
         contentClassName="max-w-6xl"
         actions={
@@ -157,7 +157,6 @@ export default function Requests() {
         <div className="max-w-6xl">
           {requests.error && !requests.data ? (
             <PageErrorState
-              title={t("requests.errorTitle")}
               description={requests.error.message}
               action={<Button variant="outline" onClick={() => void requests.refetch()}>{t("common.tryAgain")}</Button>}
             />

@@ -90,7 +90,6 @@ export default function ItemDetail() {
   if (error && !item) return (
     <div className="p-6 sm:p-10 lg:p-14">
       <PageErrorState
-        title={t("itemDetail.errorTitle")}
         description={error.message}
         action={<Button variant="outline" onClick={() => void itemQuery.refetch()}>{t("common.tryAgain")}</Button>}
       />

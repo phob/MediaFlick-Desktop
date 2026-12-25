@@ -181,7 +181,7 @@ describe("collection settings wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo changes" }))
     expect(upload.mock.calls[0][1]?.aborted).toBe(true)
     await act(async () => finish({ id: "c".repeat(32) }))
-    expect(screen.getByRole("img", { name: "Selected collection poster" }).getAttribute("src")).toContain(current.customPosterId)
+    expect(screen.getByRole("img", { name: "Custom poster selected" }).getAttribute("src")).toContain(current.customPosterId)
     expect(isDisabled(createButton())).toBe(true)
   })
 

@@ -26,7 +26,7 @@ Preconditions:
 
 - Signed in through the sign-in form (`ctx.signIn`, demo server is fine: these settings are device-local).
 - `ctx.readConfig("settings.json")` and `ctx.configStat("settings.json")` recorded before the change.
-- Wait for `{ role: "combobox", name: "Player backend" }` before reading the Player shelf; while loading it shows only a `role="status"` `Loading settings…`.
+- Wait for `{ role: "combobox", name: "Player backend" }` before reading the Player shelf; while loading it shows only a `role="status"` `Loading…`.
 
 - **Open the shelf.** `ctx.press({ role: "link", name: "Settings" })`, wait for `ctx.pathname()` to be `/settings/playback`, then `ctx.press({ role: "link", name: "General" })` (or `Appearance`, `Audio & Subtitles`, `Player & Controls`). *Proven by `application-settings`, `settings-reorg`.*
 - **Draft.** On `General`, `ctx.choose({ name: "Close behavior" }, "Minimize window")` (or on `Appearance`, `ctx.press({ role: "switch", name: "Show scrollbars" })`). The save bar's status reads `You have unsaved changes.`, `{ role: "button", name: "Save" }` enables, and `settings.json`'s mtime is unchanged. *Proven.*

@@ -265,12 +265,10 @@ export default function PlayerSettings() {
             <SettingsRow
               controlId="mpv-path"
               title={t("settings.player.executables.mpvTitle")}
-              description={t("settings.player.executables.mpvDescription")}
             >
               <div className="flex w-full max-w-md gap-2">
                 <Input
                   id="mpv-path"
-                  aria-describedby="mpv-path-help"
                   value={draft.mpvPath ?? ""}
                   onChange={(event) => update("mpvPath", event.target.value || null)}
                   placeholder={t("settings.player.executables.mpvPlaceholder")}
@@ -307,7 +305,7 @@ export default function PlayerSettings() {
                 </div>
               </SettingsRow>
             ) : (
-              <SettingsRow title={t("settings.player.install.button")} description={t("settings.player.install.guideDescription")}>
+              <SettingsRow title={t("settings.player.install.button")}>
                 <Button variant="ghost" onClick={openMpvHelp}>{t("settings.player.install.help")}</Button>
               </SettingsRow>
             )}

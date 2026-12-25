@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom"
 import { describe, expect, test } from "vitest"
 import type { ItemGridProps } from "../src/components/ItemGrid"
-import type { CastDiscoverProps } from "../src/components/seerr/CastDiscover"
+import type { CastCreditsInput } from "../src/components/seerr/use-cast-credits"
 import { queryKeys } from "../src/lib/query-client"
 import { seedSignedInLibraries } from "./support/fixtures"
 import { testQueryClient } from "./test-query-client"
@@ -15,10 +15,10 @@ function QueryProbeGrid({ source }: ItemGridProps) {
   return <output data-library-query>{JSON.stringify(source.scope === "titles" ? source.query : null)}</output>
 }
 
-function CastDiscoverProbe({ personName, jellyfinId, tmdbId, resolving }: CastDiscoverProps) {
+function CastDiscoverProbe({ jellyfinId, tmdbId, resolving }: CastCreditsInput) {
   return (
     <output data-cast-discover>
-      {JSON.stringify({ personName, jellyfinId, tmdbId, resolving })}
+      {JSON.stringify({ jellyfinId, tmdbId, resolving })}
     </output>
   )
 }
@@ -95,7 +95,6 @@ describe("person-mode Search route", () => {
     expect(routeQuery()).toEqual({ personId: "jf-keanu" })
     await waitFor(() => expect(location()).toContain("tmdbPersonId=6384"))
     expect(JSON.parse(document.querySelector("[data-cast-discover]")?.textContent ?? "{}")).toMatchObject({
-      personName: "Keanu Reeves",
       jellyfinId: "jf-keanu",
       tmdbId: 6384,
     })

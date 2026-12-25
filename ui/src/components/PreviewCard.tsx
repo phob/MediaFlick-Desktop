@@ -323,7 +323,7 @@ function PreviewPanel({
   const logo = logoUrl(item) ?? (series.data ? logoUrl(series.data) : null)
 
   const seasons = isSeries && item.childCount
-    ? tPlural("mediaCard.seasonCount", item.childCount)
+    ? tPlural("detail.seasonCount", item.childCount)
     : null
   const facts = [
     item.year ? String(item.year) : null,

@@ -3,7 +3,6 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 export type GuardedActionCopy = {
   dirtyTitle: string
   cleanTitle: string
-  savingDescription: string
   discardLabel: string
   proceedLabel: string
 }

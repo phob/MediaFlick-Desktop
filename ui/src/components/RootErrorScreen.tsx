@@ -18,10 +18,7 @@ export function RootErrorScreen({ onReload = reloadApp }: { onReload?: () => voi
   }, [])
 
   return (
-    <CoverCard
-      title={t("rootError.title")}
-      description={t("rootError.description")}
-    >
+    <CoverCard title={t("rootError.title")}>
       <p className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs break-words text-muted-foreground select-text">
         {summary}
       </p>

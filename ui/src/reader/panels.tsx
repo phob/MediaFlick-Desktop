@@ -60,8 +60,8 @@ interface PanelsProps {
 }
 
 const TITLE_KEYS: Record<Exclude<ReaderLayer["kind"], "reading">, TranslationKey> = {
-  menu: "reader.panel.menu",
-  toc: "reader.panel.toc",
+  menu: "reader.menu",
+  toc: "reader.menu.contents",
   goto: "reader.panel.goto",
   settings: "settings.nav.item.appearance",
   keys: "reader.menu.keys",

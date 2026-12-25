@@ -48,7 +48,7 @@ const SEGMENTS = [
   {
     key: "skipCredits",
     id: "settings-credits",
-    titleKey: "settings.playback.segments.credits.title",
+    titleKey: "player.segment.outro",
     labelKey: "settings.playback.segments.credits.label",
   },
   {

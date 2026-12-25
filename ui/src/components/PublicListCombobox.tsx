@@ -32,8 +32,8 @@ export default function PublicListCombobox({ account, value, disabled, onValueCh
   const current = selected?.id === value ? selected : lists.find((list) => list.id === value)
   const message = search.trim().length < 2 ? t("publicList.typeMore")
     : !settled || results.isFetching ? t("publicList.searching")
-    : results.error ? t("publicList.error")
-    : t("publicList.empty")
+    : results.error ? t("common.listFailed")
+    : t("common.nothingFound")
   const formatListLabel = (list: PublicCollectionList) =>
     list.owner ? t("publicList.byOwner", { name: list.name, owner: list.owner }) : list.name
   return <Popover open={open} onOpenChange={setOpen}>
@@ -44,9 +44,9 @@ export default function PublicListCombobox({ account, value, disabled, onValueCh
       </Button>
     </PopoverTrigger>
     <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] p-0">
-      <Command shouldFilter={false} label={t("publicList.searchAria")}>
-        <CommandInput aria-label={t("publicList.searchAria")} placeholder={t("publicList.searchPlaceholder")} value={search} onValueChange={setSearch} disabled={disabled} />
-        <CommandList label={t("publicList.listLabel")} aria-busy={results.isFetching}>
+      <Command shouldFilter={false} label={t("publicList.searchPlaceholder")}>
+        <CommandInput aria-label={t("publicList.searchPlaceholder")} placeholder={t("publicList.searchPlaceholder")} value={search} onValueChange={setSearch} disabled={disabled} />
+        <CommandList label={t("publicList.chooseAria")} aria-busy={results.isFetching}>
           <CommandEmpty>{message}</CommandEmpty>
           <CommandGroup>
             {lists.map((list) => {
