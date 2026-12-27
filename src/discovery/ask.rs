@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
@@ -6,13 +7,13 @@ use super::{DiscoveryTitle, TitleMedia, TitleRef};
 
 const MAX_PROMPTS: usize = 12;
 const MAX_PROMPT_CHARS: usize = 500;
-const MAX_PREVIOUS: usize = 40;
+const MAX_PREVIOUS: usize = 100;
 const MAX_PREVIOUS_CHARS: usize = 200;
-const TASTE_LEAD: usize = 5;
+pub const MAX_PICKS: usize = 100;
 
 pub const INSTRUCTIONS: &str = "You help one person find movies and TV series to watch. They describe a mood, a setting, an era, a memory or titles they like, in any language.
 
-Suggest up to 20 real, released titles that fit, best match first. Treat years, genres, settings and format as requirements when they are stated. Read mood words as a feeling the whole title should leave: for \"cozy\", a bleak or frightening title does not fit even when its setting does. Mix well-known titles with lesser-known ones that fit just as well. Include both movies and series unless they ask for one. Suggest fewer titles when few fit.
+Suggest up to 100 real, released titles that fit, best match first. Treat years, genres, settings and format as requirements when they are stated. Read mood words as a feeling the whole title should leave: for \"cozy\", a bleak or frightening title does not fit even when its setting does. Mix well-known titles with lesser-known ones that fit just as well. Include both movies and series unless they ask for one. Suggest fewer titles when few fit.
 
 When they follow up, keep what they asked for before and apply the change. Do not repeat titles already suggested unless they still fit the changed request.
 
@@ -119,27 +120,29 @@ fn plain(name: &str) -> String {
         .collect()
 }
 
-pub fn arrange(
-    found: Vec<AskTitle>,
-    hidden: &HashSet<TitleRef>,
-    votes: &HashMap<TitleRef, usize>,
-) -> Vec<AskTitle> {
+pub fn arrange(found: Vec<AskTitle>, hidden: &HashSet<TitleRef>) -> Vec<AskTitle> {
     let mut seen = hidden.clone();
-    let mut ranked = found
+    let mut titles = found
         .into_iter()
         .filter(|found| seen.insert(found.title.key()))
-        .enumerate()
-        .map(|(place, found)| {
-            let lead = if votes.contains_key(&found.title.key()) {
-                TASTE_LEAD
-            } else {
-                0
-            };
-            (place.saturating_sub(lead), found)
-        })
         .collect::<Vec<_>>();
-    ranked.sort_by_key(|(place, _)| *place);
-    ranked.into_iter().map(|(_, found)| found).collect()
+    titles.sort_by(|left, right| compare_rating(&left.title, &right.title));
+    titles
+}
+
+fn rating(title: &DiscoveryTitle) -> Option<f64> {
+    title
+        .vote_average
+        .filter(|value| value.is_finite() && *value > 0.0)
+}
+
+fn compare_rating(left: &DiscoveryTitle, right: &DiscoveryTitle) -> Ordering {
+    match (rating(left), rating(right)) {
+        (Some(left), Some(right)) => right.total_cmp(&left),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
 }
 
 #[cfg(test)]
@@ -157,9 +160,11 @@ mod tests {
         }
     }
 
-    fn asked(tmdb_id: i64) -> AskTitle {
+    fn asked(tmdb_id: i64, vote_average: Option<f64>) -> AskTitle {
+        let mut title = movie(tmdb_id, "Title", 1989);
+        title.vote_average = vote_average;
         AskTitle {
-            title: movie(tmdb_id, "Title", 1989),
+            title,
             reason: String::new(),
         }
     }
@@ -202,23 +207,44 @@ mod tests {
     }
 
     #[test]
-    fn taste_moves_a_title_up_without_replacing_the_request() {
-        let found = (1..=9).map(asked).chain([asked(2)]).collect();
+    fn results_are_sorted_by_rating_with_unrated_last_and_hidden_removed() {
+        let found = vec![
+            asked(1, Some(6.4)),
+            asked(2, None),
+            asked(3, Some(8.5)),
+            asked(4, Some(7.9)),
+            asked(5, Some(0.0)),
+            asked(6, Some(7.9)),
+            asked(7, Some(f64::NAN)),
+            asked(8, Some(8.2)),
+            asked(4, Some(9.5)),
+        ];
         let key = |id| movie(id, "", 0).key();
 
-        let arranged = arrange(
-            found,
-            &HashSet::from([key(3)]),
-            &HashMap::from([(key(9), 2)]),
-        );
+        let arranged = arrange(found, &HashSet::from([key(3)]));
 
         assert_eq!(
             arranged
                 .iter()
                 .map(|found| found.title.tmdb_id)
                 .collect::<Vec<_>>(),
-            [1, 2, 4, 9, 5, 6, 7, 8]
+            [8, 4, 6, 1, 2, 5, 7]
         );
+    }
+
+    #[test]
+    fn instructions_ask_for_up_to_100_titles_and_follow_ups_accept_100_previous() {
+        assert!(INSTRUCTIONS.contains("up to 100"));
+        let make = |count| {
+            Question {
+                prompts: vec!["cozy 80s sci-fi".to_string()],
+                previous: (0..count).map(|index| format!("Title {index}")).collect(),
+            }
+            .checked()
+        };
+
+        assert!(make(MAX_PREVIOUS).is_ok());
+        assert!(make(MAX_PREVIOUS + 1).is_err());
     }
 
     #[test]

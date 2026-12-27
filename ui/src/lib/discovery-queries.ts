@@ -78,7 +78,7 @@ export function useAsk(prompts: string[]) {
     queryKey: queryKeys.discoveryAsk(prompts),
     queryFn: () => {
       const before = client.getQueryData<{ titles: AskTitle[] }>(queryKeys.discoveryAsk(prompts.slice(0, -1)))
-      return api.discovery.ask(prompts, before?.titles.slice(0, 40).map(named) ?? [])
+      return api.discovery.ask(prompts, before?.titles.slice(0, 100).map(named) ?? [])
     },
     enabled: prompts.length > 0,
   })

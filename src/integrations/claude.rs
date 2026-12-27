@@ -15,7 +15,7 @@ const MAX_TOKENS: u32 = 16_000;
 const MAX_RESPONSE_BYTES: u64 = 1024 * 1024;
 const MAX_KEY_BYTES: usize = 512;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(240);
 
 static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::Agent::config_builder()

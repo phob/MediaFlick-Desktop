@@ -7,7 +7,7 @@ use crate::integrations::claude::{self, ClaudeError};
 use super::seerr::companion_call;
 use super::*;
 
-const SEARCH_THREADS: usize = 6;
+const SEARCH_THREADS: usize = 8;
 const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
 
 routes! {
@@ -172,36 +172,30 @@ fn ask(
     let companion = services.companion.as_ref();
     let taste =
         Taste::read(services, &scope).map_err(|error| scoped_failure(services, &scope, &error))?;
-    let (picks, votes) = std::thread::scope(|threads| {
-        let votes = threads.spawn(|| recommendations(companion, &scope, taste.seeds()));
-        let picks = claude::pick_titles(&key, &question);
-        let votes = votes
-            .join()
-            .ok()
-            .and_then(Result::ok)
-            .map(|answers| taste::votes(&answers))
-            .unwrap_or_default();
-        (picks, votes)
-    });
-    let picks = picks.map_err(claude_failure)?;
+    let mut picks = claude::pick_titles(&key, &question).map_err(claude_failure)?;
+    picks.truncate(ask::MAX_PICKS);
     if request.is_cancelled() {
         return Err(ApiResponse::from_api_error(&ApiError::Cancelled));
     }
-    let found = confirm_picks(companion, &scope, &picks)
+    let found = confirm_picks(companion, &scope, request, &picks)
         .map_err(|error| scoped_failure(services, &scope, &error))?;
     Ok(AskAnswer {
-        titles: ask::arrange(found, &taste.hidden(), &votes),
+        titles: ask::arrange(found, &taste.hidden()),
     })
 }
 
 fn confirm_picks(
     companion: &CompanionSession,
     scope: &SessionScope,
+    request: &ApiRequest,
     picks: &[Pick],
 ) -> Result<Vec<AskTitle>, ApiError> {
     let mut found = Vec::new();
     let mut failure = None;
     for batch in picks.chunks(SEARCH_THREADS) {
+        if request.is_cancelled() {
+            return Err(ApiError::Cancelled);
+        }
         let answers = std::thread::scope(|threads| {
             batch
                 .iter()
