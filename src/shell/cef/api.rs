@@ -260,6 +260,7 @@ fn dispatch(
         .unwrap_or_else(|| unrouted(path, &segments))
 }
 
+mod ai;
 mod assets;
 mod auth;
 mod books;
@@ -299,6 +300,7 @@ const MODULES: &[&routes::Routes] = &[
     &collections::ROUTES,
     &shell::ROUTES,
     &letterboxd::ROUTES,
+    &ai::ROUTES,
     &discovery::ROUTES,
     &living::ROUTES,
     &auth::ROUTES,

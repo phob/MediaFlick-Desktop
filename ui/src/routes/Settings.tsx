@@ -18,7 +18,7 @@ import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { accountKey, useStatus } from "@/lib/session-queries"
 import { Appearance } from "./settings/AppearanceSettings"
 import AudioSubtitlesSettings from "./settings/AudioSubtitlesSettings"
-import ClaudeSettings from "./settings/ClaudeSettings"
+import AiSettings from "./settings/AiSettings"
 import CollectionSettingsPage from "./settings/CollectionSettings"
 import { CompanionIntegration } from "./settings/CompanionSettings"
 import GeneralSettings from "./settings/GeneralSettings"
@@ -50,7 +50,7 @@ const NAVIGATION: SettingsPage[] = [
     groupKey: "settings.nav.group.integrations",
   },
   { to: "/settings/integrations/letterboxd", titleKey: "settings.nav.item.letterboxd", icon: Link, signedIn: true, groupKey: "settings.nav.group.integrations" },
-  { to: "/settings/integrations/claude", titleKey: "settings.nav.item.claude", icon: Sparkles, signedIn: true, groupKey: "settings.nav.group.integrations" },
+  { to: "/settings/integrations/ai", titleKey: "settings.nav.item.ai", icon: Sparkles, signedIn: true, groupKey: "settings.nav.group.integrations" },
   { to: "/settings/general", titleKey: "settings.nav.item.general", icon: Monitor, groupKey: "settings.nav.group.app" },
 ]
 
@@ -100,7 +100,8 @@ export default function Settings() {
           <Route path="home" element={<HomeSettings key={account} />} />
           <Route path="collections" element={<CollectionSettingsPage key={account} />} />
           <Route path="integrations/companion" element={<CompanionIntegration key={account} />} />
-          <Route path="integrations/claude" element={<ClaudeSettings key={account} />} />
+          <Route path="integrations/ai" element={<AiSettings key={account} />} />
+          <Route path="integrations/claude" element={<Navigate to="/settings/integrations/ai" replace />} />
           <Route path="integrations/letterboxd" element={<LetterboxdSettings key={account} />} />
           <Route path="general" element={<GeneralSettings />} />
           <Route path="client/player" element={<Navigate to="/settings/player" replace />} />

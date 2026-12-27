@@ -1,5 +1,7 @@
 // Generated from src/shell/cef/api/wire.rs by `just wire-types`. Do not edit.
 
+import type { DiscoveryProgressEvent } from "./app.discoveries.gen.ts"
+
 export type AboutInfo = {
   appName: string,
   version: string,
@@ -62,7 +64,8 @@ export type ShellEvent =
   | { "type": "window-close-blocked", "payload": Record<symbol, never> }
   | { "type": "open-settings", "payload": Record<symbol, never> }
   | { "type": "mpv-install-progress", "payload": MpvInstallProgress }
-  | { "type": "file-picker-completed", "payload": FilePickerCompleted };
+  | { "type": "file-picker-completed", "payload": FilePickerCompleted }
+  | { "type": "discovery-progress", "payload": DiscoveryProgressEvent };
 
 export type UpdateProgress =
   | { "state": "downloading", "payload": DownloadProgress }

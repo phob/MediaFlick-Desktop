@@ -576,7 +576,8 @@ public sealed partial class SeerrGateway
             Activity4k: MediaActivity.Resolve(mediaType, mediaInfo, status4k, true, null, facts),
             OriginalTitle: JsonRead.String(
                 result,
-                mediaType == "movie" ? "originalTitle" : "originalName"));
+                mediaType == "movie" ? "originalTitle" : "originalName"),
+            VoteCount: JsonRead.Integer(result["voteCount"]));
     }
 
     internal static SeerrRequestDestinationResponse ShapeRequestDestination(

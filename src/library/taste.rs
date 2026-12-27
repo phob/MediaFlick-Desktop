@@ -1,13 +1,16 @@
+use std::collections::HashSet;
+
 use super::{CatalogKind, Library};
+use crate::discovery::ask::AskTitle;
 use crate::discovery::taste::HistoryTitle;
-use crate::discovery::{TitleMedia, TitleRef};
+use crate::discovery::{DiscoveryTitle, TitleMedia, TitleRef, TitleStatus};
 
 impl Library {
     pub fn taste_history(&self) -> rusqlite::Result<Vec<HistoryTitle>> {
         self.db.with_connection(|connection| {
             let mut statement = connection.prepare_cached(
-                "SELECT i.kind, CAST(i.tmdb_id AS INTEGER), i.name, u.is_favorite, u.played,
-                        u.play_count
+                "SELECT i.kind, CAST(i.tmdb_id AS INTEGER), i.name, i.year, u.is_favorite,
+                        u.played, u.play_count
                  FROM user_data u JOIN items i ON i.jellyfin_id = u.jellyfin_id
                  WHERE i.kind IN ('Movie', 'Series') AND (u.is_favorite = 1 OR u.played = 1)
                    AND CAST(i.tmdb_id AS INTEGER) > 0
@@ -26,13 +29,120 @@ impl Library {
                         tmdb_id: row.get(1)?,
                     },
                     name: row.get(2)?,
-                    favorite: row.get(3)?,
-                    played: row.get(4)?,
-                    play_count: row.get(5)?,
+                    year: row.get(3)?,
+                    favorite: row.get(4)?,
+                    played: row.get(5)?,
+                    play_count: row.get(6)?,
                 })
             })?;
             rows.collect()
         })
+    }
+
+    pub fn taste_shortlist(
+        &self,
+        limit: usize,
+    ) -> rusqlite::Result<Vec<(String, Option<i64>, TitleMedia)>> {
+        let history = self.taste_history()?;
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for entry in history.iter().filter(|entry| entry.favorite) {
+            if seen.insert(entry.title) {
+                out.push((entry.name.clone(), entry.year, entry.title.media_type));
+                if out.len() >= limit {
+                    return Ok(out);
+                }
+            }
+        }
+        for entry in history
+            .iter()
+            .filter(|entry| !entry.favorite && entry.play_count >= 3)
+        {
+            if seen.insert(entry.title) {
+                out.push((entry.name.clone(), entry.year, entry.title.media_type));
+                if out.len() >= limit {
+                    return Ok(out);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn unwatched_library_titles(&self, limit: usize) -> rusqlite::Result<Vec<DiscoveryTitle>> {
+        self.db.with_connection(|connection| {
+            let mut statement = connection.prepare_cached(
+                "SELECT i.kind, CAST(i.tmdb_id AS INTEGER), i.jellyfin_id, i.name,
+                        i.original_title, i.year, i.community_rating
+                 FROM items i
+                 LEFT JOIN user_data u ON u.jellyfin_id = i.jellyfin_id
+                 WHERE i.kind IN ('Movie', 'Series')
+                   AND CAST(i.tmdb_id AS INTEGER) > 0
+                   AND COALESCE(u.played, 0) = 0
+                 ORDER BY COALESCE(i.community_rating, 0) DESC, i.name ASC
+                 LIMIT ?1",
+            )?;
+            let rows = statement.query_map([limit as i64], |row| {
+                let kind = row.get::<_, String>(0)?;
+                let media_type = if CatalogKind::parse(&kind) == Some(CatalogKind::Series) {
+                    TitleMedia::Tv
+                } else {
+                    TitleMedia::Movie
+                };
+                Ok(DiscoveryTitle {
+                    media_type,
+                    tmdb_id: row.get(1)?,
+                    library_item_id: Some(row.get(2)?),
+                    title: row.get(3)?,
+                    original_title: row.get(4)?,
+                    year: row.get(5)?,
+                    overview: None,
+                    poster_path: None,
+                    backdrop_path: None,
+                    vote_average: row.get(6)?,
+                    vote_count: None,
+                    status: TitleStatus::Available,
+                    status_4k: TitleStatus::Unknown,
+                    activity: None,
+                    activity_4k: None,
+                    played: false,
+                })
+            })?;
+            rows.collect()
+        })
+    }
+
+    pub fn rejoin_discovery_titles(&self, titles: &mut [AskTitle]) -> rusqlite::Result<()> {
+        if titles.is_empty() {
+            return Ok(());
+        }
+        let movies = titles
+            .iter()
+            .filter(|item| item.title.media_type == TitleMedia::Movie)
+            .map(|item| item.title.tmdb_id.to_string())
+            .collect::<Vec<_>>();
+        let series = titles
+            .iter()
+            .filter(|item| item.title.media_type == TitleMedia::Tv)
+            .map(|item| item.title.tmdb_id.to_string())
+            .collect::<Vec<_>>();
+        let movie_ids = self.ids_by_tmdb(CatalogKind::Movie, &movies)?;
+        let series_ids = self.ids_by_tmdb(CatalogKind::Series, &series)?;
+        let movie_played = self.played_by_tmdb(CatalogKind::Movie, &movies)?;
+        let series_played = self.played_by_tmdb(CatalogKind::Series, &series)?;
+        for item in titles.iter_mut() {
+            let key = item.title.tmdb_id.to_string();
+            match item.title.media_type {
+                TitleMedia::Movie => {
+                    item.title.library_item_id = movie_ids.get(&key).cloned();
+                    item.title.played = movie_played.get(&key).copied().unwrap_or(false);
+                }
+                TitleMedia::Tv => {
+                    item.title.library_item_id = series_ids.get(&key).cloned();
+                    item.title.played = series_played.get(&key).copied().unwrap_or(false);
+                }
+            }
+        }
+        Ok(())
     }
 }
 

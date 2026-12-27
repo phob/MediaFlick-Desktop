@@ -4,6 +4,7 @@ import type { TitleActivity, TitleMedia, TitleStatus } from "./discovery.gen.ts"
 
 export type AskTitle = {
   reason: string,
+  fit: number,
   mediaType: TitleMedia,
   tmdbId: number,
   title: string,
@@ -13,14 +14,15 @@ export type AskTitle = {
   posterPath: string | null,
   backdropPath: string | null,
   voteAverage: number | null,
+  voteCount: number | null,
   status: TitleStatus,
   status4k: TitleStatus,
   activity: TitleActivity | null,
   activity4k: TitleActivity | null,
   libraryItemId: string | null,
+  played: boolean,
 };
 
-export type Question = {
-  prompts: Array<string>,
-  previous: Array<string>,
-};
+export type DiscoveryScope =
+  | "all"
+  | "library";

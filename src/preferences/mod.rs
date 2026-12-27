@@ -1,6 +1,7 @@
 mod accounts;
 mod collections;
 mod deletions;
+mod discoveries;
 mod discovery;
 mod json_file;
 pub mod model;
@@ -24,7 +25,10 @@ pub use accounts::{
 };
 pub use collections::{CollectionConfigurationService, FranchiseSettings, collections_file_path};
 pub use deletions::{PendingDeletion, PendingDeletionService, pending_deletions_file_path};
-pub use discovery::{DiscoveryStore, discovery_file_path};
+pub use discoveries::{DiscoveriesStore, DiscoverySummary, SavedDiscovery, discoveries_file_path};
+pub use discovery::{
+    AiProviderStatus, AiSettingsView, DiscoveryStore, SaveProviderUpdate, discovery_file_path,
+};
 pub use json_file::RecoveryNotice;
 pub(crate) use json_file::backup_path;
 pub use model::*;

@@ -1,96 +1,65 @@
-use std::cmp::Ordering;
-use std::collections::HashSet;
-
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
-use super::{DiscoveryTitle, TitleMedia, TitleRef};
+use super::{DiscoveryTitle, TitleMedia};
 
-const MAX_PROMPTS: usize = 12;
-const MAX_PROMPT_CHARS: usize = 500;
-const MAX_PREVIOUS: usize = 100;
-const MAX_PREVIOUS_CHARS: usize = 200;
+pub const MAX_PROMPTS: usize = 12;
+pub const MAX_PROMPT_CHARS: usize = 500;
 pub const MAX_PICKS: usize = 100;
 
-pub const INSTRUCTIONS: &str = "You help one person find movies and TV series to watch. They describe a mood, a setting, an era, a memory or titles they like, in any language.
-
-Suggest up to 100 real, released titles that fit, best match first. Treat years, genres, settings and format as requirements when they are stated. Read mood words as a feeling the whole title should leave: for \"cozy\", a bleak or frightening title does not fit even when its setting does. Mix well-known titles with lesser-known ones that fit just as well. Include both movies and series unless they ask for one. Suggest fewer titles when few fit.
-
-When they follow up, keep what they asked for before and apply the change. Do not repeat titles already suggested unless they still fit the changed request.
-
-For each title give its English title, its original title, the year it was first released, whether it is a movie or a tv series, and a reason. The reason is one spoiler-free sentence of at most 15 words, in the language of their latest message, that says why this title fits this request.";
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, ts_rs::TS)]
-pub struct Question {
-    pub prompts: Vec<String>,
-    pub previous: Vec<String>,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+pub enum DiscoveryScope {
+    #[default]
+    All,
+    Library,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pick {
     pub title: String,
     pub original_title: String,
     pub year: i64,
     pub media_type: TitleMedia,
+    pub fit: u8,
     pub reason: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct AskTitle {
     #[serde(flatten)]
     pub title: DiscoveryTitle,
     pub reason: String,
+    #[serde(default = "default_fit")]
+    pub fit: u8,
 }
 
-impl Question {
-    pub fn checked(self) -> Result<Self, String> {
-        let prompts = self
-            .prompts
-            .iter()
-            .map(|prompt| prompt.trim().to_string())
-            .collect::<Vec<_>>();
-        if prompts.is_empty() || prompts.len() > MAX_PROMPTS {
-            return Err(format!("ask 1 to {MAX_PROMPTS} questions in a row"));
-        }
-        if prompts
-            .iter()
-            .any(|prompt| prompt.is_empty() || prompt.chars().count() > MAX_PROMPT_CHARS)
-        {
-            return Err(format!(
-                "a question must be 1 to {MAX_PROMPT_CHARS} characters"
-            ));
-        }
-        if self.previous.len() > MAX_PREVIOUS
-            || self
-                .previous
-                .iter()
-                .any(|title| title.chars().count() > MAX_PREVIOUS_CHARS)
-        {
-            return Err("too many earlier suggestions".to_string());
-        }
-        Ok(Self {
-            prompts,
-            previous: self.previous,
-        })
-    }
+fn default_fit() -> u8 {
+    4
+}
 
-    pub fn message(&self) -> String {
-        let mut message = String::new();
-        for (index, prompt) in self.prompts.iter().enumerate() {
-            message.push_str(if index == 0 {
-                "Request: "
-            } else {
-                "Follow-up: "
-            });
-            message.push_str(prompt);
-            message.push('\n');
-        }
-        if !self.previous.is_empty() {
-            message.push_str("Already suggested: ");
-            message.push_str(&self.previous.join("; "));
-        }
-        message
+pub fn check_prompt(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > MAX_PROMPT_CHARS {
+        return Err(format!(
+            "a prompt must be 1 to {MAX_PROMPT_CHARS} characters"
+        ));
     }
+    Ok(trimmed.to_string())
+}
+
+pub fn sanitize_search_term(raw: &str) -> String {
+    raw.split_whitespace()
+        .filter(|token| {
+            let lower = token.to_ascii_lowercase();
+            !lower.starts_with("tmdb:")
+                && !lower.starts_with("imdb:")
+                && !lower.starts_with("tvdb:")
+                && !lower.starts_with("year:")
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub fn confirmed(pick: &Pick, candidates: Vec<DiscoveryTitle>) -> Option<DiscoveryTitle> {
@@ -112,37 +81,16 @@ pub fn confirmed(pick: &Pick, candidates: Vec<DiscoveryTitle>) -> Option<Discove
         .map(|(_, candidate)| candidate)
 }
 
-fn plain(name: &str) -> String {
+pub fn normalized_pick_key(pick: &Pick) -> (TitleMedia, String, i64) {
+    (pick.media_type, plain(&pick.title), pick.year)
+}
+
+pub fn plain(name: &str) -> String {
     name.replace('&', " and ")
         .chars()
         .filter(|character| character.is_alphanumeric())
         .flat_map(char::to_lowercase)
         .collect()
-}
-
-pub fn arrange(found: Vec<AskTitle>, hidden: &HashSet<TitleRef>) -> Vec<AskTitle> {
-    let mut seen = hidden.clone();
-    let mut titles = found
-        .into_iter()
-        .filter(|found| seen.insert(found.title.key()))
-        .collect::<Vec<_>>();
-    titles.sort_by(|left, right| compare_rating(&left.title, &right.title));
-    titles
-}
-
-fn rating(title: &DiscoveryTitle) -> Option<f64> {
-    title
-        .vote_average
-        .filter(|value| value.is_finite() && *value > 0.0)
-}
-
-fn compare_rating(left: &DiscoveryTitle, right: &DiscoveryTitle) -> Ordering {
-    match (rating(left), rating(right)) {
-        (Some(left), Some(right)) => right.total_cmp(&left),
-        (Some(_), None) => Ordering::Less,
-        (None, Some(_)) => Ordering::Greater,
-        (None, None) => Ordering::Equal,
-    }
 }
 
 #[cfg(test)]
@@ -156,6 +104,7 @@ mod tests {
             original_title: original_title.to_string(),
             year,
             media_type: TitleMedia::Movie,
+            fit: 5,
             reason: "Fits".to_string(),
         }
     }
@@ -166,6 +115,7 @@ mod tests {
         AskTitle {
             title,
             reason: String::new(),
+            fit: 4,
         }
     }
 
@@ -207,24 +157,21 @@ mod tests {
     }
 
     #[test]
-    fn results_are_sorted_by_rating_with_unrated_last_and_hidden_removed() {
-        let found = vec![
+    fn results_are_sorted_by_rating_with_unrated_last() {
+        let mut found = vec![
             asked(1, Some(6.4)),
             asked(2, None),
-            asked(3, Some(8.5)),
             asked(4, Some(7.9)),
             asked(5, Some(0.0)),
             asked(6, Some(7.9)),
             asked(7, Some(f64::NAN)),
             asked(8, Some(8.2)),
-            asked(4, Some(9.5)),
         ];
-        let key = |id| movie(id, "", 0).key();
 
-        let arranged = arrange(found, &HashSet::from([key(3)]));
+        crate::discovery::rank::sort_by_rating(&mut found);
 
         assert_eq!(
-            arranged
+            found
                 .iter()
                 .map(|found| found.title.tmdb_id)
                 .collect::<Vec<_>>(),
@@ -233,48 +180,10 @@ mod tests {
     }
 
     #[test]
-    fn instructions_ask_for_up_to_100_titles_and_follow_ups_accept_100_previous() {
-        assert!(INSTRUCTIONS.contains("up to 100"));
-        let make = |count| {
-            Question {
-                prompts: vec!["cozy 80s sci-fi".to_string()],
-                previous: (0..count).map(|index| format!("Title {index}")).collect(),
-            }
-            .checked()
-        };
-
-        assert!(make(MAX_PREVIOUS).is_ok());
-        assert!(make(MAX_PREVIOUS + 1).is_err());
-    }
-
-    #[test]
-    fn a_follow_up_keeps_the_first_request_and_names_what_was_shown() {
-        let question = Question {
-            prompts: vec![" cozy 80s sci-fi ".to_string(), "less comedy".to_string()],
-            previous: vec!["Cocoon (1985)".to_string()],
-        }
-        .checked()
-        .expect("valid question");
-
+    fn search_sanitization_strips_seerr_query_operators() {
         assert_eq!(
-            question.message(),
-            "Request: cozy 80s sci-fi\nFollow-up: less comedy\nAlready suggested: Cocoon (1985)"
+            sanitize_search_term("The Abyss year:1989 tmdb:2756 imdb:tt0096754"),
+            "The Abyss"
         );
-    }
-
-    #[test]
-    fn empty_and_oversized_questions_are_refused() {
-        let ask = |prompts: Vec<String>| {
-            Question {
-                prompts,
-                previous: Vec::new(),
-            }
-            .checked()
-        };
-
-        assert!(ask(Vec::new()).is_err());
-        assert!(ask(vec!["  ".to_string()]).is_err());
-        assert!(ask(vec!["a".repeat(MAX_PROMPT_CHARS + 1)]).is_err());
-        assert!(ask(vec!["a".to_string(); MAX_PROMPTS + 1]).is_err());
     }
 }

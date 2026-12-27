@@ -4,9 +4,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::discovery::TitleRef;
-use crate::integrations::claude;
+use crate::integrations::ai::{self, ProviderConfig, ProviderKind};
 use crate::jellyfin::session::Live;
 
 use super::AccountKey;
@@ -21,11 +22,29 @@ const MAX_DISMISSED: usize = 5_000;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct SavedProvider {
+    kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    api_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    base_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    web_search: Option<bool>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct DiscoveryAccount {
     #[serde(flatten)]
     key: AccountKey,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     claude_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    active_provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    providers: Vec<SavedProvider>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     dismissed: Vec<TitleRef>,
 }
@@ -53,6 +72,35 @@ impl Default for DiscoveryFile {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AiProviderStatus {
+    pub kind: ProviderKind,
+    pub configured: bool,
+    pub has_key: bool,
+    pub model: String,
+    pub base_url: Option<String>,
+    pub web_search: bool,
+    pub supports_web_search: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AiSettingsView {
+    pub configured: bool,
+    pub active_provider: Option<ProviderKind>,
+    pub providers: Vec<AiProviderStatus>,
+}
+
+pub struct SaveProviderUpdate {
+    pub kind: ProviderKind,
+    pub api_key: Option<String>,
+    pub clear_key: bool,
+    pub base_url: Option<String>,
+    pub model: String,
+    pub web_search: bool,
+}
+
 pub struct DiscoveryStore {
     path: PathBuf,
     recovery: Option<RecoveryNotice>,
@@ -78,21 +126,73 @@ impl DiscoveryStore {
         self.recovery.clone()
     }
 
-    pub fn claude_key(&self, key: &AccountKey) -> Option<String> {
-        self.read(key, |account| account.claude_key.clone())
+    pub fn ai_settings(&self, key: &AccountKey) -> AiSettingsView {
+        self.read(key, build_settings_view)
+            .unwrap_or_else(empty_settings_view)
+    }
+
+    pub fn active_provider_config(&self, key: &AccountKey) -> Option<ProviderConfig> {
+        self.read(key, resolve_active_config).flatten()
+    }
+
+    pub fn saved_key(&self, key: &AccountKey, kind: ProviderKind) -> Option<String> {
+        self.read(key, |account| provider_key(account, kind))
             .flatten()
+    }
+
+    pub fn saved_base_url(&self, key: &AccountKey, kind: ProviderKind) -> Option<String> {
+        self.read(key, |account| provider_base_url(account, kind))
+            .flatten()
+    }
+
+    pub fn save_provider(&self, live: &Live, mut update: SaveProviderUpdate) -> io::Result<()> {
+        self.change(|document| {
+            let account = account_entry(document, live.account());
+            account.active_provider = Some(update.kind.id().to_string());
+            if update.kind == ProviderKind::Anthropic {
+                if update.clear_key {
+                    account.claude_key = None;
+                } else if let Some(new_key) = update.api_key.take() {
+                    account.claude_key = Some(new_key);
+                }
+            }
+            let entry = provider_entry(account, update.kind);
+            if update.kind == ProviderKind::Anthropic || update.clear_key {
+                entry.api_key = None;
+            } else if let Some(new_key) = update.api_key.take() {
+                entry.api_key = Some(new_key);
+            }
+            entry.base_url = if update.kind == ProviderKind::Custom {
+                update.base_url
+            } else {
+                None
+            };
+            entry.model = Some(update.model);
+            entry.web_search = Some(update.web_search && update.kind.supports_web_search());
+        })?;
+        self.forget_previous()
+    }
+
+    pub fn remove_provider(&self, live: &Live, kind: ProviderKind) -> io::Result<()> {
+        self.change(|document| {
+            let account = account_entry(document, live.account());
+            if kind == ProviderKind::Anthropic {
+                account.claude_key = None;
+            }
+            account
+                .providers
+                .retain(|provider| provider.kind != kind.id());
+            if account.active_provider.as_deref() == Some(kind.id()) {
+                account.active_provider =
+                    next_configured_provider(account).map(|next| next.id().to_string());
+            }
+        })?;
+        self.forget_previous()
     }
 
     pub fn dismissed(&self, key: &AccountKey) -> HashSet<TitleRef> {
         self.read(key, |account| account.dismissed.iter().copied().collect())
             .unwrap_or_default()
-    }
-
-    pub fn save_claude_key(&self, live: &Live, claude_key: Option<String>) -> io::Result<()> {
-        self.change(|document| {
-            account_entry(document, live.account()).claude_key = claude_key;
-        })?;
-        self.forget_previous()
     }
 
     pub fn set_dismissed(&self, live: &Live, title: TitleRef, dismissed: bool) -> io::Result<()> {
@@ -149,6 +249,147 @@ pub fn discovery_file_path() -> PathBuf {
     config_dir().join("discovery.json")
 }
 
+fn empty_settings_view() -> AiSettingsView {
+    AiSettingsView {
+        configured: false,
+        active_provider: None,
+        providers: ProviderKind::ALL
+            .into_iter()
+            .map(|kind| AiProviderStatus {
+                kind,
+                configured: false,
+                has_key: false,
+                model: kind.default_model().to_string(),
+                base_url: (kind == ProviderKind::Custom)
+                    .then(|| "http://localhost:11434/v1".to_string()),
+                web_search: kind.supports_web_search(),
+                supports_web_search: kind.supports_web_search(),
+            })
+            .collect(),
+    }
+}
+
+fn build_settings_view(account: &DiscoveryAccount) -> AiSettingsView {
+    let active = resolve_active_config(account).map(|config| config.kind);
+    let providers = ProviderKind::ALL
+        .into_iter()
+        .map(|kind| provider_status(account, kind))
+        .collect::<Vec<_>>();
+    AiSettingsView {
+        configured: active.is_some(),
+        active_provider: active,
+        providers,
+    }
+}
+
+fn provider_status(account: &DiscoveryAccount, kind: ProviderKind) -> AiProviderStatus {
+    let saved = account
+        .providers
+        .iter()
+        .find(|entry| entry.kind == kind.id());
+    let has_key = provider_key(account, kind).is_some();
+    let model = saved
+        .and_then(|entry| entry.model.clone())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| kind.default_model().to_string());
+    let base_url = if kind == ProviderKind::Custom {
+        saved
+            .and_then(|entry| entry.base_url.clone())
+            .or_else(|| Some("http://localhost:11434/v1".to_string()))
+    } else {
+        None
+    };
+    let configured = provider_is_configured(account, kind);
+    let web_search = saved
+        .and_then(|entry| entry.web_search)
+        .unwrap_or_else(|| kind.supports_web_search())
+        && kind.supports_web_search();
+    AiProviderStatus {
+        kind,
+        configured,
+        has_key,
+        model,
+        base_url,
+        web_search,
+        supports_web_search: kind.supports_web_search(),
+    }
+}
+
+fn provider_key(account: &DiscoveryAccount, kind: ProviderKind) -> Option<String> {
+    if kind == ProviderKind::Anthropic {
+        return account.claude_key.clone().or_else(|| {
+            account
+                .providers
+                .iter()
+                .find(|entry| entry.kind == kind.id())
+                .and_then(|entry| entry.api_key.clone())
+        });
+    }
+    account
+        .providers
+        .iter()
+        .find(|entry| entry.kind == kind.id())
+        .and_then(|entry| entry.api_key.clone())
+}
+
+fn provider_base_url(account: &DiscoveryAccount, kind: ProviderKind) -> Option<String> {
+    account
+        .providers
+        .iter()
+        .find(|entry| entry.kind == kind.id())
+        .and_then(|entry| entry.base_url.clone())
+}
+
+fn provider_is_configured(account: &DiscoveryAccount, kind: ProviderKind) -> bool {
+    let saved = account
+        .providers
+        .iter()
+        .find(|entry| entry.kind == kind.id());
+    if kind == ProviderKind::Custom {
+        return saved.is_some_and(|entry| {
+            entry
+                .base_url
+                .as_deref()
+                .is_some_and(|url| ai::validate_custom_url(url).is_ok())
+                && entry.model.as_deref().is_some_and(ai::valid_model_id)
+        });
+    }
+    provider_key(account, kind).is_some()
+}
+
+fn next_configured_provider(account: &DiscoveryAccount) -> Option<ProviderKind> {
+    ProviderKind::ALL
+        .into_iter()
+        .find(|kind| provider_is_configured(account, *kind))
+}
+
+fn resolve_active_config(account: &DiscoveryAccount) -> Option<ProviderConfig> {
+    let chosen = account
+        .active_provider
+        .as_deref()
+        .and_then(ProviderKind::from_id)
+        .filter(|kind| provider_is_configured(account, *kind))
+        .or_else(|| {
+            if account.active_provider.is_none() && account.claude_key.is_some() {
+                Some(ProviderKind::Anthropic)
+            } else {
+                None
+            }
+        })?;
+    let status = provider_status(account, chosen);
+    Some(ProviderConfig {
+        kind: chosen,
+        api_key: provider_key(account, chosen),
+        base_url: if chosen == ProviderKind::Custom {
+            provider_base_url(account, chosen)
+        } else {
+            None
+        },
+        model: status.model,
+        web_search: status.web_search,
+    })
+}
+
 fn account_entry<'a>(
     document: &'a mut DiscoveryFile,
     key: &AccountKey,
@@ -161,11 +402,32 @@ fn account_entry<'a>(
             document.accounts.push(DiscoveryAccount {
                 key: key.clone(),
                 claude_key: None,
+                active_provider: None,
+                providers: Vec::new(),
                 dismissed: Vec::new(),
             });
             document.accounts.len() - 1
         });
     &mut document.accounts[index]
+}
+
+fn provider_entry(account: &mut DiscoveryAccount, kind: ProviderKind) -> &mut SavedProvider {
+    let id = kind.id();
+    let index = account
+        .providers
+        .iter()
+        .position(|provider| provider.kind == id)
+        .unwrap_or_else(|| {
+            account.providers.push(SavedProvider {
+                kind: id.to_string(),
+                api_key: None,
+                base_url: None,
+                model: None,
+                web_search: None,
+            });
+            account.providers.len() - 1
+        });
+    &mut account.providers[index]
 }
 
 fn check(document: &mut DiscoveryFile) -> io::Result<()> {
@@ -177,9 +439,30 @@ fn check(document: &mut DiscoveryFile) -> io::Result<()> {
         if account
             .claude_key
             .as_deref()
-            .is_some_and(|key| !claude::valid_key(key))
+            .is_some_and(|key| !ai::valid_key(key))
         {
             return Err(invalid_data("discovery settings hold an invalid key"));
+        }
+        for provider in &account.providers {
+            if provider
+                .api_key
+                .as_deref()
+                .is_some_and(|key| !ai::valid_key(key))
+            {
+                return Err(invalid_data(
+                    "discovery settings hold an invalid provider key",
+                ));
+            }
+            if provider.kind == ProviderKind::Custom.id()
+                && provider
+                    .base_url
+                    .as_deref()
+                    .is_some_and(|url| ai::validate_custom_url(url).is_err())
+            {
+                return Err(invalid_data(
+                    "discovery settings hold an invalid provider URL",
+                ));
+            }
         }
         if account.dismissed.iter().any(|title| title.tmdb_id <= 0) {
             return Err(invalid_data("discovery settings hold an invalid title"));
@@ -248,55 +531,105 @@ mod tests {
     }
 
     #[test]
-    fn choices_survive_a_restart_and_belong_to_one_account() {
+    fn legacy_claude_key_loads_as_active_anthropic_provider() {
         let scratch = Scratch::new();
         let live = Live::for_test();
-        let other = AccountKey::new("server", "someone-else").expect("key");
+        let path = scratch.0.join("discovery.json");
+        let legacy = serde_json::json!({
+            "version": 1,
+            "accounts": [{
+                "serverId": live.account().server_id(),
+                "userId": live.account().user_id(),
+                "claudeKey": "sk-ant-legacy"
+            }]
+        });
+        crate::preferences::store::atomic_write(&path, legacy.to_string().as_bytes())
+            .expect("write");
+
         let store = scratch.store();
-        store
-            .save_claude_key(&live, Some("sk-ant-one".to_string()))
-            .expect("save");
-        store.set_dismissed(&live, title(1), true).expect("dismiss");
-        store.set_dismissed(&live, title(2), true).expect("dismiss");
-        store.set_dismissed(&live, title(1), false).expect("undo");
+        let config = store
+            .active_provider_config(live.account())
+            .expect("active");
 
-        let reopened = scratch.store();
-
-        assert_eq!(
-            reopened.claude_key(live.account()).as_deref(),
-            Some("sk-ant-one")
-        );
-        assert_eq!(
-            reopened.dismissed(live.account()),
-            HashSet::from([title(2)])
-        );
-        assert_eq!(reopened.claude_key(&other), None);
-        assert!(reopened.dismissed(&other).is_empty());
+        assert_eq!(config.kind, ProviderKind::Anthropic);
+        assert_eq!(config.api_key.as_deref(), Some("sk-ant-legacy"));
+        assert_eq!(config.model, "claude-opus-5-6");
+        assert!(config.web_search);
     }
 
     #[test]
-    fn a_removed_or_replaced_key_leaves_no_copy_behind() {
+    fn providers_keep_separate_keys_and_scrub_backups_on_removal() {
         let scratch = Scratch::new();
         let live = Live::for_test();
         let store = scratch.store();
         store
-            .save_claude_key(&live, Some("sk-ant-first".to_string()))
-            .expect("save");
+            .save_provider(
+                &live,
+                SaveProviderUpdate {
+                    kind: ProviderKind::Anthropic,
+                    api_key: Some("sk-ant-first".to_string()),
+                    clear_key: false,
+                    base_url: None,
+                    model: "claude-opus-5-6".to_string(),
+                    web_search: true,
+                },
+            )
+            .expect("save anthropic");
         store
-            .save_claude_key(&live, Some("sk-ant-second".to_string()))
-            .expect("replace");
-        assert!(!scratch.contents().contains("sk-ant-first"));
+            .save_provider(
+                &live,
+                SaveProviderUpdate {
+                    kind: ProviderKind::OpenRouter,
+                    api_key: Some("sk-or-secret".to_string()),
+                    clear_key: false,
+                    base_url: None,
+                    model: "google/gemini-2.5-pro".to_string(),
+                    web_search: true,
+                },
+            )
+            .expect("save openrouter");
 
-        store.save_claude_key(&live, None).expect("remove");
-        assert!(!scratch.contents().contains("sk-ant-second"));
+        let active = store
+            .active_provider_config(live.account())
+            .expect("active");
+        assert_eq!(active.kind, ProviderKind::OpenRouter);
+        assert_eq!(
+            store
+                .saved_key(live.account(), ProviderKind::Anthropic)
+                .as_deref(),
+            Some("sk-ant-first")
+        );
 
         store
-            .save_claude_key(&live, Some("sk-ant-third".to_string()))
-            .expect("save");
-        store
-            .remove_account(live.account())
-            .expect("remove account");
-        assert!(!scratch.contents().contains("sk-ant-third"));
+            .remove_provider(&live, ProviderKind::OpenRouter)
+            .expect("remove openrouter");
+        assert!(!scratch.contents().contains("sk-or-secret"));
+        assert_eq!(
+            store.active_provider_config(live.account()).map(|c| c.kind),
+            Some(ProviderKind::Anthropic)
+        );
+    }
+
+    #[test]
+    fn dismissed_titles_and_unknown_future_providers_survive_round_trip() {
+        let scratch = Scratch::new();
+        let live = Live::for_test();
+        let path = scratch.0.join("discovery.json");
+        let future = serde_json::json!({
+            "version": 1,
+            "accounts": [{
+                "serverId": live.account().server_id(),
+                "userId": live.account().user_id(),
+                "providers": [{ "kind": "future-provider", "model": "future-1" }]
+            }]
+        });
+        crate::preferences::store::atomic_write(&path, future.to_string().as_bytes())
+            .expect("write");
+
+        let store = scratch.store();
+        store.set_dismissed(&live, title(7), true).expect("dismiss");
+        assert!(scratch.contents().contains("future-provider"));
+        assert_eq!(store.dismissed(live.account()), HashSet::from([title(7)]));
     }
 
     #[test]

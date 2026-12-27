@@ -17,6 +17,7 @@ export function SimilarTitles({ item }: { item: ItemDetail }) {
       mediaType={seerrMediaType(item.kind)}
       tmdbId={Number(item.providerIds.tmdb) || null}
       owned={similar.data?.items}
+      titleName={item.name}
     />
   )
 }

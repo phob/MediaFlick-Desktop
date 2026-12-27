@@ -1,11 +1,15 @@
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 pub mod ask;
+pub mod brief;
+pub mod lines;
+pub mod prompts;
+pub mod rank;
+pub mod run;
 pub mod taste;
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum TitleMedia {
     Movie,
@@ -36,7 +40,7 @@ pub struct TitleRef {
     pub tmdb_id: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum TitleStatus {
     Unknown,
@@ -47,7 +51,7 @@ pub enum TitleStatus {
     Blacklisted,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 pub enum TitleActivity {
     Downloading,
@@ -57,7 +61,7 @@ pub enum TitleActivity {
     AwaitingEpisodes,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveryTitle {
     pub media_type: TitleMedia,
@@ -69,6 +73,8 @@ pub struct DiscoveryTitle {
     pub poster_path: Option<String>,
     pub backdrop_path: Option<String>,
     pub vote_average: Option<f64>,
+    #[serde(default)]
+    pub vote_count: Option<i64>,
     pub status: TitleStatus,
     #[serde(rename = "status4k")]
     pub status_4k: TitleStatus,
@@ -76,6 +82,8 @@ pub struct DiscoveryTitle {
     #[serde(rename = "activity4k")]
     pub activity_4k: Option<TitleActivity>,
     pub library_item_id: Option<String>,
+    #[serde(default)]
+    pub played: bool,
 }
 
 impl DiscoveryTitle {
@@ -102,11 +110,13 @@ pub(crate) mod test_support {
             poster_path: None,
             backdrop_path: None,
             vote_average: None,
+            vote_count: None,
             status: TitleStatus::Unknown,
             status_4k: TitleStatus::Unknown,
             activity: None,
             activity_4k: None,
             library_item_id: None,
+            played: false,
         }
     }
 }

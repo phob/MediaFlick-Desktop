@@ -10,11 +10,13 @@ export type DiscoveryTitle = {
   posterPath: string | null,
   backdropPath: string | null,
   voteAverage: number | null,
+  voteCount: number | null,
   status: TitleStatus,
   status4k: TitleStatus,
   activity: TitleActivity | null,
   activity4k: TitleActivity | null,
   libraryItemId: string | null,
+  played: boolean,
 };
 
 export type TitleActivity =

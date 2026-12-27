@@ -1,29 +1,23 @@
-# 0028. A user's own Claude key stays in Desktop, which calls Claude directly
+# 0028. Personal AI provider credentials stay in Desktop, which calls providers directly
 
 Status: Accepted (2026-12-27). Narrows [0004](0004-companion-trust-boundary.md).
 
 ## Context
 
-Discover can answer a request in free text ("cozy 80s sci-fi in space or underwater"), which needs a language model. [0004](0004-companion-trust-boundary.md) keeps every provider key in the Companion, because those keys grant administrator access to services the server owner runs, or spend one administrator's quota for everyone. A Claude API key has neither property: it belongs to one person, who pays for their own questions, and it opens nothing on the server.
+Discover lets a viewer describe a mood, era, setting, or feeling in free text ("cozy 80s sci-fi in space or underwater") and build a curated, saved discovery of up to 100 matching movies and series. [0004](0004-companion-trust-boundary.md) keeps server-owned provider keys in the Companion, because those keys grant administrator access or spend one administrator's quota for every user. Personal AI API keys (Anthropic, OpenAI, OpenRouter, Google Gemini, or a user's own OpenAI-compatible/Ollama server) belong to one person who pays for their own usage and open nothing on the Jellyfin server.
 
 ## Decision
 
-- The key is a per-account setting in Desktop. `src/integrations/claude.rs` sends it only to the fixed origin `https://api.anthropic.com`, follows no redirects, and never logs it. The page can save, replace or remove the key but never read it back.
-- Claude gets the typed questions and the titles it suggested before. Watch history stays on the computer; it only filters already-watched titles from the answer, and the remaining results are sorted by rating.
-- Every suggestion is looked up through the Companion's Seerr search and must match by title and by year (one year apart at most), so an invented title never reaches the page.
-- The key and the titles marked "Not for me" live in `discovery.json`, a new file beside `accounts.json`. 0.2.x refuses to start on an unknown field in `accounts.json` ([0005](0005-expand-only-persistence.md)) but ignores a file it does not know. Saving or removing a key also rewrites the `.bak` copy, so the previous key is gone from disk.
-- [0004](0004-companion-trust-boundary.md) still holds for every service the server owner configures.
-
-## Rejected alternatives
-
-- The key in the Companion: the server owner would pay for every user's questions, and could be handed a key that has nothing to do with the server.
-- The official Rust SDK: it is async and brings Tokio and a second HTTP stack for two requests, which [0024](0024-async-three-lane-cef-scheme-pool.md) already rejected for the backend.
-- Linked Letterboxd profiles as a taste signal: up to 16 can be connected, and they can be friends or critics.
-- Play count as a sign of liking a title: Jellyfin counts every start, so a film watched in two sittings counts twice. Only favorites are called liked.
-- Keeping the question in the page address: Desktop reopens the last page at startup and would spend money without being asked.
+- AI provider credentials and model selections live per-account in Desktop (`discovery.json`, version 1). `claudeKey` remains the authoritative Anthropic credential field for backward compatibility, with new defaulted fields for `activeProvider` and per-provider settings (`providers`). Unknown provider kinds are preserved on round-trip. Saving or removing any credential rewrites the `.bak` copy so old keys are scrubbed from disk.
+- Named providers (`anthropic`, `openai`, `openrouter`, `gemini`) use fixed HTTPS origins, no redirects, bounded responses, and redacted error logging. Custom endpoints require HTTPS except for loopback and private-network addresses, reject embedded credentials, queries, and fragments, and clear draft keys when the URL changes. Stored keys are never returned to the UI.
+- Direct Google Gemini omits native Google Search Grounding in 0.3.0 because Google's Gemini API Terms forbid modifying grounded results or mixing other content into them; users who want Gemini with web search can select Gemini models via OpenRouter (which routes web search through Exa for `google/*` models).
+- Discovery runs execute on a dedicated background thread outside the CEF interactive worker pool, streaming newline-delimited JSON across three stages (fast Recall, parallel native Web Research when enabled and supported, and Catalog Deepening through Seerr's `related_titles`), confirming picks through a continuous 8-worker Seerr pool, enforcing the brief's year/media constraints against Seerr metadata, and pushing batched `ShellEvent::DiscoveryProgress` updates to the UI.
+- Saved and recent discoveries live in a separate `discoveries.json` file (per-account, cleaned up on account deletion) addressed by opaque IDs (`/discover/d/:id`), so reopening a discovery never triggers a paid request and library ownership/watched status is rejoined locally.
+- Watch history and dismissals stay local by default. Enabling **My taste** sends only an inspectable shortlist of up to 40 favorite and rewatched title names and years to the Recall stage only (never to web search, and never sending playback timestamps, play counts, account details, or linked Letterboxd profiles).
+- Results default to a vote-weighted TMDB rating sort (using optional `voteCount` added to Companion's `SeerrResultResponse`) while displaying the standard TMDB score.
 
 ## Consequences
 
-- The key is stored as readable text with the same protection as the Jellyfin session in `library.db`: the user's own profile directory, and mode 0600 on Linux and macOS.
-- Recommendations, themes and "Not for me" work without a key; only "Ask Claude" needs one. All of them need a Companion with `seerr-discovery-v6`.
-- The model name is fixed in `claude.rs`, so a retired model needs a Desktop release.
+- Credentials are stored with the same local profile protection as the Jellyfin session in `library.db` (mode `0600` on Linux and macOS).
+- `For you`, `More like this`, and themes work without any AI configuration; only the `Ask` tab and its bridges require an AI provider.
+- [0004](0004-companion-trust-boundary.md) continues to govern all server-owned services in the Companion.

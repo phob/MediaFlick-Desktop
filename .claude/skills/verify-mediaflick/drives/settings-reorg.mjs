@@ -60,7 +60,7 @@ export default async function settingsReorg(ctx) {
       ["Collections", "/settings/collections", "true"],
       ["MediaFlick Companion", "/settings/integrations/companion", "true"],
       ["Letterboxd", "/settings/integrations/letterboxd", "true"],
-      ["Claude", "/settings/integrations/claude", "true"],
+      ["AI", "/settings/integrations/ai", "true"],
       ["General", "/settings/general", null],
     ]
     const actualOrder = (signedOutNav?.items ?? []).map((item) => [item.name, item.href, item.ariaDisabled])

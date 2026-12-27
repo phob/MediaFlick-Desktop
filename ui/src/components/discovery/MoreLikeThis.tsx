@@ -1,4 +1,6 @@
+import { Sparkles } from "lucide-react"
 import { useState } from "react"
+import { useNavigate } from "react-router-dom"
 import { MediaCard } from "@/components/MediaCard"
 import { MediaRail } from "@/components/MediaRail"
 import { SeerrCard } from "@/components/seerr/SeerrCard"
@@ -6,19 +8,35 @@ import { Pressable } from "@/components/ui/pressable"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { ItemSummary, SeerrCompany, SeerrDiscoverRow, SeerrMediaType, SeerrResult } from "@/lib/api"
 import { discoverThemePath } from "@/lib/discovery"
-import { useDismissTitle, useRecommendationsAvailable, useRelatedTitles } from "@/lib/discovery-queries"
+import {
+  useAskAvailable,
+  useDiscoveryDraft,
+  useDismissTitle,
+  useRecommendationsAvailable,
+  useRelatedTitles,
+} from "@/lib/discovery-queries"
 import { useI18n } from "@/lib/i18n"
 import { useSeerrDiscover, useSeerrMedia, useSeerrStatus } from "@/lib/seerr-queries"
 import { cn } from "@/lib/utils"
 
-function ThemeStrip({ themes, selected, onSelect }: {
+function ThemeStrip({ themes, selected, onSelect, onLikeThis }: {
   themes: SeerrCompany[]
   selected: SeerrCompany | undefined
   onSelect: (theme: SeerrCompany | undefined) => void
+  onLikeThis?: () => void
 }) {
   const { t } = useI18n()
   return (
     <div role="group" aria-label={t("discover.themes")} className="flex flex-wrap gap-2 px-6 sm:px-10 lg:px-14">
+      {onLikeThis ? (
+        <Pressable
+          onClick={onLikeThis}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3 text-sm text-foreground outline-none transition hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Sparkles className="size-3.5 text-primary" />
+          {t("discover.ask.likeThisBut")}
+        </Pressable>
+      ) : null}
       {themes.map((theme) => {
         const active = theme.id === selected?.id
         return (
@@ -41,14 +59,18 @@ function ThemeStrip({ themes, selected, onSelect }: {
   )
 }
 
-export function MoreLikeThis({ mediaType, tmdbId, owned = [] }: {
+export function MoreLikeThis({ mediaType, tmdbId, owned = [], titleName }: {
   mediaType: SeerrMediaType
   tmdbId: number | null
   owned?: ItemSummary[]
+  titleName?: string
 }) {
   const { t } = useI18n()
+  const navigate = useNavigate()
   const [theme, setTheme] = useState<SeerrCompany>()
   const available = useRecommendationsAvailable()
+  const askAvailable = useAskAvailable()
+  const [, setDraft] = useDiscoveryDraft()
   const row: SeerrDiscoverRow = mediaType === "movie" ? "movies" : "tv"
   const related = useRelatedTitles(mediaType, tmdbId)
   const detail = useSeerrMedia(mediaType, tmdbId, available)
@@ -66,13 +88,34 @@ export function MoreLikeThis({ mediaType, tmdbId, owned = [] }: {
   const count = (titles?.length ?? 0) + local.length
   if (!count && !theme) return null
 
+  const handleLikeThis =
+    askAvailable && titleName
+      ? () => {
+          setDraft({
+            prompt: theme ? theme.name : "",
+            seedTitle: titleName,
+            scope: "all",
+          })
+          void navigate("/discover?row=ask")
+        }
+      : undefined
+
   return (
     <MediaRail
       title={t("detail.moreLikeThis")}
       itemCount={count}
       resetKey={theme ? String(theme.id) : `${mediaType}:${tmdbId}`}
       viewAll={theme ? discoverThemePath(row, theme) : undefined}
-      controls={themes.length ? <ThemeStrip themes={themes} selected={theme} onSelect={setTheme} /> : null}
+      controls={
+        themes.length || handleLikeThis ? (
+          <ThemeStrip
+            themes={themes}
+            selected={theme}
+            onSelect={setTheme}
+            onLikeThis={handleLikeThis}
+          />
+        ) : null
+      }
     >
       {theme && themed.isPending
         ? Array.from({ length: 6 }, (_, index) => (

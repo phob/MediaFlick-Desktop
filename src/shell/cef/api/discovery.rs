@@ -1,44 +1,127 @@
+use ts_rs::TS;
+
+use crate::app::discoveries::{DiscoveryRunSnapshot, make_initial_discovery};
 use crate::companion::CompanionSession;
-use crate::discovery::ask::{self, AskTitle, Pick, Question};
+use crate::discovery::ask::{self, DiscoveryScope, MAX_PROMPTS};
+use crate::discovery::brief::DiscoveryBrief;
+use crate::discovery::run::RunMode;
 use crate::discovery::taste::{self, ForYouRow, HistoryTitle, Seed};
 use crate::discovery::{DiscoveryTitle, TitleMedia, TitleRef};
-use crate::integrations::claude::{self, ClaudeError};
+use crate::preferences::{DiscoverySummary, SavedDiscovery};
 
 use super::seerr::companion_call;
 use super::*;
 
-const SEARCH_THREADS: usize = 8;
 const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
+const TASTE_PREVIEW_LIMIT: usize = 40;
 
 routes! {
-    |services, request|
+    |services, _request|
     GET ["discovery", "for-you"] -> ForYou = for_you(services),
     GET ["discovery", "related", media_type, tmdb_id] -> RelatedTitles =
         related(services, &percent_decode(media_type), &percent_decode(tmdb_id)),
-    POST ["discovery", "ask"] (body: Question) -> AskAnswer = ask(services, request, body),
+    GET ["discovery", "taste-preview"] -> TastePreview = taste_preview(services),
+    GET ["discovery", "discoveries"] -> DiscoveriesList = list_discoveries(services),
+    POST ["discovery", "discoveries"] (body: StartDiscoveryBody) -> DiscoveryDetail =
+        start_discovery(services, body),
+    GET ["discovery", "discoveries", id] -> DiscoveryDetail =
+        get_discovery(services, &percent_decode(id)),
+    PATCH ["discovery", "discoveries", id] (body: UpdateDiscoveryBody) -> DiscoveryDetail =
+        update_discovery(services, &percent_decode(id), body),
+    DELETE ["discovery", "discoveries", id] -> DiscoveryDeleted =
+        delete_discovery(services, &percent_decode(id)),
+    POST ["discovery", "discoveries", id, "refine"] (body: RefineDiscoveryBody) -> DiscoveryDetail =
+        refine_discovery(services, &percent_decode(id), body),
+    POST ["discovery", "discoveries", id, "deepen"] -> DiscoveryDetail =
+        deepen_discovery(services, &percent_decode(id)),
+    POST ["discovery", "discoveries", id, "undo"] -> DiscoveryDetail =
+        undo_discovery(services, &percent_decode(id)),
+    POST ["discovery", "discoveries", id, "stop"] -> DiscoveryStopped =
+        stop_discovery(services, &percent_decode(id)),
     PUT ["discovery", "dismissed"] (body: DismissBody) -> DismissSaved = dismiss(services, body),
-    GET ["integrations", "claude"] -> ClaudeStatus = claude_status(services),
-    PUT ["integrations", "claude"] (body: ClaudeKeyBody) -> ClaudeStatus =
-        save_claude_key(services, body),
-    DELETE ["integrations", "claude"] -> ClaudeStatus = remove_claude_key(services),
 }
 
-#[derive(Serialize, ts_rs::TS)]
+#[derive(Serialize, TS)]
 pub(super) struct ForYou {
     rows: Vec<ForYouRow>,
 }
 
-#[derive(Serialize, ts_rs::TS)]
+#[derive(Serialize, TS)]
 pub(super) struct RelatedTitles {
     titles: Vec<DiscoveryTitle>,
 }
 
-#[derive(Serialize, ts_rs::TS)]
-pub(super) struct AskAnswer {
-    titles: Vec<AskTitle>,
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct TastePreviewItem {
+    title: String,
+    year: Option<i64>,
+    media_type: TitleMedia,
 }
 
-#[derive(Deserialize, ts_rs::TS)]
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct TastePreview {
+    items: Vec<TastePreviewItem>,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DiscoveriesList {
+    items: Vec<DiscoverySummary>,
+    active_run: Option<DiscoveryRunSnapshot>,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DiscoveryDetail {
+    discovery: SavedDiscovery,
+    can_undo: bool,
+    active_run: Option<DiscoveryRunSnapshot>,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct StartDiscoveryBody {
+    prompt: String,
+    #[serde(default)]
+    scope: DiscoveryScope,
+    #[serde(default)]
+    web_search: Option<bool>,
+    #[serde(default)]
+    use_taste: bool,
+    #[serde(default)]
+    seed_title: Option<String>,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct UpdateDiscoveryBody {
+    #[serde(default)]
+    saved: Option<bool>,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RefineDiscoveryBody {
+    change: String,
+    #[serde(default)]
+    web_search: Option<bool>,
+}
+
+#[derive(Serialize, TS)]
+pub(super) struct DiscoveryDeleted {
+    deleted: bool,
+}
+
+#[derive(Serialize, TS)]
+pub(super) struct DiscoveryStopped {
+    stopped: bool,
+}
+
+#[derive(Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct DismissBody {
     media_type: TitleMedia,
@@ -46,19 +129,9 @@ pub(super) struct DismissBody {
     dismissed: bool,
 }
 
-#[derive(Serialize, ts_rs::TS)]
+#[derive(Serialize, TS)]
 pub(super) struct DismissSaved {
     dismissed: bool,
-}
-
-#[derive(Deserialize, ts_rs::TS)]
-pub(super) struct ClaudeKeyBody {
-    key: String,
-}
-
-#[derive(Serialize, ts_rs::TS)]
-pub(super) struct ClaudeStatus {
-    configured: bool,
 }
 
 struct Taste {
@@ -142,91 +215,270 @@ fn related(
     })
 }
 
-fn title_ref(
-    media_type: Option<TitleMedia>,
-    tmdb_id: Option<i64>,
-) -> Result<TitleRef, ApiResponse> {
-    media_type
-        .zip(tmdb_id.filter(|id| *id > 0))
-        .map(|(media_type, tmdb_id)| TitleRef {
+fn taste_preview(services: &Arc<Services>) -> Result<TastePreview, ApiResponse> {
+    let scope = session_scope(services)?;
+    let _ = &scope;
+    let items = services
+        .library
+        .taste_shortlist(TASTE_PREVIEW_LIMIT)
+        .map_err(|error| ApiResponse::from_api_error(&ApiError::from(error)))?
+        .into_iter()
+        .map(|(title, year, media_type)| TastePreviewItem {
+            title,
+            year,
             media_type,
-            tmdb_id,
         })
-        .ok_or_else(|| ApiResponse::error(400, "that is not a TMDB title"))
+        .collect();
+    Ok(TastePreview { items })
 }
 
-fn ask(
-    services: &Arc<Services>,
-    request: &ApiRequest,
-    body: Body<'_, Question>,
-) -> Result<AskAnswer, ApiResponse> {
-    let question = body
-        .decode()?
-        .checked()
-        .map_err(|error| ApiResponse::error(400, error))?;
+fn list_discoveries(services: &Arc<Services>) -> Result<DiscoveriesList, ApiResponse> {
     let scope = session_scope(services)?;
-    let key = services
-        .discovery
-        .claude_key(scope.account())
-        .ok_or_else(|| ApiResponse::error(409, "add your Claude key in Settings first"))?;
-    let companion = services.companion.as_ref();
-    let taste =
-        Taste::read(services, &scope).map_err(|error| scoped_failure(services, &scope, &error))?;
-    let mut picks = claude::pick_titles(&key, &question).map_err(claude_failure)?;
-    picks.truncate(ask::MAX_PICKS);
-    if request.is_cancelled() {
-        return Err(ApiResponse::from_api_error(&ApiError::Cancelled));
-    }
-    let found = confirm_picks(companion, &scope, request, &picks)
-        .map_err(|error| scoped_failure(services, &scope, &error))?;
-    Ok(AskAnswer {
-        titles: ask::arrange(found, &taste.hidden()),
+    Ok(DiscoveriesList {
+        items: services.discoveries.list(scope.account()),
+        active_run: services.discovery_runs.any_active_for(scope.account()),
     })
 }
 
-fn confirm_picks(
-    companion: &CompanionSession,
-    scope: &SessionScope,
-    request: &ApiRequest,
-    picks: &[Pick],
-) -> Result<Vec<AskTitle>, ApiError> {
-    let mut found = Vec::new();
-    let mut failure = None;
-    for batch in picks.chunks(SEARCH_THREADS) {
-        if request.is_cancelled() {
-            return Err(ApiError::Cancelled);
-        }
-        let answers = std::thread::scope(|threads| {
-            batch
-                .iter()
-                .map(|pick| {
-                    (
-                        pick,
-                        threads.spawn(|| companion.find_titles(scope, &pick.title)),
-                    )
-                })
-                .collect::<Vec<_>>()
-                .into_iter()
-                .filter_map(|(pick, answer)| Some((pick, answer.join().ok()?)))
-                .collect::<Vec<_>>()
-        });
-        for (pick, candidates) in answers {
-            match candidates {
-                Ok(candidates) => {
-                    found.extend(ask::confirmed(pick, candidates).map(|title| AskTitle {
-                        title,
-                        reason: pick.reason.clone(),
-                    }))
-                }
-                Err(ApiError::AccountChanged) => return Err(ApiError::AccountChanged),
-                Err(error) => failure = Some(error),
-            }
-        }
+fn start_discovery(
+    services: &Arc<Services>,
+    body: Body<'_, StartDiscoveryBody>,
+) -> Result<DiscoveryDetail, ApiResponse> {
+    let body = body.decode()?;
+    let prompt = ask::check_prompt(&body.prompt).map_err(|error| ApiResponse::error(400, error))?;
+    let scope = session_scope(services)?;
+    let config = services
+        .discovery
+        .active_provider_config(scope.account())
+        .ok_or_else(|| ApiResponse::error(409, "Set up an AI provider in Settings first."))?;
+    let use_web = body.web_search.unwrap_or(config.web_search) && config.kind.supports_web_search();
+    let taste = if body.use_taste && body.scope == DiscoveryScope::All {
+        services
+            .library
+            .taste_shortlist(TASTE_PREVIEW_LIMIT)
+            .unwrap_or_else(|_| Vec::new())
+    } else {
+        Vec::new()
+    };
+    let seed_title = body
+        .seed_title
+        .map(|value| value.trim().chars().take(120).collect::<String>())
+        .filter(|value| !value.is_empty());
+    let initial = make_initial_discovery(
+        prompt.clone(),
+        body.scope,
+        use_web,
+        !taste.is_empty(),
+        seed_title.clone(),
+    );
+    services
+        .session
+        .commit_if_current(&scope, stale_account_response, |live| {
+            services
+                .discoveries
+                .upsert(live, initial.clone())
+                .map_err(|error| save_failure(&error))
+        })?;
+    let run_snapshot = services.discovery_runs.start(
+        services.clone(),
+        scope,
+        config,
+        initial.clone(),
+        RunMode::Fresh {
+            prompt,
+            seed_title,
+            scope: body.scope,
+            web_search: use_web,
+            taste,
+        },
+    );
+    Ok(DiscoveryDetail {
+        can_undo: initial.can_undo(),
+        discovery: initial,
+        active_run: Some(run_snapshot),
+    })
+}
+
+fn get_discovery(services: &Arc<Services>, id: &str) -> Result<DiscoveryDetail, ApiResponse> {
+    let scope = session_scope(services)?;
+    let mut discovery = services
+        .discoveries
+        .get(scope.account(), id)
+        .ok_or_else(|| ApiResponse::error(404, "discovery not found"))?;
+    let _ = services
+        .library
+        .rejoin_discovery_titles(&mut discovery.titles);
+    let can_undo = discovery.can_undo();
+    let active_run = services.discovery_runs.active_for(scope.account(), id);
+    Ok(DiscoveryDetail {
+        discovery,
+        can_undo,
+        active_run,
+    })
+}
+
+fn update_discovery(
+    services: &Arc<Services>,
+    id: &str,
+    body: Body<'_, UpdateDiscoveryBody>,
+) -> Result<DiscoveryDetail, ApiResponse> {
+    let body = body.decode()?;
+    let scope = session_scope(services)?;
+    let updated = services
+        .session
+        .commit_if_current(&scope, stale_account_response, |live| {
+            services
+                .discoveries
+                .update_meta(live, id, body.saved, body.name)
+                .map_err(|error| save_failure(&error))
+        })?
+        .ok_or_else(|| ApiResponse::error(404, "discovery not found"))?;
+    let can_undo = updated.can_undo();
+    let active_run = services.discovery_runs.active_for(scope.account(), id);
+    Ok(DiscoveryDetail {
+        discovery: updated,
+        can_undo,
+        active_run,
+    })
+}
+
+fn delete_discovery(services: &Arc<Services>, id: &str) -> Result<DiscoveryDeleted, ApiResponse> {
+    let scope = session_scope(services)?;
+    services.discovery_runs.stop(scope.account(), id);
+    let deleted = services
+        .session
+        .commit_if_current(&scope, stale_account_response, |live| {
+            services
+                .discoveries
+                .delete(live, id)
+                .map_err(|error| save_failure(&error))
+        })?;
+    Ok(DiscoveryDeleted { deleted })
+}
+
+fn refine_discovery(
+    services: &Arc<Services>,
+    id: &str,
+    body: Body<'_, RefineDiscoveryBody>,
+) -> Result<DiscoveryDetail, ApiResponse> {
+    let body = body.decode()?;
+    let change = ask::check_prompt(&body.change).map_err(|error| ApiResponse::error(400, error))?;
+    let scope = session_scope(services)?;
+    let config = services
+        .discovery
+        .active_provider_config(scope.account())
+        .ok_or_else(|| ApiResponse::error(409, "Set up an AI provider in Settings first."))?;
+    let mut existing = services
+        .discoveries
+        .get(scope.account(), id)
+        .ok_or_else(|| ApiResponse::error(404, "discovery not found"))?;
+    if existing.prompts.len() >= MAX_PROMPTS {
+        return Err(ApiResponse::error(
+            400,
+            "too many refinements on one discovery",
+        ));
     }
-    match failure {
-        Some(error) if found.is_empty() => Err(error),
-        _ => Ok(found),
-    }
+    let prior_prompts = existing.prompts.clone();
+    let prior_titles = existing.titles.clone();
+    let brief = existing.brief.clone();
+    existing.previous_titles = Some(prior_titles.clone());
+    existing.prompts.push(change.clone());
+    existing.updated_at = crate::app::clock::since_epoch().as_secs();
+    services
+        .session
+        .commit_if_current(&scope, stale_account_response, |live| {
+            services
+                .discoveries
+                .upsert(live, existing.clone())
+                .map_err(|error| save_failure(&error))
+        })?;
+    let use_web =
+        body.web_search.unwrap_or(existing.used_web_search) && config.kind.supports_web_search();
+    let run_snapshot = services.discovery_runs.start(
+        services.clone(),
+        scope,
+        config,
+        existing.clone(),
+        RunMode::Refine {
+            prompts: prior_prompts,
+            change,
+            current: prior_titles,
+            brief,
+            web_search: use_web,
+        },
+    );
+    Ok(DiscoveryDetail {
+        can_undo: existing.can_undo(),
+        discovery: existing,
+        active_run: Some(run_snapshot),
+    })
+}
+
+fn deepen_discovery(services: &Arc<Services>, id: &str) -> Result<DiscoveryDetail, ApiResponse> {
+    let scope = session_scope(services)?;
+    let config = services
+        .discovery
+        .active_provider_config(scope.account())
+        .ok_or_else(|| ApiResponse::error(409, "Set up an AI provider in Settings first."))?;
+    let existing = services
+        .discoveries
+        .get(scope.account(), id)
+        .ok_or_else(|| ApiResponse::error(404, "discovery not found"))?;
+    let prompt = existing
+        .prompts
+        .first()
+        .cloned()
+        .unwrap_or_else(|| existing.name.clone());
+    let brief = existing
+        .brief
+        .clone()
+        .unwrap_or_else(|| DiscoveryBrief::default().normalized(&prompt));
+    let current = existing.titles.clone();
+    let run_snapshot = services.discovery_runs.start(
+        services.clone(),
+        scope,
+        config,
+        existing.clone(),
+        RunMode::Deepen {
+            prompt,
+            brief,
+            current,
+        },
+    );
+    Ok(DiscoveryDetail {
+        can_undo: existing.can_undo(),
+        discovery: existing,
+        active_run: Some(run_snapshot),
+    })
+}
+
+fn undo_discovery(services: &Arc<Services>, id: &str) -> Result<DiscoveryDetail, ApiResponse> {
+    let scope = session_scope(services)?;
+    services.discovery_runs.stop(scope.account(), id);
+    let mut restored = services
+        .session
+        .commit_if_current(&scope, stale_account_response, |live| {
+            services
+                .discoveries
+                .undo_refinement(live, id)
+                .map_err(|error| save_failure(&error))
+        })?
+        .ok_or_else(|| ApiResponse::error(404, "nothing to undo"))?;
+    let _ = services
+        .library
+        .rejoin_discovery_titles(&mut restored.titles);
+    Ok(DiscoveryDetail {
+        can_undo: restored.can_undo(),
+        discovery: restored,
+        active_run: None,
+    })
+}
+
+fn stop_discovery(services: &Arc<Services>, id: &str) -> Result<DiscoveryStopped, ApiResponse> {
+    let scope = session_scope(services)?;
+    Ok(DiscoveryStopped {
+        stopped: services.discovery_runs.stop(scope.account(), id),
+    })
 }
 
 fn dismiss(
@@ -242,60 +494,28 @@ fn dismiss(
             services
                 .discovery
                 .set_dismissed(live, title, body.dismissed)
-                .map_err(|error| save_failure(&error))
+                .map_err(|error| save_failure(&error))?;
+            if body.dismissed {
+                let _ = services.discoveries.remove_dismissed_title(live, title);
+            }
+            Ok(())
         })?;
     Ok(DismissSaved {
         dismissed: body.dismissed,
     })
 }
 
-fn claude_status(services: &Arc<Services>) -> Result<ClaudeStatus, ApiResponse> {
-    let scope = session_scope(services)?;
-    Ok(ClaudeStatus {
-        configured: services.discovery.claude_key(scope.account()).is_some(),
-    })
-}
-
-fn save_claude_key(
-    services: &Arc<Services>,
-    body: Body<'_, ClaudeKeyBody>,
-) -> Result<ClaudeStatus, ApiResponse> {
-    let key = body.decode()?.key.trim().to_string();
-    let scope = session_scope(services)?;
-    if !claude::valid_key(&key) {
-        return Err(claude_failure(ClaudeError::KeyRejected));
-    }
-    claude::check_key(&key).map_err(claude_failure)?;
-    store_claude_key(services, &scope, Some(key))
-}
-
-fn remove_claude_key(services: &Arc<Services>) -> Result<ClaudeStatus, ApiResponse> {
-    store_claude_key(services, &session_scope(services)?, None)
-}
-
-fn store_claude_key(
-    services: &Arc<Services>,
-    scope: &SessionScope,
-    key: Option<String>,
-) -> Result<ClaudeStatus, ApiResponse> {
-    let configured = key.is_some();
-    services
-        .session
-        .commit_if_current(scope, stale_account_response, |live| {
-            services
-                .discovery
-                .save_claude_key(live, key)
-                .map_err(|error| save_failure(&error))
-        })?;
-    Ok(ClaudeStatus { configured })
-}
-
-fn claude_failure(error: ClaudeError) -> ApiResponse {
-    let status = match error {
-        ClaudeError::KeyRejected | ClaudeError::NoCredit | ClaudeError::Declined => 400,
-        ClaudeError::Busy | ClaudeError::Unavailable => 503,
-    };
-    ApiResponse::error(status, error.to_string())
+fn title_ref(
+    media_type: Option<TitleMedia>,
+    tmdb_id: Option<i64>,
+) -> Result<TitleRef, ApiResponse> {
+    media_type
+        .zip(tmdb_id.filter(|id| *id > 0))
+        .map(|(media_type, tmdb_id)| TitleRef {
+            media_type,
+            tmdb_id,
+        })
+        .ok_or_else(|| ApiResponse::error(400, "that is not a TMDB title"))
 }
 
 fn save_failure(error: &std::io::Error) -> ApiResponse {

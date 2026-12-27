@@ -388,6 +388,17 @@ public sealed class SeerrGatewayTests
     }
 
     [Fact]
+    public void SearchResultsCarryVoteCountWhenPresent()
+    {
+        var page = SeerrGateway.ShapeSearchPage(JsonNode.Parse(
+            """{"page":1,"totalPages":1,"totalResults":2,"results":[{"id":2756,"mediaType":"movie","title":"The Abyss","voteAverage":7.5,"voteCount":3200},{"id":99,"mediaType":"tv","name":"Unknown","voteAverage":10.0}]}"""));
+
+        Assert.Equal(2, page.Results.Count);
+        Assert.Equal(3200, page.Results[0].VoteCount);
+        Assert.Null(page.Results[1].VoteCount);
+    }
+
+    [Fact]
     public void MediaDetailListsItsThemes()
     {
         var detail = SeerrGateway.ShapeMedia(

@@ -1,6 +1,7 @@
 // Generated from src/shell/cef/api/wire.rs by `just wire-types`. Do not edit.
 
 export type * from "./wire/api.gen.ts"
+export type * from "./wire/api.ai.gen.ts"
 export type * from "./wire/api.auth.gen.ts"
 export type * from "./wire/api.books.gen.ts"
 export type * from "./wire/api.catalog.gen.ts"
@@ -25,6 +26,7 @@ export type * from "./wire/api.seerr.gen.ts"
 export type * from "./wire/api.settings.gen.ts"
 export type * from "./wire/api.shell.gen.ts"
 export type * from "./wire/api.wire.gen.ts"
+export type * from "./wire/app.discoveries.gen.ts"
 export type * from "./wire/books.gen.ts"
 export type * from "./wire/books.appearance.gen.ts"
 export type * from "./wire/collections.model.gen.ts"
@@ -35,7 +37,9 @@ export type * from "./wire/companion.living.gen.ts"
 export type * from "./wire/companion.seerr.gen.ts"
 export type * from "./wire/discovery.gen.ts"
 export type * from "./wire/discovery.ask.gen.ts"
+export type * from "./wire/discovery.brief.gen.ts"
 export type * from "./wire/discovery.taste.gen.ts"
+export type * from "./wire/integrations.ai.gen.ts"
 export type * from "./wire/integrations.letterboxd.gen.ts"
 export type * from "./wire/integrations.mdblist.gen.ts"
 export type * from "./wire/integrations.mdblist.cache.gen.ts"
@@ -54,6 +58,8 @@ export type * from "./wire/playback.model.gen.ts"
 export type * from "./wire/playback.segments.gen.ts"
 export type * from "./wire/preferences.accounts.gen.ts"
 export type * from "./wire/preferences.collections.gen.ts"
+export type * from "./wire/preferences.discoveries.gen.ts"
+export type * from "./wire/preferences.discovery.gen.ts"
 export type * from "./wire/preferences.model.gen.ts"
 export type * from "./wire/preferences.service.gen.ts"
 export type * from "./wire/preferences.viewing.gen.ts"
@@ -67,6 +73,7 @@ import type { ApiRatingsRoutes } from "./wire/api.ratings.gen.ts"
 import type { ApiCollectionsRoutes } from "./wire/api.collections.gen.ts"
 import type { ApiShellRoutes } from "./wire/api.shell.gen.ts"
 import type { ApiLetterboxdRoutes } from "./wire/api.letterboxd.gen.ts"
+import type { ApiAiRoutes } from "./wire/api.ai.gen.ts"
 import type { ApiDiscoveryRoutes } from "./wire/api.discovery.gen.ts"
 import type { ApiLivingRoutes } from "./wire/api.living.gen.ts"
 import type { ApiAuthRoutes } from "./wire/api.auth.gen.ts"
@@ -88,6 +95,7 @@ export type Routes =
   & ApiCollectionsRoutes
   & ApiShellRoutes
   & ApiLetterboxdRoutes
+  & ApiAiRoutes
   & ApiDiscoveryRoutes
   & ApiLivingRoutes
   & ApiAuthRoutes

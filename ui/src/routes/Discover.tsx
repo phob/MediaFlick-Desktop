@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Filter, Search, Sparkles, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
-import { AskResults } from "@/components/discovery/AskResults"
+import { AskTab } from "@/components/discovery/AskTab"
 import { ForYou } from "@/components/discovery/ForYou"
 import { PageHeader } from "@/components/PageHeader"
 import { SeerrResults } from "@/components/seerr/SeerrResults"
@@ -40,7 +40,7 @@ import {
   type DiscoveryAvailability,
   writeDiscoveryFilters,
 } from "@/lib/discovery"
-import { useAskAvailable, useConversation, useRecommendationsAvailable } from "@/lib/discovery-queries"
+import { useAskAvailable, useDiscoveryDraft, useRecommendationsAvailable } from "@/lib/discovery-queries"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { useInfiniteSeerrSearch, useSeerrDiscover, useSeerrGenres } from "@/lib/seerr-queries"
 import { queryKeys } from "@/lib/query-client"
@@ -62,6 +62,7 @@ const ROW_LABELS: Record<SeerrDiscoverRow, TranslationKey> = {
 }
 
 const FOR_YOU = "for-you"
+const ASK = "ask"
 const MAX_QUESTION_CHARS = 500
 
 function discoverRow(value: string | null): SeerrDiscoverRow {
@@ -571,10 +572,12 @@ function SearchResults({
   term,
   availability,
   onAvailabilityChange,
+  onAskInstead,
 }: {
   term: string
   availability: AvailabilityFilter
   onAvailabilityChange: (value: AvailabilityFilter) => void
+  onAskInstead?: () => void
 }) {
   const { locale, t } = useI18n()
   const [mediaType, setMediaType] = useState<SearchMediaFilter>("all")
@@ -627,6 +630,17 @@ function SearchResults({
         isFetchingNextPage={search.isFetchingNextPage}
         fetchNextPage={() => search.fetchNextPage().then(() => undefined)}
       />
+      {onAskInstead ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-hairline bg-card/60 px-4 py-3">
+          <span className="text-sm text-muted-foreground">
+            {t("discover.ask.searchBridge", { search: term })}
+          </span>
+          <Button type="button" variant="secondary" size="sm" onClick={onAskInstead}>
+            <Sparkles className="size-4" />
+            {t("discover.ask.tab")}
+          </Button>
+        </div>
+      ) : null}
     </section>
   )
 }
@@ -653,27 +667,7 @@ export default function Discover() {
   const [draft, setDraft, flushSearch] = useLiveSearch(term, commitSearch)
   const askAvailable = useAskAvailable()
   const recommendations = useRecommendationsAvailable()
-  const [prompts, setPrompts] = useConversation()
-  const asking = askAvailable && params.get("view") === "ask" && prompts.length > 0
-  const ask = () => {
-    const question = draft.trim()
-    if (!question) return
-    setPrompts([question])
-    setDraft(term)
-    setParams((previous) => {
-      const next = new URLSearchParams(previous)
-      next.delete("q")
-      next.set("view", "ask")
-      return next
-    })
-  }
-  const closeAnswer = () => {
-    setParams((previous) => {
-      const next = new URLSearchParams(previous)
-      next.delete("view")
-      return next
-    }, { replace: true })
-  }
+  const [, setDiscoveryDraft] = useDiscoveryDraft()
   const companionManaged = companion.has("seerr")
   const companionDiscoveryV3 = companion.has("seerr-discovery-v3")
   const companionDiscoveryV4 = companion.has("seerr-discovery-v4")
@@ -690,6 +684,7 @@ export default function Discover() {
     : BASIC_DISCOVERY_ROWS
   const requestedRowValue = params.get("row")
   const requestedRow = discoverRow(requestedRowValue)
+  const askTab = recommendations && requestedRowValue === ASK
   const forYou = recommendations && (requestedRowValue === null || requestedRowValue === FOR_YOU)
   const row = discoveryRows.includes(requestedRow)
     ? requestedRow
@@ -709,7 +704,7 @@ export default function Discover() {
     if (companion.isPending) return
     const unsupportedRow =
       requestedRowValue !== null &&
-      !(recommendations && requestedRowValue === FOR_YOU) &&
+      !(recommendations && (requestedRowValue === FOR_YOU || requestedRowValue === ASK)) &&
       !discoveryRows.some((entry) => entry === requestedRowValue)
     const hasAdvancedFilters = DISCOVERY_FILTER_KEYS.some((key) => params.has(key))
     const clearAdvancedFilters = !advancedDiscovery && hasAdvancedFilters
@@ -790,64 +785,81 @@ export default function Discover() {
         title={t("sidebar.nav.discover")}
       />
       <div className="flex min-w-0 flex-col gap-7 px-6 pb-10 sm:px-10 lg:px-14">
-        <form
-          className="flex max-w-3xl items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            flushSearch()
-          }}
-        >
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder={askAvailable ? t("discover.ask.placeholder") : t("discover.searchPlaceholder")}
-              aria-label={t("discover.searchAria")}
-              minLength={2}
-              maxLength={MAX_QUESTION_CHARS}
-              className="h-12 rounded-xl border-edge bg-field pr-12 pl-12 text-base shadow-lg shadow-scrim/10 placeholder:text-muted-foreground/75"
-            />
-            {draft ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("discover.clearSearchAria")}
-                onClick={() => {
-                  setDraft("")
-                  flushSearch("")
-                }}
-                className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground"
-              >
-                <X />
-              </Button>
-            ) : null}
-          </div>
-          {askAvailable ? (
-            <Button type="button" size="lg" className="h-12 rounded-xl" disabled={!draft.trim()} onClick={ask}>
-              <Sparkles /> {t("discover.ask")}
-            </Button>
-          ) : null}
-        </form>
+        {!askTab ? (
+          <form
+            className="flex max-w-3xl items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              flushSearch()
+            }}
+          >
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder={t("discover.searchPlaceholder")}
+                aria-label={t("discover.searchAria")}
+                minLength={2}
+                maxLength={MAX_QUESTION_CHARS}
+                className="h-12 rounded-xl border-edge bg-field pr-12 pl-12 text-base shadow-lg shadow-scrim/10 placeholder:text-muted-foreground/75"
+              />
+              {draft ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("discover.clearSearchAria")}
+                  onClick={() => {
+                    setDraft("")
+                    flushSearch("")
+                  }}
+                  className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground"
+                >
+                  <X />
+                </Button>
+              ) : null}
+            </div>
+          </form>
+        ) : null}
 
-        {term ? (
+        {term && !askTab ? (
           <SearchResults
             term={term}
             availability={availability}
             onAvailabilityChange={updateAvailability}
+            onAskInstead={
+              askAvailable
+                ? () => {
+                    setDiscoveryDraft({ prompt: term, seedTitle: null, scope: "all" })
+                    setDraft("")
+                    setParams(
+                      (previous) => {
+                        const next = new URLSearchParams(previous)
+                        next.delete("q")
+                        next.set("row", ASK)
+                        return next
+                      },
+                      { replace: true },
+                    )
+                  }
+                : undefined
+            }
           />
-        ) : asking ? (
-          <AskResults prompts={prompts} onPromptsChange={setPrompts} onClose={closeAnswer} />
         ) : (
           <Tabs
-            value={forYou ? FOR_YOU : row}
+            value={askTab ? ASK : forYou ? FOR_YOU : row}
             onValueChange={(value) => {
               const next = discoverRow(value)
               setParams(
                 (previous) => {
                   const nextParams = new URLSearchParams(previous)
                   nextParams.delete("view")
+                  if (value === ASK) {
+                    nextParams.delete("q")
+                    nextParams.set("row", ASK)
+                    return nextParams
+                  }
                   if (value === FOR_YOU || (next === "trending" && !recommendations)) nextParams.delete("row")
                   else nextParams.set("row", next)
                   return writeDiscoveryFilters(
@@ -864,12 +876,21 @@ export default function Discover() {
             <div className="media-strip max-w-full overflow-x-auto pb-1">
               <TabsList className="h-11 rounded-xl border border-hairline bg-field p-1">
                 {recommendations ? (
-                  <TabsTrigger
-                    value={FOR_YOU}
-                    className="h-full rounded-media px-5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-                  >
-                    {t("discover.forYou.label")}
-                  </TabsTrigger>
+                  <>
+                    <TabsTrigger
+                      value={FOR_YOU}
+                      className="h-full rounded-media px-5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                    >
+                      {t("discover.forYou.label")}
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value={ASK}
+                      className="h-full gap-1.5 rounded-media px-5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                    >
+                      <Sparkles className="size-3.5" />
+                      {t("discover.ask.tab")}
+                    </TabsTrigger>
+                  </>
                 ) : null}
                 {discoveryRows.map((entry) => (
                   <TabsTrigger
@@ -883,7 +904,11 @@ export default function Discover() {
               </TabsList>
             </div>
 
-            {forYou ? (
+            {askTab ? (
+              <TabsContent value={ASK}>
+                <AskTab />
+              </TabsContent>
+            ) : forYou ? (
               <TabsContent value={FOR_YOU}>
                 <ForYou />
               </TabsContent>

@@ -57,7 +57,8 @@ public sealed record SeerrResultResponse(
     string? LibraryItemId = null,
     string? Activity = null,
     string? Activity4k = null,
-    string? OriginalTitle = null);
+    string? OriginalTitle = null,
+    long? VoteCount = null);
 
 public sealed record SeerrRelatedResponse(IReadOnlyList<SeerrResultResponse> Results);
 

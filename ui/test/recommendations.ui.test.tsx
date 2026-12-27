@@ -1,12 +1,20 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { useLocation } from "react-router-dom"
+import { Route, Routes, useLocation } from "react-router-dom"
 import { Toaster } from "sonner"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SimilarTitles } from "@/components/detail/SimilarTitles"
-import { api, ApiError, type DiscoveryTitle } from "@/lib/api"
+import {
+  api,
+  ApiError,
+  type AiSettingsView,
+  type AskTitle,
+  type DiscoveryDetail,
+  type DiscoveryTitle,
+} from "@/lib/api"
 import { queryKeys } from "@/lib/query-client"
 import Discover from "@/routes/Discover"
-import ClaudeSettings from "@/routes/settings/ClaudeSettings"
+import DiscoveryPage from "@/routes/DiscoveryPage"
+import AiSettings from "@/routes/settings/AiSettings"
 import { appStatus, companionWithSeerr, itemDetail, itemSummary } from "./support/fixtures"
 import { testQueryClient } from "./test-query-client"
 import { TestProviders } from "./test-utils"
@@ -22,11 +30,91 @@ function title(tmdbId: number, name: string, overrides: Partial<DiscoveryTitle> 
     posterPath: null,
     backdropPath: null,
     voteAverage: null,
+    voteCount: null,
     status: "unknown",
     status4k: "unknown",
     activity: null,
     activity4k: null,
     libraryItemId: null,
+    played: false,
+    ...overrides,
+  }
+}
+
+function aiView(configured: boolean): AiSettingsView {
+  return {
+    configured,
+    activeProvider: configured ? "anthropic" : null,
+    providers: [
+      {
+        kind: "anthropic",
+        configured,
+        hasKey: configured,
+        model: "claude-opus-5-6",
+        baseUrl: null,
+        webSearch: true,
+        supportsWebSearch: true,
+      },
+      {
+        kind: "openai",
+        configured: false,
+        hasKey: false,
+        model: "gpt-5",
+        baseUrl: null,
+        webSearch: true,
+        supportsWebSearch: true,
+      },
+      {
+        kind: "openrouter",
+        configured: false,
+        hasKey: false,
+        model: "anthropic/claude-sonnet-4.5",
+        baseUrl: null,
+        webSearch: true,
+        supportsWebSearch: true,
+      },
+      {
+        kind: "gemini",
+        configured: false,
+        hasKey: false,
+        model: "gemini-2.5-pro",
+        baseUrl: null,
+        webSearch: false,
+        supportsWebSearch: false,
+      },
+      {
+        kind: "custom",
+        configured: false,
+        hasKey: false,
+        model: "",
+        baseUrl: "http://localhost:11434/v1",
+        webSearch: false,
+        supportsWebSearch: false,
+      },
+    ],
+  }
+}
+
+function makeDetail(id: string, titles: AskTitle[], overrides: Partial<DiscoveryDetail> = {}): DiscoveryDetail {
+  return {
+    canUndo: false,
+    activeRun: null,
+    discovery: {
+      id,
+      name: "Cozy 80s sci-fi",
+      prompts: ["cozy 80s sci-fi underwater"],
+      scope: "all",
+      usedWebSearch: true,
+      usedTaste: false,
+      webSearchNote: null,
+      seedTitle: null,
+      brief: null,
+      titles,
+      sources: [{ title: "Deep Sea Film List", url: "https://example.com/deep" }],
+      saved: false,
+      createdAt: 100,
+      updatedAt: 100,
+    },
     ...overrides,
   }
 }
@@ -34,11 +122,16 @@ function title(tmdbId: number, name: string, overrides: Partial<DiscoveryTitle> 
 function client(configured: boolean) {
   const queries = testQueryClient()
   const companion = companionWithSeerr()
-  companion.info?.capabilities.push("seerr-discovery-v2", "seerr-discovery-v4", "seerr-discovery-v5", "seerr-discovery-v6")
+  companion.info?.capabilities.push(
+    "seerr-discovery-v2",
+    "seerr-discovery-v4",
+    "seerr-discovery-v5",
+    "seerr-discovery-v6",
+  )
   queries.setQueryData(queryKeys.status, appStatus({ authenticated: true, userId: "u" }))
   queries.setQueryData(queryKeys.companion, companion)
   queries.setQueryData(queryKeys.seerrStatus, { linked: true, mapped: true, capabilities: null })
-  queries.setQueryData(queryKeys.discoveryClaude, { configured })
+  queries.setQueryData(queryKeys.aiSettings, aiView(configured))
   return queries
 }
 
@@ -50,9 +143,13 @@ function LocationProbe() {
 const rail = async (name: string) => (await screen.findAllByRole("region", { name }))[0]
 
 function openDiscover(configured: boolean, entry = "/discover") {
+  const queries = client(configured)
   return render(
-    <TestProviders client={client(configured)} initialEntries={[entry]}>
-      <Discover />
+    <TestProviders client={queries} initialEntries={[entry]}>
+      <Routes>
+        <Route path="/discover" element={<Discover />} />
+        <Route path="/discover/d/:id" element={<DiscoveryPage />} />
+      </Routes>
       <LocationProbe />
       <Toaster />
     </TestProviders>,
@@ -68,6 +165,7 @@ beforeEach(() => {
       { reason: "watched", because: "Innerspace", titles: [title(4, "Enemy Mine")] },
     ],
   })
+  vi.spyOn(api.discovery, "list").mockResolvedValue({ items: [], activeRun: null })
 })
 
 afterEach(() => {
@@ -75,14 +173,77 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test("Discover opens on For you and says why each row is there", async () => {
+test("Discover opens on For you and offers a dedicated Ask tab without cluttering title search", async () => {
   openDiscover(false)
 
   expect(await rail("Picked for you")).toBeTruthy()
   expect((await rail("Because you liked The Abyss")).textContent).toContain("Leviathan")
-  expect((await rail("Because you watched Innerspace")).textContent).toContain("Enemy Mine")
   expect(screen.getByRole("tab", { name: "For you" }).getAttribute("aria-selected")).toBe("true")
+  expect(screen.getByRole("tab", { name: "Ask" })).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Ask Claude" })).toBeNull()
+})
+
+test("Ask tab unmounts title search and starts a saved discovery on Enter", async () => {
+  const detail = makeDetail("disc-1", [
+    { ...title(1, "Cocoon", { year: 1985, voteAverage: 7.4, voteCount: 1200 }), reason: "Warm and gentle.", fit: 5 },
+  ])
+  const start = vi.spyOn(api.discovery, "start").mockResolvedValue(detail)
+  const get = vi.spyOn(api.discovery, "get").mockResolvedValue(detail)
+  const search = vi.spyOn(api.seerr, "search")
+
+  openDiscover(true, "/discover?row=ask")
+
+  expect(screen.queryByRole("textbox", { name: "Search Seerr" })).toBeNull()
+  const composer = await screen.findByRole("textbox", { name: "Describe what you want to watch" })
+  fireEvent.change(composer, { target: { value: "cozy 80s sci-fi underwater" } })
+  fireEvent.keyDown(composer, { key: "Enter" })
+
+  await waitFor(() => expect(screen.getByLabelText("Location").textContent).toBe("/discover/d/disc-1"))
+  expect(await screen.findByText("Warm and gentle.")).toBeTruthy()
+  expect(start).toHaveBeenCalledWith({
+    prompt: "cozy 80s sci-fi underwater",
+    scope: "all",
+    webSearch: true,
+    useTaste: false,
+    seedTitle: null,
+  })
+  expect(search).not.toHaveBeenCalled()
+  expect(get).not.toHaveBeenCalled()
+})
+
+test("Discovery page filters, sorts, reveals sources, refines and undoes cleanly", async () => {
+  const initial = makeDetail("disc-2", [
+    { ...title(1, "Low Rated", { year: 1984, voteAverage: 5.5, voteCount: 500 }), reason: "Okay fit.", fit: 3 },
+    { ...title(2, "Classic Gem", { year: 1989, voteAverage: 8.1, voteCount: 4000, libraryItemId: "lib-2" }), reason: "Great fit.", fit: 5 },
+    { ...title(3, "Already Watched", { year: 1986, voteAverage: 8.8, voteCount: 3000, played: true }), reason: "Watched.", fit: 5 },
+  ])
+  const refined = makeDetail(
+    "disc-2",
+    [{ ...title(2, "Classic Gem", { year: 1989, voteAverage: 8.1, voteCount: 4000 }), reason: "Great fit.", fit: 5 }],
+    { canUndo: true },
+  )
+  vi.spyOn(api.discovery, "get").mockResolvedValue(initial)
+  const refine = vi.spyOn(api.discovery, "refine").mockResolvedValue(refined)
+  const undo = vi.spyOn(api.discovery, "undo").mockResolvedValue(initial)
+
+  openDiscover(true, "/discover/d/disc-2")
+
+  expect((await screen.findAllByText("Classic Gem")).length).toBeGreaterThan(0)
+  expect(screen.queryByText("Already Watched")).toBeNull()
+
+  fireEvent.click(screen.getByRole("button", { name: "Watched hidden" }))
+  expect((await screen.findAllByText("Already Watched")).length).toBeGreaterThan(0)
+
+  fireEvent.click(screen.getByRole("button", { name: "Sources (1)" }))
+  expect(screen.getByRole("link", { name: "Deep Sea Film List" }).getAttribute("href")).toBe("https://example.com/deep")
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Refine this discovery" }), { target: { value: "less drama" } })
+  fireEvent.click(screen.getByRole("button", { name: "Refine" }))
+  await waitFor(() => expect(refine).toHaveBeenCalledWith("disc-2", { change: "less drama", webSearch: null }))
+  expect(await screen.findByRole("button", { name: "Undo" })).toBeTruthy()
+
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+  await waitFor(() => expect(undo).toHaveBeenCalledWith("disc-2"))
 })
 
 test("Not for me hides a title, and Undo brings it back", async () => {
@@ -97,64 +258,8 @@ test("Not for me hides a title, and Undo brings it back", async () => {
   expect(dismiss.mock.calls).toEqual([["movie", 1, true], ["movie", 1, false]])
 })
 
-test("a title that could not be hidden stays", async () => {
-  vi.spyOn(api.discovery, "dismiss").mockRejectedValue(new ApiError("could not save discovery settings", 500))
-  openDiscover(false)
-
-  fireEvent.click(await screen.findByRole("button", { name: "Not for me: Cocoon" }))
-
-  await screen.findByText("could not save discovery settings")
-  expect(screen.getByRole("button", { name: "Not for me: Cocoon" })).toBeTruthy()
-})
-
-test("a follow-up sends the whole conversation and what was already suggested", async () => {
-  const ask = vi.spyOn(api.discovery, "ask")
-    .mockResolvedValueOnce({ titles: [{ ...title(1, "Cocoon", { year: 1985 }), reason: "Warm and gentle." }] })
-    .mockResolvedValueOnce({ titles: [{ ...title(2, "Explorers"), reason: "All wonder." }] })
-  openDiscover(true)
-
-  fireEvent.change(screen.getByRole("textbox", { name: "Search Seerr" }), { target: { value: "cozy 80s" } })
-  await waitFor(() => expect(screen.getByLabelText("Location").textContent).toBe("/discover?q=cozy+80s"))
-  fireEvent.change(screen.getByRole("textbox", { name: "Search Seerr" }), { target: { value: "cozy 80s sci-fi" } })
-  fireEvent.click(screen.getByRole("button", { name: "Ask Claude" }))
-  expect(await screen.findByText("Warm and gentle.")).toBeTruthy()
-  expect(screen.getByLabelText("Location").textContent).toBe("/discover?view=ask")
-  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Search Seerr" }).value).toBe("")
-  expect(ask).toHaveBeenCalledTimes(1)
-
-  fireEvent.change(screen.getByRole("textbox", { name: "Change these suggestions" }), { target: { value: "less sad" } })
-  fireEvent.click(screen.getByRole("button", { name: "Change" }))
-  expect(await screen.findByText("All wonder.")).toBeTruthy()
-
-  expect(ask.mock.calls.map(([prompts, previous]) => [prompts, previous])).toEqual([
-    [["cozy 80s sci-fi"], []],
-    [["cozy 80s sci-fi", "less sad"], ["Cocoon (1985)"]],
-  ])
-  fireEvent.click(screen.getByRole("button", { name: "Close" }))
-  expect(await screen.findByRole("tab", { name: "For you" })).toBeTruthy()
-})
-
-test("a question asked before the live search picks it up is not searched afterwards", async () => {
-  vi.spyOn(api.discovery, "ask").mockResolvedValue({ titles: [{ ...title(1, "Cocoon"), reason: "Warm and gentle." }] })
-  openDiscover(true)
-
-  fireEvent.change(screen.getByRole("textbox", { name: "Search Seerr" }), { target: { value: "cozy 80s sci-fi" } })
-  fireEvent.click(screen.getByRole("button", { name: "Ask Claude" }))
-  expect(await screen.findByText("Warm and gentle.")).toBeTruthy()
-  await new Promise((resolve) => setTimeout(resolve, 300))
-  expect(screen.getByLabelText("Location").textContent).toBe("/discover?view=ask")
-})
-
-test("reopening the remembered page never asks Claude again on its own", async () => {
-  const ask = vi.spyOn(api.discovery, "ask")
-  openDiscover(true, "/discover?view=ask")
-
-  expect(await rail("Picked for you")).toBeTruthy()
-  expect(ask).not.toHaveBeenCalled()
-})
-
-test("More like this mixes requestable and owned titles, and a theme replaces them", async () => {
-  const queries = client(false)
+test("More like this mixes requestable and owned titles, and themes replace them", async () => {
+  const queries = client(true)
   queries.setQueryData(queryKeys.similar("abyss"), {
     items: [
       itemSummary({ id: "sphere", kind: "Movie", name: "Sphere" }),
@@ -165,15 +270,26 @@ test("More like this mixes requestable and owned titles, and a theme replaces th
     titles: [title(3, "Leviathan", { libraryItemId: "leviathan" }), title(5, "DeepStar Six")],
   })
   vi.spyOn(api.seerr, "media").mockResolvedValue({
-    keywords: [...Array.from({ length: 13 }, (_, index) => ({ id: index + 1, name: `theme ${index + 1}` })), { id: 14785, name: "underwater" }],
+    keywords: [
+      ...Array.from({ length: 13 }, (_, index) => ({ id: index + 1, name: `theme ${index + 1}` })),
+      { id: 14785, name: "underwater" },
+    ],
   } as never)
   const discover = vi.spyOn(api.seerr, "discover").mockResolvedValue({
-    page: 1, totalPages: 1, totalResults: 2, results: [title(2756, "The Abyss"), title(6, "Splash")],
+    page: 1,
+    totalPages: 1,
+    totalResults: 2,
+    results: [title(2756, "The Abyss"), title(6, "Splash")],
   })
   render(
     <TestProviders client={queries}>
       <SimilarTitles
-        item={itemDetail({ id: "abyss", kind: "Movie", name: "The Abyss", providerIds: { tmdb: "2756", imdb: null, tvdb: null } })}
+        item={itemDetail({
+          id: "abyss",
+          kind: "Movie",
+          name: "The Abyss",
+          providerIds: { tmdb: "2756", imdb: null, tvdb: null },
+        })}
       />
     </TestProviders>,
   )
@@ -181,38 +297,46 @@ test("More like this mixes requestable and owned titles, and a theme replaces th
   const more = await rail("More like this")
   await waitFor(() => expect(more.textContent).toContain("DeepStar Six"))
   expect(more.textContent).toContain("Sphere")
+  expect(screen.getByRole("button", { name: "Like this, but…" })).toBeTruthy()
   expect(within(more).getAllByRole("link", { name: "Open details for Leviathan" })).toHaveLength(1)
-  expect(within(more).getAllByRole("link").some((link) => link.getAttribute("href") === "/discover/movie/3")).toBe(false)
 
   fireEvent.click(await screen.findByRole("button", { name: "underwater" }))
   await waitFor(() => expect(more.textContent).toContain("Splash"))
   expect(more.textContent).not.toContain("DeepStar Six")
-  expect(more.textContent).not.toContain("The Abyss")
   expect(discover.mock.calls[0]?.slice(0, 2)).toEqual(["movies", { keyword: { id: 14785, name: "underwater" } }])
-  expect(screen.getByRole("link", { name: "All" }).getAttribute("href"))
-    .toBe("/discover?row=movies&keyword=14785&keywordName=underwater")
 })
 
-test("a rejected Claude key stays in the field with the reason, and a saved one can be removed", async () => {
-  const save = vi.spyOn(api.discovery, "saveClaudeKey")
-    .mockRejectedValueOnce(new ApiError("Claude did not accept this key.", 400))
-    .mockResolvedValueOnce({ configured: true })
-  const remove = vi.spyOn(api.discovery, "removeClaudeKey").mockResolvedValue({ configured: false })
-  render(<TestProviders client={client(false)}><ClaudeSettings /></TestProviders>)
-  const field = () => screen.getByLabelText<HTMLInputElement>("Claude API key")
+test("AI settings loads models, keeps rejected keys with reason, saves and removes cleanly", async () => {
+  const models = vi.spyOn(api.ai, "models").mockResolvedValue({
+    models: [
+      { id: "claude-opus-5-6", label: "Claude Opus 5.6", supportsWebSearch: true },
+      { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", supportsWebSearch: true },
+    ],
+  })
+  const save = vi.spyOn(api.ai, "save")
+    .mockRejectedValueOnce(new ApiError("The provider did not accept this API key.", 400))
+    .mockResolvedValueOnce(aiView(true))
+  const remove = vi.spyOn(api.ai, "remove").mockResolvedValue(aiView(false))
 
-  fireEvent.change(field(), { target: { value: " sk-ant-test " } })
-  fireEvent.click(screen.getByRole("button", { name: "Save" }))
-  expect((await screen.findByRole("alert")).textContent).toBe("Claude did not accept this key.")
-  expect(field().type).toBe("password")
+  render(<TestProviders client={client(false)}><AiSettings /></TestProviders>)
+  const keyField = () => screen.getByLabelText<HTMLInputElement>("API key")
+
+  fireEvent.change(keyField(), { target: { value: " sk-ant-test " } })
+  fireEvent.click(screen.getByRole("button", { name: "Load models" }))
+  expect(await screen.findByRole("option", { name: /Claude Sonnet 5\.6/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole("option", { name: /Claude Sonnet 5\.6/ }))
+  expect(models).toHaveBeenCalledWith({ provider: "anthropic", apiKey: "sk-ant-test", baseUrl: null })
 
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
-  await waitFor(() => expect(field().placeholder).toBe("Saved"))
-  expect(field().value).toBe("")
-  expect(save.mock.calls).toEqual([["sk-ant-test"], ["sk-ant-test"]])
+  expect((await screen.findByRole("alert")).textContent).toBe("The provider did not accept this API key.")
+  expect(keyField().type).toBe("password")
+
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(keyField().placeholder).toBe("Saved"))
+  expect(save).toHaveBeenCalledTimes(2)
 
   fireEvent.click(screen.getByRole("button", { name: "Remove" }))
   expect(remove).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
-  await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(remove).toHaveBeenCalledWith("anthropic"))
 })

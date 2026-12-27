@@ -3,6 +3,7 @@ pub mod cli;
 pub mod clock;
 #[cfg(target_os = "linux")]
 pub mod desktop;
+pub mod discoveries;
 pub mod ids;
 pub mod instance;
 pub mod logger;

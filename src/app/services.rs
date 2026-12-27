@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, mpsc};
 
+use crate::app::discoveries::{DiscoveryProgressEvent, DiscoveryRunManager};
 use crate::app::paths;
 use crate::books::OpenBooks;
 use crate::collections::artwork::{ArtworkStore, custom_art_dir};
@@ -18,10 +19,10 @@ use crate::library::sync::{self, SyncHandle};
 use crate::playback::PlaybackCoordinator;
 use crate::preferences::{
     AccountConfigurationService, AccountKey, AppSettings, CollectionConfigurationService,
-    DiscoveryStore, PendingDeletion, PendingDeletionService, PlaybackPreferenceService,
-    PreferencesService, ReaderStore, accounts_file_path, collections_file_path,
-    discovery_file_path, pending_deletions_file_path, playback_preferences_file_path,
-    reader_file_path,
+    DiscoveriesStore, DiscoveryStore, PendingDeletion, PendingDeletionService,
+    PlaybackPreferenceService, PreferencesService, ReaderStore, accounts_file_path,
+    collections_file_path, discoveries_file_path, discovery_file_path, pending_deletions_file_path,
+    playback_preferences_file_path, reader_file_path,
 };
 use crate::shell::InitPermit;
 
@@ -39,6 +40,8 @@ pub struct Services {
     pub playback_preferences: Arc<PlaybackPreferenceService>,
     pub reader: Arc<ReaderStore>,
     pub discovery: Arc<DiscoveryStore>,
+    pub discoveries: Arc<DiscoveriesStore>,
+    pub discovery_runs: Arc<DiscoveryRunManager>,
     pub artwork: Arc<ArtworkStore>,
     pub pending_deletions: Arc<PendingDeletionService>,
     pub preferences: Arc<PreferencesService>,
@@ -77,6 +80,7 @@ pub enum ShellRequest {
     CollectionsChanged,
     LibrariesChanged,
     LibraryMembershipsSettled,
+    DiscoveryProgress(Box<DiscoveryProgressEvent>),
     SessionExpired,
 }
 
@@ -154,6 +158,10 @@ impl ShellBridge {
         let _ = self.request(ShellRequest::LibraryMembershipsSettled);
     }
 
+    pub fn discovery_progress(&self, event: DiscoveryProgressEvent) {
+        let _ = self.request(ShellRequest::DiscoveryProgress(Box::new(event)));
+    }
+
     pub fn library_sync_completed(&self) {
         let _ = self.request(ShellRequest::LibraryChanged {
             item_ids: Vec::new(),
@@ -202,6 +210,64 @@ impl From<String> for StartupFailure {
     }
 }
 
+struct LocalStores {
+    accounts: Arc<AccountConfigurationService>,
+    collections: Arc<CollectionConfigurationService>,
+    playback_preferences: Arc<PlaybackPreferenceService>,
+    reader: Arc<ReaderStore>,
+    discovery: Arc<DiscoveryStore>,
+    discoveries: Arc<DiscoveriesStore>,
+    artwork: Arc<ArtworkStore>,
+    pending_deletions: Arc<PendingDeletionService>,
+}
+
+fn open_local_stores(
+    library: &Library,
+    active_account: Option<&AccountKey>,
+    appearance: &crate::preferences::AppearanceSettings,
+) -> Result<LocalStores, StartupFailure> {
+    let accounts = open_configuration(&accounts_file_path(), AccountConfigurationService::open)?;
+    if let Err(error) = accounts.import_legacy_appearance(active_account, appearance) {
+        return Err(initialization_failure(format!(
+            "could not import legacy appearance settings: {error}"
+        ))
+        .into());
+    }
+    let collections = open_configuration(
+        &collections_file_path(),
+        CollectionConfigurationService::open,
+    )?;
+    let playback_preferences = open_configuration(
+        &playback_preferences_file_path(),
+        PlaybackPreferenceService::open,
+    )?;
+    if let Err(error) = import_legacy_account_data(library, &accounts, &playback_preferences) {
+        return Err(initialization_failure(error).into());
+    }
+    let reader = open_configuration(&reader_file_path(), ReaderStore::open)?;
+    let discovery = open_configuration(&discovery_file_path(), DiscoveryStore::open)?;
+    let discoveries = open_configuration(&discoveries_file_path(), DiscoveriesStore::open)?;
+    let artwork = open_configuration(&custom_art_dir(), ArtworkStore::open)?;
+    if let Err(error) = artwork.collect_orphans(
+        collections.poster_references(),
+        std::time::SystemTime::now(),
+    ) {
+        tracing::warn!(target: "collections", "could not clean custom artwork: {error}");
+    }
+    let pending_deletions =
+        open_configuration(&pending_deletions_file_path(), PendingDeletionService::open)?;
+    Ok(LocalStores {
+        accounts,
+        collections,
+        playback_preferences,
+        reader,
+        discovery,
+        discoveries,
+        artwork,
+        pending_deletions,
+    })
+}
+
 pub fn open(
     _: &InitPermit,
     initial_settings: AppSettings,
@@ -210,42 +276,19 @@ pub fn open(
     let shell = Arc::new(ShellBridge::default());
     let session = Arc::new(Session::restore(library.clone(), shell.clone()));
     let restored = session.is_authenticated();
-    let account_path = accounts_file_path();
-    let accounts = open_configuration(&account_path, AccountConfigurationService::open)?;
     let active_account = session.account_key();
-    if let Err(error) =
-        accounts.import_legacy_appearance(active_account.as_ref(), &initial_settings.appearance)
-    {
-        return Err(initialization_failure(format!(
-            "could not import legacy appearance settings: {error}"
-        ))
-        .into());
-    }
-    let collections_path = collections_file_path();
-    let collections = open_configuration(&collections_path, CollectionConfigurationService::open)?;
-    let playback_path = playback_preferences_file_path();
-    let playback_preferences = open_configuration(&playback_path, PlaybackPreferenceService::open)?;
-    if let Err(error) = import_legacy_account_data(&library, &accounts, &playback_preferences) {
-        return Err(initialization_failure(error).into());
-    }
-    let reader = open_configuration(&reader_file_path(), ReaderStore::open)?;
-    let discovery = open_configuration(&discovery_file_path(), DiscoveryStore::open)?;
+    let stores = open_local_stores(
+        &library,
+        active_account.as_ref(),
+        &initial_settings.appearance,
+    )?;
+    let discovery_runs = Arc::new(DiscoveryRunManager::default());
     let preferences = Arc::new(PreferencesService::new(
         initial_settings,
-        accounts.clone(),
+        stores.accounts.clone(),
         active_account,
     ));
-    let artwork_path = custom_art_dir();
-    let artwork = open_configuration(&artwork_path, ArtworkStore::open)?;
-    if let Err(error) = artwork.collect_orphans(
-        collections.poster_references(),
-        std::time::SystemTime::now(),
-    ) {
-        tracing::warn!(target: "collections", "could not clean custom artwork: {error}");
-    }
-    let deletion_path = pending_deletions_file_path();
-    let pending_deletions = open_configuration(&deletion_path, PendingDeletionService::open)?;
-    mark_pending_deletions_on_session(&session, &pending_deletions);
+    mark_pending_deletions_on_session(&session, &stores.pending_deletions);
     let companion = Arc::new(CompanionSession::new(
         session.clone(),
         library.clone(),
@@ -284,13 +327,15 @@ pub fn open(
         letterboxd,
         sync,
         socket,
-        accounts,
-        collections,
-        playback_preferences,
-        reader,
-        discovery,
-        artwork,
-        pending_deletions,
+        accounts: stores.accounts,
+        collections: stores.collections,
+        playback_preferences: stores.playback_preferences,
+        reader: stores.reader,
+        discovery: stores.discovery,
+        discoveries: stores.discoveries,
+        discovery_runs,
+        artwork: stores.artwork,
+        pending_deletions: stores.pending_deletions,
         preferences,
         shell,
         home_watched: Mutex::new(HashMap::new()),
@@ -505,6 +550,11 @@ fn complete_pending_deletion(
         .discovery
         .remove_account(&deletion.account)
         .map_err(|error| format!("could not remove discovery settings: {error}"))?;
+    services.discovery_runs.cancel_account(&deletion.account);
+    services
+        .discoveries
+        .remove_account(&deletion.account)
+        .map_err(|error| format!("could not remove saved discoveries: {error}"))?;
     crate::collections::snapshots::SnapshotRepository::new(&services.library)
         .remove_account(&deletion.account)
         .map_err(|error| format!("could not remove collection cache rows: {error}"))?;
@@ -619,6 +669,11 @@ pub(crate) mod test_support {
                 discovery: Arc::new(
                     DiscoveryStore::open(directory.join("discovery.json")).expect("discovery"),
                 ),
+                discoveries: Arc::new(
+                    DiscoveriesStore::open(directory.join("discoveries.json"))
+                        .expect("discoveries"),
+                ),
+                discovery_runs: Arc::new(DiscoveryRunManager::default()),
                 artwork: Arc::new(ArtworkStore::open(directory.join("art")).expect("artwork")),
                 pending_deletions: Arc::new(
                     PendingDeletionService::open(directory.join("deletions.json"))

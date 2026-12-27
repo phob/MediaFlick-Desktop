@@ -14,6 +14,7 @@ const REWATCH_PLAYS: i64 = 3;
 pub struct HistoryTitle {
     pub title: TitleRef,
     pub name: String,
+    pub year: Option<i64>,
     pub favorite: bool,
     pub played: bool,
     pub play_count: i64,
@@ -155,6 +156,7 @@ mod tests {
         HistoryTitle {
             title: title(tmdb_id),
             name: format!("Movie {tmdb_id}"),
+            year: Some(1989),
             favorite,
             played: play_count > 0,
             play_count,

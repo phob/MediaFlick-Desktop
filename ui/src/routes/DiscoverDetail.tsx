@@ -476,7 +476,12 @@ export default function DiscoverDetail() {
       <Seasons detail={item} />
       <Cast detail={item} />
       <Crew detail={item} />
-      <MoreLikeThis key={`${item.mediaType}:${item.tmdbId}`} mediaType={item.mediaType} tmdbId={item.tmdbId} />
+      <MoreLikeThis
+        key={`${item.mediaType}:${item.tmdbId}`}
+        mediaType={item.mediaType}
+        tmdbId={item.tmdbId}
+        titleName={item.title}
+      />
 
       <div className="grid max-w-7xl gap-8 px-6 sm:px-10 lg:grid-cols-2 lg:px-14">
         <section className="flex flex-col gap-3">

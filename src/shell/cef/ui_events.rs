@@ -6,6 +6,7 @@ use ts_rs::TS;
 use super::api::Wire;
 use super::document::js_json;
 use super::*;
+use crate::app::discoveries::DiscoveryProgressEvent;
 use crate::playback::{PlaybackFailure, PlayerSnapshot};
 
 pub(super) struct Channel<T> {
@@ -122,6 +123,7 @@ pub(super) enum ShellEvent {
     OpenSettings {},
     MpvInstallProgress(MpvInstallProgress),
     FilePickerCompleted(FilePickerCompleted),
+    DiscoveryProgress(Box<DiscoveryProgressEvent>),
 }
 
 #[derive(Debug, Serialize, TS)]
