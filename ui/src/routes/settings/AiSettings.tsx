@@ -1,5 +1,5 @@
 import { Globe, RefreshCw } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import SaveBar from "@/components/SettingsSaveBar"
@@ -60,7 +60,30 @@ export default function AiSettings() {
   const aiQuery = useAiSettings(Boolean(statusQuery.data?.authenticated))
   const [edited, setEdited] = useState<DraftState | null>(null)
   const [modelQuery, setModelQuery] = useState("")
+  const [modelsOpen, setModelsOpen] = useState(false)
   const [modelsByProvider, setModelsByProvider] = useState<Partial<Record<ProviderKind, AiModel[]>>>({})
+  const modelPickerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!modelsOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node
+        && !modelPickerRef.current?.contains(event.target)
+      ) {
+        setModelsOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setModelsOpen(false)
+    }
+    document.addEventListener("pointerdown", onPointerDown)
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown)
+      document.removeEventListener("keydown", onKeyDown)
+    }
+  }, [modelsOpen])
 
   const settings = aiQuery.data
   const activeKind: ProviderKind = edited?.provider ?? settings?.activeProvider ?? "anthropic"
@@ -94,6 +117,7 @@ export default function AiSettings() {
       }),
     onSuccess: (response, current) => {
       setModelsByProvider((previous) => ({ ...previous, [current.provider]: response.models }))
+      if (response.models.length > 0) setModelsOpen(true)
       if (!current.model.trim() && response.models[0]) {
         setEdited({ ...current, model: response.models[0].id })
       }
@@ -118,6 +142,7 @@ export default function AiSettings() {
         updated.providers.find((entry) => entry.kind === current.provider)
         ?? updated.providers[0]
       setEdited(nextSaved ? draftFromProvider(nextSaved) : null)
+      setModelsOpen(false)
       toast.success(t("settings.common.saved"))
     },
   })
@@ -138,6 +163,7 @@ export default function AiSettings() {
     if (!nextSaved) return
     setEdited(draftFromProvider(nextSaved))
     setModelQuery("")
+    setModelsOpen(false)
     save.reset()
     loadModels.reset()
   }
@@ -246,7 +272,7 @@ export default function AiSettings() {
                   </div>
                 </div>
 
-                <div className="space-y-2">
+                <div ref={modelPickerRef} className="space-y-2">
                   <Label htmlFor="ai-model">{t("settings.ai.modelLabel")}</Label>
                   <div className="flex gap-2">
                     <Input
@@ -255,10 +281,14 @@ export default function AiSettings() {
                       spellCheck={false}
                       value={draft.model}
                       placeholder={t("settings.ai.modelPlaceholder")}
+                      onFocus={() => {
+                        if (listedModels.length > 0) setModelsOpen(true)
+                      }}
                       onChange={(event) => {
                         const value = event.target.value
                         updateDraft({ model: value })
                         setModelQuery(value)
+                        if (listedModels.length > 0) setModelsOpen(true)
                       }}
                     />
                     <Button
@@ -271,7 +301,7 @@ export default function AiSettings() {
                       {t("settings.ai.loadModels")}
                     </Button>
                   </div>
-                  {listedModels.length > 0 ? (
+                  {modelsOpen && listedModels.length > 0 ? (
                     <div className="space-y-2 rounded-lg border border-edge bg-field p-2">
                       <Input
                         value={modelQuery}
@@ -347,6 +377,7 @@ export default function AiSettings() {
         onDiscard={() => {
           setEdited(draftFromProvider(savedProvider))
           setModelQuery("")
+          setModelsOpen(false)
           save.reset()
           loadModels.reset()
         }}

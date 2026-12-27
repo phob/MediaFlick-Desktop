@@ -325,6 +325,13 @@ test("AI settings loads models, keeps rejected keys with reason, saves and remov
   fireEvent.click(screen.getByRole("button", { name: "Load models" }))
   expect(await screen.findByRole("option", { name: /Claude Sonnet 5\.6/ })).toBeTruthy()
   fireEvent.click(screen.getByRole("option", { name: /Claude Sonnet 5\.6/ }))
+  expect(screen.getByRole("listbox", { name: "Model" })).toBeTruthy()
+  fireEvent.pointerDown(document.body)
+  expect(screen.queryByRole("listbox", { name: "Model" })).toBeNull()
+  fireEvent.focus(screen.getByLabelText("Model"))
+  expect(screen.getByRole("listbox", { name: "Model" })).toBeTruthy()
+  fireEvent.keyDown(document, { key: "Escape" })
+  expect(screen.queryByRole("listbox", { name: "Model" })).toBeNull()
   expect(models).toHaveBeenCalledWith({ provider: "anthropic", apiKey: "sk-ant-test", baseUrl: null })
 
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
