@@ -11,8 +11,6 @@ import { useI18n } from "@/lib/i18n"
 import { useSeerrDiscover, useSeerrMedia, useSeerrStatus } from "@/lib/seerr-queries"
 import { cn } from "@/lib/utils"
 
-const MAX_THEMES = 12
-
 function ThemeStrip({ themes, selected, onSelect }: {
   themes: SeerrCompany[]
   selected: SeerrCompany | undefined
@@ -58,7 +56,7 @@ export function MoreLikeThis({ mediaType, tmdbId, owned = [] }: {
   const status = useSeerrStatus(available)
   const dismiss = useDismissTitle()
 
-  const themes = detail.data?.keywords?.slice(0, MAX_THEMES) ?? []
+  const themes = detail.data?.keywords ?? []
   const relatedIds = new Set(related.data?.titles.map((title) => title.libraryItemId))
   const titles: SeerrResult[] | undefined = theme
     ? themed.data?.pages[0]?.results.filter((title) => title.tmdbId !== tmdbId)

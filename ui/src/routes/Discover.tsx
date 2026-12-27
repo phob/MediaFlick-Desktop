@@ -659,7 +659,7 @@ export default function Discover() {
     const question = draft.trim()
     if (!question) return
     setPrompts([question])
-    setDraft("")
+    setDraft(term)
     setParams((previous) => {
       const next = new URLSearchParams(previous)
       next.delete("q")

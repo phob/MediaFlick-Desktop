@@ -113,9 +113,13 @@ test("a follow-up sends the whole conversation and what was already suggested", 
     .mockResolvedValueOnce({ titles: [{ ...title(2, "Explorers"), reason: "All wonder." }] })
   openDiscover(true)
 
+  fireEvent.change(screen.getByRole("textbox", { name: "Search Seerr" }), { target: { value: "cozy 80s" } })
+  await waitFor(() => expect(screen.getByLabelText("Location").textContent).toBe("/discover?q=cozy+80s"))
   fireEvent.change(screen.getByRole("textbox", { name: "Search Seerr" }), { target: { value: "cozy 80s sci-fi" } })
   fireEvent.click(screen.getByRole("button", { name: "Ask Claude" }))
   expect(await screen.findByText("Warm and gentle.")).toBeTruthy()
+  expect(screen.getByLabelText("Location").textContent).toBe("/discover?view=ask")
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Search Seerr" }).value).toBe("")
   expect(ask).toHaveBeenCalledTimes(1)
 
   fireEvent.change(screen.getByRole("textbox", { name: "Change these suggestions" }), { target: { value: "less sad" } })
@@ -128,6 +132,17 @@ test("a follow-up sends the whole conversation and what was already suggested", 
   ])
   fireEvent.click(screen.getByRole("button", { name: "Close" }))
   expect(await screen.findByRole("tab", { name: "For you" })).toBeTruthy()
+})
+
+test("a question asked before the live search picks it up is not searched afterwards", async () => {
+  vi.spyOn(api.discovery, "ask").mockResolvedValue({ titles: [{ ...title(1, "Cocoon"), reason: "Warm and gentle." }] })
+  openDiscover(true)
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Search Seerr" }), { target: { value: "cozy 80s sci-fi" } })
+  fireEvent.click(screen.getByRole("button", { name: "Ask Claude" }))
+  expect(await screen.findByText("Warm and gentle.")).toBeTruthy()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  expect(screen.getByLabelText("Location").textContent).toBe("/discover?view=ask")
 })
 
 test("reopening the remembered page never asks Claude again on its own", async () => {
@@ -149,7 +164,9 @@ test("More like this mixes requestable and owned titles, and a theme replaces th
   vi.spyOn(api.discovery, "related").mockResolvedValue({
     titles: [title(3, "Leviathan", { libraryItemId: "leviathan" }), title(5, "DeepStar Six")],
   })
-  vi.spyOn(api.seerr, "media").mockResolvedValue({ keywords: [{ id: 14785, name: "underwater" }] } as never)
+  vi.spyOn(api.seerr, "media").mockResolvedValue({
+    keywords: [...Array.from({ length: 13 }, (_, index) => ({ id: index + 1, name: `theme ${index + 1}` })), { id: 14785, name: "underwater" }],
+  } as never)
   const discover = vi.spyOn(api.seerr, "discover").mockResolvedValue({
     page: 1, totalPages: 1, totalResults: 2, results: [title(2756, "The Abyss"), title(6, "Splash")],
   })
