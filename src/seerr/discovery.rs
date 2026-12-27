@@ -40,6 +40,7 @@ pub struct DiscoverOptions {
     release_decade: Option<u16>,
     studio: Option<i64>,
     network: Option<i64>,
+    keyword: Option<i64>,
     media_type: Option<TrendingMediaType>,
     time_window: Option<TrendingWindow>,
 }
@@ -81,6 +82,7 @@ impl DiscoverOptions {
         let genre = positive("genre", "genre must be a positive number")?;
         let studio = positive("studio", "studio must be a positive TMDB company id")?;
         let network = positive("network", "network must be a positive TMDB network id")?;
+        let keyword = positive("keyword", "keyword must be a positive TMDB keyword id")?;
         let sort = param("sort")
             .as_deref()
             .map(|value| match value {
@@ -144,6 +146,7 @@ impl DiscoverOptions {
             release_decade,
             studio,
             network,
+            keyword,
             media_type,
             time_window,
         })
@@ -201,6 +204,9 @@ impl DiscoverOptions {
     ) {
         if let Some(genre) = self.genre {
             query.push(("genre", genre.to_string()));
+        }
+        if let Some(keyword) = self.keyword {
+            query.push(("keyword", keyword.to_string()));
         }
         if let Some(decade) = self.release_decade {
             query.push(("releaseDecade", decade.to_string()));

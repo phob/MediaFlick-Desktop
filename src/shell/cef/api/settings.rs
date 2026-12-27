@@ -75,6 +75,11 @@ fn active_recoveries(services: &Services) -> Vec<Recovery> {
     );
     push_recovery(
         &mut recoveries,
+        "Discovery settings",
+        services.discovery.recovery_notice(),
+    );
+    push_recovery(
+        &mut recoveries,
         "Deletion journal",
         services.pending_deletions.recovery_notice(),
     );

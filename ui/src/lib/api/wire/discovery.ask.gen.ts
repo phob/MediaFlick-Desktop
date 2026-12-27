@@ -1,0 +1,26 @@
+// Generated from src/shell/cef/api/wire.rs by `just wire-types`. Do not edit.
+
+import type { TitleActivity, TitleMedia, TitleStatus } from "./discovery.gen.ts"
+
+export type AskTitle = {
+  reason: string,
+  mediaType: TitleMedia,
+  tmdbId: number,
+  title: string,
+  originalTitle: string | null,
+  year: number | null,
+  overview: string | null,
+  posterPath: string | null,
+  backdropPath: string | null,
+  voteAverage: number | null,
+  status: TitleStatus,
+  status4k: TitleStatus,
+  activity: TitleActivity | null,
+  activity4k: TitleActivity | null,
+  libraryItemId: string | null,
+};
+
+export type Question = {
+  prompts: Array<string>,
+  previous: Array<string>,
+};

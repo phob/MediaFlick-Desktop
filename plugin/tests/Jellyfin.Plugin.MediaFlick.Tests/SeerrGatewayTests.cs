@@ -331,6 +331,85 @@ public sealed class SeerrGatewayTests
         Assert.Equal(["49:HBO"], detail.NetworkRefs.Select(network => $"{network.Id}:{network.Name}"));
     }
 
+    [Fact]
+    public async Task RelatedTitlesFillShortRecommendationsWithSimilarOnes()
+    {
+        _seerr.Handle("api/v1/movie/2756/recommendations", _ => Movies(2756, 9100, 9200));
+        _seerr.Handle("api/v1/movie/2756/similar", _ => Movies(9200, 9300));
+
+        var related = await _gateway.RelatedAsync(
+            Mapped, "movie", 2756, TestContext.Current.CancellationToken);
+
+        Assert.Equal([9100, 9200, 9300], related.Results.Select(title => title.TmdbId!.Value));
+        Assert.All(related.Results, title => Assert.Equal("Original", title.OriginalTitle));
+        Assert.All(
+            _seerr.Calls.Where(call => !call.Path.StartsWith("api/v1/user?", StringComparison.Ordinal)),
+            call => Assert.Equal(SeerrUserId, call.SeerrUserId));
+    }
+
+    [Fact]
+    public async Task EnoughRecommendationsNeedNoSecondList()
+    {
+        _seerr.Handle(
+            "api/v1/movie/2756/recommendations",
+            _ => Movies(Enumerable.Range(9100, 10).ToArray()));
+
+        var related = await _gateway.RelatedAsync(
+            Mapped, "movie", 2756, TestContext.Current.CancellationToken);
+
+        Assert.Equal(10, related.Results.Count);
+        Assert.DoesNotContain(_seerr.Calls, call => call.Path.Contains("/similar", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("person", 5)]
+    [InlineData("tv", 0)]
+    public async Task RelatedTitlesRejectUnknownTitles(string mediaType, int tmdbId)
+    {
+        var failure = await Assert.ThrowsAsync<GatewayException>(() => _gateway.RelatedAsync(
+            Mapped, mediaType, tmdbId, TestContext.Current.CancellationToken));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, failure.StatusCode);
+        Assert.Empty(_seerr.Calls);
+    }
+
+    [Fact]
+    public void KeywordFilterReachesBothCatalogsAndNothingElse()
+    {
+        var today = new DateOnly(2026, 12, 27);
+        string Path(string kind, int keyword) => SeerrGateway.BuildDiscoverPath(
+            kind, 1, 878, "popularity.desc", null, 1980, null, null, keyword, null, null, today);
+
+        Assert.All(["movies", "tv"], kind => Assert.Contains("&keywords=14785", Path(kind, 14785), StringComparison.Ordinal));
+        Assert.All(
+            ["trending", "upcoming-movies", "upcoming-tv"],
+            kind => Assert.Throws<GatewayException>(() => Path(kind, 14785)));
+        Assert.Throws<GatewayException>(() => Path("movies", 0));
+    }
+
+    [Fact]
+    public void MediaDetailListsItsThemes()
+    {
+        var detail = SeerrGateway.ShapeMedia(
+            Assert.IsType<JsonObject>(JsonNode.Parse(
+                """{"id":2756,"title":"The Abyss","keywords":[{"id":14785,"name":"underwater"},{"id":0,"name":"broken"}]}""")),
+            "movie");
+
+        Assert.Equal(["14785:underwater"], detail.Keywords!.Select(theme => $"{theme.Id}:{theme.Name}"));
+    }
+
+    private static JsonObject Movies(params int[] ids)
+        => new()
+        {
+            ["results"] = new JsonArray(ids.Select(id => (JsonNode)new JsonObject
+            {
+                ["id"] = id,
+                ["mediaType"] = "movie",
+                ["title"] = $"Title {id}",
+                ["originalTitle"] = "Original"
+            }).ToArray())
+        };
+
     private sealed record SeerrCall(HttpMethod Method, string Path, JsonNode? Body, int? SeerrUserId);
 
     private sealed class FakeSeerr : ISeerrTransport

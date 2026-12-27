@@ -9,6 +9,7 @@ use crate::companion::{
     CompanionStatus, LivingArrivalsResponse, LivingLandedResponse, LivingMovieResponse,
     LivingSeriesResponse, SeerrCompanyPage, SeerrNetworkList,
 };
+use crate::discovery::ask::Question;
 use crate::integrations::letterboxd::ReviewLookup;
 use crate::integrations::mdblist::{RatingsBatchResponse, RatingsIntegrationStatus};
 use crate::jellyfin::session::{QuickConnectPoll, QuickConnectStart, ServerInfo};
@@ -37,6 +38,9 @@ use super::collections::{
     FranchiseCollectionsIndex, JellyfinCollectionDetail, JellyfinCollections, MovieCollection,
     ProfileDeleted, ProfileDraft, ProfileEdit, PublicListSearchBody, PublicListValidateBody,
     ReorderBody, SettingsPatch, UploadedArtwork,
+};
+use super::discovery::{
+    AskAnswer, ClaudeKeyBody, ClaudeStatus, DismissBody, DismissSaved, ForYou, RelatedTitles,
 };
 use super::i18n::LocaleOverride;
 use super::letterboxd::{
@@ -91,6 +95,7 @@ wire_types! {
     AppStatus,
     AppearanceSettingsPatch,
     ApplicationSettingsPatch,
+    AskAnswer,
     Billboard,
     BookManifest,
     BookPositionSaved,
@@ -98,6 +103,8 @@ wire_types! {
     BrowsingBody,
     BrowsingRoutes,
     BrowsingSaved,
+    ClaudeKeyBody,
+    ClaudeStatus,
     CollectionProfile,
     CollectionProfileDetail,
     CollectionProfilesIndex,
@@ -109,6 +116,8 @@ wire_types! {
     ConfirmationBody,
     DataFolderOpened,
     DetailView,
+    DismissBody,
+    DismissSaved,
     EnabledBody,
     ErrorToast,
     ExternalBody,
@@ -116,6 +125,7 @@ wire_types! {
     FavoriteBody,
     FavoriteState,
     FilterOptions,
+    ForYou,
     FranchiseCollection,
     FranchiseCollectionsIndex,
     Genres,
@@ -172,6 +182,7 @@ wire_types! {
     ProviderResult,
     PublicListSearchBody,
     PublicListValidateBody,
+    Question,
     QuickConnectPoll,
     QuickConnectPollBody,
     QuickConnectStart,
@@ -179,6 +190,7 @@ wire_types! {
     RatingsBatchResponse,
     RatingsIntegrationStatus,
     ReaderAppearance,
+    RelatedTitles,
     ReorderBody,
     ReviewLookup,
     SeerrCompanyPage,

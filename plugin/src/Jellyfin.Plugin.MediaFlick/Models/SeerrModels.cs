@@ -56,7 +56,10 @@ public sealed record SeerrResultResponse(
     string Status4k,
     string? LibraryItemId = null,
     string? Activity = null,
-    string? Activity4k = null);
+    string? Activity4k = null,
+    string? OriginalTitle = null);
+
+public sealed record SeerrRelatedResponse(IReadOnlyList<SeerrResultResponse> Results);
 
 public sealed record SeerrCompanyResponse(int Id, string Name);
 
@@ -150,7 +153,8 @@ public sealed record SeerrMediaDetailResponse(
     IReadOnlyList<SeerrContentRatingResponse> ContentRatings,
     SeerrNextEpisodeResponse? NextEpisode,
     string? Activity = null,
-    string? Activity4k = null);
+    string? Activity4k = null,
+    IReadOnlyList<SeerrCompanyResponse>? Keywords = null);
 
 public sealed record SeerrQualityProfileResponse(int Id, string Name, bool IsDefault);
 

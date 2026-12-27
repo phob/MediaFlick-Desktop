@@ -60,12 +60,13 @@ export default async function settingsReorg(ctx) {
       ["Collections", "/settings/collections", "true"],
       ["MediaFlick Companion", "/settings/integrations/companion", "true"],
       ["Letterboxd", "/settings/integrations/letterboxd", "true"],
+      ["Claude", "/settings/integrations/claude", "true"],
       ["General", "/settings/general", null],
     ]
     const actualOrder = (signedOutNav?.items ?? []).map((item) => [item.name, item.href, item.ariaDisabled])
     record(
       JSON.stringify(actualOrder) === JSON.stringify(expectedOrder),
-      "Settings navigation renders 9 tabs with exact routes and pre-sign-in availability",
+      "Settings navigation renders 10 tabs with exact routes and pre-sign-in availability",
       actualOrder,
     )
 

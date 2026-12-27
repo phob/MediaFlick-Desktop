@@ -265,6 +265,7 @@ mod auth;
 mod books;
 mod catalog;
 mod collections;
+mod discovery;
 pub(in crate::shell::cef) mod i18n;
 pub(super) mod images;
 
@@ -298,6 +299,7 @@ const MODULES: &[&routes::Routes] = &[
     &collections::ROUTES,
     &shell::ROUTES,
     &letterboxd::ROUTES,
+    &discovery::ROUTES,
     &living::ROUTES,
     &auth::ROUTES,
     &seerr::ROUTES,

@@ -10,6 +10,7 @@ export function MediaRail({
   title,
   viewAll,
   viewAllState,
+  controls,
   children,
   className,
   itemCount,
@@ -21,6 +22,7 @@ export function MediaRail({
   title: string
   viewAll?: string
   viewAllState?: LibraryNavigationState
+  controls?: ReactNode
   children: ReactNode
   className?: string
   itemCount?: number
@@ -94,6 +96,7 @@ export function MediaRail({
           </Link>
         )}
       </div>
+      {controls}
 
       <div className="relative">
         <div

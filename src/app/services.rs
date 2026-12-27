@@ -18,9 +18,10 @@ use crate::library::sync::{self, SyncHandle};
 use crate::playback::PlaybackCoordinator;
 use crate::preferences::{
     AccountConfigurationService, AccountKey, AppSettings, CollectionConfigurationService,
-    PendingDeletion, PendingDeletionService, PlaybackPreferenceService, PreferencesService,
-    ReaderStore, accounts_file_path, collections_file_path, pending_deletions_file_path,
-    playback_preferences_file_path, reader_file_path,
+    DiscoveryStore, PendingDeletion, PendingDeletionService, PlaybackPreferenceService,
+    PreferencesService, ReaderStore, accounts_file_path, collections_file_path,
+    discovery_file_path, pending_deletions_file_path, playback_preferences_file_path,
+    reader_file_path,
 };
 use crate::shell::InitPermit;
 
@@ -37,6 +38,7 @@ pub struct Services {
     pub collections: Arc<CollectionConfigurationService>,
     pub playback_preferences: Arc<PlaybackPreferenceService>,
     pub reader: Arc<ReaderStore>,
+    pub discovery: Arc<DiscoveryStore>,
     pub artwork: Arc<ArtworkStore>,
     pub pending_deletions: Arc<PendingDeletionService>,
     pub preferences: Arc<PreferencesService>,
@@ -227,6 +229,7 @@ pub fn open(
         return Err(initialization_failure(error).into());
     }
     let reader = open_configuration(&reader_file_path(), ReaderStore::open)?;
+    let discovery = open_configuration(&discovery_file_path(), DiscoveryStore::open)?;
     let preferences = Arc::new(PreferencesService::new(
         initial_settings,
         accounts.clone(),
@@ -285,6 +288,7 @@ pub fn open(
         collections,
         playback_preferences,
         reader,
+        discovery,
         artwork,
         pending_deletions,
         preferences,
@@ -497,6 +501,10 @@ fn complete_pending_deletion(
         .reader
         .remove_account(&deletion.account)
         .map_err(|error| format!("could not remove reading places: {error}"))?;
+    services
+        .discovery
+        .remove_account(&deletion.account)
+        .map_err(|error| format!("could not remove discovery settings: {error}"))?;
     crate::collections::snapshots::SnapshotRepository::new(&services.library)
         .remove_account(&deletion.account)
         .map_err(|error| format!("could not remove collection cache rows: {error}"))?;
@@ -608,6 +616,9 @@ pub(crate) mod test_support {
                         .expect("playback preferences"),
                 ),
                 reader: Arc::new(ReaderStore::open(directory.join("reader.json")).expect("reader")),
+                discovery: Arc::new(
+                    DiscoveryStore::open(directory.join("discovery.json")).expect("discovery"),
+                ),
                 artwork: Arc::new(ArtworkStore::open(directory.join("art")).expect("artwork")),
                 pending_deletions: Arc::new(
                     PendingDeletionService::open(directory.join("deletions.json"))

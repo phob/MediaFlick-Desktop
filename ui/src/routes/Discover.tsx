@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
-import { Filter, Search, X } from "lucide-react"
+import { Filter, Search, Sparkles, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
+import { AskResults } from "@/components/discovery/AskResults"
+import { ForYou } from "@/components/discovery/ForYou"
 import { PageHeader } from "@/components/PageHeader"
 import { SeerrResults } from "@/components/seerr/SeerrResults"
 import { StudioCombobox } from "@/components/seerr/StudioCombobox"
@@ -38,6 +40,7 @@ import {
   type DiscoveryAvailability,
   writeDiscoveryFilters,
 } from "@/lib/discovery"
+import { useAskAvailable, useConversation, useRecommendationsAvailable } from "@/lib/discovery-queries"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { useInfiniteSeerrSearch, useSeerrDiscover, useSeerrGenres } from "@/lib/seerr-queries"
 import { queryKeys } from "@/lib/query-client"
@@ -57,6 +60,9 @@ const ROW_LABELS: Record<SeerrDiscoverRow, TranslationKey> = {
   "upcoming-movies": "discover.row.upcomingMovies.label",
   "upcoming-tv": "discover.row.upcomingTv.label",
 }
+
+const FOR_YOU = "for-you"
+const MAX_QUESTION_CHARS = 500
 
 function discoverRow(value: string | null): SeerrDiscoverRow {
   return SEERR_DISCOVER_ROWS.find((row) => row === value) ?? "trending"
@@ -484,7 +490,7 @@ function DiscoveryControls({
 
       <AvailabilitySelect value={availability} onChange={onAvailabilityChange} />
 
-      {filters.studio || filters.network ? (
+      {filters.studio || filters.network || filters.keyword ? (
         <div className="flex h-10 flex-wrap items-center gap-2" aria-label={t("libraryFilters.activeFiltersAria")} role="group">
           {filters.studio ? (
             <CompanyFilterChip
@@ -498,6 +504,13 @@ function DiscoveryControls({
               label={t("libraryFilters.facet.network.label")}
               company={filters.network}
               onClear={() => onFiltersChange({ ...filters, network: undefined })}
+            />
+          ) : null}
+          {filters.keyword ? (
+            <CompanyFilterChip
+              label={t("discover.theme")}
+              company={filters.keyword}
+              onClear={() => onFiltersChange({ ...filters, keyword: undefined })}
             />
           ) : null}
         </div>
@@ -638,6 +651,29 @@ export default function Discover() {
     [setParams],
   )
   const [draft, setDraft, flushSearch] = useLiveSearch(term, commitSearch)
+  const askAvailable = useAskAvailable()
+  const recommendations = useRecommendationsAvailable()
+  const [prompts, setPrompts] = useConversation()
+  const asking = askAvailable && params.get("view") === "ask" && prompts.length > 0
+  const ask = () => {
+    const question = draft.trim()
+    if (!question) return
+    setPrompts([question])
+    setDraft("")
+    setParams((previous) => {
+      const next = new URLSearchParams(previous)
+      next.delete("q")
+      next.set("view", "ask")
+      return next
+    })
+  }
+  const closeAnswer = () => {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous)
+      next.delete("view")
+      return next
+    }, { replace: true })
+  }
   const companionManaged = companion.has("seerr")
   const companionDiscoveryV3 = companion.has("seerr-discovery-v3")
   const companionDiscoveryV4 = companion.has("seerr-discovery-v4")
@@ -654,6 +690,7 @@ export default function Discover() {
     : BASIC_DISCOVERY_ROWS
   const requestedRowValue = params.get("row")
   const requestedRow = discoverRow(requestedRowValue)
+  const forYou = recommendations && (requestedRowValue === null || requestedRowValue === FOR_YOU)
   const row = discoveryRows.includes(requestedRow)
     ? requestedRow
     : "trending"
@@ -663,6 +700,7 @@ export default function Discover() {
     advancedDiscovery,
     decadeDiscovery,
     studioNetworkDiscovery,
+    recommendations,
   )
   const availability = availabilityFilter(params.get("library"))
   const resultSetKey = discoveryResultSetKey(row, filters, availability)
@@ -671,17 +709,20 @@ export default function Discover() {
     if (companion.isPending) return
     const unsupportedRow =
       requestedRowValue !== null &&
+      !(recommendations && requestedRowValue === FOR_YOU) &&
       !discoveryRows.some((entry) => entry === requestedRowValue)
     const hasAdvancedFilters = DISCOVERY_FILTER_KEYS.some((key) => params.has(key))
     const clearAdvancedFilters = !advancedDiscovery && hasAdvancedFilters
     const clearUnsupportedDecade = !decadeDiscovery && params.has("decade")
+    const clearUnsupportedTheme = !recommendations && params.has("keyword")
     const clearUnsupportedCompany =
       !studioNetworkDiscovery && (params.has("studio") || params.has("network"))
     if (
       !unsupportedRow &&
       !clearAdvancedFilters &&
       !clearUnsupportedDecade &&
-      !clearUnsupportedCompany
+      !clearUnsupportedCompany &&
+      !clearUnsupportedTheme
     ) {
       return
     }
@@ -697,6 +738,9 @@ export default function Discover() {
           if (clearUnsupportedCompany) {
             for (const key of ["studio", "studioName", "network", "networkName"]) next.delete(key)
           }
+          if (clearUnsupportedTheme) {
+            for (const key of ["keyword", "keywordName"]) next.delete(key)
+          }
         }
         return next
       },
@@ -709,6 +753,7 @@ export default function Discover() {
     companion.isPending,
     discoveryRows,
     params,
+    recommendations,
     requestedRowValue,
     setParams,
   ])
@@ -746,34 +791,42 @@ export default function Discover() {
       />
       <div className="flex min-w-0 flex-col gap-7 px-6 pb-10 sm:px-10 lg:px-14">
         <form
-          className="relative max-w-2xl"
+          className="flex max-w-3xl items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault()
             flushSearch()
           }}
         >
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder={t("discover.searchPlaceholder")}
-            aria-label={t("discover.searchAria")}
-            minLength={2}
-            className="h-12 rounded-xl border-edge bg-field pr-12 pl-12 text-base shadow-lg shadow-scrim/10 placeholder:text-muted-foreground/75"
-          />
-          {draft ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("discover.clearSearchAria")}
-              onClick={() => {
-                setDraft("")
-                flushSearch("")
-              }}
-              className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground"
-            >
-              <X />
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder={askAvailable ? t("discover.ask.placeholder") : t("discover.searchPlaceholder")}
+              aria-label={t("discover.searchAria")}
+              minLength={2}
+              maxLength={MAX_QUESTION_CHARS}
+              className="h-12 rounded-xl border-edge bg-field pr-12 pl-12 text-base shadow-lg shadow-scrim/10 placeholder:text-muted-foreground/75"
+            />
+            {draft ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("discover.clearSearchAria")}
+                onClick={() => {
+                  setDraft("")
+                  flushSearch("")
+                }}
+                className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground"
+              >
+                <X />
+              </Button>
+            ) : null}
+          </div>
+          {askAvailable ? (
+            <Button type="button" size="lg" className="h-12 rounded-xl" disabled={!draft.trim()} onClick={ask}>
+              <Sparkles /> {t("discover.ask")}
             </Button>
           ) : null}
         </form>
@@ -784,15 +837,18 @@ export default function Discover() {
             availability={availability}
             onAvailabilityChange={updateAvailability}
           />
+        ) : asking ? (
+          <AskResults prompts={prompts} onPromptsChange={setPrompts} onClose={closeAnswer} />
         ) : (
           <Tabs
-            value={row}
+            value={forYou ? FOR_YOU : row}
             onValueChange={(value) => {
               const next = discoverRow(value)
               setParams(
                 (previous) => {
                   const nextParams = new URLSearchParams(previous)
-                  if (next === "trending") nextParams.delete("row")
+                  nextParams.delete("view")
+                  if (value === FOR_YOU || (next === "trending" && !recommendations)) nextParams.delete("row")
                   else nextParams.set("row", next)
                   return writeDiscoveryFilters(
                     nextParams,
@@ -807,6 +863,14 @@ export default function Discover() {
           >
             <div className="media-strip max-w-full overflow-x-auto pb-1">
               <TabsList className="h-11 rounded-xl border border-hairline bg-field p-1">
+                {recommendations ? (
+                  <TabsTrigger
+                    value={FOR_YOU}
+                    className="h-full rounded-media px-5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                  >
+                    {t("discover.forYou.label")}
+                  </TabsTrigger>
+                ) : null}
                 {discoveryRows.map((entry) => (
                   <TabsTrigger
                     key={entry}
@@ -819,6 +883,11 @@ export default function Discover() {
               </TabsList>
             </div>
 
+            {forYou ? (
+              <TabsContent value={FOR_YOU}>
+                <ForYou />
+              </TabsContent>
+            ) : (
             <TabsContent value={row} className="flex flex-col gap-6">
               {advancedDiscovery && catalogueMediaType ? (
                 <GenreBrowser
@@ -845,6 +914,7 @@ export default function Discover() {
                 resultSetKey={resultSetKey}
               />
             </TabsContent>
+            )}
           </Tabs>
         )}
       </div>

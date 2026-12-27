@@ -28,6 +28,27 @@ test("decade and genre survive URL serialization together", () => {
   })
 })
 
+test("a theme survives URL serialization and reads only where themes are supported", () => {
+  const written = writeDiscoveryFilters(new URLSearchParams("row=movies"), "movies", {
+    genre: 878,
+    keyword: { id: 14785, name: "underwater" },
+  })
+
+  assert.deepEqual(readDiscoveryFilters(written, "movies", true, true, true, true), {
+    genre: 878,
+    keyword: { id: 14785, name: "underwater" },
+    sort: "popular",
+  })
+  assert.deepEqual(readDiscoveryFilters(written, "movies", true, true, true, false), {
+    genre: 878,
+    sort: "popular",
+  })
+  assert.notEqual(
+    discoveryResultSetKey("movies", { keyword: { id: 14785, name: "underwater" } }),
+    discoveryResultSetKey("movies", {}),
+  )
+})
+
 test("unsupported decades do not become discovery API filters", () => {
   assert.deepEqual(
     readDiscoveryFilters(new URLSearchParams("genre=18&decade=1995"), "movies", true, true, false),

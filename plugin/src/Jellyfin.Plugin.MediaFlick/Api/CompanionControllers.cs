@@ -99,6 +99,7 @@ public sealed class InfoController : ControllerBase
             capabilities.Add("seerr-discovery-v2");
             capabilities.Add("seerr-discovery-v4");
             capabilities.Add("seerr-discovery-v5");
+            capabilities.Add("seerr-discovery-v6");
             capabilities.Add("seerr-request-profiles");
         }
 
@@ -191,6 +192,7 @@ public sealed class SeerrController : ControllerBase
         [FromQuery] int? releaseDecade = null,
         [FromQuery] int? studio = null,
         [FromQuery] int? network = null,
+        [FromQuery] int? keyword = null,
         [FromQuery] string? mediaType = null,
         [FromQuery] string? timeWindow = null,
         CancellationToken cancellationToken = default)
@@ -204,6 +206,7 @@ public sealed class SeerrController : ControllerBase
             releaseDecade,
             studio,
             network,
+            keyword,
             mediaType,
             timeWindow,
             cancellationToken));
@@ -229,6 +232,17 @@ public sealed class SeerrController : ControllerBase
         int tmdbId,
         CancellationToken cancellationToken)
         => RunAsync(userId => _gateway.MediaAsync(
+            userId,
+            mediaType,
+            tmdbId,
+            cancellationToken));
+
+    [HttpGet("media/{mediaType}/{tmdbId:int}/related")]
+    public Task<IActionResult> Related(
+        string mediaType,
+        int tmdbId,
+        CancellationToken cancellationToken)
+        => RunAsync(userId => _gateway.RelatedAsync(
             userId,
             mediaType,
             tmdbId,

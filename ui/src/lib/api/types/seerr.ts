@@ -109,6 +109,7 @@ export interface SeerrMediaDetail extends SeerrResult {
   networks: string[]
   studioRefs?: SeerrCompany[]
   networkRefs?: SeerrCompany[]
+  keywords?: SeerrCompany[] | null
   productionCountries: { code: string; name: string }[]
   spokenLanguages: { code: string; name: string }[]
   cast: SeerrCastMember[]
@@ -214,10 +215,17 @@ type SeerrTrendingWindow = "day" | "week"
 
 export type SeerrCompany = Wire.SeerrCompany
 
+export type DiscoveryTitle = Wire.DiscoveryTitle
+
+export type AskTitle = Wire.AskTitle
+
+export type ForYouRow = Wire.ForYouRow
+
 export interface SeerrDiscoverFilters {
   genre?: number
   studio?: SeerrCompany
   network?: SeerrCompany
+  keyword?: SeerrCompany
   sort?: SeerrDiscoverSort
   minRating?: number
   decade?: SeerrReleaseDecade

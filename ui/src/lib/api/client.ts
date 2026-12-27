@@ -159,6 +159,18 @@ export const api = {
   technical: {
     batch: (ids: string[], signal?: AbortSignal) => request("POST /api/technical/batch", { body: { ids }, signal }),
   },
+  discovery: {
+    forYou: (signal?: AbortSignal) => request("GET /api/discovery/for-you", { signal }),
+    related: (mediaType: SeerrMediaType, tmdbId: number, signal?: AbortSignal) =>
+      request("GET /api/discovery/related/{mediaType}/{tmdbId}", { params: { mediaType, tmdbId }, signal }),
+    ask: (prompts: string[], previous: string[]) => request("POST /api/discovery/ask", { body: { prompts, previous } }),
+    dismiss: (mediaType: SeerrMediaType, tmdbId: number, dismissed: boolean) =>
+      request("PUT /api/discovery/dismissed", { body: { mediaType, tmdbId, dismissed } }),
+    claude: () => request("GET /api/integrations/claude"),
+    saveClaudeKey: (key: string) => request("PUT /api/integrations/claude", { body: { key } }),
+    removeClaudeKey: () => request("DELETE /api/integrations/claude"),
+  },
+
   letterboxd: {
     profiles: () => request("GET /api/integrations/letterboxd"),
     add: (profile: string) => request("POST /api/integrations/letterboxd", { body: { profile } }),
@@ -261,13 +273,13 @@ export const api = {
       request("GET /api/seerr/person/{tmdbId}/credits", { params: { tmdbId }, query: { personId: jellyfinId }, signal }),
     discover: (
       row: SeerrDiscoverRow,
-      { studio, network, ...filters }: SeerrDiscoverFilters = {},
+      { studio, network, keyword, ...filters }: SeerrDiscoverFilters = {},
       page = 1,
       signal?: AbortSignal,
     ) =>
       request("GET /api/seerr/discover/{kind}", {
         params: { kind: row },
-        query: { page, ...filters, studio: studio?.id, network: network?.id },
+        query: { page, ...filters, studio: studio?.id, network: network?.id, keyword: keyword?.id },
         signal,
       }),
     companies: (q: string, signal?: AbortSignal) => request("GET /api/seerr/companies", { query: { q }, signal }),

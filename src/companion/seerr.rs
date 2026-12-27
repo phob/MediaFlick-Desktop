@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::discovery::{DiscoveryTitle, TitleRef};
 use crate::jellyfin::api::ApiError;
 use crate::jellyfin::session::SessionScope;
 use crate::library::external::external_links_for_discovery;
@@ -10,6 +11,9 @@ use crate::seerr::{DiscoverKind, DiscoverOptions, RequestProfileSelection};
 use super::CompanionSession;
 
 const STUDIO_NETWORK_DISCOVERY: &str = "seerr-discovery-v5";
+const RELATED_DISCOVERY: &str = "seerr-discovery-v6";
+const RELATED_UPDATE: &str =
+    "the MediaFlick Companion plugin must be updated for recommendations and themes";
 
 pub const MAX_COMPANY_QUERY_CHARS: usize = 100;
 
@@ -111,6 +115,9 @@ impl CompanionSession {
                 "the MediaFlick Companion plugin must be updated for studio and network filters",
             )?;
         }
+        if query.iter().any(|(name, _)| *name == "keyword") {
+            self.require_capability(RELATED_DISCOVERY, RELATED_UPDATE)?;
+        }
         let mut value = self.get_seerr(
             scope,
             &format!("/MediaFlick/seerr/discover/{}", kind.id()),
@@ -118,6 +125,34 @@ impl CompanionSession {
         )?;
         join_seerr_results(&self.library, &mut value, OtherKinds::Drop)?;
         Ok(value)
+    }
+
+    pub fn related_titles(
+        &self,
+        scope: &SessionScope,
+        title: TitleRef,
+    ) -> Result<Vec<DiscoveryTitle>, ApiError> {
+        self.require_capability(RELATED_DISCOVERY, RELATED_UPDATE)?;
+        let mut value = self.get_seerr(
+            scope,
+            &format!(
+                "/MediaFlick/seerr/media/{}/{}/related",
+                title.media_type.id(),
+                title.tmdb_id
+            ),
+            &[],
+        )?;
+        join_seerr_results(&self.library, &mut value, OtherKinds::Drop)?;
+        Ok(discovery_titles(value))
+    }
+
+    pub fn find_titles(
+        &self,
+        scope: &SessionScope,
+        name: &str,
+    ) -> Result<Vec<DiscoveryTitle>, ApiError> {
+        self.require_capability(RELATED_DISCOVERY, RELATED_UPDATE)?;
+        self.seerr_search(scope, name, 1).map(discovery_titles)
     }
 
     pub fn seerr_companies(
@@ -246,6 +281,16 @@ impl CompanionSession {
         })?;
         Ok(())
     }
+}
+
+fn discovery_titles(mut value: Value) -> Vec<DiscoveryTitle> {
+    let Some(results) = value["results"].as_array_mut() else {
+        return Vec::new();
+    };
+    std::mem::take(results)
+        .into_iter()
+        .filter_map(|result| serde_json::from_value(result).ok())
+        .collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

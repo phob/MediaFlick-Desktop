@@ -8,6 +8,7 @@ import {
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { Link, useLocation, useParams } from "react-router-dom"
+import { MoreLikeThis } from "@/components/discovery/MoreLikeThis"
 import { RequestDialog } from "@/components/seerr/RequestDialog"
 import { LivingDiscoverStatus } from "@/components/living/LivingDetailStatus"
 import { SeerrStatusBadge } from "@/components/seerr/SeerrStatusBadge"
@@ -475,6 +476,7 @@ export default function DiscoverDetail() {
       <Seasons detail={item} />
       <Cast detail={item} />
       <Crew detail={item} />
+      <MoreLikeThis key={`${item.mediaType}:${item.tmdbId}`} mediaType={item.mediaType} tmdbId={item.tmdbId} />
 
       <div className="grid max-w-7xl gap-8 px-6 sm:px-10 lg:grid-cols-2 lg:px-14">
         <section className="flex flex-col gap-3">
