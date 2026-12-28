@@ -3,12 +3,14 @@ use ts_rs::TS;
 
 use crate::jellyfin::api::ApiError;
 
+use crate::app::discoveries::{DiscoveryProgressEvent, DiscoveryRunSnapshot};
 use crate::books::ReaderAppearance;
 use crate::collections::{CollectionProfile, ProviderResult};
 use crate::companion::{
     CompanionStatus, LivingArrivalsResponse, LivingLandedResponse, LivingMovieResponse,
     LivingSeriesResponse, SeerrCompanyPage, SeerrNetworkList,
 };
+use crate::integrations::ai::{AiModel, AiSource, ProviderKind};
 use crate::integrations::letterboxd::ReviewLookup;
 use crate::integrations::mdblist::{RatingsBatchResponse, RatingsIntegrationStatus};
 use crate::jellyfin::session::{QuickConnectPoll, QuickConnectStart, ServerInfo};
@@ -18,13 +20,14 @@ use crate::library::model::{DetailView, ItemSummary};
 use crate::maintenance::updater::UpdateRelease;
 use crate::playback::{PlaybackFailure, PlayerSnapshot};
 use crate::preferences::{
-    AppearanceSettingsPatch, ApplicationSettingsPatch, HomeSettings, PlaybackSettingsPatch,
-    PlayerSettingsPatch,
+    AiProviderStatus, AiSettingsView, AppearanceSettingsPatch, ApplicationSettingsPatch,
+    DiscoverySummary, HomeSettings, PlaybackSettingsPatch, PlayerSettingsPatch, SavedDiscovery,
 };
 
 use super::super::ui_events::{
     AboutInfo, ErrorToast, PlaybackCacheRefreshed, ShellEvent, UpdateProgress,
 };
+use super::ai::{AiModelsBody, AiModelsResponse, SaveAiProviderBody};
 use super::auth::{LoginBody, LogoutBody, QuickConnectPollBody, ServerBody};
 use super::books::{BookManifest, BookPositionSaved, BookPositionWrite};
 use super::catalog::{
@@ -37,6 +40,11 @@ use super::collections::{
     FranchiseCollectionsIndex, JellyfinCollectionDetail, JellyfinCollections, MovieCollection,
     ProfileDeleted, ProfileDraft, ProfileEdit, PublicListSearchBody, PublicListValidateBody,
     ReorderBody, SettingsPatch, UploadedArtwork,
+};
+use super::discovery::{
+    DiscoveriesList, DiscoveryDeleted, DiscoveryDetail, DiscoveryStopped, DismissBody,
+    DismissSaved, ForYou, RefineDiscoveryBody, RelatedTitles, StartDiscoveryBody, TastePreview,
+    TastePreviewItem, UpdateDiscoveryBody,
 };
 use super::i18n::LocaleOverride;
 use super::letterboxd::{
@@ -88,6 +96,12 @@ macro_rules! wire_types {
 wire_types! {
     AboutInfo,
     AddProfileBody,
+    AiModel,
+    AiModelsBody,
+    AiModelsResponse,
+    AiProviderStatus,
+    AiSettingsView,
+    AiSource,
     AppStatus,
     AppearanceSettingsPatch,
     ApplicationSettingsPatch,
@@ -109,6 +123,15 @@ wire_types! {
     ConfirmationBody,
     DataFolderOpened,
     DetailView,
+    DiscoveriesList,
+    DiscoveryDeleted,
+    DiscoveryDetail,
+    DiscoveryProgressEvent,
+    DiscoveryRunSnapshot,
+    DiscoveryStopped,
+    DiscoverySummary,
+    DismissBody,
+    DismissSaved,
     EnabledBody,
     ErrorToast,
     ExternalBody,
@@ -116,6 +139,7 @@ wire_types! {
     FavoriteBody,
     FavoriteState,
     FilterOptions,
+    ForYou,
     FranchiseCollection,
     FranchiseCollectionsIndex,
     Genres,
@@ -169,6 +193,7 @@ wire_types! {
     ProfileDeleted,
     ProfileDraft,
     ProfileEdit,
+    ProviderKind,
     ProviderResult,
     PublicListSearchBody,
     PublicListValidateBody,
@@ -179,8 +204,12 @@ wire_types! {
     RatingsBatchResponse,
     RatingsIntegrationStatus,
     ReaderAppearance,
+    RefineDiscoveryBody,
+    RelatedTitles,
     ReorderBody,
     ReviewLookup,
+    SaveAiProviderBody,
+    SavedDiscovery,
     SeerrCompanyPage,
     SeerrNetworkList,
     SeerrRequestBody,
@@ -194,13 +223,17 @@ wire_types! {
     ShellRequestBody,
     ShellRequestQueued,
     SimilarItems,
+    StartDiscoveryBody,
     StartupRecovery,
     StartupResponse,
     Studios,
     SyncRequested,
     Tags,
+    TastePreview,
+    TastePreviewItem,
     TechnicalBatch,
     TrailerResponse,
+    UpdateDiscoveryBody,
     UpdateProgress,
     UpdateRelease,
     UploadedArtwork,

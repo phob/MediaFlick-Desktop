@@ -136,7 +136,7 @@ afterEach(() => {
 })
 
 describe("Settings information architecture and redirects", () => {
-  test("renders 4 intent groups and 9 tabs in order with /settings landing on /settings/playback", () => {
+  test("renders 4 intent groups and 10 tabs in order with /settings landing on /settings/playback", () => {
     renderSettings("/settings")
     expect(screen.getByTestId("pathname").textContent).toBe("/settings/playback")
     const nav = screen.getByRole("navigation", { name: "Settings navigation" })
@@ -155,6 +155,7 @@ describe("Settings information architecture and redirects", () => {
       { name: "Collections", href: "/settings/collections" },
       { name: "MediaFlick Companion", href: "/settings/integrations/companion" },
       { name: "Letterboxd", href: "/settings/integrations/letterboxd" },
+      { name: "AI", href: "/settings/integrations/ai" },
       { name: "General", href: "/settings/general" },
     ])
   })
@@ -178,7 +179,7 @@ describe("Pre-sign-in accessibility across reorganized Settings", () => {
     for (const name of ["Playback", "Audio & Subtitles", "Player & Controls", "Appearance", "General"]) {
       expect(within(nav).getByRole("link", { name }).getAttribute("aria-disabled")).toBeNull()
     }
-    for (const name of ["Home", "Collections", "MediaFlick Companion", "Letterboxd"]) {
+    for (const name of ["Home", "Collections", "MediaFlick Companion", "Letterboxd", "AI"]) {
       expect(within(nav).getByRole("link", { name }).getAttribute("aria-disabled")).toBe("true")
     }
   })
@@ -209,6 +210,7 @@ describe("Pre-sign-in accessibility across reorganized Settings", () => {
     ["/settings/collections", "Collections"],
     ["/settings/integrations/companion", "MediaFlick Companion"],
     ["/settings/integrations/letterboxd", "Letterboxd"],
+    ["/settings/integrations/ai", "AI"],
   ])("shows Sign in required on %s while signed out", (route) => {
     renderSettings(route, { authenticated: false })
     expect(screen.getByText("Sign in required")).toBeTruthy()

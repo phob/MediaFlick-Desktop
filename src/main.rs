@@ -4,6 +4,7 @@ mod app;
 mod books;
 mod collections;
 mod companion;
+mod discovery;
 mod integrations;
 mod jellyfin;
 mod library;

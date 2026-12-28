@@ -1,7 +1,8 @@
 # 0004. Provider credentials and calls live only in the server-side Companion
 
 Status: Accepted (2026-11-22). Decided in `afddf86e` (Companion, 2026-07-29)
-and `6a5007c8` (Desktop's direct Seerr client removed, 2026-08-27).
+and `6a5007c8` (Desktop's direct Seerr client removed, 2026-08-27). Narrowed by
+[0028](0028-personal-claude-key-on-the-desktop.md) for a user's own Claude key.
 
 ## Context
 

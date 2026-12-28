@@ -46,6 +46,11 @@ const COMPANION_FEATURES: ReadonlyArray<{
     nameKey: "settings.companion.feature.studioNetwork.name",
   },
   {
+    capability: "seerr-discovery-v6",
+    requires: "seerr",
+    nameKey: "settings.companion.feature.recommendations.name",
+  },
+  {
     capability: "living-library-v1",
     requires: "calendar",
     nameKey: "settings.companion.feature.livingLibrary.name",

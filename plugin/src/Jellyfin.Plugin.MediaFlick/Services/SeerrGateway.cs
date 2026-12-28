@@ -164,22 +164,6 @@ public sealed partial class SeerrGateway
             await FactsAsync(Titles(PersonCredits(credits)), cancellationToken).ConfigureAwait(false));
     }
 
-    public async Task<IReadOnlyList<SeerrGenreResponse>> GenresAsync(
-        Guid jellyfinUserId,
-        string mediaType,
-        CancellationToken cancellationToken)
-    {
-        var type = ValidateMediaType(mediaType);
-        var user = await ResolveUserAsync(jellyfinUserId, cancellationToken).ConfigureAwait(false);
-        var response = await SendMappedAsync(
-            HttpMethod.Get,
-            $"api/v1/discover/genreslider/{type}",
-            null,
-            user,
-            cancellationToken).ConfigureAwait(false);
-        return ShapeGenres(response);
-    }
-
     public async Task<SeerrMediaDetailResponse> MediaAsync(
         Guid jellyfinUserId,
         string mediaType,
@@ -569,19 +553,6 @@ public sealed partial class SeerrGateway
                 && (JsonRead.Int32(credit, "id") ?? 0) > 0
                 && JsonRead.Flag(credit["adult"]) != true);
 
-    internal static IReadOnlyList<SeerrGenreResponse> ShapeGenres(JsonNode? node)
-        => Objects(node)
-            .Select(static genre => (
-                Id: JsonRead.Int32(genre, "id") ?? 0,
-                Name: JsonRead.String(genre, "name"),
-                Genre: genre))
-            .Where(static genre => genre.Id > 0 && !string.IsNullOrWhiteSpace(genre.Name))
-            .Select(static genre => new SeerrGenreResponse(
-                genre.Id,
-                genre.Name!,
-                Strings(genre.Genre["backdrops"]).ToArray()))
-            .ToArray();
-
     private static SeerrResultResponse ShapeSearchResult(JsonObject result, ArrFacts facts)
     {
         var mediaInfo = result["mediaInfo"] as JsonObject;
@@ -602,7 +573,11 @@ public sealed partial class SeerrGateway
             StatusName(status ?? 1),
             StatusName(status4k ?? 1),
             Activity: MediaActivity.Resolve(mediaType, mediaInfo, status, false, null, facts),
-            Activity4k: MediaActivity.Resolve(mediaType, mediaInfo, status4k, true, null, facts));
+            Activity4k: MediaActivity.Resolve(mediaType, mediaInfo, status4k, true, null, facts),
+            OriginalTitle: JsonRead.String(
+                result,
+                mediaType == "movie" ? "originalTitle" : "originalName"),
+            VoteCount: JsonRead.Integer(result["voteCount"]));
     }
 
     internal static SeerrRequestDestinationResponse ShapeRequestDestination(
@@ -715,7 +690,8 @@ public sealed partial class SeerrGateway
             ShapeContentRatings(detail),
             ShapeNextEpisode(detail),
             MediaActivity.Resolve(mediaType, mediaInfo, status, false, null, arr),
-            MediaActivity.Resolve(mediaType, mediaInfo, status4k, true, null, arr));
+            MediaActivity.Resolve(mediaType, mediaInfo, status4k, true, null, arr),
+            Companies(detail["keywords"]));
     }
 
     internal static SeerrQuotaResponse? ShapeQuota(JsonNode? node)

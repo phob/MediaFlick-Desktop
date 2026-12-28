@@ -10,6 +10,8 @@ public sealed partial class SeerrGateway
 
     private const int MaxCompanyPage = 500;
 
+    private const int MinRecommendations = 10;
+
     public async Task<SeerrPageResponse<SeerrResultResponse>> DiscoverAsync(
         Guid jellyfinUserId,
         string kind,
@@ -20,6 +22,7 @@ public sealed partial class SeerrGateway
         int? releaseDecade,
         int? studio,
         int? network,
+        int? keyword,
         string? mediaType,
         string? timeWindow,
         CancellationToken cancellationToken)
@@ -33,6 +36,7 @@ public sealed partial class SeerrGateway
             releaseDecade,
             studio,
             network,
+            keyword,
             mediaType,
             timeWindow,
             DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime));
@@ -58,6 +62,7 @@ public sealed partial class SeerrGateway
         int? releaseDecade,
         int? studio,
         int? network,
+        int? keyword,
         string? mediaType,
         string? timeWindow,
         DateOnly today)
@@ -87,6 +92,12 @@ public sealed partial class SeerrGateway
             throw new GatewayException(
                 StatusCodes.Status400BadRequest,
                 "network must be a positive TMDB network id on the TV catalog");
+        }
+        if (keyword is { } keywordId && (keywordId <= 0 || endpoint is not ("movies" or "tv")))
+        {
+            throw new GatewayException(
+                StatusCodes.Status400BadRequest,
+                "keyword must be a positive TMDB keyword id on the movie or TV catalog");
         }
         if (voteAverageGte is < 0 or > 10)
         {
@@ -153,6 +164,10 @@ public sealed partial class SeerrGateway
             {
                 query.Add(string.Create(CultureInfo.InvariantCulture, $"network={networkFilter}"));
             }
+            if (keyword is { } keywordFilter)
+            {
+                query.Add(string.Create(CultureInfo.InvariantCulture, $"keywords={keywordFilter}"));
+            }
             if (releaseDecade is { } decade)
             {
                 var dateName = endpoint == "movies" ? "primaryReleaseDate" : "firstAirDate";
@@ -192,6 +207,80 @@ public sealed partial class SeerrGateway
         }
 
         return $"api/v1/discover/{endpoint}?{string.Join('&', query)}";
+    }
+
+    public async Task<IReadOnlyList<SeerrGenreResponse>> GenresAsync(
+        Guid jellyfinUserId,
+        string mediaType,
+        CancellationToken cancellationToken)
+    {
+        var type = ValidateMediaType(mediaType);
+        var user = await ResolveUserAsync(jellyfinUserId, cancellationToken).ConfigureAwait(false);
+        var response = await SendMappedAsync(
+            HttpMethod.Get,
+            $"api/v1/discover/genreslider/{type}",
+            null,
+            user,
+            cancellationToken).ConfigureAwait(false);
+        return ShapeGenres(response);
+    }
+
+    internal static IReadOnlyList<SeerrGenreResponse> ShapeGenres(JsonNode? node)
+        => Objects(node)
+            .Select(static genre => (
+                Id: JsonRead.Int32(genre, "id") ?? 0,
+                Name: JsonRead.String(genre, "name"),
+                Genre: genre))
+            .Where(static genre => genre.Id > 0 && !string.IsNullOrWhiteSpace(genre.Name))
+            .Select(static genre => new SeerrGenreResponse(
+                genre.Id,
+                genre.Name!,
+                Strings(genre.Genre["backdrops"]).ToArray()))
+            .ToArray();
+
+    public async Task<SeerrRelatedResponse> RelatedAsync(
+        Guid jellyfinUserId,
+        string mediaType,
+        int tmdbId,
+        CancellationToken cancellationToken)
+    {
+        var type = ValidateMediaType(mediaType);
+        ValidatePositive(tmdbId, "TMDB id");
+        var user = await ResolveUserAsync(jellyfinUserId, cancellationToken).ConfigureAwait(false);
+        var titles = await RelatedPageAsync(type, tmdbId, "recommendations", user, cancellationToken)
+            .ConfigureAwait(false);
+        if (titles.Count < MinRecommendations)
+        {
+            titles = titles
+                .Concat(await RelatedPageAsync(type, tmdbId, "similar", user, cancellationToken)
+                    .ConfigureAwait(false))
+                .DistinctBy(static title => title.TmdbId)
+                .ToArray();
+        }
+
+        return new SeerrRelatedResponse(titles);
+    }
+
+    private async Task<IReadOnlyList<SeerrResultResponse>> RelatedPageAsync(
+        string mediaType,
+        int tmdbId,
+        string list,
+        int seerrUserId,
+        CancellationToken cancellationToken)
+    {
+        var response = await SendMappedAsync(
+            HttpMethod.Get,
+            string.Create(CultureInfo.InvariantCulture, $"api/v1/{mediaType}/{tmdbId}/{list}?page=1"),
+            null,
+            seerrUserId,
+            cancellationToken).ConfigureAwait(false);
+        var page = ShapeSearchPage(
+            response,
+            await FactsAsync(Titles((response as JsonObject)?["results"]), cancellationToken)
+                .ConfigureAwait(false));
+        return page.Results
+            .Where(title => title.MediaType == mediaType && title.TmdbId is > 0 && title.TmdbId != tmdbId)
+            .ToArray();
     }
 
     public async Task<SeerrPageResponse<SeerrCompanyResponse>> CompaniesAsync(

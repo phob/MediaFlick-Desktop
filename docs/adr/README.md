@@ -35,6 +35,7 @@ them.
 | [0025](0025-deferred-home-shelves-and-per-id-card-stores.md) | Deferred Home shelves, horizontal rail lazy artwork, and per-ID external card stores | Accepted |
 | [0026](0026-playback-overlay-mmap-async-outbox-and-ipc-batching.md) | Shared-memory X11 helper overlays, async playstate outbox writer, and pipelined mpv IPC batching | Accepted |
 | [0027](0027-startup-overlap-non-blocking-probes-and-immutable-split-ui-assets.md) | Startup overlap, non-blocking probes, single-pass JSON loads, and immutable code-split UI assets | Accepted |
+| [0028](0028-personal-claude-key-on-the-desktop.md) | A user's own Claude key stays in Desktop, which calls Claude directly | Accepted |
 
 ## When to add a record
 

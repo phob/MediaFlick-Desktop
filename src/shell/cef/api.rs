@@ -260,11 +260,13 @@ fn dispatch(
         .unwrap_or_else(|| unrouted(path, &segments))
 }
 
+mod ai;
 mod assets;
 mod auth;
 mod books;
 mod catalog;
 mod collections;
+mod discovery;
 pub(in crate::shell::cef) mod i18n;
 pub(super) mod images;
 
@@ -298,6 +300,8 @@ const MODULES: &[&routes::Routes] = &[
     &collections::ROUTES,
     &shell::ROUTES,
     &letterboxd::ROUTES,
+    &ai::ROUTES,
+    &discovery::ROUTES,
     &living::ROUTES,
     &auth::ROUTES,
     &seerr::ROUTES,

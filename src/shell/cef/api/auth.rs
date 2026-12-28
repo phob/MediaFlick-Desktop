@@ -153,6 +153,7 @@ fn logout_with_timeouts(
     flush_timeout: Duration,
 ) -> Result<AppStatus, ApiResponse> {
     let target = services.session.capture_logout();
+    services.discovery_runs.cancel_all();
     if let Some(playback) = services.playback()
         && !playback.stop_and_wait(stop_timeout)
     {

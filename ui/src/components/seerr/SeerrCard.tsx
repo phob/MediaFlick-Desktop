@@ -1,5 +1,5 @@
 import { detailNavigationState } from "@/lib/navigation"
-import { ArrowUpRight, Plus, Star } from "lucide-react"
+import { ArrowUpRight, Plus, Star, ThumbsDown } from "lucide-react"
 import { memo, useState } from "react"
 import { Link, useLocation } from "react-router-dom"
 import { RatingOverlay } from "@/components/RatingOverlay"
@@ -55,10 +55,14 @@ export const SeerrCard = memo(function SeerrCard({
   result,
   capabilities,
   className,
+  note,
+  onDismiss,
 }: {
   result: SeerrResult
   capabilities?: SeerrCapabilities | null
   className?: string
+  note?: string
+  onDismiss?: (result: SeerrResult) => void
 }) {
   const i18n = useI18n()
   const { t } = i18n
@@ -128,6 +132,7 @@ export const SeerrCard = memo(function SeerrCard({
         >
           <Poster result={result} />
           {caption}
+          {note ? <p className="text-xs leading-snug text-muted-foreground">{note}</p> : null}
         </Link>
         {quickRequestable && (
           <Pressable
@@ -143,6 +148,19 @@ export const SeerrCard = memo(function SeerrCard({
             )}
           >
             <Plus className="size-5" aria-hidden />
+          </Pressable>
+        )}
+        {onDismiss && (
+          <Pressable
+            aria-label={t("discover.dismissAria", { title: result.title })}
+            title={t("discover.dismiss")}
+            onClick={() => onDismiss(result)}
+            className={cn(
+              "absolute top-2 left-2 z-20 grid size-9 place-items-center rounded-media border border-edge bg-background/90 text-foreground/80 shadow-lg shadow-scrim/60 backdrop-blur-sm outline-none transition-opacity duration-150 hover:border-foreground/30 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+              quickRequestVisible ? "opacity-100" : "pointer-events-none opacity-0",
+            )}
+          >
+            <ThumbsDown className="size-4" aria-hidden />
           </Pressable>
         )}
       </div>

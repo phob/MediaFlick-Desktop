@@ -283,6 +283,23 @@ network (TV catalog):
 - Title details add `studioRefs` and `networkRefs` (id and name) beside the
   name-only `studios` and `networks`, which older Desktops keep reading.
 
+## Seerr recommendations and themes
+
+`seerr-discovery-v6` adds what Desktop's For you page, More like this row and
+theme filter need:
+
+- `GET /MediaFlick/seerr/media/{movie|tv}/{tmdbId}/related` returns Seerr's
+  recommendations for a title, filled up with its similar titles when there are
+  fewer than ten, without duplicates or the title itself.
+- `GET /MediaFlick/seerr/discover/{movies|tv}?keyword=<TMDB keyword id>` filters
+  either catalog by a theme and combines with the other filters. Any other
+  catalog answers `400`.
+- Title details add `keywords` (id and name), and results add `originalTitle`,
+  so Desktop can recognize a title whose name Seerr translated.
+
+The Companion has no part in Ask Claude: that key is each user's own and stays
+in Desktop ([ADR 0028](../docs/adr/0028-personal-claude-key-on-the-desktop.md)).
+
 ## Collection experience v1
 
 Authenticated Desktop clients use `collection-experience-v1` for normalized

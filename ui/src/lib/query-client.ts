@@ -1,5 +1,6 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query"
 import { ApiError, type ItemQuery, type PlayerState } from "./api"
+import { resetDiscoveryState } from "./discovery-state"
 import type { TitleKind } from "./kinds"
 import type { BrowseSource } from "./libraries"
 
@@ -99,6 +100,11 @@ export const queryKeys = {
   similar: (id: string) => key("similar", id),
   playbackNeighbors: (id: string) => key("player", "neighbors", id),
   playerState: key("player", "state"),
+  discoveryLists: (...parts: (string | number)[]) => key("discovery", "lists", ...parts),
+  aiSettings: key("discovery", "ai-settings"),
+  discoveryTastePreview: key("discovery", "taste-preview"),
+  discoveries: key("discovery", "discoveries"),
+  discoveryDetail: (id: string) => key("discovery", "discoveries", id),
   seerrStatus: key("seerr", "status"),
   seerrSearch: (term: string) => key("seerr", "search", term),
   seerrSearchInfinite: (term: string) => key("seerr", "search", term, "infinite"),
@@ -154,6 +160,7 @@ const ACCOUNT_QUERY_ROOTS = new Set([
   "calendar",
   "collections",
   "companion",
+  "discovery",
   "genres",
   "home",
   "item",
@@ -176,6 +183,7 @@ const ACCOUNT_QUERY_ROOTS = new Set([
 ])
 
 export function removeAccountQueryData(client: QueryClient) {
+  resetDiscoveryState()
   client.removeQueries({
     predicate: (query) => ACCOUNT_QUERY_ROOTS.has(String(query.queryKey[0])),
   })

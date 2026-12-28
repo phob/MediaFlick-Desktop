@@ -12,6 +12,7 @@ import {
   type SeerrMediaType,
 } from "./api"
 import { useCompanionCapabilities } from "./companion"
+import { markDiscoveryRequested } from "./discovery-queries"
 import { discoveryResultSetKey, type DiscoveryAvailability } from "./discovery"
 import { useT } from "./i18n"
 import { reportError } from "./mutation-failure"
@@ -169,6 +170,7 @@ export function useSeerrRequest() {
     onError: reportError(client),
     onSuccess: (created) => {
       toast.success(created.status === "approved" ? t("seerr.requestStatus.approved") : t("seerr.status.pending"))
+      markDiscoveryRequested(client, created)
       invalidateSeerrSurfaces(client)
     },
   })

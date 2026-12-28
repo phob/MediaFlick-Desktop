@@ -12,6 +12,7 @@ import { ApiError } from "@/lib/api"
 import { RatingsProvider } from "@/lib/ratings"
 import { TechnicalProvider } from "@/lib/technical"
 import { useLibraryMetadataBridge } from "@/lib/library-events"
+import { useDiscoveryProgressBridge } from "@/lib/discovery-queries"
 import { useShellNavigation } from "@/lib/shell-navigation"
 import { useBillboard, useHome } from "@/lib/home-queries"
 import { useStatusPulse } from "@/lib/session-queries"
@@ -28,6 +29,7 @@ const ItemDetail = lazy(() => import("@/routes/ItemDetail"))
 const Reader = lazy(() => import("@/reader/Reader"))
 const Calendar = lazy(() => import("@/routes/Calendar"))
 const Discover = lazy(() => import("@/routes/Discover"))
+const DiscoveryPage = lazy(() => import("@/routes/DiscoveryPage"))
 const DiscoverDetail = lazy(() => import("@/routes/DiscoverDetail"))
 const Requests = lazy(() => import("@/routes/Requests"))
 const Collections = lazy(() => import("@/routes/Collections"))
@@ -60,6 +62,7 @@ export default function App() {
   const viewing = useViewing()
   const location = useLocation()
   useLibraryMetadataBridge()
+  useDiscoveryProgressBridge()
   useShellNavigation()
   const bootstrap = status?.authenticated ? status.bootstrap : null
   const catalogLoading = bootstrap?.state === "loading"
@@ -120,6 +123,14 @@ export default function App() {
                 element={
                   <SeerrGate>
                     <Discover />
+                  </SeerrGate>
+                }
+              />
+              <Route
+                path="/discover/d/:id"
+                element={
+                  <SeerrGate>
+                    <DiscoveryPage />
                   </SeerrGate>
                 }
               />

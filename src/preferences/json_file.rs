@@ -3,9 +3,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
+use super::AccountKey;
 use super::store::atomic_write;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +23,179 @@ pub struct LoadedDocument<T> {
 
 pub trait Versioned {
     fn document_version(&self) -> u32;
+}
+
+pub trait AccountRecord: Sized {
+    fn account_key(&self) -> &AccountKey;
+    fn empty(key: AccountKey) -> Self;
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountFile<A, const VERSION: u32> {
+    pub version: u32,
+    #[serde(default = "Vec::new")]
+    pub accounts: Vec<A>,
+}
+
+impl<A, const VERSION: u32> Default for AccountFile<A, VERSION> {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            accounts: Vec::new(),
+        }
+    }
+}
+
+impl<A, const VERSION: u32> Versioned for AccountFile<A, VERSION> {
+    fn document_version(&self) -> u32 {
+        self.version
+    }
+}
+
+impl<A: AccountRecord, const VERSION: u32> AccountScopedDocument for AccountFile<A, VERSION> {
+    type Account = A;
+
+    fn account_key(account: &Self::Account) -> &AccountKey {
+        account.account_key()
+    }
+
+    fn accounts(&self) -> &[Self::Account] {
+        &self.accounts
+    }
+
+    fn accounts_mut(&mut self) -> &mut Vec<Self::Account> {
+        &mut self.accounts
+    }
+
+    fn new_account(key: AccountKey) -> Self::Account {
+        A::empty(key)
+    }
+}
+
+pub trait AccountScopedDocument {
+    type Account;
+    fn account_key(account: &Self::Account) -> &AccountKey;
+    fn accounts(&self) -> &[Self::Account];
+    fn accounts_mut(&mut self) -> &mut Vec<Self::Account>;
+    fn new_account(key: AccountKey) -> Self::Account;
+}
+
+pub fn account_entry_mut<'a, T: AccountScopedDocument>(
+    document: &'a mut T,
+    key: &AccountKey,
+) -> &'a mut T::Account {
+    let accounts = document.accounts_mut();
+    let index = accounts
+        .iter()
+        .position(|account| T::account_key(account) == key)
+        .unwrap_or_else(|| {
+            accounts.push(T::new_account(key.clone()));
+            accounts.len() - 1
+        });
+    &mut accounts[index]
+}
+
+pub struct VersionedJsonStore<T> {
+    path: PathBuf,
+    recovery: Option<RecoveryNotice>,
+    document: Mutex<T>,
+}
+
+impl<T> VersionedJsonStore<T>
+where
+    T: Clone + Default + Serialize + DeserializeOwned + Versioned,
+{
+    pub fn open(
+        path: PathBuf,
+        version: u32,
+        name: &str,
+        validate: impl FnOnce(&mut T) -> io::Result<()>,
+    ) -> io::Result<Self> {
+        let loaded = load_versioned_with_recovery::<T>(&path, version, name)?;
+        let (mut document, recovery) = loaded.map_or_else(Default::default, |loaded| {
+            (loaded.document, loaded.recovery)
+        });
+        validate(&mut document)?;
+        Ok(Self {
+            path,
+            recovery,
+            document: Mutex::new(document),
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn recovery_notice(&self) -> Option<RecoveryNotice> {
+        self.recovery.clone()
+    }
+
+    pub fn read<R>(&self, reader: impl FnOnce(&T) -> R) -> R {
+        let guard = self
+            .document
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        reader(&guard)
+    }
+
+    pub fn change(
+        &self,
+        mutate: impl FnOnce(&mut T),
+        validate: impl FnOnce(&mut T) -> io::Result<()>,
+        persist: impl FnOnce(&Path, &T) -> io::Result<()>,
+    ) -> io::Result<()> {
+        mutate_locked(
+            &self.document,
+            |document| {
+                mutate(document);
+                Ok(())
+            },
+            validate,
+            |document| persist(&self.path, document),
+        )
+    }
+
+    pub fn read_account<R>(
+        &self,
+        key: &AccountKey,
+        reader: impl FnOnce(&T::Account) -> R,
+    ) -> Option<R>
+    where
+        T: AccountScopedDocument,
+    {
+        self.read(|document| {
+            document
+                .accounts()
+                .iter()
+                .find(|account| T::account_key(account) == key)
+                .map(reader)
+        })
+    }
+
+    pub fn remove_account(
+        &self,
+        key: &AccountKey,
+        validate: impl FnOnce(&mut T) -> io::Result<()>,
+        persist: impl FnOnce(&Path, &T) -> io::Result<()>,
+    ) -> io::Result<()>
+    where
+        T: AccountScopedDocument,
+    {
+        if self.read_account(key, |_| ()).is_some() {
+            self.change(
+                |document| {
+                    document
+                        .accounts_mut()
+                        .retain(|account| T::account_key(account) != key);
+                },
+                validate,
+                persist,
+            )?;
+        }
+        Ok(())
+    }
 }
 
 pub fn load_with_recovery<T>(path: &Path) -> io::Result<Option<LoadedDocument<T>>>

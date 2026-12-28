@@ -12,6 +12,7 @@ mod integrations;
 mod legacy;
 mod query;
 mod session_store;
+mod taste;
 
 use std::path::Path;
 

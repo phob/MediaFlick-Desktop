@@ -18,6 +18,8 @@ export const DISCOVERY_FILTER_KEYS = [
   "studioName",
   "network",
   "networkName",
+  "keyword",
+  "keywordName",
   "mediaType",
   "timeWindow",
 ] as const
@@ -55,6 +57,7 @@ export function discoveryResultSetKey(
     `decade=${filters.decade ?? ""}`,
     `studio=${filters.studio?.id ?? ""}`,
     `network=${filters.network?.id ?? ""}`,
+    `keyword=${filters.keyword?.id ?? ""}`,
     `sort=${filters.sort ?? ""}`,
     `rating=${filters.minRating ?? ""}`,
     `media=${filters.mediaType ?? ""}`,
@@ -101,9 +104,15 @@ function positiveInteger(value: string | null) {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 
+const UNNAMED = {
+  studio: "common.studioNumber",
+  network: "common.networkNumber",
+  keyword: "common.themeNumber",
+} as const
+
 function readCompany(
   params: URLSearchParams,
-  key: "studio" | "network",
+  key: "studio" | "network" | "keyword",
   i18n: Translator = defaultTranslator,
 ): SeerrCompany | undefined {
   const id = positiveInteger(params.get(key))
@@ -111,7 +120,7 @@ function readCompany(
   const name = params.get(`${key}Name`)?.trim()
   return {
     id,
-    name: name || (key === "studio" ? i18n.t("common.studioNumber", { id }) : i18n.t("common.networkNumber", { id })),
+    name: name || i18n.t(UNNAMED[key], { id }),
   }
 }
 
@@ -121,6 +130,7 @@ export function readDiscoveryFilters(
   advancedDiscovery: boolean,
   decadeDiscovery: boolean,
   studioNetworkDiscovery: boolean,
+  themeDiscovery = false,
 ): SeerrDiscoverFilters {
   const filters = defaultDiscoveryFilters(row, advancedDiscovery)
   if (!advancedDiscovery) return filters
@@ -156,6 +166,10 @@ export function readDiscoveryFilters(
     if (company && row === "movies") filters.studio = company
     if (company && row === "tv") filters.network = company
   }
+  if (themeDiscovery) {
+    const theme = readCompany(params, "keyword")
+    if (theme) filters.keyword = theme
+  }
   return filters
 }
 
@@ -190,6 +204,10 @@ export function writeDiscoveryFilters(
     next.set("network", String(filters.network.id))
     next.set("networkName", filters.network.name)
   }
+  if (filters.keyword) {
+    next.set("keyword", String(filters.keyword.id))
+    next.set("keywordName", filters.keyword.name)
+  }
   return next
 }
 
@@ -197,4 +215,8 @@ export function discoverCompanyPath(filter: { studio: SeerrCompany } | { network
   const row = "studio" in filter ? "movies" : "tv"
   const params = writeDiscoveryFilters(new URLSearchParams({ row }), row, filter)
   return `/discover?${params.toString()}`
+}
+
+export function discoverThemePath(row: SeerrDiscoverRow, keyword: SeerrCompany) {
+  return `/discover?${writeDiscoveryFilters(new URLSearchParams({ row }), row, { keyword }).toString()}`
 }

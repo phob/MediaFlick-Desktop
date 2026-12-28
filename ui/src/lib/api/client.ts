@@ -159,6 +159,38 @@ export const api = {
   technical: {
     batch: (ids: string[], signal?: AbortSignal) => request("POST /api/technical/batch", { body: { ids }, signal }),
   },
+  ai: {
+    settings: () => request("GET /api/integrations/ai"),
+    models: (body: Wire.AiModelsBody) => request("POST /api/integrations/ai/models", { body }),
+    save: (body: Wire.SaveAiProviderBody) => request("PUT /api/integrations/ai", { body }),
+    remove: (provider: Wire.ProviderKind) =>
+      request("DELETE /api/integrations/ai/{provider}", { params: { provider } }),
+  },
+  discovery: {
+    forYou: (signal?: AbortSignal) => request("GET /api/discovery/for-you", { signal }),
+    related: (mediaType: SeerrMediaType, tmdbId: number, signal?: AbortSignal) =>
+      request("GET /api/discovery/related/{mediaType}/{tmdbId}", { params: { mediaType, tmdbId }, signal }),
+    tastePreview: (signal?: AbortSignal) => request("GET /api/discovery/taste-preview", { signal }),
+    list: (signal?: AbortSignal) => request("GET /api/discovery/discoveries", { signal }),
+    start: (body: Wire.StartDiscoveryBody) => request("POST /api/discovery/discoveries", { body }),
+    get: (id: string, signal?: AbortSignal) =>
+      request("GET /api/discovery/discoveries/{id}", { params: { id }, signal }),
+    update: (id: string, body: Wire.UpdateDiscoveryBody) =>
+      request("PATCH /api/discovery/discoveries/{id}", { params: { id }, body }),
+    remove: (id: string) =>
+      request("DELETE /api/discovery/discoveries/{id}", { params: { id } }),
+    refine: (id: string, body: Wire.RefineDiscoveryBody) =>
+      request("POST /api/discovery/discoveries/{id}/refine", { params: { id }, body }),
+    deepen: (id: string) =>
+      request("POST /api/discovery/discoveries/{id}/deepen", { params: { id } }),
+    undo: (id: string) =>
+      request("POST /api/discovery/discoveries/{id}/undo", { params: { id } }),
+    stop: (id: string) =>
+      request("POST /api/discovery/discoveries/{id}/stop", { params: { id } }),
+    dismiss: (mediaType: SeerrMediaType, tmdbId: number, dismissed: boolean) =>
+      request("PUT /api/discovery/dismissed", { body: { mediaType, tmdbId, dismissed } }),
+  },
+
   letterboxd: {
     profiles: () => request("GET /api/integrations/letterboxd"),
     add: (profile: string) => request("POST /api/integrations/letterboxd", { body: { profile } }),
@@ -261,13 +293,13 @@ export const api = {
       request("GET /api/seerr/person/{tmdbId}/credits", { params: { tmdbId }, query: { personId: jellyfinId }, signal }),
     discover: (
       row: SeerrDiscoverRow,
-      { studio, network, ...filters }: SeerrDiscoverFilters = {},
+      { studio, network, keyword, ...filters }: SeerrDiscoverFilters = {},
       page = 1,
       signal?: AbortSignal,
     ) =>
       request("GET /api/seerr/discover/{kind}", {
         params: { kind: row },
-        query: { page, ...filters, studio: studio?.id, network: network?.id },
+        query: { page, ...filters, studio: studio?.id, network: network?.id, keyword: keyword?.id },
         signal,
       }),
     companies: (q: string, signal?: AbortSignal) => request("GET /api/seerr/companies", { query: { q }, signal }),

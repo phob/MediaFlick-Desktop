@@ -850,6 +850,9 @@ fn handle_shell_request(state: &BrowserState, request: ShellRequest) {
         ShellRequest::LibraryMembershipsSettled => {
             SHELL_EVENTS.broadcast(state, &ShellEvent::LibraryMembershipsSettled {});
         }
+        ShellRequest::DiscoveryProgress(event) => {
+            SHELL_EVENTS.broadcast(state, &ShellEvent::DiscoveryProgress(event));
+        }
         ShellRequest::SessionExpired => {
             SHELL_EVENTS.broadcast(state, &ShellEvent::JellyfinSessionExpired {});
         }
