@@ -1,12 +1,9 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{
-    AiError, AiModel, AiSource, LIST_AGENT, STREAM_AGENT, StreamEvent, StreamRequest,
-    open_stream_response, read_json_response, safe_source_url, sse,
-};
+use super::*;
 
 #[derive(Deserialize)]
 struct OpenAiModelsPage {
@@ -97,50 +94,46 @@ fn list_ollama_tags(base: &str, key: Option<&str>) -> Result<Vec<AiModel>, AiErr
     Ok(models)
 }
 
-pub fn stream(
-    base: &str,
-    key: Option<&str>,
-    model: &str,
+pub(crate) fn stream(
+    call: &StreamCall<'_>,
     openrouter: bool,
-    request: &StreamRequest<'_>,
-    cancel: &AtomicBool,
     on_event: &mut dyn FnMut(StreamEvent),
 ) -> Result<(), AiError> {
     let mut body = json!({
-        "model": model,
+        "model": call.model,
         "stream": true,
-        "max_tokens": request.max_tokens,
+        "max_tokens": call.request.max_tokens,
         "messages": [
-            { "role": "system", "content": request.system },
-            { "role": "user", "content": request.user }
+            { "role": "system", "content": call.request.system },
+            { "role": "user", "content": call.request.user }
         ]
     });
-    if openrouter && request.web_search {
+    if openrouter && call.request.web_search {
         let mut plugin = json!({ "id": "web", "max_results": 8 });
-        if model.to_ascii_lowercase().starts_with("google/") {
+        if call.model.to_ascii_lowercase().starts_with("google/") {
             plugin["engine"] = json!("exa");
         }
         body["plugins"] = json!([plugin]);
     }
-    let url = v1_endpoint(base, "chat/completions");
-    let mut call = STREAM_AGENT.post(&url);
-    if let Some(key) = key {
-        call = call.header("Authorization", &format!("Bearer {key}"));
+    let url = v1_endpoint(call.base, "chat/completions");
+    let mut req = STREAM_AGENT.post(&url);
+    if let Some(key) = call.key {
+        req = req.header("Authorization", &format!("Bearer {key}"));
     }
     if openrouter {
-        call = call
+        req = req
             .header(
                 "HTTP-Referer",
                 "https://github.com/mediaflick/mediaflick-desktop",
             )
             .header("X-Title", "MediaFlick Desktop");
     }
-    if cancel.load(Ordering::Relaxed) {
+    if call.cancel.load(Ordering::Relaxed) {
         return Err(AiError::Cancelled);
     }
     let provider = if openrouter { "openrouter" } else { "custom" };
-    let mut reader = open_stream_response(provider, call.send_json(body))?;
-    sse::read_events(&mut reader, cancel, &mut |_event_name, data| {
+    let mut reader = open_stream_response(provider, req.send_json(body))?;
+    sse::read_events(&mut reader, call.cancel, &mut |_event_name, data| {
         handle_sse_event(data, on_event)
     })
 }

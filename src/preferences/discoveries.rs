@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 use std::io;
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -14,8 +13,8 @@ use crate::jellyfin::session::Live;
 
 use super::AccountKey;
 use super::json_file::{
-    RecoveryNotice, Versioned, invalid_data, load_versioned_with_recovery, mutate_locked,
-    save_with_backup,
+    AccountFile, AccountRecord, RecoveryNotice, VersionedJsonStore, account_entry_mut,
+    invalid_data, save_with_backup,
 };
 use super::store::config_dir;
 
@@ -139,55 +138,34 @@ struct AccountDiscoveries {
     items: Vec<SavedDiscovery>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DiscoveriesFile {
-    version: u32,
-    #[serde(default)]
-    accounts: Vec<AccountDiscoveries>,
-}
+type DiscoveriesFile = AccountFile<AccountDiscoveries, DISCOVERIES_VERSION>;
 
-impl Versioned for DiscoveriesFile {
-    fn document_version(&self) -> u32 {
-        self.version
+impl AccountRecord for AccountDiscoveries {
+    fn account_key(&self) -> &AccountKey {
+        &self.key
     }
-}
 
-impl Default for DiscoveriesFile {
-    fn default() -> Self {
+    fn empty(key: AccountKey) -> Self {
         Self {
-            version: DISCOVERIES_VERSION,
-            accounts: Vec::new(),
+            key,
+            items: Vec::new(),
         }
     }
 }
 
 pub struct DiscoveriesStore {
-    path: PathBuf,
-    recovery: Option<RecoveryNotice>,
-    document: Mutex<DiscoveriesFile>,
+    store: VersionedJsonStore<DiscoveriesFile>,
 }
 
 impl DiscoveriesStore {
     pub fn open(path: PathBuf) -> io::Result<Self> {
-        let loaded = load_versioned_with_recovery::<DiscoveriesFile>(
-            &path,
-            DISCOVERIES_VERSION,
-            "discoveries",
-        )?;
-        let (mut document, recovery) = loaded.map_or_else(Default::default, |loaded| {
-            (loaded.document, loaded.recovery)
-        });
-        check(&mut document)?;
         Ok(Self {
-            path,
-            recovery,
-            document: Mutex::new(document),
+            store: VersionedJsonStore::open(path, DISCOVERIES_VERSION, "discoveries", check)?,
         })
     }
 
     pub fn recovery_notice(&self) -> Option<RecoveryNotice> {
-        self.recovery.clone()
+        self.store.recovery_notice()
     }
 
     pub fn list(&self, key: &AccountKey, dismissed: &HashSet<TitleRef>) -> Vec<DiscoverySummary> {
@@ -208,7 +186,7 @@ impl DiscoveriesStore {
 
     pub fn upsert(&self, live: &Live, item: SavedDiscovery) -> io::Result<()> {
         self.change(|document| {
-            let items = &mut account_entry(document, live.account()).items;
+            let items = &mut account_entry_mut(document, live.account()).items;
             items.retain(|existing| existing.id != item.id);
             items.insert(0, item);
             prune_items(items);
@@ -218,7 +196,7 @@ impl DiscoveriesStore {
     pub fn update_run_snapshot(&self, live: &Live, snapshot: &SavedDiscovery) -> io::Result<bool> {
         let mut updated = false;
         self.change(|document| {
-            let items = &mut account_entry(document, live.account()).items;
+            let items = &mut account_entry_mut(document, live.account()).items;
             if let Some(existing) = items.iter_mut().find(|item| item.id == snapshot.id)
                 && existing.run_revision == snapshot.run_revision
             {
@@ -244,7 +222,7 @@ impl DiscoveriesStore {
     ) -> io::Result<Option<SavedDiscovery>> {
         let mut updated = None;
         self.change(|document| {
-            let items = &mut account_entry(document, live.account()).items;
+            let items = &mut account_entry_mut(document, live.account()).items;
             if let Some(existing) = items.iter_mut().find(|item| item.id == id) {
                 existing.saved = saved;
                 updated = Some(existing.clone());
@@ -257,7 +235,7 @@ impl DiscoveriesStore {
     pub fn undo_refinement(&self, live: &Live, id: &str) -> io::Result<Option<SavedDiscovery>> {
         let mut restored = None;
         self.change(|document| {
-            let items = &mut account_entry(document, live.account()).items;
+            let items = &mut account_entry_mut(document, live.account()).items;
             if let Some(existing) = items.iter_mut().find(|item| item.id == id)
                 && let Some(previous) = existing.previous_revision.take()
             {
@@ -278,7 +256,7 @@ impl DiscoveriesStore {
     pub fn delete(&self, live: &Live, id: &str) -> io::Result<bool> {
         let mut removed = false;
         self.change(|document| {
-            let items = &mut account_entry(document, live.account()).items;
+            let items = &mut account_entry_mut(document, live.account()).items;
             let before = items.len();
             items.retain(|item| item.id != id);
             removed = items.len() != before;
@@ -287,55 +265,20 @@ impl DiscoveriesStore {
     }
 
     pub fn remove_account(&self, key: &AccountKey) -> io::Result<()> {
-        if self.read(key, |_| ()).is_some() {
-            self.change(|document| document.accounts.retain(|account| account.key != *key))?;
-        }
-        Ok(())
+        self.store.remove_account(key, check, save_with_backup)
     }
 
     fn read<T>(&self, key: &AccountKey, read: impl FnOnce(&AccountDiscoveries) -> T) -> Option<T> {
-        self.document
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .accounts
-            .iter()
-            .find(|account| account.key == *key)
-            .map(read)
+        self.store.read_account(key, read)
     }
 
     fn change(&self, change: impl FnOnce(&mut DiscoveriesFile)) -> io::Result<()> {
-        mutate_locked(
-            &self.document,
-            |document| {
-                change(document);
-                Ok(())
-            },
-            check,
-            |document| save_with_backup(&self.path, document),
-        )
+        self.store.change(change, check, save_with_backup)
     }
 }
 
 pub fn discoveries_file_path() -> PathBuf {
     config_dir().join("discoveries.json")
-}
-
-fn account_entry<'a>(
-    document: &'a mut DiscoveriesFile,
-    key: &AccountKey,
-) -> &'a mut AccountDiscoveries {
-    let index = document
-        .accounts
-        .iter()
-        .position(|account| account.key == *key)
-        .unwrap_or_else(|| {
-            document.accounts.push(AccountDiscoveries {
-                key: key.clone(),
-                items: Vec::new(),
-            });
-            document.accounts.len() - 1
-        });
-    &mut document.accounts[index]
 }
 
 fn prune_items(items: &mut Vec<SavedDiscovery>) {

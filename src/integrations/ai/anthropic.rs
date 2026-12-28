@@ -1,12 +1,9 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{
-    AiError, AiModel, AiSource, LIST_AGENT, STREAM_AGENT, StreamEvent, StreamRequest,
-    open_stream_response, read_json_response, safe_source_url, sse,
-};
+use super::*;
 
 const API_VERSION: &str = "2026-10-21";
 const WEB_SEARCH_TOOL_TYPE: &str = "web_search_20250305";
@@ -67,39 +64,35 @@ pub fn check_model(base: &str, key: &str, model: &str) -> Result<(), AiError> {
     read_json_response("anthropic", response).map(|_| ())
 }
 
-pub fn stream(
-    base: &str,
-    key: &str,
-    model: &str,
-    request: &StreamRequest<'_>,
-    cancel: &AtomicBool,
+pub(crate) fn stream(
+    call: &StreamCall<'_>,
     on_event: &mut dyn FnMut(StreamEvent),
 ) -> Result<(), AiError> {
     let mut body = json!({
-        "model": model,
-        "max_tokens": request.max_tokens,
+        "model": call.model,
+        "max_tokens": call.request.max_tokens,
         "stream": true,
-        "system": request.system,
-        "messages": [{ "role": "user", "content": request.user }]
+        "system": call.request.system,
+        "messages": [{ "role": "user", "content": call.request.user }]
     });
-    if request.web_search {
+    if call.request.web_search {
         body["tools"] = json!([{
             "type": WEB_SEARCH_TOOL_TYPE,
             "name": "web_search",
             "max_uses": MAX_WEB_SEARCHES
         }]);
     }
-    if cancel.load(Ordering::Relaxed) {
+    if call.cancel.load(Ordering::Relaxed) {
         return Err(AiError::Cancelled);
     }
     let response = STREAM_AGENT
-        .post(format!("{base}/v1/messages"))
-        .header("x-api-key", key)
+        .post(format!("{}/v1/messages", call.base))
+        .header("x-api-key", call.key.unwrap_or_default())
         .header("anthropic-version", API_VERSION)
         .send_json(body);
     let mut reader = open_stream_response("anthropic", response)?;
     let mut state = StreamState::default();
-    sse::read_events(&mut reader, cancel, &mut |event_name, data| {
+    sse::read_events(&mut reader, call.cancel, &mut |event_name, data| {
         handle_sse_event(event_name, data, &mut state, on_event)
     })?;
     if state.stop_reason.as_deref() == Some("refusal") {

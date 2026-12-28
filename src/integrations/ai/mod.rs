@@ -188,6 +188,14 @@ pub struct StreamRequest<'a> {
     pub max_tokens: u32,
 }
 
+pub(crate) struct StreamCall<'a> {
+    pub base: &'a str,
+    pub key: Option<&'a str>,
+    pub model: &'a str,
+    pub request: &'a StreamRequest<'a>,
+    pub cancel: &'a AtomicBool,
+}
+
 pub fn valid_key(key: &str) -> bool {
     !key.is_empty() && key.len() <= MAX_KEY_BYTES && key.bytes().all(|byte| byte.is_ascii_graphic())
 }
@@ -352,49 +360,19 @@ pub fn stream(
         web_search: request.web_search && config.kind.supports_web_search(),
         max_tokens: request.max_tokens,
     };
+    let call = StreamCall {
+        base: &base,
+        key,
+        model: &config.model,
+        request: &effective,
+        cancel,
+    };
     match config.kind {
-        ProviderKind::Anthropic => anthropic::stream(
-            &base,
-            key.unwrap_or_default(),
-            &config.model,
-            &effective,
-            cancel,
-            on_event,
-        ),
-        ProviderKind::OpenAi => responses::stream(
-            &base,
-            key.unwrap_or_default(),
-            &config.model,
-            &effective,
-            cancel,
-            on_event,
-        ),
-        ProviderKind::OpenRouter => chat::stream(
-            &base,
-            key,
-            &config.model,
-            true,
-            &effective,
-            cancel,
-            on_event,
-        ),
-        ProviderKind::Gemini => gemini::stream(
-            &base,
-            key.unwrap_or_default(),
-            &config.model,
-            &effective,
-            cancel,
-            on_event,
-        ),
-        ProviderKind::Custom => chat::stream(
-            &base,
-            key,
-            &config.model,
-            false,
-            &effective,
-            cancel,
-            on_event,
-        ),
+        ProviderKind::Anthropic => anthropic::stream(&call, on_event),
+        ProviderKind::OpenAi => responses::stream(&call, on_event),
+        ProviderKind::OpenRouter => chat::stream(&call, true, on_event),
+        ProviderKind::Gemini => gemini::stream(&call, on_event),
+        ProviderKind::Custom => chat::stream(&call, false, on_event),
     }
 }
 

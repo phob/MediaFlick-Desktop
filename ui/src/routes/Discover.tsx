@@ -3,6 +3,7 @@ import { Filter, Search, Sparkles, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { AskTab } from "@/components/discovery/AskTab"
+import { FormatFilterSelect, MinScoreFilterSelect } from "@/components/discovery/DiscoveryFilterSelects"
 import { ForYou } from "@/components/discovery/ForYou"
 import { PageHeader } from "@/components/PageHeader"
 import { SeerrResults } from "@/components/seerr/SeerrResults"
@@ -358,7 +359,7 @@ function DiscoveryControls({
       {advancedDiscovery && row === "trending" ? (
         <>
           <FilterField label={t("discover.format")}>
-            <Select
+            <FormatFilterSelect
               value={filters.mediaType ?? "all"}
               onValueChange={(mediaType) =>
                 onFiltersChange({
@@ -366,16 +367,7 @@ function DiscoveryControls({
                   mediaType: trendingMediaFilter(mediaType),
                 })
               }
-            >
-              <SelectTrigger className="h-10 min-w-32 border-edge bg-field">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t("discover.format.all")}</SelectItem>
-                <SelectItem value="movie">{t("browse.movies")}</SelectItem>
-                <SelectItem value="tv">{t("browse.series")}</SelectItem>
-              </SelectContent>
-            </Select>
+            />
           </FilterField>
           <FilterField label={t("discover.window")}>
             <Select
@@ -466,7 +458,7 @@ function DiscoveryControls({
             </FilterField>
           ) : null}
           <FilterField label={t("discover.minimumScore")}>
-            <Select
+            <MinScoreFilterSelect
               value={String(filters.minRating ?? 0)}
               onValueChange={(rating) =>
                 onFiltersChange({
@@ -474,17 +466,7 @@ function DiscoveryControls({
                   minRating: Number(rating) || undefined,
                 })
               }
-            >
-              <SelectTrigger className="h-10 min-w-32 border-edge bg-field">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="0">{t("discover.score.any")}</SelectItem>
-                <SelectItem value="6">{t("discover.score.60")}</SelectItem>
-                <SelectItem value="7">{t("discover.score.70")}</SelectItem>
-                <SelectItem value="8">{t("discover.score.80")}</SelectItem>
-              </SelectContent>
-            </Select>
+            />
           </FilterField>
         </>
       ) : null}

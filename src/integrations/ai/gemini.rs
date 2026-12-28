@@ -1,12 +1,9 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{
-    AiError, AiModel, LIST_AGENT, STREAM_AGENT, StreamEvent, StreamRequest, open_stream_response,
-    read_json_response, sse,
-};
+use super::*;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,31 +59,28 @@ pub fn list_models(base: &str, key: &str) -> Result<Vec<AiModel>, AiError> {
     Ok(models)
 }
 
-pub fn stream(
-    base: &str,
-    key: &str,
-    model: &str,
-    request: &StreamRequest<'_>,
-    cancel: &AtomicBool,
+pub(crate) fn stream(
+    call: &StreamCall<'_>,
     on_event: &mut dyn FnMut(StreamEvent),
 ) -> Result<(), AiError> {
-    let model_id = model.strip_prefix("models/").unwrap_or(model);
+    let model_id = call.model.strip_prefix("models/").unwrap_or(call.model);
     let body = json!({
-        "systemInstruction": { "parts": [{ "text": request.system }] },
-        "contents": [{ "role": "user", "parts": [{ "text": request.user }] }],
-        "generationConfig": { "maxOutputTokens": request.max_tokens }
+        "systemInstruction": { "parts": [{ "text": call.request.system }] },
+        "contents": [{ "role": "user", "parts": [{ "text": call.request.user }] }],
+        "generationConfig": { "maxOutputTokens": call.request.max_tokens }
     });
-    if cancel.load(Ordering::Relaxed) {
+    if call.cancel.load(Ordering::Relaxed) {
         return Err(AiError::Cancelled);
     }
     let response = STREAM_AGENT
         .post(format!(
-            "{base}/v1beta/models/{model_id}:streamGenerateContent?alt=sse"
+            "{}/v1beta/models/{model_id}:streamGenerateContent?alt=sse",
+            call.base
         ))
-        .header("x-goog-api-key", key)
+        .header("x-goog-api-key", call.key.unwrap_or_default())
         .send_json(body);
     let mut reader = open_stream_response("gemini", response)?;
-    sse::read_events(&mut reader, cancel, &mut |_event_name, data| {
+    sse::read_events(&mut reader, call.cancel, &mut |_event_name, data| {
         handle_sse_event(data, on_event)
     })
 }

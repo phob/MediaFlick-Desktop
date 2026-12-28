@@ -99,11 +99,13 @@ fn anthropic_stream_emits_search_queries_sources_and_text() {
     };
 
     anthropic::stream(
-        &address,
-        "sk-ant-test",
-        "claude-opus-5-6",
-        &req,
-        &cancel,
+        &StreamCall {
+            base: &address,
+            key: Some("sk-ant-test"),
+            model: "claude-opus-5-6",
+            request: &req,
+            cancel: &cancel,
+        },
         &mut |event| {
             events.push(event);
         },
@@ -144,11 +146,13 @@ fn openai_responses_stream_emits_text_search_and_citations() {
     };
 
     responses::stream(
-        &address,
-        "sk-openai",
-        "gpt-5",
-        &req,
-        &cancel,
+        &StreamCall {
+            base: &address,
+            key: Some("sk-openai"),
+            model: "gpt-5",
+            request: &req,
+            cancel: &cancel,
+        },
         &mut |event| {
             events.push(event);
         },
@@ -190,12 +194,14 @@ fn openrouter_forces_exa_for_google_models_and_parses_citations() {
     };
 
     chat::stream(
-        &address,
-        Some("sk-or-test"),
-        "google/gemini-2.5-pro",
+        &StreamCall {
+            base: &address,
+            key: Some("sk-or-test"),
+            model: "google/gemini-2.5-pro",
+            request: &req,
+            cancel: &cancel,
+        },
         true,
-        &req,
-        &cancel,
         &mut |event| events.push(event),
     )
     .expect("stream");
@@ -229,11 +235,13 @@ fn gemini_stream_puts_key_in_header_and_emits_text() {
     };
 
     gemini::stream(
-        &address,
-        "gemini-secret",
-        "gemini-2.5-pro",
-        &req,
-        &cancel,
+        &StreamCall {
+            base: &address,
+            key: Some("gemini-secret"),
+            model: "gemini-2.5-pro",
+            request: &req,
+            cancel: &cancel,
+        },
         &mut |event| {
             events.push(event);
         },
@@ -280,12 +288,14 @@ fn precancelled_stream_returns_cancelled_without_sending_http_request() {
     );
     assert_eq!(
         chat::stream(
-            &address,
-            None,
-            "local-model",
+            &StreamCall {
+                base: &address,
+                key: None,
+                model: "local-model",
+                request: &req,
+                cancel: &cancel,
+            },
             false,
-            &req,
-            &cancel,
             &mut |_| {}
         ),
         Err(AiError::Cancelled)

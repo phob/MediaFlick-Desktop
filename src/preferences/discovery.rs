@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -12,8 +11,8 @@ use crate::jellyfin::session::Live;
 
 use super::AccountKey;
 use super::json_file::{
-    RecoveryNotice, Versioned, invalid_data, load_versioned_with_recovery, mutate_locked,
-    replace_backup_with_primary, save_with_backup,
+    AccountFile, AccountRecord, RecoveryNotice, VersionedJsonStore, account_entry_mut,
+    invalid_data, replace_backup_with_primary, save_with_backup,
 };
 use super::store::config_dir;
 
@@ -49,25 +48,20 @@ struct DiscoveryAccount {
     dismissed: Vec<TitleRef>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DiscoveryFile {
-    version: u32,
-    #[serde(default)]
-    accounts: Vec<DiscoveryAccount>,
-}
+type DiscoveryFile = AccountFile<DiscoveryAccount, DISCOVERY_VERSION>;
 
-impl Versioned for DiscoveryFile {
-    fn document_version(&self) -> u32 {
-        self.version
+impl AccountRecord for DiscoveryAccount {
+    fn account_key(&self) -> &AccountKey {
+        &self.key
     }
-}
 
-impl Default for DiscoveryFile {
-    fn default() -> Self {
+    fn empty(key: AccountKey) -> Self {
         Self {
-            version: DISCOVERY_VERSION,
-            accounts: Vec::new(),
+            key,
+            claude_key: None,
+            active_provider: None,
+            providers: Vec::new(),
+            dismissed: Vec::new(),
         }
     }
 }
@@ -102,28 +96,18 @@ pub struct SaveProviderUpdate {
 }
 
 pub struct DiscoveryStore {
-    path: PathBuf,
-    recovery: Option<RecoveryNotice>,
-    document: Mutex<DiscoveryFile>,
+    store: VersionedJsonStore<DiscoveryFile>,
 }
 
 impl DiscoveryStore {
     pub fn open(path: PathBuf) -> io::Result<Self> {
-        let loaded =
-            load_versioned_with_recovery::<DiscoveryFile>(&path, DISCOVERY_VERSION, "discovery")?;
-        let (mut document, recovery) = loaded.map_or_else(Default::default, |loaded| {
-            (loaded.document, loaded.recovery)
-        });
-        check(&mut document)?;
         Ok(Self {
-            path,
-            recovery,
-            document: Mutex::new(document),
+            store: VersionedJsonStore::open(path, DISCOVERY_VERSION, "discovery", check)?,
         })
     }
 
     pub fn recovery_notice(&self) -> Option<RecoveryNotice> {
-        self.recovery.clone()
+        self.store.recovery_notice()
     }
 
     pub fn ai_settings(&self, key: &AccountKey) -> AiSettingsView {
@@ -156,7 +140,7 @@ impl DiscoveryStore {
 
     pub fn save_provider(&self, live: &Live, mut update: SaveProviderUpdate) -> io::Result<()> {
         self.change(|document| {
-            let account = account_entry(document, live.account());
+            let account = account_entry_mut(document, live.account());
             account.active_provider = Some(update.kind.id().to_string());
             if update.kind == ProviderKind::Anthropic {
                 if update.clear_key {
@@ -188,7 +172,7 @@ impl DiscoveryStore {
 
     pub fn remove_provider(&self, live: &Live, kind: ProviderKind) -> io::Result<()> {
         self.change(|document| {
-            let account = account_entry(document, live.account());
+            let account = account_entry_mut(document, live.account());
             if kind == ProviderKind::Anthropic {
                 account.claude_key = None;
             }
@@ -210,7 +194,7 @@ impl DiscoveryStore {
 
     pub fn set_dismissed(&self, live: &Live, title: TitleRef, dismissed: bool) -> io::Result<()> {
         self.change(|document| {
-            let titles = &mut account_entry(document, live.account()).dismissed;
+            let titles = &mut account_entry_mut(document, live.account()).dismissed;
             titles.retain(|known| *known != title);
             if dismissed {
                 titles.push(title);
@@ -221,41 +205,27 @@ impl DiscoveryStore {
     }
 
     pub fn remove_account(&self, key: &AccountKey) -> io::Result<()> {
-        if self.read(key, |_| ()).is_some() {
-            self.change(|document| document.accounts.retain(|account| account.key != *key))?;
-        }
+        self.store.remove_account(key, check, persist_private)?;
         self.forget_previous()
     }
 
     fn forget_previous(&self) -> io::Result<()> {
-        replace_backup_with_primary(&self.path)?;
-        keep_private(&self.path)
+        replace_backup_with_primary(self.store.path())?;
+        keep_private(self.store.path())
     }
 
     fn read<T>(&self, key: &AccountKey, read: impl FnOnce(&DiscoveryAccount) -> T) -> Option<T> {
-        self.document
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .accounts
-            .iter()
-            .find(|account| account.key == *key)
-            .map(read)
+        self.store.read_account(key, read)
     }
 
     fn change(&self, change: impl FnOnce(&mut DiscoveryFile)) -> io::Result<()> {
-        mutate_locked(
-            &self.document,
-            |document| {
-                change(document);
-                Ok(())
-            },
-            check,
-            |document| {
-                save_with_backup(&self.path, document)?;
-                keep_private(&self.path)
-            },
-        )
+        self.store.change(change, check, persist_private)
     }
+}
+
+fn persist_private(path: &Path, document: &DiscoveryFile) -> io::Result<()> {
+    save_with_backup(path, document)?;
+    keep_private(path)
 }
 
 pub fn discovery_file_path() -> PathBuf {
@@ -401,27 +371,6 @@ fn resolve_active_config(account: &DiscoveryAccount) -> Option<ProviderConfig> {
         model: status.model,
         web_search: status.web_search,
     })
-}
-
-fn account_entry<'a>(
-    document: &'a mut DiscoveryFile,
-    key: &AccountKey,
-) -> &'a mut DiscoveryAccount {
-    let index = document
-        .accounts
-        .iter()
-        .position(|account| account.key == *key)
-        .unwrap_or_else(|| {
-            document.accounts.push(DiscoveryAccount {
-                key: key.clone(),
-                claude_key: None,
-                active_provider: None,
-                providers: Vec::new(),
-                dismissed: Vec::new(),
-            });
-            document.accounts.len() - 1
-        });
-    &mut document.accounts[index]
 }
 
 fn provider_entry(account: &mut DiscoveryAccount, kind: ProviderKind) -> &mut SavedProvider {

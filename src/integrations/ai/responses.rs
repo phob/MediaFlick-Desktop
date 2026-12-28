@@ -1,12 +1,9 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{
-    AiError, AiModel, AiSource, LIST_AGENT, STREAM_AGENT, StreamEvent, StreamRequest,
-    open_stream_response, read_json_response, safe_source_url, sse,
-};
+use super::*;
 
 #[derive(Deserialize)]
 struct ModelsPage {
@@ -59,34 +56,33 @@ fn is_chat_model(id: &str) -> bool {
     !blocked.iter().any(|needle| lower.contains(needle))
 }
 
-pub fn stream(
-    base: &str,
-    key: &str,
-    model: &str,
-    request: &StreamRequest<'_>,
-    cancel: &AtomicBool,
+pub(crate) fn stream(
+    call: &StreamCall<'_>,
     on_event: &mut dyn FnMut(StreamEvent),
 ) -> Result<(), AiError> {
     let mut body = json!({
-        "model": model,
-        "instructions": request.system,
-        "input": request.user,
+        "model": call.model,
+        "instructions": call.request.system,
+        "input": call.request.user,
         "store": false,
         "stream": true,
-        "max_output_tokens": request.max_tokens
+        "max_output_tokens": call.request.max_tokens
     });
-    if request.web_search {
+    if call.request.web_search {
         body["tools"] = json!([{ "type": "web_search" }]);
     }
-    if cancel.load(Ordering::Relaxed) {
+    if call.cancel.load(Ordering::Relaxed) {
         return Err(AiError::Cancelled);
     }
     let response = STREAM_AGENT
-        .post(format!("{base}/v1/responses"))
-        .header("Authorization", &format!("Bearer {key}"))
+        .post(format!("{}/v1/responses", call.base))
+        .header(
+            "Authorization",
+            &format!("Bearer {}", call.key.unwrap_or_default()),
+        )
         .send_json(body);
     let mut reader = open_stream_response("openai", response)?;
-    sse::read_events(&mut reader, cancel, &mut |event_name, data| {
+    sse::read_events(&mut reader, call.cancel, &mut |event_name, data| {
         handle_sse_event(event_name, data, on_event)
     })
 }
