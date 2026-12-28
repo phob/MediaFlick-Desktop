@@ -143,7 +143,7 @@ export function AskTab() {
 
   const webSearch = supportsWebSearch ? (webSearchOverride ?? activeProvider?.webSearch ?? true) : false
   const tastePreview = useTastePreview(configured && (useTaste || showTasteList))
-  const discoveries = useDiscoveries(configured)
+  const discoveries = useDiscoveries(true)
 
   const start = useMutation({
     mutationFn: (promptText: string) =>
@@ -164,7 +164,7 @@ export function AskTab() {
 
   const toggleSave = useMutation({
     mutationFn: (item: DiscoverySummary) =>
-      api.discovery.update(item.id, { saved: !item.saved, name: null }),
+      api.discovery.update(item.id, { saved: !item.saved }),
     onSuccess: (detail) => {
       cache.setQueryData(queryKeys.discoveryDetail(detail.discovery.id), detail)
       void cache.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
@@ -183,20 +183,6 @@ export function AskTab() {
     return <Skeleton className="h-44 w-full max-w-4xl rounded-2xl" />
   }
 
-  if (!configured) {
-    return (
-      <div className="flex max-w-2xl flex-col items-start gap-4 rounded-2xl border border-edge bg-card/60 p-6">
-        <div className="flex items-center gap-2 text-base font-semibold">
-          <Sparkles className="size-5 text-primary" />
-          <span>{t("discover.ask.setupTitle")}</span>
-        </div>
-        <Button asChild>
-          <Link to="/settings/integrations/ai">{t("discover.ask.setupAction")}</Link>
-        </Button>
-      </div>
-    )
-  }
-
   const submit = (raw = draft.prompt) => {
     const promptText = raw.trim()
     if (!promptText || start.isPending) return
@@ -210,7 +196,18 @@ export function AskTab() {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="max-w-4xl rounded-2xl border border-edge bg-field p-4 shadow-lg shadow-scrim/15 focus-within:border-primary/60">
+      {!configured ? (
+        <div className="flex max-w-2xl flex-col items-start gap-4 rounded-2xl border border-edge bg-card/60 p-6">
+          <div className="flex items-center gap-2 text-base font-semibold">
+            <Sparkles className="size-5 text-primary" />
+            <span>{t("discover.ask.setupTitle")}</span>
+          </div>
+          <Button asChild>
+            <Link to="/settings/integrations/ai">{t("discover.ask.setupAction")}</Link>
+          </Button>
+        </div>
+      ) : (
+        <div className="max-w-4xl rounded-2xl border border-edge bg-field p-4 shadow-lg shadow-scrim/15 focus-within:border-primary/60">
         {draft.seedTitle ? (
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/15 py-1 pr-2 pl-3 text-xs font-medium">
@@ -344,7 +341,8 @@ export function AskTab() {
             {start.error.message}
           </p>
         ) : null}
-      </div>
+        </div>
+      )}
 
       {allItems.length > 0 ? (
         <section className="flex flex-col gap-4" aria-labelledby="discoveries-heading">

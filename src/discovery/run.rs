@@ -15,6 +15,7 @@ use super::brief::DiscoveryBrief;
 use super::lines::{LineParser, StreamItem, StreamPick};
 use super::prompts;
 use super::rank;
+use super::run_library;
 use super::{DiscoveryTitle, TitleMedia, TitleRef};
 
 const SEARCH_WORKERS: usize = 8;
@@ -22,7 +23,6 @@ const DEEPEN_SEEDS: usize = 10;
 const DEEPEN_POOL_CAP: usize = 80;
 const DEEPEN_MAX_ROUNDS: usize = 2;
 const DEEPEN_MIN_GAIN: usize = 5;
-const LIBRARY_LIMIT: usize = 250;
 const RECALL_MAX_TOKENS: u32 = 8_000;
 const RESEARCH_MAX_TOKENS: u32 = 16_000;
 const DEEPEN_MAX_TOKENS: u32 = 8_000;
@@ -37,6 +37,7 @@ pub enum RunMode {
         taste: Vec<(String, Option<i64>, TitleMedia)>,
     },
     Refine {
+        scope: DiscoveryScope,
         prompts: Vec<String>,
         change: String,
         current: Vec<AskTitle>,
@@ -44,7 +45,7 @@ pub enum RunMode {
         web_search: bool,
     },
     Deepen {
-        prompt: String,
+        prompts: Vec<String>,
         brief: DiscoveryBrief,
         current: Vec<AskTitle>,
     },
@@ -100,7 +101,7 @@ where
             taste,
         } => {
             if discovery_scope == DiscoveryScope::Library {
-                execute_library(config, library, dismissed, &prompt, cancel, &emit)
+                run_library::execute_library(config, library, dismissed, &prompt, cancel, &emit)
             } else {
                 execute_fresh(
                     config,
@@ -117,97 +118,32 @@ where
             }
         }
         RunMode::Refine {
+            scope: discovery_scope,
             prompts,
             change,
             current,
             brief,
             web_search,
-        } => execute_refine(
-            config, companion, scope, dismissed, &prompts, &change, &current, brief, web_search,
-            cancel, &emit,
-        ),
+        } => {
+            if discovery_scope == DiscoveryScope::Library {
+                run_library::execute_refine_library(
+                    config, library, dismissed, &prompts, &change, &current, brief, cancel, &emit,
+                )
+            } else {
+                execute_refine(
+                    config, companion, scope, dismissed, &prompts, &change, &current, brief,
+                    web_search, cancel, &emit,
+                )
+            }
+        }
         RunMode::Deepen {
-            prompt,
+            prompts,
             brief,
             current,
         } => execute_deepen_only(
-            config, companion, scope, dismissed, &prompt, brief, &current, cancel, &emit,
+            config, companion, scope, dismissed, &prompts, brief, &current, cancel, &emit,
         ),
     }
-}
-
-fn execute_library<F>(
-    config: &ProviderConfig,
-    library: &Library,
-    dismissed: &HashSet<TitleRef>,
-    prompt: &str,
-    cancel: &AtomicBool,
-    emit: &F,
-) -> Result<RunOutcome, AiError>
-where
-    F: Fn(RunUpdate) + Send + Sync,
-{
-    emit(RunUpdate::Phase(RunPhase::Planning));
-    let owned = library
-        .unwatched_library_titles(LIBRARY_LIMIT)
-        .map_err(|_| AiError::Unavailable)?
-        .into_iter()
-        .filter(|title| !dismissed.contains(&title.key()))
-        .collect::<Vec<_>>();
-    if owned.is_empty() {
-        return Ok(RunOutcome {
-            brief: Some(DiscoveryBrief::default().normalized(prompt)),
-            web_search_note: None,
-        });
-    }
-    let user = prompts::library_user_message(prompt, &owned);
-    let request = StreamRequest {
-        system: prompts::LIBRARY_SYSTEM,
-        user: &user,
-        web_search: false,
-        max_tokens: RECALL_MAX_TOKENS,
-    };
-    let mut parser = LineParser::default();
-    let mut brief: Option<DiscoveryBrief> = None;
-    let mut seen = HashSet::new();
-    let mut count = 0usize;
-
-    let mut handle = |item: StreamItem| match item {
-        StreamItem::Brief(parsed) => {
-            let normalized = parsed.normalized(prompt);
-            emit(RunUpdate::Brief(normalized.clone()));
-            brief = Some(normalized);
-        }
-        StreamItem::SelectIndex { index, fit, reason } if fit >= 3 && count < MAX_PICKS => {
-            if let Some(title) = index.checked_sub(1).and_then(|i| owned.get(i))
-                && seen.insert(title.key())
-            {
-                count += 1;
-                emit(RunUpdate::Checked(count));
-                emit(RunUpdate::Found(AskTitle {
-                    title: title.clone(),
-                    reason,
-                    fit,
-                }));
-            }
-        }
-        _ => {}
-    };
-
-    ai::stream(config, &request, cancel, &mut |event| {
-        if let StreamEvent::Text(chunk) = event {
-            for item in parser.push(&chunk) {
-                handle(item);
-            }
-        }
-    })?;
-    for item in parser.finish() {
-        handle(item);
-    }
-    Ok(RunOutcome {
-        brief: Some(brief.unwrap_or_else(|| DiscoveryBrief::default().normalized(prompt))),
-        web_search_note: None,
-    })
 }
 
 struct SharedState {
@@ -408,8 +344,9 @@ where
         && state.confirmed_count() > 0
         && state.confirmed_count() < MAX_PICKS
     {
+        let history = [prompt.to_string()];
         run_deepen_rounds(
-            config, companion, scope, prompt, &brief, &state, cancel, emit,
+            config, companion, scope, &history, &brief, &state, cancel, emit,
         );
     }
 
@@ -559,7 +496,7 @@ fn run_deepen_rounds<F>(
     config: &ProviderConfig,
     companion: &CompanionSession,
     scope: &SessionScope,
-    prompt: &str,
+    prompts: &[String],
     brief: &DiscoveryBrief,
     state: &Arc<SharedState>,
     cancel: &AtomicBool,
@@ -583,7 +520,7 @@ fn run_deepen_rounds<F>(
         }
         let before = state.confirmed_count();
         let covered = state.covered_names();
-        let user = prompts::deepen_user_message(prompt, brief, &covered, &pool);
+        let user = prompts::deepen_user_message(prompts, brief, &covered, &pool);
         let request = StreamRequest {
             system: prompts::DEEPEN_SYSTEM,
             user: &user,
@@ -853,7 +790,7 @@ fn execute_deepen_only<F>(
     companion: &CompanionSession,
     scope: &SessionScope,
     dismissed: &HashSet<TitleRef>,
-    prompt: &str,
+    prompts: &[String],
     brief: DiscoveryBrief,
     current: &[AskTitle],
     cancel: &AtomicBool,
@@ -864,7 +801,7 @@ where
 {
     let state = Arc::new(SharedState::new(dismissed, current, Some(brief.clone())));
     run_deepen_rounds(
-        config, companion, scope, prompt, &brief, &state, cancel, emit,
+        config, companion, scope, prompts, &brief, &state, cancel, emit,
     );
     Ok(RunOutcome {
         brief: Some(brief),

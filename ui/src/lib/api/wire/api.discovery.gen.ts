@@ -67,8 +67,7 @@ export type TastePreviewItem = {
 };
 
 export type UpdateDiscoveryBody = {
-  saved: boolean | null,
-  name: string | null,
+  saved: boolean,
 };
 
 export type ApiDiscoveryRoutes = {

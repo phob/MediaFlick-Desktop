@@ -135,8 +135,14 @@ function isTerminalPhase(phase: DiscoveryProgressEvent["phase"]) {
 function applyProgressToDetail(
   detail: DiscoveryDetail,
   event: DiscoveryProgressEvent,
-): { next: DiscoveryDetail; gap: boolean } {
-  const prevSeq = detail.activeRun?.runId === event.runId ? detail.activeRun.sequence : 0
+): { next: DiscoveryDetail; gap: boolean; ignored: boolean } {
+  if (!detail.activeRun) {
+    return { next: detail, gap: false, ignored: true }
+  }
+  if (detail.activeRun.runId !== event.runId || event.sequence <= detail.activeRun.sequence) {
+    return { next: detail, gap: false, ignored: true }
+  }
+  const prevSeq = detail.activeRun.sequence
   const gap = event.sequence > prevSeq + 1
   const droppedSet = new Set(event.dropped.map(([mediaType, tmdbId]) => `${mediaType}:${tmdbId}`))
   const existingKeys = new Set<string>()
@@ -178,6 +184,7 @@ function applyProgressToDetail(
       }
   return {
     gap,
+    ignored: false,
     next: {
       ...detail,
       activeRun,
@@ -196,22 +203,48 @@ function applyProgressToDetail(
 export function useDiscoveryProgressBridge() {
   const client = useQueryClient()
   useEffect(() => {
+    const seenSequence = new Map<string, number>()
+    const finishedRuns = new Set<string>()
     const receive = (raw: Event) => {
       const detail = readShellEvent(raw)
       if (detail?.type !== "discovery-progress") return
       const event = detail.payload
+      if (finishedRuns.has(event.runId)) return
+      const lastSeq = seenSequence.get(event.runId) ?? 0
+      if (event.sequence <= lastSeq) return
+      seenSequence.set(event.runId, event.sequence)
       const terminal = isTerminalPhase(event.phase)
+      if (terminal) {
+        finishedRuns.add(event.runId)
+        if (finishedRuns.size > 64) {
+          const oldest = finishedRuns.values().next().value
+          if (oldest) finishedRuns.delete(oldest)
+        }
+      }
 
       let hadGap = false
+      let detailIgnored = false
       client.setQueryData<DiscoveryDetail>(queryKeys.discoveryDetail(event.discoveryId), (current) => {
         if (!current) return current
         const applied = applyProgressToDetail(current, event)
         hadGap = applied.gap
+        detailIgnored = applied.ignored
         return applied.next
       })
 
+      let listIgnored = false
       client.setQueryData<DiscoveriesList>(queryKeys.discoveries, (current) => {
         if (!current) return current
+        if (
+          current.activeRun
+          && (
+            (current.activeRun.runId === event.runId && event.sequence <= current.activeRun.sequence)
+            || (current.activeRun.discoveryId === event.discoveryId && current.activeRun.runId !== event.runId)
+          )
+        ) {
+          listIgnored = true
+          return current
+        }
         const items = current.items.map((item) => {
           if (item.id !== event.discoveryId) return item
           const art = [...item.artworkPaths]
@@ -245,6 +278,8 @@ export function useDiscoveryProgressBridge() {
               },
         }
       })
+
+      if (detailIgnored && listIgnored) return
 
       if (hadGap || terminal) {
         void client.invalidateQueries({ queryKey: queryKeys.discoveryDetail(event.discoveryId) })
@@ -323,10 +358,20 @@ export function useDismissTitle() {
       {
         onError: restore,
         onSuccess: () => {
+          void client.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
           toast(t("discover.dismissed", { title: title.title }), {
             action: {
               label: t("settings.collections.undo"),
-              onClick: () => save.mutate({ title, dismissed: false }, { onSuccess: restore }),
+              onClick: () =>
+                save.mutate(
+                  { title, dismissed: false },
+                  {
+                    onSuccess: () => {
+                      restore()
+                      void client.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
+                    },
+                  },
+                ),
             },
           })
         },

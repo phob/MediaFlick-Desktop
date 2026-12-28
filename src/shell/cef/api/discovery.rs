@@ -97,10 +97,7 @@ pub(super) struct StartDiscoveryBody {
 #[derive(Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct UpdateDiscoveryBody {
-    #[serde(default)]
-    saved: Option<bool>,
-    #[serde(default)]
-    name: Option<String>,
+    saved: bool,
 }
 
 #[derive(Deserialize, TS)]
@@ -234,8 +231,9 @@ fn taste_preview(services: &Arc<Services>) -> Result<TastePreview, ApiResponse> 
 
 fn list_discoveries(services: &Arc<Services>) -> Result<DiscoveriesList, ApiResponse> {
     let scope = session_scope(services)?;
+    let dismissed = services.discovery.dismissed(scope.account());
     Ok(DiscoveriesList {
-        items: services.discoveries.list(scope.account()),
+        items: services.discoveries.list(scope.account(), &dismissed),
         active_run: services.discovery_runs.any_active_for(scope.account()),
     })
 }
@@ -305,9 +303,7 @@ fn get_discovery(services: &Arc<Services>, id: &str) -> Result<DiscoveryDetail, 
         .discoveries
         .get(scope.account(), id)
         .ok_or_else(|| ApiResponse::error(404, "discovery not found"))?;
-    let _ = services
-        .library
-        .rejoin_discovery_titles(&mut discovery.titles);
+    prepare_discovery_for_view(services, scope.account(), &mut discovery);
     let can_undo = discovery.can_undo();
     let active_run = services.discovery_runs.active_for(scope.account(), id);
     Ok(DiscoveryDetail {
@@ -324,15 +320,16 @@ fn update_discovery(
 ) -> Result<DiscoveryDetail, ApiResponse> {
     let body = body.decode()?;
     let scope = session_scope(services)?;
-    let updated = services
+    let mut updated = services
         .session
         .commit_if_current(&scope, stale_account_response, |live| {
             services
                 .discoveries
-                .update_meta(live, id, body.saved, body.name)
+                .set_saved(live, id, body.saved)
                 .map_err(|error| save_failure(&error))
         })?
         .ok_or_else(|| ApiResponse::error(404, "discovery not found"))?;
+    prepare_discovery_for_view(services, scope.account(), &mut updated);
     let can_undo = updated.can_undo();
     let active_run = services.discovery_runs.active_for(scope.account(), id);
     Ok(DiscoveryDetail {
@@ -379,9 +376,16 @@ fn refine_discovery(
         ));
     }
     let prior_prompts = existing.prompts.clone();
-    let prior_titles = existing.titles.clone();
+    let dismissed = services.discovery.dismissed(scope.account());
+    let prior_titles = existing
+        .titles
+        .iter()
+        .filter(|item| !dismissed.contains(&item.title.key()))
+        .cloned()
+        .collect::<Vec<_>>();
     let brief = existing.brief.clone();
-    existing.previous_titles = Some(prior_titles.clone());
+    let discovery_scope = existing.scope;
+    existing.previous_revision = Some(existing.snapshot_revision());
     existing.prompts.push(change.clone());
     existing.updated_at = crate::app::clock::since_epoch().as_secs();
     services
@@ -392,14 +396,18 @@ fn refine_discovery(
                 .upsert(live, existing.clone())
                 .map_err(|error| save_failure(&error))
         })?;
-    let use_web =
-        body.web_search.unwrap_or(existing.used_web_search) && config.kind.supports_web_search();
+    let use_web = discovery_scope == DiscoveryScope::All
+        && body.web_search.unwrap_or(existing.used_web_search)
+        && config.kind.supports_web_search();
+    let mut visible = existing.clone();
+    prepare_discovery_for_view(services, scope.account(), &mut visible);
     let run_snapshot = services.discovery_runs.start(
         services.clone(),
         scope,
         config,
-        existing.clone(),
+        existing,
         RunMode::Refine {
+            scope: discovery_scope,
             prompts: prior_prompts,
             change,
             current: prior_titles,
@@ -408,8 +416,8 @@ fn refine_discovery(
         },
     );
     Ok(DiscoveryDetail {
-        can_undo: existing.can_undo(),
-        discovery: existing,
+        can_undo: visible.can_undo(),
+        discovery: visible,
         active_run: Some(run_snapshot),
     })
 }
@@ -424,30 +432,41 @@ fn deepen_discovery(services: &Arc<Services>, id: &str) -> Result<DiscoveryDetai
         .discoveries
         .get(scope.account(), id)
         .ok_or_else(|| ApiResponse::error(404, "discovery not found"))?;
-    let prompt = existing
-        .prompts
+    if existing.scope == DiscoveryScope::Library {
+        return Err(ApiResponse::error(
+            400,
+            "cannot expand a library discovery from Seerr",
+        ));
+    }
+    let prompts = if existing.prompts.is_empty() {
+        vec![existing.name.clone()]
+    } else {
+        existing.prompts.clone()
+    };
+    let primary = prompts
         .first()
-        .cloned()
-        .unwrap_or_else(|| existing.name.clone());
+        .map_or(existing.name.as_str(), String::as_str);
     let brief = existing
         .brief
         .clone()
-        .unwrap_or_else(|| DiscoveryBrief::default().normalized(&prompt));
+        .unwrap_or_else(|| DiscoveryBrief::default().normalized(primary));
     let current = existing.titles.clone();
+    let mut visible = existing.clone();
+    prepare_discovery_for_view(services, scope.account(), &mut visible);
     let run_snapshot = services.discovery_runs.start(
         services.clone(),
         scope,
         config,
-        existing.clone(),
+        existing,
         RunMode::Deepen {
-            prompt,
+            prompts,
             brief,
             current,
         },
     );
     Ok(DiscoveryDetail {
-        can_undo: existing.can_undo(),
-        discovery: existing,
+        can_undo: visible.can_undo(),
+        discovery: visible,
         active_run: Some(run_snapshot),
     })
 }
@@ -464,9 +483,7 @@ fn undo_discovery(services: &Arc<Services>, id: &str) -> Result<DiscoveryDetail,
                 .map_err(|error| save_failure(&error))
         })?
         .ok_or_else(|| ApiResponse::error(404, "nothing to undo"))?;
-    let _ = services
-        .library
-        .rejoin_discovery_titles(&mut restored.titles);
+    prepare_discovery_for_view(services, scope.account(), &mut restored);
     Ok(DiscoveryDetail {
         can_undo: restored.can_undo(),
         discovery: restored,
@@ -494,15 +511,25 @@ fn dismiss(
             services
                 .discovery
                 .set_dismissed(live, title, body.dismissed)
-                .map_err(|error| save_failure(&error))?;
-            if body.dismissed {
-                let _ = services.discoveries.remove_dismissed_title(live, title);
-            }
-            Ok(())
+                .map_err(|error| save_failure(&error))
         })?;
     Ok(DismissSaved {
         dismissed: body.dismissed,
     })
+}
+
+fn prepare_discovery_for_view(
+    services: &Services,
+    account: &AccountKey,
+    discovery: &mut SavedDiscovery,
+) {
+    let dismissed = services.discovery.dismissed(account);
+    discovery
+        .titles
+        .retain(|item| !dismissed.contains(&item.title.key()));
+    let _ = services
+        .library
+        .rejoin_discovery_titles(&mut discovery.titles);
 }
 
 fn title_ref(

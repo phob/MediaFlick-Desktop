@@ -157,10 +157,14 @@ impl DiscoveryStore {
                 }
             }
             let entry = provider_entry(account, update.kind);
+            let custom_url_changed = update.kind == ProviderKind::Custom
+                && entry.base_url.as_deref() != update.base_url.as_deref();
             if update.kind == ProviderKind::Anthropic || update.clear_key {
                 entry.api_key = None;
             } else if let Some(new_key) = update.api_key.take() {
                 entry.api_key = Some(new_key);
+            } else if custom_url_changed {
+                entry.api_key = None;
             }
             entry.base_url = if update.kind == ProviderKind::Custom {
                 update.base_url
@@ -630,6 +634,46 @@ mod tests {
         store.set_dismissed(&live, title(7), true).expect("dismiss");
         assert!(scratch.contents().contains("future-provider"));
         assert_eq!(store.dismissed(live.account()), HashSet::from([title(7)]));
+    }
+
+    #[test]
+    fn changing_custom_url_clears_previous_endpoint_key() {
+        let scratch = Scratch::new();
+        let live = Live::for_test();
+        let store = scratch.store();
+        store
+            .save_provider(
+                &live,
+                SaveProviderUpdate {
+                    kind: ProviderKind::Custom,
+                    api_key: Some("sk-endpoint-a".to_string()),
+                    clear_key: false,
+                    base_url: Some("http://localhost:11434/v1".to_string()),
+                    model: "llama3".to_string(),
+                    web_search: false,
+                },
+            )
+            .expect("save endpoint a");
+        store
+            .save_provider(
+                &live,
+                SaveProviderUpdate {
+                    kind: ProviderKind::Custom,
+                    api_key: None,
+                    clear_key: false,
+                    base_url: Some("http://localhost:1234/v1".to_string()),
+                    model: "qwen3".to_string(),
+                    web_search: false,
+                },
+            )
+            .expect("save endpoint b");
+
+        assert!(
+            store
+                .saved_key(live.account(), ProviderKind::Custom)
+                .is_none()
+        );
+        assert!(!scratch.contents().contains("sk-endpoint-a"));
     }
 
     #[test]

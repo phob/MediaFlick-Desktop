@@ -61,6 +61,19 @@ Then select only titles from the numbered list that genuinely fit, best match fi
 
 Only pick indices present in the list. Rate fit from 3 to 5.";
 
+pub const REFINE_LIBRARY_SYSTEM: &str = "You refine a curated list selected strictly from a viewer's own unwatched library. Respond ONLY with newline-delimited JSON objects (one per line, no prose, no code fences).
+
+Optional updated brief if the title, years, or media format changed:
+{\"kind\":\"brief\",\"name\":\"short list title\",\"yearFrom\":null,\"yearTo\":null,\"media\":\"any\",\"flavor\":\"updated mood\"}
+
+To remove titles from the numbered current list that no longer fit:
+{\"kind\":\"drop\",\"index\":1}
+
+To add replacements strictly from the numbered remaining library titles:
+{\"kind\":\"select\",\"index\":1,\"fit\":5,\"reason\":\"One spoiler-free sentence of at most 15 words in the user's language.\"}
+
+Only select indices present in the remaining library list. Never invent or add titles outside the library.";
+
 pub fn recall_user_message(
     prompt: &str,
     seed_title: Option<&str>,
@@ -119,12 +132,18 @@ pub fn research_user_message(
 }
 
 pub fn deepen_user_message(
-    prompt: &str,
+    prompts: &[String],
     brief: &DiscoveryBrief,
     covered: &[String],
     candidates: &[DiscoveryTitle],
 ) -> String {
-    let mut out = research_user_message(prompt, brief, covered);
+    let primary = prompts.first().map_or("", String::as_str);
+    let mut out = research_user_message(primary, brief, covered);
+    for refinement in prompts.iter().skip(1) {
+        out.push_str("Refinement: ");
+        out.push_str(refinement);
+        out.push('\n');
+    }
     out.push_str("\nCatalog candidates:\n");
     for (index, title) in candidates.iter().enumerate() {
         let year = title.year.map_or("?".to_string(), |y| y.to_string());
@@ -170,6 +189,27 @@ pub fn refine_user_message(prompts: &[String], change: &str, current: &[AskTitle
             year,
             item.title.media_type.id(),
             item.reason
+        ));
+    }
+    out
+}
+
+pub fn refine_library_user_message(
+    prompts: &[String],
+    change: &str,
+    current: &[AskTitle],
+    remaining: &[DiscoveryTitle],
+) -> String {
+    let mut out = refine_user_message(prompts, change, current);
+    out.push_str("\nRemaining unwatched library titles:\n");
+    for (index, title) in remaining.iter().enumerate() {
+        let year = title.year.map_or("?".to_string(), |y| y.to_string());
+        out.push_str(&format!(
+            "{}. {} ({}, {})\n",
+            index + 1,
+            title.title,
+            year,
+            title.media_type.id()
         ));
     }
     out

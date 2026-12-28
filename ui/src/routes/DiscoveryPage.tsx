@@ -108,7 +108,7 @@ export default function DiscoveryPage() {
   const [showSources, setShowSources] = useState(false)
 
   const toggleSave = useMutation({
-    mutationFn: (saved: boolean) => api.discovery.update(id!, { saved, name: null }),
+    mutationFn: (saved: boolean) => api.discovery.update(id!, { saved }),
     onSuccess: (updated) => {
       cache.setQueryData(queryKeys.discoveryDetail(id!), updated)
       void cache.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
@@ -181,8 +181,8 @@ export default function DiscoveryPage() {
       if (minRating > 0 && (item.voteAverage ?? 0) < minRating) return false
       return true
     })
-    return running ? matched : sortTitles(matched, sort)
-  }, [discovery?.titles, hideWatched, format, library, decade, minRating, running, sort])
+    return sortTitles(matched, sort)
+  }, [discovery?.titles, hideWatched, format, library, decade, minRating, sort])
 
   if (detailQuery.isPending) {
     return (

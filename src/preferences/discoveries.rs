@@ -23,6 +23,21 @@ const DISCOVERIES_VERSION: u32 = 1;
 const MAX_RECENT_UNSAVED: usize = 30;
 const MAX_SAVED: usize = 200;
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveryRevision {
+    pub name: String,
+    pub prompts: Vec<String>,
+    #[serde(default)]
+    pub brief: Option<DiscoveryBrief>,
+    #[serde(default)]
+    pub titles: Vec<AskTitle>,
+    #[serde(default)]
+    pub sources: Vec<AiSource>,
+    #[serde(default)]
+    pub web_search_note: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedDiscovery {
@@ -45,7 +60,7 @@ pub struct SavedDiscovery {
     pub titles: Vec<AskTitle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(skip)]
-    pub previous_titles: Option<Vec<AskTitle>>,
+    pub previous_revision: Option<DiscoveryRevision>,
     #[serde(default)]
     pub sources: Vec<AiSource>,
     #[serde(default)]
@@ -68,10 +83,13 @@ pub struct DiscoverySummary {
 }
 
 impl SavedDiscovery {
-    pub fn summary(&self) -> DiscoverySummary {
-        let artwork_paths = self
+    pub fn summary(&self, dismissed: &HashSet<TitleRef>) -> DiscoverySummary {
+        let visible = self
             .titles
             .iter()
+            .filter(|item| !dismissed.contains(&item.title.key()));
+        let artwork_paths = visible
+            .clone()
             .filter_map(|item| {
                 item.title
                     .backdrop_path
@@ -86,15 +104,26 @@ impl SavedDiscovery {
             name: self.name.clone(),
             prompt: self.prompts.first().cloned().unwrap_or_default(),
             scope: self.scope,
-            title_count: self.titles.len(),
+            title_count: visible.count(),
             saved: self.saved,
             artwork_paths,
             updated_at: self.updated_at,
         }
     }
 
+    pub fn snapshot_revision(&self) -> DiscoveryRevision {
+        DiscoveryRevision {
+            name: self.name.clone(),
+            prompts: self.prompts.clone(),
+            brief: self.brief.clone(),
+            titles: self.titles.clone(),
+            sources: self.sources.clone(),
+            web_search_note: self.web_search_note.clone(),
+        }
+    }
+
     pub fn can_undo(&self) -> bool {
-        self.previous_titles.is_some()
+        self.previous_revision.is_some()
     }
 }
 
@@ -158,11 +187,11 @@ impl DiscoveriesStore {
         self.recovery.clone()
     }
 
-    pub fn list(&self, key: &AccountKey) -> Vec<DiscoverySummary> {
+    pub fn list(&self, key: &AccountKey, dismissed: &HashSet<TitleRef>) -> Vec<DiscoverySummary> {
         self.read(key, |account| {
             let mut items = account.items.clone();
             items.sort_by_key(|item| std::cmp::Reverse(item.updated_at));
-            items.iter().map(SavedDiscovery::summary).collect()
+            items.iter().map(|item| item.summary(dismissed)).collect()
         })
         .unwrap_or_default()
     }
@@ -183,26 +212,36 @@ impl DiscoveriesStore {
         })
     }
 
-    pub fn update_meta(
+    pub fn update_run_snapshot(&self, live: &Live, snapshot: &SavedDiscovery) -> io::Result<bool> {
+        let mut updated = false;
+        self.change(|document| {
+            let items = &mut account_entry(document, live.account()).items;
+            if let Some(existing) = items.iter_mut().find(|item| item.id == snapshot.id) {
+                existing.name.clone_from(&snapshot.name);
+                existing.brief.clone_from(&snapshot.brief);
+                existing.titles.clone_from(&snapshot.titles);
+                existing.sources.clone_from(&snapshot.sources);
+                existing
+                    .web_search_note
+                    .clone_from(&snapshot.web_search_note);
+                existing.updated_at = snapshot.updated_at;
+                updated = true;
+            }
+        })?;
+        Ok(updated)
+    }
+
+    pub fn set_saved(
         &self,
         live: &Live,
         id: &str,
-        saved: Option<bool>,
-        name: Option<String>,
+        saved: bool,
     ) -> io::Result<Option<SavedDiscovery>> {
         let mut updated = None;
         self.change(|document| {
             let items = &mut account_entry(document, live.account()).items;
             if let Some(existing) = items.iter_mut().find(|item| item.id == id) {
-                if let Some(saved) = saved {
-                    existing.saved = saved;
-                }
-                if let Some(name) = name {
-                    let trimmed: String = name.trim().chars().take(80).collect();
-                    if !trimmed.is_empty() {
-                        existing.name = trimmed;
-                    }
-                }
+                existing.saved = saved;
                 updated = Some(existing.clone());
             }
             prune_items(items);
@@ -215,26 +254,19 @@ impl DiscoveriesStore {
         self.change(|document| {
             let items = &mut account_entry(document, live.account()).items;
             if let Some(existing) = items.iter_mut().find(|item| item.id == id)
-                && let Some(previous) = existing.previous_titles.take()
+                && let Some(previous) = existing.previous_revision.take()
             {
-                existing.titles = previous;
-                if existing.prompts.len() > 1 {
-                    existing.prompts.pop();
-                }
+                existing.name = previous.name;
+                existing.prompts = previous.prompts;
+                existing.brief = previous.brief;
+                existing.titles = previous.titles;
+                existing.sources = previous.sources;
+                existing.web_search_note = previous.web_search_note;
                 existing.updated_at = crate::app::clock::since_epoch().as_secs();
                 restored = Some(existing.clone());
             }
         })?;
         Ok(restored)
-    }
-
-    pub fn remove_dismissed_title(&self, live: &Live, title: TitleRef) -> io::Result<()> {
-        self.change(|document| {
-            let items = &mut account_entry(document, live.account()).items;
-            for item in items.iter_mut() {
-                item.titles.retain(|entry| entry.title.key() != title);
-            }
-        })
     }
 
     pub fn delete(&self, live: &Live, id: &str) -> io::Result<bool> {
@@ -346,7 +378,7 @@ mod tests {
                 reason: "Warm deep-sea wonder.".to_string(),
                 fit: 5,
             }],
-            previous_titles: None,
+            previous_revision: None,
             sources: Vec::new(),
             saved,
             created_at: updated_at,
@@ -373,7 +405,7 @@ mod tests {
                 .expect("recent");
         }
 
-        let listed = store.list(live.account());
+        let listed = store.list(live.account(), &HashSet::new());
         assert!(listed.iter().any(|item| item.id == "pinned"));
         assert_eq!(
             listed.iter().filter(|item| !item.saved).count(),
@@ -381,8 +413,20 @@ mod tests {
         );
 
         let mut refined = sample("pinned", true, 100);
+        refined.previous_revision = Some(refined.snapshot_revision());
+        refined.name = "Refined Name".to_string();
+        refined.brief = Some(DiscoveryBrief {
+            name: "Refined Name".to_string(),
+            year_from: Some(1990),
+            year_to: Some(1999),
+            media: crate::discovery::brief::BriefMedia::Movie,
+            flavor: "refined".to_string(),
+        });
+        refined.sources.push(AiSource {
+            title: "Refined Source".to_string(),
+            url: "https://example.com/refined".to_string(),
+        });
         refined.prompts.push("less drama".to_string());
-        refined.previous_titles = Some(refined.titles.clone());
         refined.titles.clear();
         store.upsert(&live, refined).expect("refined");
 
@@ -390,8 +434,22 @@ mod tests {
             .undo_refinement(&live, "pinned")
             .expect("undo")
             .expect("present");
+        assert_eq!(undone.name, "List pinned");
+        assert!(undone.brief.is_none());
+        assert!(undone.sources.is_empty());
         assert_eq!(undone.titles.len(), 1);
         assert_eq!(undone.prompts.len(), 1);
+
+        let mut bg = sample("pinned", false, 200);
+        bg.name = "Updated by run".to_string();
+        assert!(store.update_run_snapshot(&live, &bg).expect("run update"));
+        let after_run = store.get(live.account(), "pinned").expect("pinned");
+        assert!(after_run.saved);
+        assert_eq!(after_run.name, "Updated by run");
+
+        store.delete(&live, "pinned").expect("delete");
+        assert!(!store.update_run_snapshot(&live, &bg).expect("no recreate"));
+        assert!(store.get(live.account(), "pinned").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

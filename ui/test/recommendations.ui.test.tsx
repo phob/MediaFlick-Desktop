@@ -12,6 +12,7 @@ import {
   type DiscoveryTitle,
 } from "@/lib/api"
 import { queryKeys } from "@/lib/query-client"
+import { useDiscoveryProgressBridge } from "@/lib/discovery-queries"
 import Discover from "@/routes/Discover"
 import DiscoveryPage from "@/routes/DiscoveryPage"
 import AiSettings from "@/routes/settings/AiSettings"
@@ -346,4 +347,142 @@ test("AI settings loads models, keeps rejected keys with reason, saves and remov
   expect(remove).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(remove).toHaveBeenCalledWith("anthropic"))
+})
+
+test("Ask tab keeps saved discoveries visible when no AI provider is configured", async () => {
+  vi.spyOn(api.discovery, "list").mockResolvedValue({
+    items: [
+      {
+        id: "saved-1",
+        name: "Cozy 80s Sci-Fi",
+        prompt: "cozy 80s sci-fi",
+        scope: "all",
+        titleCount: 12,
+        saved: true,
+        artworkPaths: [],
+        updatedAt: 200,
+      },
+    ],
+    activeRun: null,
+  })
+
+  openDiscover(false, "/discover?row=ask")
+
+  expect(await screen.findByRole("link", { name: "Set up AI" })).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Your discoveries" })).toBeTruthy()
+  expect(await screen.findByText("Cozy 80s Sci-Fi")).toBeTruthy()
+})
+
+test("Discovery page sorts while streaming and ignores stale or superseded run events", async () => {
+  const initial = makeDetail(
+    "disc-live",
+    [
+      { ...title(1, "Lower Rated", { year: 1984, voteAverage: 6.2, voteCount: 500 }), reason: "Okay fit.", fit: 4 },
+      { ...title(2, "Higher Rated", { year: 1989, voteAverage: 8.4, voteCount: 4000 }), reason: "Great fit.", fit: 5 },
+    ],
+    {
+      activeRun: {
+        discoveryId: "disc-live",
+        runId: "run-2",
+        sequence: 2,
+        phase: "researching",
+        statusQuery: null,
+        checked: 2,
+        confirmed: 2,
+        error: null,
+        webSearchNote: null,
+      },
+    },
+  )
+  vi.spyOn(api.discovery, "get").mockResolvedValue(initial)
+
+  function Bridge() {
+    useDiscoveryProgressBridge()
+    return null
+  }
+
+  const queries = client(true)
+  render(
+    <TestProviders client={queries} initialEntries={["/discover/d/disc-live"]}>
+      <Bridge />
+      <Routes>
+        <Route path="/discover/d/:id" element={<DiscoveryPage />} />
+      </Routes>
+    </TestProviders>,
+  )
+
+  const cardOrder = () =>
+    screen
+      .getAllByRole("button", { name: /^Not for me:/ })
+      .map((button) => button.getAttribute("aria-label"))
+
+  await waitFor(() => expect(cardOrder()).toEqual([
+    "Not for me: Higher Rated",
+    "Not for me: Lower Rated",
+  ]))
+
+  const dispatchProgress = (payload: Record<string, unknown>) => {
+    window.dispatchEvent(
+      new CustomEvent("mediaflick-desktop-shell", {
+        detail: { type: "discovery-progress", payload },
+      }),
+    )
+  }
+
+  dispatchProgress({
+    discoveryId: "disc-live",
+    runId: "run-1",
+    sequence: 3,
+    phase: "researching",
+    name: "Wrong Run",
+    brief: null,
+    statusQuery: null,
+    checked: 3,
+    confirmed: 3,
+    additions: [{ ...title(9, "Stale From Old Run"), reason: "Old.", fit: 5 }],
+    dropped: [],
+    sources: [],
+    webSearchNote: null,
+    error: null,
+  })
+  dispatchProgress({
+    discoveryId: "disc-live",
+    runId: "run-2",
+    sequence: 1,
+    phase: "researching",
+    name: "Out Of Order",
+    brief: null,
+    statusQuery: null,
+    checked: 1,
+    confirmed: 1,
+    additions: [{ ...title(10, "Stale Sequence"), reason: "Old seq.", fit: 5 }],
+    dropped: [],
+    sources: [],
+    webSearchNote: null,
+    error: null,
+  })
+  dispatchProgress({
+    discoveryId: "disc-live",
+    runId: "run-2",
+    sequence: 3,
+    phase: "researching",
+    name: null,
+    brief: null,
+    statusQuery: null,
+    checked: 3,
+    confirmed: 3,
+    additions: [{ ...title(11, "Fresh Addition", { year: 1988, voteAverage: 9.1, voteCount: 5000 }), reason: "New.", fit: 5 }],
+    dropped: [],
+    sources: [],
+    webSearchNote: null,
+    error: null,
+  })
+
+  await waitFor(() => expect(cardOrder()).toEqual([
+    "Not for me: Fresh Addition",
+    "Not for me: Higher Rated",
+    "Not for me: Lower Rated",
+  ]))
+  expect(screen.queryByText("Stale From Old Run")).toBeNull()
+  expect(screen.queryByText("Stale Sequence")).toBeNull()
 })

@@ -7,6 +7,7 @@ pub mod lines;
 pub mod prompts;
 pub mod rank;
 pub mod run;
+mod run_library;
 pub mod taste;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]

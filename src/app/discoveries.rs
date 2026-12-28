@@ -196,6 +196,14 @@ impl DiscoveryRunManager {
         initial_snapshot
     }
 
+    fn is_current_run(&self, account: &AccountKey, run_id: &str) -> bool {
+        self.runs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(account)
+            .is_some_and(|run| run.run_id == run_id)
+    }
+
     fn finish_slot(&self, account: &AccountKey, run_id: &str) {
         let mut runs = self
             .runs
@@ -217,6 +225,7 @@ struct BatchState {
     pending_dropped: Vec<(String, i64)>,
     pending_sources: Vec<AiSource>,
     brief_dirty: bool,
+    dirty: bool,
     last_flush: Instant,
 }
 
@@ -247,25 +256,36 @@ fn execute_background(
         pending_dropped: Vec::new(),
         pending_sources: Vec::new(),
         brief_dirty: false,
+        dirty: false,
         last_flush: Instant::now(),
     }));
+    let publish_lock = Arc::new(Mutex::new(()));
 
     let emit = |update: RunUpdate| {
-        if !services.session.scope_is_current(scope) {
+        if !services.session.scope_is_current(scope) || !manager.is_current_run(&account, run_id) {
             cancel.store(true, Ordering::Relaxed);
             return;
         }
-        let mut guard = batch
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let immediate = apply_update(&mut guard, update);
-        if immediate || guard.last_flush.elapsed() >= FLUSH_INTERVAL {
-            let event = drain_event(&mut guard, run_id, None);
-            let persisted = guard.discovery.clone();
-            update_snapshot(snapshot, &event);
-            drop(guard);
-            persist_snapshot(services, scope, persisted);
-            services.shell.discovery_progress(event);
+        let should_flush = {
+            let mut guard = batch
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let immediate = apply_update(&mut guard, update);
+            guard.dirty = true;
+            immediate || guard.last_flush.elapsed() >= FLUSH_INTERVAL
+        };
+        if should_flush {
+            flush_progress(
+                manager,
+                services,
+                scope,
+                &account,
+                run_id,
+                cancel,
+                &batch,
+                snapshot,
+                &publish_lock,
+            );
         }
     };
 
@@ -280,54 +300,125 @@ fn execute_background(
         emit,
     );
 
-    let (final_event, final_discovery) = {
+    let publish_guard = publish_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (final_event, final_discovery) = finalize_run(
+        &batch,
+        snapshot,
+        run_id,
+        outcome,
+        cancel.load(Ordering::Relaxed),
+    );
+
+    if services.session.scope_is_current(scope)
+        && manager.is_current_run(&account, run_id)
+        && persist_snapshot(services, scope, &final_discovery)
+    {
+        services.shell.discovery_progress(final_event);
+    }
+    drop(publish_guard);
+    manager.finish_slot(&account, run_id);
+}
+
+fn finalize_run(
+    batch: &Mutex<BatchState>,
+    snapshot: &Mutex<DiscoveryRunSnapshot>,
+    run_id: &str,
+    outcome: Result<run::RunOutcome, AiError>,
+    cancelled: bool,
+) -> (DiscoveryProgressEvent, SavedDiscovery) {
+    let mut guard = batch
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    rank::sort_by_rating(&mut guard.discovery.titles);
+    guard.discovery.updated_at = crate::app::clock::since_epoch().as_secs();
+    let error = match outcome {
+        Ok(done) => {
+            if let Some(brief) = done.brief {
+                guard.discovery.name.clone_from(&brief.name);
+                guard.discovery.brief = Some(brief);
+                guard.brief_dirty = true;
+            }
+            if let Some(note) = done.web_search_note {
+                guard.discovery.web_search_note = Some(note);
+            }
+            guard.phase = if cancelled {
+                DiscoveryRunPhase::Cancelled
+            } else {
+                DiscoveryRunPhase::Completed
+            };
+            None
+        }
+        Err(AiError::Cancelled) => {
+            guard.phase = DiscoveryRunPhase::Cancelled;
+            None
+        }
+        Err(err) => {
+            if !guard.discovery.titles.is_empty() && cancelled {
+                guard.phase = DiscoveryRunPhase::Cancelled;
+                None
+            } else {
+                guard.phase = DiscoveryRunPhase::Failed;
+                Some(err.to_string())
+            }
+        }
+    };
+    guard.status_query = None;
+    guard.dirty = false;
+    let event = drain_event(&mut guard, run_id, error);
+    let discovery = guard.discovery.clone();
+    drop(guard);
+    update_snapshot(snapshot, &event);
+    (event, discovery)
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "serializes ordered snapshot persistence and shell progress emission"
+)]
+fn flush_progress(
+    manager: &DiscoveryRunManager,
+    services: &Services,
+    scope: &SessionScope,
+    account: &AccountKey,
+    run_id: &str,
+    cancel: &AtomicBool,
+    batch: &Mutex<BatchState>,
+    snapshot: &Mutex<DiscoveryRunSnapshot>,
+    publish_lock: &Mutex<()>,
+) {
+    let publish_guard = publish_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !services.session.scope_is_current(scope) || !manager.is_current_run(account, run_id) {
+        cancel.store(true, Ordering::Relaxed);
+        drop(publish_guard);
+        return;
+    }
+    let next = {
         let mut guard = batch
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        rank::sort_by_rating(&mut guard.discovery.titles);
-        guard.discovery.updated_at = crate::app::clock::since_epoch().as_secs();
-        let error = match outcome {
-            Ok(done) => {
-                if let Some(brief) = done.brief {
-                    guard.discovery.name.clone_from(&brief.name);
-                    guard.discovery.brief = Some(brief);
-                    guard.brief_dirty = true;
-                }
-                if let Some(note) = done.web_search_note {
-                    guard.discovery.web_search_note = Some(note);
-                }
-                guard.phase = if cancel.load(Ordering::Relaxed) {
-                    DiscoveryRunPhase::Cancelled
-                } else {
-                    DiscoveryRunPhase::Completed
-                };
-                None
-            }
-            Err(AiError::Cancelled) => {
-                guard.phase = DiscoveryRunPhase::Cancelled;
-                None
-            }
-            Err(err) => {
-                if !guard.discovery.titles.is_empty() && cancel.load(Ordering::Relaxed) {
-                    guard.phase = DiscoveryRunPhase::Cancelled;
-                    None
-                } else {
-                    guard.phase = DiscoveryRunPhase::Failed;
-                    Some(err.to_string())
-                }
-            }
-        };
-        guard.status_query = None;
-        let event = drain_event(&mut guard, run_id, error);
-        update_snapshot(snapshot, &event);
-        (event, guard.discovery.clone())
+        if !guard.dirty {
+            None
+        } else {
+            guard.dirty = false;
+            let event = drain_event(&mut guard, run_id, None);
+            let persisted = guard.discovery.clone();
+            drop(guard);
+            update_snapshot(snapshot, &event);
+            Some((event, persisted))
+        }
     };
-
-    if services.session.scope_is_current(scope) {
-        persist_snapshot(services, scope, final_discovery);
-        services.shell.discovery_progress(final_event);
+    if let Some((event, persisted)) = next {
+        if persist_snapshot(services, scope, &persisted) {
+            services.shell.discovery_progress(event);
+        } else {
+            cancel.store(true, Ordering::Relaxed);
+        }
     }
-    manager.finish_slot(&account, run_id);
+    drop(publish_guard);
 }
 
 fn apply_update(state: &mut BatchState, update: RunUpdate) -> bool {
@@ -431,12 +522,20 @@ fn update_snapshot(slot: &Mutex<DiscoveryRunSnapshot>, event: &DiscoveryProgress
     guard.web_search_note.clone_from(&event.web_search_note);
 }
 
-fn persist_snapshot(services: &Services, scope: &SessionScope, discovery: SavedDiscovery) {
-    let _ = services.session.commit_if_current(
-        scope,
-        || (),
-        |live| services.discoveries.upsert(live, discovery).map_err(|_| ()),
-    );
+fn persist_snapshot(services: &Services, scope: &SessionScope, discovery: &SavedDiscovery) -> bool {
+    services
+        .session
+        .commit_if_current(
+            scope,
+            || false,
+            |live| {
+                services
+                    .discoveries
+                    .update_run_snapshot(live, discovery)
+                    .map_err(|_| false)
+            },
+        )
+        .unwrap_or(false)
 }
 
 pub fn make_initial_discovery(
@@ -459,7 +558,7 @@ pub fn make_initial_discovery(
         seed_title,
         brief: None,
         titles: Vec::new(),
-        previous_titles: None,
+        previous_revision: None,
         sources: Vec::new(),
         saved: false,
         created_at: now,
