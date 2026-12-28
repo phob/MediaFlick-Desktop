@@ -102,6 +102,10 @@ public sealed class InfoController : ControllerBase
             capabilities.Add("seerr-discovery-v5");
             capabilities.Add("seerr-discovery-v6");
             capabilities.Add("seerr-request-profiles");
+            if (IsConfigured(configuration.Sonarr))
+            {
+                capabilities.Add("seerr-future-seasons-v1");
+            }
         }
 
         if (ratingsAvailable)

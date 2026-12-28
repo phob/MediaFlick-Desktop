@@ -678,5 +678,8 @@ public sealed class LivingLibraryTests
                 ? handler(path)
                 : throw new GatewayException(StatusCodes.Status404NotFound, "no route", ServiceFailure.RequestFailed);
         }
+
+        public Task UpdateSeriesAsync(JsonObject series, CancellationToken cancellationToken)
+            => throw new InvalidOperationException("the living library never changes Sonarr");
     }
 }

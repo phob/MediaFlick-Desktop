@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { SeerrCapability, SeerrResult, SeerrSeason } from "@/lib/api"
+import { useCompanionCapabilities } from "@/lib/companion"
 import { useI18n, type Translator } from "@/lib/i18n"
 import {
   useSeerrMedia,
@@ -29,6 +30,7 @@ import {
   useSeerrRequestOptions,
   useSeerrStatus,
 } from "@/lib/seerr-queries"
+import { seerrSeriesContinues } from "@/lib/series-status"
 
 function isRequestable(season: SeerrSeason, is4k: boolean) {
   return season[is4k ? "status4k" : "status"] === "unknown"
@@ -98,8 +100,10 @@ export function RequestDialog({
   const isSeries = result.mediaType === "tv"
   const detail = useSeerrMedia(result.mediaType, result.tmdbId, isSeries)
   const request = useSeerrRequest()
+  const companion = useCompanionCapabilities()
   const [is4k, setIs4k] = useState(false)
   const [chosen, setChosen] = useState<Set<number> | null>(initialSeasons ? new Set(initialSeasons) : null)
+  const [futureChoice, setFutureChoice] = useState<boolean | null>(null)
   const [qualityChoice, setQualityChoice] = useState<string | null>(null)
 
   const capability: SeerrCapability | undefined = status.data?.capabilities?.[result.mediaType]
@@ -118,6 +122,13 @@ export function RequestDialog({
   const seasons = detail.data?.seasons ?? []
   const requestable = seasons.filter((season) => isRequestable(season, is4k))
   const selected = chosen ?? new Set(requestable.map((season) => season.seasonNumber))
+  const newest = seasons.at(-1)
+  const newestLeftOut =
+    partialRequests &&
+    newest !== undefined &&
+    isRequestable(newest, is4k) &&
+    !selected.has(newest.seasonNumber)
+  const futureSeasons = futureChoice ?? !newestLeftOut
 
   const quota = is4k ? null : status.data?.quota?.[result.mediaType]
   const overQuota = Boolean(quota?.restricted)
@@ -151,6 +162,14 @@ export function RequestDialog({
     ? qualityChoice!
     : defaultQuality?.value
   const selectedQuality = qualityChoices.find((choice) => choice.value === qualityValue)
+  const offersFutureSeasons =
+    isSeries &&
+    !is4k &&
+    !nothingLeft &&
+    companion.has("seerr-future-seasons-v1") &&
+    Boolean(capability?.autoApprove) &&
+    seerrSeriesContinues(detail.data?.productionStatus) &&
+    (selectedQuality?.destination.isDefault ?? true)
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -185,6 +204,15 @@ export function RequestDialog({
               })
             }
           />
+        )}
+        {offersFutureSeasons && (
+          <Label className="font-normal">
+            <Checkbox
+              checked={futureSeasons}
+              onCheckedChange={(checked) => setFutureChoice(checked === true)}
+            />
+            {t("seerr.request.futureSeasons")}
+          </Label>
         )}
         {nothingLeft && (
           <p className="text-sm text-muted-foreground">
@@ -280,6 +308,7 @@ export function RequestDialog({
                   tmdbId: result.tmdbId,
                   seasons:
                     isSeries && partialRequests ? [...selected].sort((a, b) => a - b) : undefined,
+                  futureSeasons: offersFutureSeasons ? futureSeasons : undefined,
                   is4k,
                   serverId: selectedQuality?.destination.id,
                   profileId: selectedQuality?.profile.id,

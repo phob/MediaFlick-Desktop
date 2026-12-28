@@ -32,6 +32,7 @@ public sealed partial class SeerrGateway
     private readonly ILogger<SeerrGateway> _logger;
     private readonly TimeProvider _time;
     private readonly ArrFactsLookup? _arr;
+    private readonly FutureSeasonMonitor? _futureSeasons;
     private readonly ConcurrentDictionary<Guid, MappingRecord> _mappings = new();
     private readonly ConcurrentDictionary<Guid, DateTimeOffset> _missing = new();
     private readonly SemaphoreSlim _lookupGate = new(1, 1);
@@ -40,12 +41,14 @@ public sealed partial class SeerrGateway
         ISeerrTransport seerr,
         ILogger<SeerrGateway> logger,
         TimeProvider? timeProvider = null,
-        ArrFactsLookup? arr = null)
+        ArrFactsLookup? arr = null,
+        FutureSeasonMonitor? futureSeasons = null)
     {
         _seerr = seerr;
         _logger = logger;
         _time = timeProvider ?? TimeProvider.System;
         _arr = arr;
+        _futureSeasons = futureSeasons;
     }
 
     public async Task<SeerrStatusResponse> StatusAsync(
@@ -269,12 +272,19 @@ public sealed partial class SeerrGateway
         {
             request["seasons"] = seasons ?? (JsonNode?)JsonValue.Create("all");
         }
+        var future = type == "tv" && !body.Is4k && body.FutureSeasons is { } monitor
+            ? await FutureSeasonsAsync(body, monitor, user, cancellationToken).ConfigureAwait(false)
+            : null;
         var response = await SendMappedAsync(
             HttpMethod.Post,
             "api/v1/request",
             request,
             user,
             cancellationToken).ConfigureAwait(false) as JsonObject ?? new JsonObject();
+        if (future is not null && RequestStatusName(JsonRead.Int32(response, "status") ?? 0) == "approved")
+        {
+            _ = _futureSeasons?.Start(future);
+        }
         return ShapeRequest(
             response,
             await FactsAsync(RequestTitles([response]), cancellationToken).ConfigureAwait(false));

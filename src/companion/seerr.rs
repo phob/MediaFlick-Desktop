@@ -6,12 +6,13 @@ use crate::jellyfin::api::ApiError;
 use crate::jellyfin::session::SessionScope;
 use crate::library::external::external_links_for_discovery;
 use crate::library::{CatalogKind, Library, ProviderIds, TitleKind};
-use crate::seerr::{DiscoverKind, DiscoverOptions, RequestProfileSelection};
+use crate::seerr::{DiscoverKind, DiscoverOptions, NewRequest};
 
 use super::CompanionSession;
 
 const STUDIO_NETWORK_DISCOVERY: &str = "seerr-discovery-v5";
 const RELATED_DISCOVERY: &str = "seerr-discovery-v6";
+const FUTURE_SEASONS: &str = "seerr-future-seasons-v1";
 const RELATED_UPDATE: &str =
     "the MediaFlick Companion plugin must be updated for recommendations and themes";
 
@@ -226,23 +227,26 @@ impl CompanionSession {
     pub fn seerr_create_request(
         &self,
         scope: &SessionScope,
-        media_type: &str,
-        tmdb_id: i64,
-        seasons: Option<&[i64]>,
-        is_4k: bool,
-        profile: Option<RequestProfileSelection>,
+        request: NewRequest<'_>,
     ) -> Result<Value, ApiError> {
         self.require_capability("seerr", "MediaFlick Companion does not provide Seerr")?;
+        if request.future_seasons.is_some() {
+            self.require_capability(
+                FUTURE_SEASONS,
+                "the MediaFlick Companion plugin must be updated for future seasons",
+            )?;
+        }
         let mut value = self.post_seerr(
             scope,
             "/MediaFlick/seerr/request",
             &json!({
-                "mediaType": media_type,
-                "tmdbId": tmdb_id,
-                "seasons": seasons,
-                "is4k": is_4k,
-                "serverId": profile.map(|selection| selection.server_id),
-                "profileId": profile.map(|selection| selection.profile_id),
+                "mediaType": request.media_type,
+                "tmdbId": request.tmdb_id,
+                "seasons": request.seasons,
+                "futureSeasons": request.future_seasons,
+                "is4k": request.is_4k,
+                "serverId": request.profile.map(|selection| selection.server_id),
+                "profileId": request.profile.map(|selection| selection.profile_id),
             }),
         )?;
         join_seerr_item(&self.library, &mut value)?;

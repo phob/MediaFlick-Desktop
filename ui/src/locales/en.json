@@ -742,6 +742,7 @@
   "seerr.request.defaultProfilePlaceholder": "Use Seerr’s default profile",
   "seerr.request.defaultProfileSuffix": "{{name}} · default",
   "seerr.request.downloadQuality": "Download quality",
+  "seerr.request.futureSeasons": "Future seasons",
   "seerr.request.in4k": "Request in 4K",
   "seerr.request.manualApproveDescription": "An administrator approves requests first.",
   "seerr.request.multipleSeasonsButton": "Request seasons",

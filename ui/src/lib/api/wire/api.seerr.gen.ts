@@ -6,6 +6,7 @@ export type SeerrRequestBody = {
   mediaType: string,
   tmdbId: number,
   seasons?: Array<number>,
+  futureSeasons?: boolean,
   is4k?: boolean,
   serverId?: number,
   profileId?: number,

@@ -11,6 +11,8 @@ internal interface IArrTransport
     bool IsConfigured(string service);
 
     Task<JsonNode?> SendAsync(string service, string path, CancellationToken cancellationToken);
+
+    Task UpdateSeriesAsync(JsonObject series, CancellationToken cancellationToken);
 }
 
 internal sealed class CompanionArrTransport : IArrTransport
@@ -29,6 +31,24 @@ internal sealed class CompanionArrTransport : IArrTransport
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
     public Task<JsonNode?> SendAsync(string service, string path, CancellationToken cancellationToken)
+        => SendAsync(service, HttpMethod.Get, path, null, cancellationToken);
+
+    public Task UpdateSeriesAsync(JsonObject series, CancellationToken cancellationToken)
+        => SendAsync(
+            "sonarr",
+            HttpMethod.Put,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"api/v3/series/{JsonRead.Int32(series, "id") ?? 0}"),
+            series,
+            cancellationToken);
+
+    private Task<JsonNode?> SendAsync(
+        string service,
+        HttpMethod method,
+        string path,
+        JsonNode? body,
+        CancellationToken cancellationToken)
         => _http.SendAsync(
             service,
             Configuration(service)
@@ -36,9 +56,9 @@ internal sealed class CompanionArrTransport : IArrTransport
                     StatusCodes.Status503ServiceUnavailable,
                     "the plugin is not initialized",
                     ServiceFailure.NotConfigured),
-            HttpMethod.Get,
+            method,
             path,
-            null,
+            body,
             null,
             cancellationToken);
 

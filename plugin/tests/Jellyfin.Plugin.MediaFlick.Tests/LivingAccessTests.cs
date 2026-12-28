@@ -136,5 +136,8 @@ public sealed class LivingAccessTests
 
         public Task<System.Text.Json.Nodes.JsonNode?> SendAsync(string service, string path, CancellationToken cancellationToken)
             => throw new InvalidOperationException("no service is configured");
+
+        public Task UpdateSeriesAsync(System.Text.Json.Nodes.JsonObject series, CancellationToken cancellationToken)
+            => throw new InvalidOperationException("no service is configured");
     }
 }

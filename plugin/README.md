@@ -271,6 +271,21 @@ Desktop joins arrivals to its own catalog (`libraryItemId`,
 `seriesLibraryItemId`); the plugin never sets them. Without the capability
 Desktop makes none of these calls.
 
+## Future seasons
+
+`seerr-future-seasons-v1` is advertised when both Seerr and Sonarr are
+configured. `POST /MediaFlick/seerr/request` then takes an optional
+`futureSeasons` for a regular-quality series. Once Seerr has approved the
+request and Sonarr has finished adding the series, the plugin sets it in Sonarr:
+
+- `true` monitors new seasons, and the seasons Sonarr already lists after the
+  newest one Seerr has episodes for.
+- `false` stops monitoring new seasons.
+
+This is the plugin's only write to Sonarr. It runs in the background for up to
+two minutes and logs a warning if the series never shows up. Without the field,
+for 4K, or when an administrator still has to approve, Sonarr is left alone.
+
 ## Seerr studio and network discovery
 
 `seerr-discovery-v5` adds Discover filters by studio (movie catalog) and by

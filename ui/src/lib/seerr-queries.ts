@@ -165,6 +165,7 @@ export function useSeerrRequest() {
       mediaType: SeerrMediaType
       tmdbId: number
       seasons?: number[]
+      futureSeasons?: boolean
       is4k?: boolean
       serverId?: number
       profileId?: number

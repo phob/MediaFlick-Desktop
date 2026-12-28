@@ -69,7 +69,13 @@ export function startProxy({ upstream, fail = () => false, answer = () => null, 
   }
 
   const reply = (request, response, url, method, canned) => {
-    stats.answered.push({ at: new Date().toISOString(), method, path: url.pathname, search: url.search, status: canned.status })
+    const entry = { at: new Date().toISOString(), method, path: url.pathname, search: url.search, status: canned.status }
+    stats.answered.push(entry)
+    if ((request.headers["content-type"] ?? "").includes("application/json")) {
+      const chunks = []
+      request.on("data", (chunk) => chunks.push(chunk))
+      request.on("end", () => { entry.requestBody = JSON.parse(Buffer.concat(chunks).toString("utf8")) })
+    }
     log(`proxy: answered ${method} ${url.pathname} with HTTP ${canned.status}`)
     const isBinary = Buffer.isBuffer(canned.body)
     const body = isBinary ? canned.body : JSON.stringify(canned.body)
