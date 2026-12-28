@@ -61,6 +61,7 @@ export const queryKeys = {
   calendar: (start: string, end: string) => key("calendar", start, end),
   livingArrivals: key("living", "arrivals"),
   livingSeries: (tvdbId: number | null, tmdbId: number | null) => key("living", "series", tvdbId, tmdbId),
+  livingSeriesStatuses: key("living", "series-statuses"),
   livingMovie: (tmdbId: number) => key("living", "movie", tmdbId),
   settings: key("settings"),
   viewing: (account: string) => key("viewing", account),
@@ -297,7 +298,7 @@ export function invalidateLibraryChanged(
     refetchType: "active",
     predicate: (query) => {
       const [root, id, part] = query.queryKey
-      if (root === "living") return true
+      if (root === "living") return id !== "series-statuses" || (scope !== "items" && scope !== "catalog")
       if (root === "home") return home === "all" || (home === "summary" && query.queryKey.length === 1)
       if (roots.has(String(root))) return true
       if (root === LIBRARY_LATEST_ROOT) return shelves || namedLibraries.has(String(id))

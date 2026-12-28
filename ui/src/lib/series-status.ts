@@ -43,9 +43,10 @@ export function resolveSeriesLifecycle({ seerr, seerrPending, sonarr, jellyfin }
   jellyfin: string | null | undefined
 }): SeriesLifecycle | null {
   const fromSeerr = lookUp(SEERR_STATUSES, seerr)
-  if (fromSeerr) return fromSeerr
-  const known = lookUp(SONARR_STATUSES, sonarr) ?? lookUp(JELLYFIN_STATUSES, jellyfin)
-  return known === "ended" && seerrPending ? null : known
+  const known = lookUp(SONARR_STATUSES, sonarr) ?? fromSeerr ?? lookUp(JELLYFIN_STATUSES, jellyfin)
+  if (known !== "ended") return known
+  if (fromSeerr === "cancelled") return "cancelled"
+  return seerrPending && !fromSeerr ? null : "ended"
 }
 
 function nextSonarrAiring(living: LivingSeriesResponse, now: Date): NextAiring | null {

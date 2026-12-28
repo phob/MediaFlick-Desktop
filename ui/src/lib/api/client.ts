@@ -279,6 +279,7 @@ export const api = {
       request("GET /api/living/landed", { query: { ids: ids.join(",") }, signal }),
     series: (tvdbId: number | null, tmdbId: number | null, signal?: AbortSignal) =>
       request("GET /api/living/series", { query: { tvdbId, tmdbId }, signal }),
+    seriesStatuses: (signal?: AbortSignal) => request("GET /api/living/series-statuses", { signal }),
     movie: (tmdbId: number, signal?: AbortSignal) => request("GET /api/living/movie", { query: { tmdbId }, signal }),
   },
 

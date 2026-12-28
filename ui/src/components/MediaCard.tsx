@@ -3,6 +3,7 @@ import { memo, useId, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { CardInlineActions } from "@/components/CardInlineActions"
 import { CardTechnicalReadout } from "@/components/CardTechnicalReadout"
+import { CardSeriesStatus } from "@/components/CardSeriesStatus"
 import { RatingOverlay } from "@/components/RatingOverlay"
 import {
   imageUrl,
@@ -15,7 +16,6 @@ import { formatRemaining } from "@/lib/format"
 import { useI18n, type Translator } from "@/lib/i18n"
 import { usePreview } from "@/lib/preview"
 import { isCatalogKind } from "@/lib/libraries"
-import { SERIES_STATUSES, seriesStatusLabel } from "@/lib/library-filters"
 import { useDetailNavigationState } from "@/hooks/use-detail-navigation-state"
 import { cn } from "@/lib/utils"
 
@@ -59,7 +59,6 @@ export const MediaCard = memo(function MediaCard({
   const cardRef = useRef<HTMLElement | null>(null)
   const progress = progressFraction(item)
   const subtitle = subtitleFor(item, i18n)
-  const status = item.kind === "Series" ? SERIES_STATUSES.find((known) => known === item.seriesStatus) : undefined
   const remaining = landscape ? formatRemaining(item.positionTicks, item.runtimeTicks, i18n) : null
   const [imageIndex, setImageIndex] = useState(0)
   const images = protectedEpisode ? [] : landscape
@@ -132,14 +131,9 @@ export const MediaCard = memo(function MediaCard({
       <div className="truncate text-sm font-medium transition-colors group-hover:text-primary">
         {item.name}
       </div>
-      {(status || subtitle || remaining) && (
+      {(item.kind === "Series" || subtitle || remaining) && (
         <div className="data-value flex min-w-0 items-center gap-1.5 text-muted-foreground">
-          {status && (
-            <span className="card-series-status min-w-0 items-center gap-1.5">
-              <span className="truncate">{seriesStatusLabel(status, i18n)}</span>
-              {subtitle && <span className="shrink-0 text-primary/50" aria-hidden>/</span>}
-            </span>
-          )}
+          {item.kind === "Series" && <CardSeriesStatus item={item} />}
           {subtitle && <span className="min-w-0 truncate">{subtitle}</span>}
           {subtitle && remaining && (
             <span className="shrink-0 text-primary/50" aria-hidden>

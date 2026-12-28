@@ -106,6 +106,16 @@ export type LivingSeriesResponse = {
   refreshedAt: string | null,
 };
 
+export type LivingSeriesStatus = {
+  libraryItemId: string,
+  status: string,
+  nextAiringUtc: string | null,
+};
+
+export type LivingSeriesStatusesResponse = {
+  items: Array<LivingSeriesStatus>,
+};
+
 export type LivingSourceStatus = {
   enabled: boolean,
   available: boolean,

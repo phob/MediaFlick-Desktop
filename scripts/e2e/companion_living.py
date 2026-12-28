@@ -12,6 +12,7 @@ blocked tag.
 
 from __future__ import annotations
 
+import datetime
 import http.server
 import json
 import threading
@@ -22,6 +23,7 @@ API_KEY = "e2e-arr-key"
 MOVIE_TMDB = 603
 SERIES_TVDB = 81189
 SERIES_TMDB = 1396
+NEXT_AIRING = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=30)).strftime("%Y-%m-%dT02:00:00Z")
 RADARR_TOTAL = 305
 LEAKS = [
     "Living.E2E.2026.1080p.BluRay.x264-LEAKGROUP",
@@ -100,6 +102,8 @@ def _answer(path: str, query: dict[str, list[str]]) -> object | None:
     if service == "sonarr" and rest == "api/v3/episode":
         return [{"seasonNumber": 1, "episodeNumber": number, "title": f"Episode {number}", "monitored": True,
                  "hasFile": number == 1, "airDateUtc": "2026-01-0%dT02:00:00Z" % number} for number in (1, 2, 3)]
+    if service == "sonarr" and rest == "api/v3/calendar" and query.get("unmonitored") == ["true"]:
+        return [{"seriesId": 7, "seasonNumber": 1, "episodeNumber": 4, "monitored": False, "airDateUtc": NEXT_AIRING}]
     if rest == "api/v3/system/status":
         return {"version": "4.0.0"}
     return None
@@ -191,6 +195,12 @@ def check_living(request: Request, base: str, admin: str, arr_base: str) -> tupl
     series_body = series.json() if series.status == 200 else {}
     states = [entry.get("state") for season in series_body.get("seasons", []) for entry in season.get("episodes", [])]
     checks["seriesStates"] = series.status == 200 and series_body.get("tracked") is True and states == ["available", "missing", "downloading"]
+    statuses = request(base, "GET", "/MediaFlick/living/series-statuses", token=admin)
+    status_items = statuses.json().get("items", []) if statuses.status == 200 else []
+    tracked = [item for item in status_items if item.get("tvdbId") == SERIES_TVDB]
+    checks["seriesStatuses"] = [item.get("status") for item in tracked] == [series_body.get("seriesStatus")]
+    checks["seriesNextAiring"] = [datetime.datetime.fromisoformat(item.get("nextAiringUtc") or "0001-01-01T00:00:00Z") for item in tracked] \
+        == [datetime.datetime.fromisoformat(NEXT_AIRING)]
     detail = request(base, "GET", f"/MediaFlick/living/movie?tmdbId={MOVIE_TMDB}", token=admin)
     detail_body = detail.json() if detail.status == 200 else {}
     checks["movieDetail"] = detail_body.get("tracked") is True and detail_body.get("inCinemas") == "2026-03-01" \
@@ -198,7 +208,7 @@ def check_living(request: Request, base: str, admin: str, arr_base: str) -> tupl
     invalid = [request(base, "GET", path, token=admin).status for path in (
         "/MediaFlick/living/series", "/MediaFlick/living/series?tvdbId=0", "/MediaFlick/living/movie", "/MediaFlick/living/movie?tmdbId=-1")]
     checks["invalidIdsAnswer400"] = invalid == [400, 400, 400, 400]
-    texts = arrivals.body + series.body + detail.body
+    texts = arrivals.body + series.body + statuses.body + detail.body
     leaked = [leak for leak in LEAKS if leak in texts]
     checks["noReleaseTextLeaks"] = not leaked
 
@@ -214,7 +224,8 @@ def check_living(request: Request, base: str, admin: str, arr_base: str) -> tupl
         policy = request(base, "GET", "/Users/Me", token=limited_token).json().get("Policy", {})
         limited_info = request(base, "GET", "/MediaFlick/info", token=limited_token).json()
         limited = {path: request(base, "GET", path, token=limited_token) for path in (
-            "/MediaFlick/living/arrivals", f"/MediaFlick/living/series?tvdbId={SERIES_TVDB}", f"/MediaFlick/living/movie?tmdbId={MOVIE_TMDB}")}
+            "/MediaFlick/living/arrivals", "/MediaFlick/living/series-statuses",
+            f"/MediaFlick/living/series?tvdbId={SERIES_TVDB}", f"/MediaFlick/living/movie?tmdbId={MOVIE_TMDB}")}
         checks[f"{name}UserPolicyApplied"] = all(policy.get(key) == value for key, value in restriction.items())
         checks[f"{name}UserLacksCapability"] = "living-library-v1" not in limited_info.get("capabilities", []) \
             and "calendar" in limited_info.get("capabilities", []) and limited_info.get("livingLibraryRestricted") is True

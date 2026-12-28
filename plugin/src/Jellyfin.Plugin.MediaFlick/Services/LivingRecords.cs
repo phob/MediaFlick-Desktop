@@ -21,6 +21,8 @@ internal sealed record LivingEpisodeRecord(
     bool Monitored,
     bool HasFile);
 
+internal sealed record LivingAiringRecord(int SeriesId, DateTimeOffset AirDateUtc);
+
 internal sealed record LivingMovieRecord(
     bool Monitored,
     bool HasFile,
@@ -41,6 +43,12 @@ internal static class LivingRecords
         => ((answer as JsonArray)?.OfType<JsonObject>() ?? [])
             .Select(Episode)
             .OfType<LivingEpisodeRecord>()
+            .ToArray();
+
+    public static IReadOnlyList<LivingAiringRecord> Airings(JsonNode? answer)
+        => ((answer as JsonArray)?.OfType<JsonObject>() ?? [])
+            .Select(Airing)
+            .OfType<LivingAiringRecord>()
             .ToArray();
 
     public static LivingMovieRecord? Movie(JsonNode? answer, int tmdbId)
@@ -89,6 +97,13 @@ internal static class LivingRecords
             Utc(series, "nextAiring"),
             seasons);
     }
+
+    private static LivingAiringRecord? Airing(JsonObject episode)
+        => JsonRead.Int32(episode, "seriesId") is { } seriesId
+            && JsonRead.Int32(episode, "seasonNumber") is > 0
+            && Utc(episode, "airDateUtc") is { } airDateUtc
+                ? new LivingAiringRecord(seriesId, airDateUtc)
+                : null;
 
     private static LivingEpisodeRecord? Episode(JsonObject episode)
         => JsonRead.Int32(episode, "seasonNumber") is { } season

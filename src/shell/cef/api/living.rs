@@ -2,7 +2,7 @@ use super::seerr::companion_call;
 use super::*;
 use crate::companion::{
     LivingArrivalsResponse, LivingLandedResponse, LivingMovieResponse, LivingSeriesResponse,
-    MAX_LANDED_ID_CHARS, MAX_LANDED_IDS, landed_items,
+    LivingSeriesStatusesResponse, MAX_LANDED_ID_CHARS, MAX_LANDED_IDS, landed_items,
 };
 
 routes! {
@@ -11,6 +11,8 @@ routes! {
         companion_call(services, |scope| services.companion.living_arrivals(scope)),
     GET ["living", "landed"] -> LivingLandedResponse = living_landed(services, request),
     GET ["living", "series"] -> LivingSeriesResponse = living_series(services, request),
+    GET ["living", "series-statuses"] -> LivingSeriesStatusesResponse =
+        companion_call(services, |scope| services.companion.living_series_statuses(scope)),
     GET ["living", "movie"] -> LivingMovieResponse = living_movie(services, request),
 }
 

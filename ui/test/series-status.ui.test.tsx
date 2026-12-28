@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react"
+import { act, cleanup, render, screen } from "@testing-library/react"
 import { readFileSync } from "node:fs"
 import { Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
@@ -169,8 +169,15 @@ describe("cards", () => {
     return style
   }
 
-  function renderCard(item: Parameters<typeof itemSummary>[0], showSeriesStatus: boolean) {
+  function renderCard(item: Parameters<typeof itemSummary>[0], showSeriesStatus: boolean, sonarrStatus?: string, nextAiring?: Date) {
     const client = testQueryClient()
+    if (sonarrStatus) {
+      const base = companionWithSeerr()
+      client.setQueryData(queryKeys.companion, {
+        ...base, info: base.info && { ...base.info, capabilities: ["living-series-statuses-v1"] },
+      })
+      client.setQueryData(queryKeys.livingSeriesStatuses, { items: [{ libraryItemId: "s", status: sonarrStatus, nextAiringUtc: nextAiring?.toISOString() ?? null }] })
+    }
     const settings = clientSettingsFixture()
     client.setQueryData(queryKeys.settings, { ...settings, appearance: { ...settings.appearance, showSeriesStatus } })
     document.head.append(statusRules())
@@ -193,6 +200,32 @@ describe("cards", () => {
     renderCard({ ...series, seriesStatus }, true)
     expect(statusDisplayOf(seriesStatus)).toBe("inline-flex")
     expect(screen.getByText("2 seasons")).toBeTruthy()
+  })
+
+  test("Sonarr's status replaces an outdated one from Jellyfin", () => {
+    renderCard({ ...series, seriesStatus: "Ended" }, true, "continuing")
+    expect(statusDisplayOf("Continuing")).toBe("inline-flex")
+    expect(screen.queryByText("Ended")).toBeNull()
+  })
+
+  test("a known next airing replaces Continuing with its local date", () => {
+    renderCard({ ...series, seriesStatus: "Continuing" }, true, "continuing", new Date(2027, 1, 24, 0, 30))
+    expect(statusDisplayOf("Feb 24")).toBe("inline-flex")
+    expect(screen.getByText("Next airing: February 24, 2027")).toBeTruthy()
+    expect(screen.queryByText("Continuing")).toBeNull()
+  })
+
+  test("an airing that has passed or belongs to an ended series leaves the status", () => {
+    renderCard({ ...series, seriesStatus: "Continuing" }, true, "continuing", NOW)
+    expect(statusDisplayOf("Continuing")).toBe("inline-flex")
+    cleanup()
+    renderCard({ ...series, seriesStatus: "Continuing" }, true, "ended", new Date(2027, 1, 24))
+    expect(statusDisplayOf("Ended")).toBe("inline-flex")
+  })
+
+  test("a series Sonarr calls upcoming is not shown as Continuing", () => {
+    renderCard({ ...series, seriesStatus: "Continuing" }, true, "upcoming")
+    expect(document.querySelector(".card-series-status")).toBeNull()
   })
 
   test("the setting hides the status and keeps the seasons", () => {

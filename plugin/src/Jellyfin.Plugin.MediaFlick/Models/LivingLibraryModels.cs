@@ -55,6 +55,10 @@ public sealed record LivingSeriesResponse(
     IReadOnlyList<LivingSeason> Seasons,
     DateTimeOffset? RefreshedAt);
 
+public sealed record LivingSeriesStatus(int? TvdbId, int? TmdbId, string Status, DateTimeOffset? NextAiringUtc);
+
+public sealed record LivingSeriesStatusesResponse(IReadOnlyList<LivingSeriesStatus> Items);
+
 public sealed record LivingMovieResponse(
     bool Tracked,
     int? TmdbId,

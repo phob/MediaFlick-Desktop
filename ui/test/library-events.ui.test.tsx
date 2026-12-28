@@ -58,6 +58,18 @@ describe("native library change bridge", () => {
     expect(invalidated(queryKeys.billboard)).toBe(false)
   })
 
+  test("a sync's catalog pages leave the Sonarr series statuses alone, the finished sync refreshes them", () => {
+    seed(queryKeys.livingSeriesStatuses, queryKeys.livingArrivals)
+    render(<Bridge />)
+
+    shellEvent({ type: "catalog-changed", payload: { itemIds: ["first"], contextIds: [], libraryIds: ["shows"] } })
+    expect(invalidated(queryKeys.livingArrivals)).toBe(true)
+    expect(invalidated(queryKeys.livingSeriesStatuses)).toBe(false)
+
+    shellEvent({ type: "library-changed", payload: { itemIds: ["first"], contextIds: [] } })
+    expect(invalidated(queryKeys.livingSeriesStatuses)).toBe(true)
+  })
+
   test("catalog bursts never refresh live Next Up and flush their final aggregate state", () => {
     vi.useFakeTimers()
     seed(queryKeys.home, queryKeys.homeResume, queryKeys.item("second"))

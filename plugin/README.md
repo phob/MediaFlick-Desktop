@@ -253,6 +253,13 @@ alternatives are [ADR 0020](../docs/adr/0020-living-library-redacted-queue-proje
   otherwise the arrival's status (`warning` reads `stalled`), `unmonitored`,
   `upcoming` before its air date or without one, or `missing`. An unknown
   series answers `tracked: false`.
+- `GET /MediaFlick/living/series-statuses`, advertised as
+  `living-series-statuses-v1` under the same access rule, returns `items` with
+  the `tvdbId`, `tmdbId`, `status` and `nextAiringUtc` of every series in that
+  cached Sonarr list, so Desktop's cards and series pages agree. The next airing
+  is the earliest future episode outside the specials, monitored or not, that
+  Sonarr's calendar lists for the next 365 days (cached for a minute). Without
+  Sonarr it is empty.
 - `GET /MediaFlick/living/movie?tmdbId=` needs a positive TMDB id (else
   `400`) and returns Radarr's `monitored`, `hasFile`, `releaseStatus`, the
   cinema, digital and physical release dates (cached for a minute) and the
