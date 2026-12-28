@@ -12,6 +12,7 @@ export function useCompanionCapabilities() {
   const capabilities = companion.data?.compatible ? companion.data.info?.capabilities ?? [] : []
   return {
     isPending: companion.isPending,
+    isLoading: companion.isLoading,
     has: (capability: string) => capabilities.includes(capability),
   }
 }

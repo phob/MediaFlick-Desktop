@@ -883,6 +883,10 @@ html[data-libmpv-cursor-hidden] * {
 
 [data-media-info="false"] .card-technical-readout { display: none; }
 
+[data-series-status="true"] { --card-series-status-display: inline-flex; }
+[data-series-status="false"] { --card-series-status-display: none; }
+.card-series-status { display: var(--card-series-status-display, inline-flex); }
+
 .card-technical-readout {
   position: absolute;
   right: 0;

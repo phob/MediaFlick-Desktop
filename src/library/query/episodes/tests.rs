@@ -45,6 +45,7 @@ fn summary(
         overview: None,
         playlist_index: None,
         index_number_end: None,
+        series_status: None,
     }
 }
 

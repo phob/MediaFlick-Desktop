@@ -178,6 +178,7 @@ function AppearancePreview({ appearance, previewDelay }: { appearance: Appearanc
       data-reduced-motion={reducedMotion}
       data-card-previews={appearance.cardPreviews}
       data-media-info={appearance.showMediaInfo}
+      data-series-status={appearance.showSeriesStatus}
       style={style}
       aria-labelledby="appearance-preview-title"
       aria-describedby="appearance-preview-description appearance-preview-motion-status"
@@ -468,6 +469,14 @@ export function Appearance() {
                 aria-label={t("settings.appearance.mediaInfo.ariaLabel")}
                 checked={draft.showMediaInfo}
                 onCheckedChange={(showMediaInfo) => update("showMediaInfo", showMediaInfo)}
+              />
+            </SettingsRow>
+            <SettingsRow controlId="settings-series-status" title={t("settings.appearance.seriesStatus.title")}>
+              <Switch
+                id="settings-series-status"
+                aria-label={t("settings.appearance.seriesStatus.ariaLabel")}
+                checked={draft.showSeriesStatus}
+                onCheckedChange={(showSeriesStatus) => update("showSeriesStatus", showSeriesStatus)}
               />
             </SettingsRow>
             <div className="border-t border-border pt-5">

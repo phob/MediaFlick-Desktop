@@ -278,8 +278,8 @@ impl Library {
                 .query_map(params![series_id], |row| {
                     Ok(SeriesEpisode {
                         summary: summary_row_at(row, 0)?,
-                        sort_name: row.get(23)?,
-                        last_played_date: row.get(24)?,
+                        sort_name: row.get(24)?,
+                        last_played_date: row.get(25)?,
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;

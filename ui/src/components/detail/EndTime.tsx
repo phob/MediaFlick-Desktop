@@ -1,13 +1,9 @@
 import { Clock } from "lucide-react"
 import { useSyncExternalStore } from "react"
 import { ticksToMs } from "@/lib/api"
+import { everySecond } from "@/lib/clock"
 import { formatClockTime } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
-
-function everySecond(onTick: () => void) {
-  const timer = window.setInterval(onTick, 1_000)
-  return () => window.clearInterval(timer)
-}
 
 export function EndTime({ remainingTicks }: { remainingTicks: number }) {
   const { t, locale } = useI18n()

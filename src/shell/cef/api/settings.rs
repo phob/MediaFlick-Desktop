@@ -203,6 +203,7 @@ struct AppearanceView {
     reduced_motion: bool,
     card_previews: bool,
     show_media_info: bool,
+    show_series_status: bool,
     rating_sources: Vec<String>,
 }
 
@@ -252,6 +253,7 @@ fn appearance_view(appearance: &crate::preferences::AppearanceSettings) -> Appea
         reduced_motion: appearance.reduced_motion,
         card_previews: appearance.card_previews,
         show_media_info: appearance.show_media_info,
+        show_series_status: appearance.show_series_status,
         rating_sources: appearance.rating_sources.clone(),
     }
 }
@@ -666,6 +668,7 @@ mod tests {
                 "reducedMotion": canonical.appearance.reduced_motion,
                 "cardPreviews": canonical.appearance.card_previews,
                 "showMediaInfo": canonical.appearance.show_media_info,
+                "showSeriesStatus": canonical.appearance.show_series_status,
                 "ratingSources": canonical.appearance.rating_sources,
             })
         );

@@ -48,6 +48,7 @@ export function clientSettingsFixture(): ClientSettings {
     reducedMotion: false,
     cardPreviews: true,
     showMediaInfo: true,
+    showSeriesStatus: true,
     ratingSources: [],
   }
   return {
