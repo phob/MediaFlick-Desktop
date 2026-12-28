@@ -18,7 +18,7 @@ mod living;
 mod seerr;
 pub use living::{
     LivingArrivalsResponse, LivingLandedResponse, LivingMovieResponse, LivingSeriesResponse,
-    MAX_LANDED_ID_CHARS, MAX_LANDED_IDS, landed_items,
+    LivingSeriesStatusesResponse, MAX_LANDED_ID_CHARS, MAX_LANDED_IDS, landed_items,
 };
 pub use seerr::{MAX_COMPANY_QUERY_CHARS, SeerrCompanyPage, SeerrNetworkList};
 

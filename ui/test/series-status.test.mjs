@@ -54,13 +54,16 @@ for (const [seerr, expected] of [
   ["Cancelled", "cancelled"],
   ["CANCELED", "cancelled"],
 ]) {
-  test(`Seerr's "${seerr}" is ${expected} whatever Sonarr and Jellyfin say`, () => {
-    const other = expected === "ended" ? "continuing" : "ended"
-    assert.equal(lifecycle({ seerr, sonarr: other, jellyfin: other }), expected)
+  test(`Seerr's "${seerr}" is ${expected} whatever Jellyfin says`, () => {
+    assert.equal(lifecycle({ seerr, jellyfin: expected === "ended" ? "Continuing" : "Ended" }), expected)
   })
 }
 
-test("Sonarr decides when Seerr has no usable status", () => {
+test("Sonarr decides, as on the cards, and Seerr only turns its Ended into Cancelled", () => {
+  assert.equal(lifecycle({ sonarr: "ended", seerr: "Returning Series" }), "ended")
+  assert.equal(lifecycle({ sonarr: "continuing", seerr: "Ended" }), "continuing")
+  assert.equal(lifecycle({ sonarr: "continuing", seerr: "Canceled" }), "continuing")
+  assert.equal(lifecycle({ sonarr: "ended", seerr: "Canceled" }), "cancelled")
   assert.equal(lifecycle({ sonarr: "ended", jellyfin: "Continuing" }), "ended")
   assert.equal(lifecycle({ sonarr: "continuing", jellyfin: "Ended" }), "continuing")
   assert.equal(lifecycle({ seerr: "Rumored", sonarr: "upcoming", jellyfin: "Ended" }), "upcoming")

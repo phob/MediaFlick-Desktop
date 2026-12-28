@@ -32,6 +32,11 @@ public sealed class LivingLibraryController : ControllerBase
         CancellationToken cancellationToken)
         => RunAsync(() => _living.SeriesAsync(tvdbId, tmdbId, cancellationToken));
 
+    [HttpGet("series-statuses")]
+    [ProducesResponseType<LivingSeriesStatusesResponse>(StatusCodes.Status200OK)]
+    public Task<IActionResult> SeriesStatuses(CancellationToken cancellationToken)
+        => RunAsync(() => _living.SeriesStatusesAsync(cancellationToken));
+
     [HttpGet("movie")]
     [ProducesResponseType<LivingMovieResponse>(StatusCodes.Status200OK)]
     public Task<IActionResult> Movie([FromQuery] int? tmdbId, CancellationToken cancellationToken)

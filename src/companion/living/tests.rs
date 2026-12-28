@@ -3,7 +3,8 @@ use std::time::Instant;
 
 use super::{
     LivingArrivalKind, LivingArrivalStatus, LivingArrivalsResponse, LivingEpisodeState,
-    LivingSeriesResponse, LivingStatusHint, join_arrivals, landed_items,
+    LivingSeriesResponse, LivingStatusHint, SonarrSeriesStatuses, join_arrivals,
+    join_series_statuses, landed_items,
 };
 use crate::companion::{CompanionInfo, CompanionSession, ProbeState};
 use crate::jellyfin::api::ApiError;
@@ -230,6 +231,51 @@ fn landed_resolves_only_well_formed_ids_that_are_in_the_catalog() {
     );
 }
 
+#[test]
+fn sonarr_statuses_reach_every_library_copy_of_a_series() {
+    let library = Library::open_in_memory().expect("library");
+    library
+        .upsert_page(
+            &Live::for_test(),
+            &[
+                dto(r#"{"Id":"carrie","Name":"Carrie","Type":"Series","Status":"Ended","ProviderIds":{"Tvdb":"455755","Tmdb":"288673"}}"#),
+                dto(r#"{"Id":"carrie-4k","Name":"Carrie","Type":"Series","ProviderIds":{"Tvdb":"455755"}}"#),
+                dto(r#"{"Id":"tmdb-only","Name":"Severance","Type":"Series","ProviderIds":{"Tmdb":"95396"}}"#),
+                dto(r#"{"Id":"untracked","Name":"Other","Type":"Series","ProviderIds":{"Tvdb":"1"}}"#),
+                dto(r#"{"Id":"movie","Name":"Film","Type":"Movie","ProviderIds":{"Tmdb":"95396"}}"#),
+            ],
+        )
+        .expect("seed");
+    let statuses: SonarrSeriesStatuses = serde_json::from_str(
+        r#"{"items":[{"tvdbId":455755,"tmdbId":288673,"status":"continuing","nextAiringUtc":"2027-02-24T08:00:00+00:00"},
+            {"tvdbId":371980,"tmdbId":95396,"status":"ended","nextAiringUtc":null},
+            {"tvdbId":99,"tmdbId":null,"status":"ended"}]}"#,
+    )
+    .expect("statuses");
+
+    let mut found = join_series_statuses(&library, &statuses.items)
+        .expect("joined")
+        .items
+        .into_iter()
+        .map(|item| (item.library_item_id, item.status, item.next_airing_utc))
+        .collect::<Vec<_>>();
+    found.sort();
+
+    assert_eq!(
+        found,
+        [
+            ("carrie", "continuing", Some("2027-02-24T08:00:00+00:00")),
+            ("carrie-4k", "continuing", Some("2027-02-24T08:00:00+00:00")),
+            ("tmdb-only", "ended", None)
+        ]
+        .map(|(id, status, airing)| (
+            id.to_string(),
+            status.to_string(),
+            airing.map(str::to_string)
+        ))
+    );
+}
+
 fn companion_with(capabilities: &[&str]) -> CompanionSession {
     let library = Arc::new(Library::open_in_memory().expect("library"));
     let mut credentials = library.credentials();
@@ -270,6 +316,10 @@ fn without_the_capability_arrivals_answer_unavailable_and_details_refuse_without
     ));
     assert!(matches!(
         companion.living_series(&scope, Some(371_980), None),
+        Err(ApiError::Remote { status: 409, .. })
+    ));
+    assert!(matches!(
+        companion.living_series_statuses(&scope),
         Err(ApiError::Remote { status: 409, .. })
     ));
 }

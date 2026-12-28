@@ -45,6 +45,7 @@ public sealed partial class RatingsTests
         var info = Assert.IsType<PluginInfoResponse>(Assert.IsType<JsonResult>(result.Result).Value);
 
         Assert.Equal(advertised, info.Capabilities.Contains("living-library-v1"));
+        Assert.Equal(advertised, info.Capabilities.Contains("living-series-statuses-v1"));
         Assert.Equal(restricted, info.LivingLibraryRestricted);
         Assert.Equal(sonarr, info.Capabilities.Contains("calendar"));
     }

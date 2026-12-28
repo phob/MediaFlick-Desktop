@@ -15,6 +15,7 @@ public sealed class LivingLibraryService
     internal static readonly TimeSpan OutageBackoff = TimeSpan.FromMinutes(1);
     internal static readonly TimeSpan StaleLimit = TimeSpan.FromMinutes(10);
     internal const int DetailCapacity = 500;
+    internal const int AiringWindowDays = 365;
 
     private static readonly string[] Services = ["radarr", "sonarr"];
 
@@ -27,6 +28,7 @@ public sealed class LivingLibraryService
     private readonly BoundedCache<int, IReadOnlyList<LivingEpisodeRecord>> _episodes;
     private readonly BoundedCache<int, LivingMovieRecord?> _movies;
     private readonly BoundedCache<string, IReadOnlyList<LivingSeriesRecord>> _allSeries;
+    private readonly BoundedCache<string, IReadOnlyList<LivingAiringRecord>> _airings;
     private volatile ArrivalsSnapshot? _arrivals;
 
     internal LivingLibraryService(
@@ -40,6 +42,7 @@ public sealed class LivingLibraryService
         _episodes = new BoundedCache<int, IReadOnlyList<LivingEpisodeRecord>>(DetailCapacity, DetailLifetime, _time);
         _movies = new BoundedCache<int, LivingMovieRecord?>(DetailCapacity, DetailLifetime, _time);
         _allSeries = new BoundedCache<string, IReadOnlyList<LivingSeriesRecord>>(1, DetailLifetime, _time, StringComparer.Ordinal);
+        _airings = new BoundedCache<string, IReadOnlyList<LivingAiringRecord>>(1, DetailLifetime, _time, StringComparer.Ordinal);
     }
 
     public async Task<LivingArrivalsResponse> ArrivalsAsync(CancellationToken cancellationToken)
@@ -121,6 +124,30 @@ public sealed class LivingLibraryService
             series.NextAiring,
             Seasons(series, episodes, arrivals, now),
             now);
+    }
+
+    public async Task<LivingSeriesStatusesResponse> SeriesStatusesAsync(CancellationToken cancellationToken)
+    {
+        if (!_transport.IsConfigured("sonarr"))
+        {
+            return new LivingSeriesStatusesResponse([]);
+        }
+
+        var series = await AllSeriesAsync(cancellationToken).ConfigureAwait(false);
+        var airings = await AiringsAsync(cancellationToken).ConfigureAwait(false);
+        var now = _time.GetUtcNow();
+        var next = airings
+            .Where(airing => airing.AirDateUtc > now)
+            .GroupBy(static airing => airing.SeriesId)
+            .ToDictionary(static group => group.Key, static group => group.Min(static airing => airing.AirDateUtc));
+        return new LivingSeriesStatusesResponse(series
+            .Where(static candidate => candidate.Status is not null && (candidate.TvdbId is > 0 || candidate.TmdbId is > 0))
+            .Select(candidate => new LivingSeriesStatus(
+                candidate.TvdbId,
+                candidate.TmdbId,
+                candidate.Status!,
+                next.TryGetValue(candidate.Id, out var airDateUtc) ? airDateUtc : null))
+            .ToArray());
     }
 
     public async Task<LivingMovieResponse> MovieAsync(int? tmdbId, CancellationToken cancellationToken)
@@ -287,6 +314,21 @@ public sealed class LivingLibraryService
 
     private Task<IReadOnlyList<LivingSeriesRecord>> AllSeriesAsync(CancellationToken cancellationToken)
         => CachedAsync("sonarr", _allSeries, "all", "api/v3/series", SeriesIndexBudget, LivingRecords.Series, cancellationToken);
+
+    private Task<IReadOnlyList<LivingAiringRecord>> AiringsAsync(CancellationToken cancellationToken)
+    {
+        var today = _time.GetUtcNow().UtcDateTime.Date;
+        return CachedAsync(
+            "sonarr",
+            _airings,
+            "all",
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"api/v3/calendar?start={today:yyyy-MM-dd}&end={today.AddDays(AiringWindowDays):yyyy-MM-dd}&unmonitored=true"),
+            SeriesIndexBudget,
+            LivingRecords.Airings,
+            cancellationToken);
+    }
 
     private async Task<TValue> CachedAsync<TKey, TValue>(
         string service,

@@ -89,6 +89,7 @@ public sealed class InfoController : ControllerBase
             if (livingAllowed)
             {
                 capabilities.Add("living-library-v1");
+                capabilities.Add("living-series-statuses-v1");
             }
         }
 

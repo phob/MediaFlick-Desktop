@@ -445,6 +445,46 @@ public sealed class LivingLibraryTests
         Assert.Empty(unknown.Seasons);
     }
 
+    [Fact]
+    public async Task SeriesStatusesListEverySonarrSeriesWithItsNextAiring()
+    {
+        _arr.Configure("sonarr");
+        _arr.Handle("sonarr", "api/v3/series", _ => new JsonArray(
+            new JsonObject { ["id"] = 7, ["tvdbId"] = 455755, ["tmdbId"] = 288673, ["status"] = "continuing", ["path"] = "/tv/Carrie" },
+            new JsonObject { ["id"] = 8, ["tvdbId"] = 81189, ["status"] = "ended" },
+            new JsonObject { ["id"] = 9, ["tvdbId"] = 5 },
+            new JsonObject { ["id"] = 10, ["status"] = "ended" }));
+        static JsonObject Airing(int seriesId, int season, string? airDateUtc, bool monitored = true)
+            => new() { ["seriesId"] = seriesId, ["seasonNumber"] = season, ["airDateUtc"] = airDateUtc, ["monitored"] = monitored };
+        _arr.Handle("sonarr", "api/v3/calendar", _ => new JsonArray(
+            Airing(7, 2, "2026-11-20T11:59:59Z"),
+            Airing(7, 0, "2026-11-21T02:00:00Z"),
+            Airing(7, 2, "2026-12-05T02:00:00Z"),
+            Airing(7, 2, "2026-11-28T02:00:00Z", monitored: false),
+            Airing(7, 2, null),
+            Airing(99, 1, "2026-11-21T02:00:00Z")));
+
+        var response = await _service.SeriesStatusesAsync(TestContext.Current.CancellationToken);
+        await _service.SeriesStatusesAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [
+                new LivingSeriesStatus(455755, 288673, "continuing", new DateTimeOffset(2026, 11, 28, 2, 0, 0, TimeSpan.Zero)),
+                new LivingSeriesStatus(81189, null, "ended", null),
+            ],
+            response.Items);
+        Assert.Equal([("sonarr", "api/v3/series"), ("sonarr", "api/v3/calendar?start=2026-11-20&end=2027-11-20&unmonitored=true")], _arr.Calls.ToArray());
+    }
+
+    [Fact]
+    public async Task WithoutSonarrThereAreNoSeriesStatuses()
+    {
+        _arr.Configure("radarr");
+
+        Assert.Empty((await _service.SeriesStatusesAsync(TestContext.Current.CancellationToken)).Items);
+        Assert.Empty(_arr.Calls);
+    }
+
     [Theory]
     [InlineData(null, null)]
     [InlineData(0, null)]

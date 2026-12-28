@@ -8,7 +8,7 @@ use crate::books::ReaderAppearance;
 use crate::collections::{CollectionProfile, ProviderResult};
 use crate::companion::{
     CompanionStatus, LivingArrivalsResponse, LivingLandedResponse, LivingMovieResponse,
-    LivingSeriesResponse, SeerrCompanyPage, SeerrNetworkList,
+    LivingSeriesResponse, LivingSeriesStatusesResponse, SeerrCompanyPage, SeerrNetworkList,
 };
 use crate::integrations::ai::{AiModel, AiSource, ProviderKind};
 use crate::integrations::letterboxd::ReviewLookup;
@@ -166,6 +166,7 @@ wire_types! {
     LivingLandedResponse,
     LivingMovieResponse,
     LivingSeriesResponse,
+    LivingSeriesStatusesResponse,
     LocaleOverride,
     LoginBody,
     LogoutBody,

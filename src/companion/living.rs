@@ -11,6 +11,7 @@ use super::CompanionSession;
 pub const LIVING_LIBRARY: &str = "living-library-v1";
 pub const MAX_LANDED_IDS: usize = 100;
 pub const MAX_LANDED_ID_CHARS: usize = 64;
+const LIVING_SERIES_STATUSES: &str = "living-series-statuses-v1";
 const UNSUPPORTED: &str = "the MediaFlick Companion plugin does not provide the living library";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ts_rs::TS)]
@@ -163,6 +164,36 @@ pub struct LivingSeriesResponse {
     pub seasons: Vec<LivingSeason>,
     #[serde(default)]
     pub refreshed_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SonarrSeriesStatus {
+    #[serde(default)]
+    tvdb_id: Option<i64>,
+    #[serde(default)]
+    tmdb_id: Option<i64>,
+    status: String,
+    #[serde(default)]
+    next_airing_utc: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SonarrSeriesStatuses {
+    items: Vec<SonarrSeriesStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LivingSeriesStatus {
+    pub library_item_id: String,
+    pub status: String,
+    pub next_airing_utc: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+pub struct LivingSeriesStatusesResponse {
+    pub items: Vec<LivingSeriesStatus>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, ts_rs::TS)]
@@ -358,6 +389,38 @@ pub fn landed_items(library: &Library, ids: &[String]) -> Result<LivingLandedRes
     Ok(LivingLandedResponse { items })
 }
 
+fn join_series_statuses(
+    library: &Library,
+    statuses: &[SonarrSeriesStatus],
+) -> Result<LivingSeriesStatusesResponse, ApiError> {
+    let mut by_tvdb = HashMap::new();
+    let mut by_tmdb = HashMap::new();
+    for entry in statuses {
+        if let Some(id) = entry.tmdb_id {
+            by_tmdb.insert(id.to_string(), entry);
+        }
+        if let Some(id) = entry.tvdb_id {
+            by_tvdb.insert(id.to_string(), entry);
+        }
+    }
+    let items = library
+        .series_provider_ids()?
+        .into_iter()
+        .filter_map(|series| {
+            let entry = series
+                .tvdb_id
+                .and_then(|id| by_tvdb.get(&id))
+                .or_else(|| series.tmdb_id.and_then(|id| by_tmdb.get(&id)))?;
+            Some(LivingSeriesStatus {
+                library_item_id: series.item_id,
+                status: entry.status.clone(),
+                next_airing_utc: entry.next_airing_utc.clone(),
+            })
+        })
+        .collect();
+    Ok(LivingSeriesStatusesResponse { items })
+}
+
 impl CompanionSession {
     pub fn living_arrivals(
         &self,
@@ -389,6 +452,17 @@ impl CompanionSession {
         self.fetch(scope, |client, _| {
             client.companion_get_json("/MediaFlick/living/series", &query)
         })
+    }
+
+    pub fn living_series_statuses(
+        &self,
+        scope: &SessionScope,
+    ) -> Result<LivingSeriesStatusesResponse, ApiError> {
+        self.require_capability(LIVING_SERIES_STATUSES, UNSUPPORTED)?;
+        let response: SonarrSeriesStatuses = self.fetch(scope, |client, _| {
+            client.companion_get_json("/MediaFlick/living/series-statuses", &[])
+        })?;
+        join_series_statuses(&self.library, &response.items)
     }
 
     pub fn living_movie(

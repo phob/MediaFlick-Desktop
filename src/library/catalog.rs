@@ -15,6 +15,12 @@ use super::{
 const MAX_EPISODE_SPAN: i64 = 50;
 const SQL_ID_CHUNK: usize = 400;
 
+pub struct SeriesProviderIds {
+    pub item_id: String,
+    pub tvdb_id: Option<String>,
+    pub tmdb_id: Option<String>,
+}
+
 fn record_change(changes: &mut LibraryChangeBatch, dto: &BaseItemDto) {
     record_change_identity(
         changes,
@@ -299,6 +305,21 @@ impl Library {
         tvdb_ids: &[String],
     ) -> rusqlite::Result<HashMap<String, String>> {
         self.ids_by_provider(kind, "tvdb_id", tvdb_ids)
+    }
+
+    pub fn series_provider_ids(&self) -> rusqlite::Result<Vec<SeriesProviderIds>> {
+        self.db.with_connection(|connection| {
+            connection
+                .prepare("SELECT jellyfin_id, tvdb_id, tmdb_id FROM items WHERE kind = ?1")?
+                .query_map([CatalogKind::Series.as_str()], |row| {
+                    Ok(SeriesProviderIds {
+                        item_id: row.get(0)?,
+                        tvdb_id: row.get(1)?,
+                        tmdb_id: row.get(2)?,
+                    })
+                })?
+                .collect()
+        })
     }
 
     pub fn played_by_tmdb(

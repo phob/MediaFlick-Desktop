@@ -6,6 +6,7 @@ import { livingPollInterval } from "./living-library"
 import { optionalIdQuery, queryKeys } from "./query-client"
 
 const LIVING_LIBRARY_CAPABILITY = "living-library-v1"
+const SERIES_STATUSES_CAPABILITY = "living-series-statuses-v1"
 
 export const MAX_LANDED_IDS = 100
 
@@ -43,6 +44,25 @@ export function useLivingSeries(tvdbId: number | null, tmdbId: number | null) {
     retry: false,
   })
   return { data: enabled ? query.data : undefined }
+}
+
+export function useSonarrSeries(itemId: string) {
+  const enabled = useCompanionCapabilities().has(SERIES_STATUSES_CAPABILITY)
+  const query = useQuery({
+    queryKey: queryKeys.livingSeriesStatuses,
+    queryFn: ({ signal }) => api.living.seriesStatuses(signal),
+    select: ({ items }) => {
+      const entry = items.find((candidate) => candidate.libraryItemId === itemId)
+      if (!entry) return null
+      const airing = Date.parse(entry.nextAiringUtc ?? "")
+      return { status: entry.status, nextAiringUtc: airing > Date.now() ? entry.nextAiringUtc : null }
+    },
+    enabled,
+    staleTime: 5 * 60_000,
+    refetchInterval: 15 * 60_000,
+    retry: false,
+  })
+  return enabled ? query.data : undefined
 }
 
 function useLivingMovie(tmdbId: number | null) {
