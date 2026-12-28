@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api, type AskTitle, type DiscoveryRunSnapshot, type SeerrMediaType } from "@/lib/api"
-import { useDiscoveryDetail, useDismissTitle } from "@/lib/discovery-queries"
+import { installDiscoveryDetail, useDiscoveryDetail, useDismissTitle } from "@/lib/discovery-queries"
 import { useI18n } from "@/lib/i18n"
 import { queryKeys } from "@/lib/query-client"
 import { useSeerrStatus } from "@/lib/seerr-queries"
@@ -107,48 +107,53 @@ export default function DiscoveryPage() {
   const [sort, setSort] = useState<SortMode>("rating")
   const [showSources, setShowSources] = useState(false)
 
+  const requireDiscoveryId = () => {
+    if (!id) throw new Error("missing discovery id")
+    return id
+  }
+
   const toggleSave = useMutation({
-    mutationFn: (saved: boolean) => api.discovery.update(id!, { saved }),
+    mutationFn: (saved: boolean) => api.discovery.update(requireDiscoveryId(), { saved }),
     onSuccess: (updated) => {
-      cache.setQueryData(queryKeys.discoveryDetail(id!), updated)
+      cache.setQueryData(queryKeys.discoveryDetail(updated.discovery.id), updated)
       void cache.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
     },
   })
 
   const refine = useMutation({
     mutationFn: (instruction: string) =>
-      api.discovery.refine(id!, { change: instruction, webSearch: null }),
+      api.discovery.refine(requireDiscoveryId(), { change: instruction, webSearch: null }),
     onSuccess: (updated) => {
       setChange("")
-      cache.setQueryData(queryKeys.discoveryDetail(id!), updated)
+      installDiscoveryDetail(cache, updated)
       void cache.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
     },
   })
 
   const deepen = useMutation({
-    mutationFn: () => api.discovery.deepen(id!),
+    mutationFn: () => api.discovery.deepen(requireDiscoveryId()),
     onSuccess: (updated) => {
-      cache.setQueryData(queryKeys.discoveryDetail(id!), updated)
+      installDiscoveryDetail(cache, updated)
       void cache.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
     },
   })
 
   const undo = useMutation({
-    mutationFn: () => api.discovery.undo(id!),
+    mutationFn: () => api.discovery.undo(requireDiscoveryId()),
     onSuccess: (updated) => {
-      cache.setQueryData(queryKeys.discoveryDetail(id!), updated)
+      cache.setQueryData(queryKeys.discoveryDetail(updated.discovery.id), updated)
       void cache.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
     },
   })
 
   const stop = useMutation({
-    mutationFn: () => api.discovery.stop(id!),
+    mutationFn: () => api.discovery.stop(requireDiscoveryId()),
   })
 
   const remove = useMutation({
-    mutationFn: () => api.discovery.remove(id!),
+    mutationFn: () => api.discovery.remove(requireDiscoveryId()),
     onSuccess: () => {
-      cache.removeQueries({ queryKey: queryKeys.discoveryDetail(id!) })
+      if (id) cache.removeQueries({ queryKey: queryKeys.discoveryDetail(id) })
       void cache.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
       void navigate("/discover?row=ask", { replace: true })
     },
@@ -395,7 +400,7 @@ export default function DiscoveryPage() {
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-end justify-between gap-3 border-y border-hairline bg-white/[0.025] px-4 py-3">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-y border-hairline bg-card/40 px-4 py-3">
         <div className="flex flex-wrap items-end gap-3">
           <div className="mr-1 flex h-10 items-center gap-2 text-sm font-medium text-foreground/80">
             <Filter className="size-4 text-primary" />

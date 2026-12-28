@@ -341,7 +341,7 @@ fn update_discovery(
 
 fn delete_discovery(services: &Arc<Services>, id: &str) -> Result<DiscoveryDeleted, ApiResponse> {
     let scope = session_scope(services)?;
-    services.discovery_runs.stop(scope.account(), id);
+    services.discovery_runs.detach(scope.account(), id);
     let deleted = services
         .session
         .commit_if_current(&scope, stale_account_response, |live| {
@@ -473,7 +473,7 @@ fn deepen_discovery(services: &Arc<Services>, id: &str) -> Result<DiscoveryDetai
 
 fn undo_discovery(services: &Arc<Services>, id: &str) -> Result<DiscoveryDetail, ApiResponse> {
     let scope = session_scope(services)?;
-    services.discovery_runs.stop(scope.account(), id);
+    services.discovery_runs.detach(scope.account(), id);
     let mut restored = services
         .session
         .commit_if_current(&scope, stale_account_response, |live| {

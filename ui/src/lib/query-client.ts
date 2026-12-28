@@ -1,5 +1,6 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query"
 import { ApiError, type ItemQuery, type PlayerState } from "./api"
+import { resetDiscoveryState } from "./discovery-state"
 import type { TitleKind } from "./kinds"
 import type { BrowseSource } from "./libraries"
 
@@ -182,6 +183,7 @@ const ACCOUNT_QUERY_ROOTS = new Set([
 ])
 
 export function removeAccountQueryData(client: QueryClient) {
+  resetDiscoveryState()
   client.removeQueries({
     predicate: (query) => ACCOUNT_QUERY_ROOTS.has(String(query.queryKey[0])),
   })

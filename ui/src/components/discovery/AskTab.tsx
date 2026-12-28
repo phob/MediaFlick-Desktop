@@ -23,6 +23,7 @@ import {
   type DiscoverySummary,
 } from "@/lib/api"
 import {
+  installDiscoveryDetail,
   useAiSettings,
   useDiscoveries,
   useDiscoveryDraft,
@@ -155,7 +156,7 @@ export function AskTab() {
         seedTitle: draft.seedTitle,
       }),
     onSuccess: (detail) => {
-      cache.setQueryData(queryKeys.discoveryDetail(detail.discovery.id), detail)
+      installDiscoveryDetail(cache, detail)
       void cache.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
       setDraft({ prompt: "", seedTitle: null, scope: "all" })
       void navigate(`/discover/d/${detail.discovery.id}`)
@@ -189,9 +190,13 @@ export function AskTab() {
     start.mutate(promptText)
   }
 
-  const allItems = discoveries.data?.items ?? []
-  const savedCount = allItems.filter((item) => item.saved).length
-  const visibleItems = shelfFilter === "saved" ? allItems.filter((item) => item.saved) : allItems
+  const allItems = discoveries.data?.items
+  const savedCount = allItems ? allItems.filter((item) => item.saved).length : 0
+  const visibleItems = allItems
+    ? shelfFilter === "saved"
+      ? allItems.filter((item) => item.saved)
+      : allItems
+    : null
   const activeRunId = discoveries.data?.activeRun?.discoveryId
 
   return (
@@ -344,7 +349,11 @@ export function AskTab() {
         </div>
       )}
 
-      {allItems.length > 0 ? (
+      {discoveries.error && !allItems ? (
+        <p role="alert" className="text-sm text-destructive">
+          {discoveries.error.message}
+        </p>
+      ) : allItems && visibleItems && allItems.length > 0 ? (
         <section className="flex flex-col gap-4" aria-labelledby="discoveries-heading">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">

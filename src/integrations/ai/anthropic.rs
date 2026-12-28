@@ -1,4 +1,4 @@
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -88,6 +88,9 @@ pub fn stream(
             "name": "web_search",
             "max_uses": MAX_WEB_SEARCHES
         }]);
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return Err(AiError::Cancelled);
     }
     let response = STREAM_AGENT
         .post(format!("{base}/v1/messages"))

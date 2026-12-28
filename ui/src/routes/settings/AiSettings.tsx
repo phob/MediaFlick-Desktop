@@ -15,10 +15,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { api, type AiModel, type AiProviderStatus, type ProviderKind } from "@/lib/api"
+import { useSourceDraft } from "@/hooks/use-source-draft"
 import { useAiSettings } from "@/lib/discovery-queries"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { queryKeys } from "@/lib/query-client"
-import { useStatus } from "@/lib/session-queries"
+import { accountKey, useStatus } from "@/lib/session-queries"
 import { cn } from "@/lib/utils"
 import { PageTitle, PendingRow, Section, SettingsError, SettingsLoading, SignInRequired } from "./shared"
 
@@ -57,8 +58,9 @@ export default function AiSettings() {
   const { t } = useI18n()
   const cache = useQueryClient()
   const statusQuery = useStatus()
+  const account = accountKey(statusQuery.data)
   const aiQuery = useAiSettings(Boolean(statusQuery.data?.authenticated))
-  const [edited, setEdited] = useState<DraftState | null>(null)
+  const [selectedKind, setSelectedKind] = useState<ProviderKind | null>(null)
   const [modelQuery, setModelQuery] = useState("")
   const [modelsOpen, setModelsOpen] = useState(false)
   const [modelsByProvider, setModelsByProvider] = useState<Partial<Record<ProviderKind, AiModel[]>>>({})
@@ -86,15 +88,16 @@ export default function AiSettings() {
   }, [modelsOpen])
 
   const settings = aiQuery.data
-  const activeKind: ProviderKind = edited?.provider ?? settings?.activeProvider ?? "anthropic"
+  const activeKind: ProviderKind = selectedKind ?? settings?.activeProvider ?? "anthropic"
   const savedProvider = useMemo(
     () => settings?.providers.find((entry) => entry.kind === activeKind),
     [settings, activeKind],
   )
-  const draft = useMemo(
-    () => edited ?? (savedProvider ? draftFromProvider(savedProvider) : null),
-    [edited, savedProvider],
+  const sourceDraft = useMemo(
+    () => (savedProvider ? draftFromProvider(savedProvider) : null),
+    [savedProvider],
   )
+  const [draft, setDraft] = useSourceDraft(sourceDraft, `${account}:${activeKind}`)
 
   const listedModels = modelsByProvider[activeKind] ?? EMPTY_MODELS
   const filteredModels = useMemo(() => {
@@ -119,7 +122,7 @@ export default function AiSettings() {
       setModelsByProvider((previous) => ({ ...previous, [current.provider]: response.models }))
       if (response.models.length > 0) setModelsOpen(true)
       if (!current.model.trim() && response.models[0]) {
-        setEdited({ ...current, model: response.models[0].id })
+        setDraft({ ...current, model: response.models[0].id })
       }
     },
   })
@@ -141,7 +144,10 @@ export default function AiSettings() {
       const nextSaved =
         updated.providers.find((entry) => entry.kind === current.provider)
         ?? updated.providers[0]
-      setEdited(nextSaved ? draftFromProvider(nextSaved) : null)
+      if (nextSaved) {
+        setSelectedKind(nextSaved.kind)
+        setDraft(draftFromProvider(nextSaved))
+      }
       setModelsOpen(false)
       toast.success(t("settings.common.saved"))
     },
@@ -154,14 +160,14 @@ export default function AiSettings() {
   if (!settings || !draft || !savedProvider) return <SettingsLoading />
 
   const updateDraft = (patch: Partial<DraftState>) => {
-    setEdited({ ...draft, ...patch })
+    setDraft({ ...draft, ...patch })
     save.reset()
   }
 
   const switchProvider = (nextKind: ProviderKind) => {
     const nextSaved = settings.providers.find((entry) => entry.kind === nextKind)
     if (!nextSaved) return
-    setEdited(draftFromProvider(nextSaved))
+    setSelectedKind(nextKind)
     setModelQuery("")
     setModelsOpen(false)
     save.reset()
@@ -375,14 +381,18 @@ export default function AiSettings() {
         saving={save.isPending}
         onSave={() => save.mutate(draft)}
         onDiscard={() => {
-          setEdited(draftFromProvider(savedProvider))
+          const defaultKind = settings.activeProvider ?? "anthropic"
+          const defaultProvider =
+            settings.providers.find((entry) => entry.kind === defaultKind) ?? savedProvider
+          setSelectedKind(null)
+          setDraft(draftFromProvider(defaultProvider))
           setModelQuery("")
           setModelsOpen(false)
           save.reset()
           loadModels.reset()
         }}
         onReset={() => {
-          setEdited({
+          setDraft({
             ...draftFromProvider(savedProvider),
             removing: savedProvider.configured,
           })

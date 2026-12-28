@@ -2,7 +2,7 @@ use std::fmt;
 use std::io::BufReader;
 use std::net::IpAddr;
 use std::sync::LazyLock;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -341,6 +341,9 @@ pub fn stream(
     cancel: &AtomicBool,
     on_event: &mut dyn FnMut(StreamEvent),
 ) -> Result<(), AiError> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(AiError::Cancelled);
+    }
     let base = resolve_base_url(config.kind, config.base_url.as_deref())?;
     let key = checked_key(config.kind, config.api_key.as_deref())?;
     let effective = StreamRequest {

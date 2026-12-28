@@ -1,4 +1,4 @@
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -134,6 +134,9 @@ pub fn stream(
                 "https://github.com/mediaflick/mediaflick-desktop",
             )
             .header("X-Title", "MediaFlick Desktop");
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return Err(AiError::Cancelled);
     }
     let provider = if openrouter { "openrouter" } else { "custom" };
     let mut reader = open_stream_response(provider, call.send_json(body))?;

@@ -69,6 +69,7 @@ struct ActiveRun {
     run_id: String,
     cancel: Arc<AtomicBool>,
     snapshot: Arc<Mutex<DiscoveryRunSnapshot>>,
+    publish_lock: Arc<Mutex<()>>,
 }
 
 #[derive(Default)]
@@ -125,6 +126,33 @@ impl DiscoveryRunManager {
         false
     }
 
+    pub fn detach(&self, account: &AccountKey, discovery_id: &str) -> bool {
+        let removed = {
+            let mut runs = self
+                .runs
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if runs
+                .get(account)
+                .is_some_and(|run| run.discovery_id == discovery_id)
+            {
+                runs.remove(account)
+            } else {
+                None
+            }
+        };
+        if let Some(run) = removed {
+            run.cancel.store(true, Ordering::Relaxed);
+            let publish_guard = run
+                .publish_lock
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            drop(publish_guard);
+            return true;
+        }
+        false
+    }
+
     pub fn cancel_account(&self, account: &AccountKey) {
         let runs = self
             .runs
@@ -169,6 +197,7 @@ impl DiscoveryRunManager {
             web_search_note: initial.web_search_note.clone(),
         };
         let snapshot = Arc::new(Mutex::new(initial_snapshot.clone()));
+        let publish_lock = Arc::new(Mutex::new(()));
         {
             let mut runs = self
                 .runs
@@ -181,6 +210,7 @@ impl DiscoveryRunManager {
                     run_id: run_id.clone(),
                     cancel: cancel.clone(),
                     snapshot: snapshot.clone(),
+                    publish_lock: publish_lock.clone(),
                 },
             ) {
                 previous.cancel.store(true, Ordering::Relaxed);
@@ -190,7 +220,16 @@ impl DiscoveryRunManager {
         let manager = self.clone();
         spawn_named("discovery-run", move || {
             execute_background(
-                &manager, &services, &scope, &config, initial, mode, &run_id, &cancel, &snapshot,
+                &manager,
+                &services,
+                &scope,
+                &config,
+                initial,
+                mode,
+                &run_id,
+                &cancel,
+                &snapshot,
+                &publish_lock,
             );
         });
         initial_snapshot
@@ -243,6 +282,7 @@ fn execute_background(
     run_id: &str,
     cancel: &AtomicBool,
     snapshot: &Mutex<DiscoveryRunSnapshot>,
+    publish_lock: &Arc<Mutex<()>>,
 ) {
     let account = scope.account().clone();
     let dismissed = services.discovery.dismissed(&account);
@@ -259,7 +299,6 @@ fn execute_background(
         dirty: false,
         last_flush: Instant::now(),
     }));
-    let publish_lock = Arc::new(Mutex::new(()));
 
     let emit = |update: RunUpdate| {
         if !services.session.scope_is_current(scope) || !manager.is_current_run(&account, run_id) {
@@ -284,7 +323,7 @@ fn execute_background(
                 cancel,
                 &batch,
                 snapshot,
-                &publish_lock,
+                publish_lock,
             );
         }
     };
@@ -563,5 +602,47 @@ pub fn make_initial_discovery(
         saved: false,
         created_at: now,
         updated_at: now,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::jellyfin::session::Live;
+
+    #[test]
+    fn detach_revokes_run_ownership_and_cancels_immediately() {
+        let manager = DiscoveryRunManager::default();
+        let live = Live::for_test();
+        let account = live.account().clone();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let publish_lock = Arc::new(Mutex::new(()));
+        let snapshot = Arc::new(Mutex::new(DiscoveryRunSnapshot {
+            discovery_id: "disc-1".to_string(),
+            run_id: "run-1".to_string(),
+            sequence: 0,
+            phase: DiscoveryRunPhase::Planning,
+            status_query: None,
+            checked: 0,
+            confirmed: 0,
+            error: None,
+            web_search_note: None,
+        }));
+        manager.runs.lock().expect("runs").insert(
+            account.clone(),
+            ActiveRun {
+                discovery_id: "disc-1".to_string(),
+                run_id: "run-1".to_string(),
+                cancel: cancel.clone(),
+                snapshot,
+                publish_lock,
+            },
+        );
+
+        assert!(manager.is_current_run(&account, "run-1"));
+        assert!(manager.detach(&account, "disc-1"));
+        assert!(cancel.load(Ordering::Relaxed));
+        assert!(!manager.is_current_run(&account, "run-1"));
+        assert!(manager.active_for(&account, "disc-1").is_none());
     }
 }

@@ -253,3 +253,42 @@ fn keys_cannot_carry_whitespace_or_control_chars() {
         assert!(!valid_key(key), "{key:?}");
     }
 }
+
+#[test]
+fn precancelled_stream_returns_cancelled_without_sending_http_request() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    listener.set_nonblocking(true).expect("nonblocking");
+    let address = format!("http://{}", listener.local_addr().expect("address"));
+    let cancel = AtomicBool::new(true);
+    let req = StreamRequest {
+        system: "sys",
+        user: "usr",
+        web_search: false,
+        max_tokens: 100,
+    };
+    let config = ProviderConfig {
+        kind: ProviderKind::Custom,
+        api_key: None,
+        base_url: Some(address.clone()),
+        model: "local-model".to_string(),
+        web_search: false,
+    };
+
+    assert_eq!(
+        stream(&config, &req, &cancel, &mut |_| {}),
+        Err(AiError::Cancelled)
+    );
+    assert_eq!(
+        chat::stream(
+            &address,
+            None,
+            "local-model",
+            false,
+            &req,
+            &cancel,
+            &mut |_| {}
+        ),
+        Err(AiError::Cancelled)
+    );
+    assert!(listener.accept().is_err());
+}

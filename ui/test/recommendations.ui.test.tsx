@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { Route, Routes, useLocation } from "react-router-dom"
-import { Toaster } from "sonner"
+import { toast, Toaster } from "sonner"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SimilarTitles } from "@/components/detail/SimilarTitles"
+import SettingsDraftGuard from "@/components/SettingsDraftGuard"
 import {
   api,
   ApiError,
@@ -11,10 +12,15 @@ import {
   type DiscoveryDetail,
   type DiscoveryTitle,
 } from "@/lib/api"
-import { queryKeys } from "@/lib/query-client"
-import { useDiscoveryProgressBridge } from "@/lib/discovery-queries"
+import { queryKeys, removeAccountQueryData } from "@/lib/query-client"
+import {
+  installDiscoveryDetail,
+  useDiscoveryProgressBridge,
+} from "@/lib/discovery-queries"
+import { getDiscoveryDraft, setDiscoveryDraft } from "@/lib/discovery-state"
 import Discover from "@/routes/Discover"
 import DiscoveryPage from "@/routes/DiscoveryPage"
+import Settings from "@/routes/Settings"
 import AiSettings from "@/routes/settings/AiSettings"
 import { appStatus, companionWithSeerr, itemDetail, itemSummary } from "./support/fixtures"
 import { testQueryClient } from "./test-query-client"
@@ -170,6 +176,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  toast.dismiss()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -485,4 +492,137 @@ test("Discovery page sorts while streaming and ignores stale or superseded run e
   ]))
   expect(screen.queryByText("Stale From Old Run")).toBeNull()
   expect(screen.queryByText("Stale Sequence")).toBeNull()
+})
+
+test("Fast completion before start response does not leave a stuck active spinner", async () => {
+  const queries = client(true)
+  const finished = makeDetail("disc-fast", [
+    { ...title(20, "Done Fast", { year: 1989, voteAverage: 8.0, voteCount: 1000 }), reason: "Fast.", fit: 5 },
+  ])
+  vi.spyOn(api.discovery, "get").mockResolvedValue(finished)
+
+  function Bridge() {
+    useDiscoveryProgressBridge()
+    return null
+  }
+
+  render(
+    <TestProviders client={queries} initialEntries={["/discover/d/disc-fast"]}>
+      <Bridge />
+      <Routes>
+        <Route path="/discover/d/:id" element={<DiscoveryPage />} />
+      </Routes>
+    </TestProviders>,
+  )
+
+  window.dispatchEvent(
+    new CustomEvent("mediaflick-desktop-shell", {
+      detail: {
+        type: "discovery-progress",
+        payload: {
+          discoveryId: "disc-fast",
+          runId: "run-fast",
+          sequence: 1,
+          phase: "completed",
+          name: "Cozy 80s sci-fi",
+          brief: null,
+          statusQuery: null,
+          checked: 1,
+          confirmed: 1,
+          additions: [],
+          dropped: [],
+          sources: [],
+          webSearchNote: null,
+          error: null,
+        },
+      },
+    }),
+  )
+
+  installDiscoveryDetail(
+    queries,
+    makeDetail("disc-fast", [], {
+      activeRun: {
+        discoveryId: "disc-fast",
+        runId: "run-fast",
+        sequence: 0,
+        phase: "planning",
+        statusQuery: null,
+        checked: 0,
+        confirmed: 0,
+        error: null,
+        webSearchNote: null,
+      },
+    }),
+  )
+
+  expect(queries.getQueryData<DiscoveryDetail>(queryKeys.discoveryDetail("disc-fast"))?.activeRun).toBeNull()
+  expect((await screen.findAllByText("Done Fast")).length).toBeGreaterThan(0)
+})
+
+test("Undoing the first of two dismissals keeps the second title dismissed", async () => {
+  const dismissedIds = new Set<number>()
+  vi.spyOn(api.discovery, "forYou").mockImplementation(async () => ({
+    rows: [
+      {
+        reason: "picked",
+        because: null,
+        titles: [title(1, "Cocoon"), title(2, "Explorers")].filter((item) => !dismissedIds.has(item.tmdbId)),
+      },
+    ],
+  }))
+  vi.spyOn(api.discovery, "dismiss").mockImplementation(async (_type, tmdbId, dismissed) => {
+    if (dismissed) dismissedIds.add(tmdbId)
+    else dismissedIds.delete(tmdbId)
+    return { dismissed }
+  })
+
+  openDiscover(false)
+
+  fireEvent.click(await screen.findByRole("button", { name: "Not for me: Cocoon" }))
+  await waitFor(() => expect(screen.queryByText("Cocoon")).toBeNull())
+  fireEvent.click(await screen.findByRole("button", { name: "Not for me: Explorers" }))
+  await waitFor(() => expect(screen.queryByText("Explorers")).toBeNull())
+
+  const cocoonToast = await screen.findByText(/Cocoon/)
+  const toastItem = cocoonToast.closest("li")
+  expect(toastItem).toBeTruthy()
+  if (toastItem) fireEvent.click(within(toastItem).getByRole("button", { name: "Undo" }))
+
+  expect((await screen.findAllByText("Cocoon")).length).toBeGreaterThan(0)
+  expect(screen.queryByText("Explorers")).toBeNull()
+})
+
+test("Account switch clears unsent Ask drafts", () => {
+  const queries = client(true)
+  setDiscoveryDraft({ prompt: "private mood prompt", seedTitle: "The Abyss", scope: "library" })
+  expect(getDiscoveryDraft().prompt).toBe("private mood prompt")
+
+  removeAccountQueryData(queries)
+  expect(getDiscoveryDraft()).toEqual({ prompt: "", seedTitle: null, scope: "all" })
+})
+
+test("AI Settings guards unsaved edits with SettingsDraftGuard on navigation", async () => {
+  const queries = client(false)
+  render(
+    <TestProviders client={queries} initialEntries={["/settings/integrations/ai"]}>
+      <SettingsDraftGuard>
+        <Routes>
+          <Route path="/settings/*" element={<Settings />} />
+        </Routes>
+      </SettingsDraftGuard>
+      <LocationProbe />
+    </TestProviders>,
+  )
+
+  fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-unsaved" } })
+  fireEvent.click(screen.getByRole("link", { name: "General" }))
+
+  expect(await screen.findByRole("dialog", { name: "Leave without saving?" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Keep editing" }))
+  expect(screen.getByLabelText<HTMLInputElement>("API key").value).toBe("sk-unsaved")
+
+  fireEvent.click(screen.getByRole("link", { name: "General" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }))
+  await waitFor(() => expect(screen.getByLabelText("Location").textContent).toBe("/settings/general"))
 })

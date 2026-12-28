@@ -58,13 +58,16 @@ fn list_models(
 ) -> Result<AiModelsResponse, ApiResponse> {
     let body = body.decode()?;
     let scope = session_scope(services)?;
-    let base_url = resolve_draft_url(services, scope.account(), body.provider, body.base_url);
-    let key = resolve_draft_key(
-        services,
-        scope.account(),
+    let (saved_key, saved_base_url) = services
+        .discovery
+        .saved_credentials(scope.account(), body.provider);
+    let base_url = resolve_provider_url(body.provider, body.base_url, saved_base_url.as_deref());
+    let key = resolve_provider_key(
         body.provider,
         body.api_key,
         false,
+        saved_key,
+        saved_base_url.as_deref(),
         base_url.as_deref(),
     );
     let models =
@@ -79,26 +82,23 @@ fn save_provider(
     let body = body.decode()?;
     let scope = session_scope(services)?;
     let model = body.model.trim().to_string();
+    let (saved_key, saved_base_url) = services
+        .discovery
+        .saved_credentials(scope.account(), body.provider);
     let base_url = if body.provider == ProviderKind::Custom {
-        let raw = resolve_draft_url(services, scope.account(), body.provider, body.base_url);
+        let raw = resolve_provider_url(body.provider, body.base_url, saved_base_url.as_deref());
         Some(ai::validate_custom_url(raw.as_deref().unwrap_or_default()).map_err(ai_failure)?)
     } else {
         None
     };
     let custom_url_changed = body.provider == ProviderKind::Custom
-        && !custom_url_matches_saved(
-            services
-                .discovery
-                .saved_base_url(scope.account(), ProviderKind::Custom)
-                .as_deref(),
-            base_url.as_deref(),
-        );
-    let key = resolve_draft_key(
-        services,
-        scope.account(),
+        && !custom_url_matches_saved(saved_base_url.as_deref(), base_url.as_deref());
+    let key = resolve_provider_key(
         body.provider,
         body.api_key.clone(),
         body.clear_key,
+        saved_key,
+        saved_base_url.as_deref(),
         base_url.as_deref(),
     );
     let config = ProviderConfig {
@@ -153,24 +153,6 @@ fn remove_provider(
     Ok(services.discovery.ai_settings(scope.account()))
 }
 
-fn resolve_draft_key(
-    services: &Services,
-    account: &AccountKey,
-    kind: ProviderKind,
-    incoming: Option<String>,
-    clear_key: bool,
-    target_base_url: Option<&str>,
-) -> Option<String> {
-    resolve_provider_key(
-        kind,
-        incoming,
-        clear_key,
-        services.discovery.saved_key(account, kind),
-        services.discovery.saved_base_url(account, kind).as_deref(),
-        target_base_url,
-    )
-}
-
 fn resolve_provider_key(
     kind: ProviderKind,
     incoming: Option<String>,
@@ -207,11 +189,10 @@ fn custom_url_matches_saved(saved_base_url: Option<&str>, target_base_url: Optio
     )
 }
 
-fn resolve_draft_url(
-    services: &Services,
-    account: &AccountKey,
+fn resolve_provider_url(
     kind: ProviderKind,
     incoming: Option<String>,
+    saved_base_url: Option<&str>,
 ) -> Option<String> {
     if kind != ProviderKind::Custom {
         return None;
@@ -219,7 +200,7 @@ fn resolve_draft_url(
     let trimmed = incoming
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
-    trimmed.or_else(|| services.discovery.saved_base_url(account, kind))
+    trimmed.or_else(|| saved_base_url.map(ToString::to_string))
 }
 
 pub(super) fn ai_failure(error: AiError) -> ApiResponse {

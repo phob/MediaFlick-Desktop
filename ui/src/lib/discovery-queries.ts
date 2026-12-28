@@ -7,12 +7,20 @@ import {
   type DiscoveriesList,
   type DiscoveryDetail,
   type DiscoveryProgressEvent,
-  type DiscoveryScope,
   type DiscoveryTitle,
   type SeerrMediaType,
   type SeerrRequest,
 } from "./api"
 import { useCompanionCapabilities } from "./companion"
+import {
+  EMPTY_DISCOVERY_DRAFT,
+  getDiscoveryDraft,
+  hasRunFinished,
+  latestRunSequence,
+  recordRunSequence,
+  setDiscoveryDraft,
+  subscribeDiscoveryDraft,
+} from "./discovery-state"
 import { useT } from "./i18n"
 import { reportError } from "./mutation-failure"
 import { optionalIdQuery, queryKeys } from "./query-client"
@@ -22,28 +30,6 @@ const RECOMMENDATIONS = "seerr-discovery-v6"
 
 type TitleKey = Pick<DiscoveryTitle, "mediaType" | "tmdbId">
 type TitleLists = { titles: DiscoveryTitle[] } | { rows: { titles: DiscoveryTitle[] }[] }
-
-interface DiscoveryDraft {
-  prompt: string
-  seedTitle: string | null
-  scope: DiscoveryScope
-}
-
-const EMPTY_DRAFT: DiscoveryDraft = { prompt: "", seedTitle: null, scope: "all" }
-let currentDraft: DiscoveryDraft = EMPTY_DRAFT
-const draftListeners = new Set<() => void>()
-
-function setCurrentDraft(next: Partial<DiscoveryDraft>) {
-  currentDraft = { ...currentDraft, ...next }
-  for (const listener of draftListeners) listener()
-}
-
-function subscribeDraft(listener: () => void) {
-  draftListeners.add(listener)
-  return () => {
-    draftListeners.delete(listener)
-  }
-}
 
 export function useRecommendationsAvailable() {
   return useCompanionCapabilities().has(RECOMMENDATIONS)
@@ -121,8 +107,23 @@ export function useDiscoveryDetail(id: string | undefined) {
 }
 
 export function useDiscoveryDraft() {
-  const data = useSyncExternalStore(subscribeDraft, () => currentDraft, () => EMPTY_DRAFT)
-  return [data, setCurrentDraft] as const
+  const data = useSyncExternalStore(
+    subscribeDiscoveryDraft,
+    getDiscoveryDraft,
+    () => EMPTY_DISCOVERY_DRAFT,
+  )
+  return [data, setDiscoveryDraft] as const
+}
+
+export function installDiscoveryDetail(client: QueryClient, detail: DiscoveryDetail) {
+  const run = detail.activeRun
+  const finished = run ? hasRunFinished(run.runId) : false
+  const ahead = run ? latestRunSequence(run.runId) > run.sequence : false
+  const next = finished ? { ...detail, activeRun: null } : detail
+  client.setQueryData(queryKeys.discoveryDetail(detail.discovery.id), next)
+  if (finished || ahead) {
+    void client.invalidateQueries({ queryKey: queryKeys.discoveryDetail(detail.discovery.id) })
+  }
 }
 
 const sameTitle = (left: TitleKey, right: TitleKey) =>
@@ -203,24 +204,12 @@ function applyProgressToDetail(
 export function useDiscoveryProgressBridge() {
   const client = useQueryClient()
   useEffect(() => {
-    const seenSequence = new Map<string, number>()
-    const finishedRuns = new Set<string>()
     const receive = (raw: Event) => {
       const detail = readShellEvent(raw)
       if (detail?.type !== "discovery-progress") return
       const event = detail.payload
-      if (finishedRuns.has(event.runId)) return
-      const lastSeq = seenSequence.get(event.runId) ?? 0
-      if (event.sequence <= lastSeq) return
-      seenSequence.set(event.runId, event.sequence)
       const terminal = isTerminalPhase(event.phase)
-      if (terminal) {
-        finishedRuns.add(event.runId)
-        if (finishedRuns.size > 64) {
-          const oldest = finishedRuns.values().next().value
-          if (oldest) finishedRuns.delete(oldest)
-        }
-      }
+      if (!recordRunSequence(event.runId, event.sequence, terminal)) return
 
       let hadGap = false
       let detailIgnored = false
@@ -335,47 +324,34 @@ export function markDiscoveryRequested(client: QueryClient, created: SeerrReques
 export function useDismissTitle() {
   const client = useQueryClient()
   const t = useT()
+  const report = reportError(client)
+  const refreshDismissedSurfaces = () => {
+    void client.invalidateQueries({ queryKey: queryKeys.discoveryLists() })
+    void client.invalidateQueries({ queryKey: queryKeys.discoveries })
+  }
   const save = useMutation({
-    mutationFn: ({ title, dismissed }: { title: TitleKey; dismissed: boolean }) =>
+    mutationFn: ({ title, dismissed }: { title: TitleKey & { title: string }; dismissed: boolean }) =>
       api.discovery.dismiss(title.mediaType, title.tmdbId, dismissed),
-    onError: reportError(client),
+    onError: (error) => {
+      refreshDismissedSurfaces()
+      report(error)
+    },
+    onSuccess: (_data, { title, dismissed }) => {
+      if (!dismissed) {
+        refreshDismissedSurfaces()
+        return
+      }
+      void client.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
+      toast(t("discover.dismissed", { title: title.title }), {
+        action: {
+          label: t("settings.collections.undo"),
+          onClick: () => save.mutate({ title, dismissed: false }),
+        },
+      })
+    },
   })
   return (title: TitleKey & { title: string }) => {
-    const beforeLists = client.getQueriesData({ queryKey: queryKeys.discoveryLists() })
-    const beforeDetails = client.getQueriesData({
-      predicate: (query) =>
-        query.queryKey[0] === "discovery"
-        && query.queryKey[1] === "discoveries"
-        && query.queryKey.length === 3,
-    })
-    const restore = () => {
-      for (const [key, lists] of beforeLists) client.setQueryData(key, lists)
-      for (const [key, detail] of beforeDetails) client.setQueryData(key, detail)
-    }
     updateTitles(client, (titles) => titles.filter((candidate) => !sameTitle(candidate, title)))
-    save.mutate(
-      { title, dismissed: true },
-      {
-        onError: restore,
-        onSuccess: () => {
-          void client.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
-          toast(t("discover.dismissed", { title: title.title }), {
-            action: {
-              label: t("settings.collections.undo"),
-              onClick: () =>
-                save.mutate(
-                  { title, dismissed: false },
-                  {
-                    onSuccess: () => {
-                      restore()
-                      void client.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
-                    },
-                  },
-                ),
-            },
-          })
-        },
-      },
-    )
+    save.mutate({ title, dismissed: true })
   }
 }

@@ -20,7 +20,7 @@ import { useSeerrDiscover, useSeerrMedia, useSeerrStatus } from "@/lib/seerr-que
 import { cn } from "@/lib/utils"
 
 function ThemeStrip({ themes, selected, onSelect, onLikeThis }: {
-  themes: SeerrCompany[]
+  themes: SeerrCompany[] | null | undefined
   selected: SeerrCompany | undefined
   onSelect: (theme: SeerrCompany | undefined) => void
   onLikeThis?: () => void
@@ -37,7 +37,7 @@ function ThemeStrip({ themes, selected, onSelect, onLikeThis }: {
           {t("discover.ask.likeThisBut")}
         </Pressable>
       ) : null}
-      {themes.map((theme) => {
+      {themes?.map((theme) => {
         const active = theme.id === selected?.id
         return (
           <Pressable
@@ -78,7 +78,7 @@ export function MoreLikeThis({ mediaType, tmdbId, owned = [], titleName }: {
   const status = useSeerrStatus(available)
   const dismiss = useDismissTitle()
 
-  const themes = detail.data?.keywords ?? []
+  const themes = detail.data?.keywords
   const relatedIds = new Set(related.data?.titles.map((title) => title.libraryItemId))
   const titles: SeerrResult[] | undefined = theme
     ? themed.data?.pages[0]?.results.filter((title) => title.tmdbId !== tmdbId)
@@ -107,7 +107,7 @@ export function MoreLikeThis({ mediaType, tmdbId, owned = [], titleName }: {
       resetKey={theme ? String(theme.id) : `${mediaType}:${tmdbId}`}
       viewAll={theme ? discoverThemePath(row, theme) : undefined}
       controls={
-        themes.length || handleLikeThis ? (
+        (themes && themes.length > 0) || handleLikeThis ? (
           <ThemeStrip
             themes={themes}
             selected={theme}

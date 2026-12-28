@@ -135,14 +135,23 @@ impl DiscoveryStore {
         self.read(key, resolve_active_config).flatten()
     }
 
-    pub fn saved_key(&self, key: &AccountKey, kind: ProviderKind) -> Option<String> {
-        self.read(key, |account| provider_key(account, kind))
-            .flatten()
+    pub fn saved_credentials(
+        &self,
+        key: &AccountKey,
+        kind: ProviderKind,
+    ) -> (Option<String>, Option<String>) {
+        self.read(key, |account| {
+            (
+                provider_key(account, kind),
+                provider_base_url(account, kind),
+            )
+        })
+        .unwrap_or((None, None))
     }
 
-    pub fn saved_base_url(&self, key: &AccountKey, kind: ProviderKind) -> Option<String> {
-        self.read(key, |account| provider_base_url(account, kind))
-            .flatten()
+    #[cfg(test)]
+    pub fn saved_key(&self, key: &AccountKey, kind: ProviderKind) -> Option<String> {
+        self.saved_credentials(key, kind).0
     }
 
     pub fn save_provider(&self, live: &Live, mut update: SaveProviderUpdate) -> io::Result<()> {
