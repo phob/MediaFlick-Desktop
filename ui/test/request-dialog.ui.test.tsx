@@ -41,13 +41,26 @@ function season(seasonNumber: number, current: SeerrStatus): SeerrSeason {
   return { seasonNumber, name: null, episodeCount: 9, airDate: null, status: current, status4k: "unknown" }
 }
 
-function renderDialog() {
+interface Setup {
+  productionStatus?: string
+  autoApprove?: boolean
+  capabilities?: string[]
+  seasons?: SeerrSeason[]
+}
+
+function renderDialog({
+  productionStatus = "Returning Series",
+  autoApprove = false,
+  capabilities = ["seerr"],
+  seasons = [season(1, "unknown"), season(2, "available"), season(3, "unknown")],
+}: Setup = {}) {
   const client = testQueryClient()
-  client.setQueryData(queryKeys.seerrStatus, status)
-  client.setQueryData(queryKeys.seerrMedia("tv", series.tmdbId), {
-    ...series,
-    seasons: [season(1, "unknown"), season(2, "available"), season(3, "unknown")],
+  client.setQueryData(queryKeys.companion, { compatible: true, info: { capabilities } })
+  client.setQueryData(queryKeys.seerrStatus, {
+    ...status,
+    capabilities: { ...status.capabilities!, tv: { request: true, autoApprove } },
   })
+  client.setQueryData(queryKeys.seerrMedia("tv", series.tmdbId), { ...series, productionStatus, seasons })
   const request = vi.spyOn(api.seerr, "request").mockResolvedValue({
     id: 1,
     status: "pending",
@@ -83,4 +96,52 @@ test("the 4K choice re-offers every season Seerr lacks in 4K", async () => {
   fireEvent.click(screen.getByRole("checkbox", { name: "Request in 4K" }))
   fireEvent.click(screen.getByRole("button", { name: "Request" }))
   await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ seasons: [1, 2, 3], is4k: true })))
+})
+
+const followable: Setup = { autoApprove: true, capabilities: ["seerr", "seerr-future-seasons-v1"] }
+const futureSeasons = () => screen.getByRole("checkbox", { name: "Future seasons" })
+const checked = () => futureSeasons().getAttribute("aria-checked")
+const submit = () => fireEvent.click(screen.getByRole("button", { name: "Request" }))
+
+test("a continuing series is requested with its future seasons by default", async () => {
+  const request = renderDialog(followable)
+  expect(checked()).toBe("true")
+  submit()
+  await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ seasons: [1, 3], futureSeasons: true })))
+})
+
+test("leaving out the newest season turns future seasons off until the user says otherwise", async () => {
+  const request = renderDialog(followable)
+  const newest = screen.getByRole("checkbox", { name: /Season 3/ })
+  fireEvent.click(newest)
+  expect(checked()).toBe("false")
+  fireEvent.click(newest)
+  expect(checked()).toBe("true")
+  fireEvent.click(newest)
+  fireEvent.click(futureSeasons())
+  submit()
+  await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ seasons: [1], futureSeasons: true })))
+})
+
+test("a newest season that is already here keeps future seasons on", () => {
+  renderDialog({ ...followable, seasons: [season(1, "unknown"), season(2, "unknown"), season(3, "available")] })
+  fireEvent.click(screen.getByRole("checkbox", { name: /Season 2/ }))
+  expect(checked()).toBe("true")
+})
+
+test.each<[string, Setup]>([
+  ["the series has ended", { ...followable, productionStatus: "Ended" }],
+  ["an administrator approves first", { ...followable, autoApprove: false }],
+  ["the Companion cannot apply it", { ...followable, capabilities: ["seerr"] }],
+])("future seasons are not offered when %s", async (_, setup) => {
+  const request = renderDialog(setup)
+  expect(screen.queryByRole("checkbox", { name: "Future seasons" })).toBeNull()
+  submit()
+  await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ futureSeasons: undefined })))
+})
+
+test("future seasons are not offered for a 4K request", () => {
+  renderDialog(followable)
+  fireEvent.click(screen.getByRole("checkbox", { name: "Request in 4K" }))
+  expect(screen.queryByRole("checkbox", { name: "Future seasons" })).toBeNull()
 })

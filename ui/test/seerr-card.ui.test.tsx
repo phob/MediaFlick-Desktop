@@ -66,6 +66,7 @@ function LocationProbe() {
 function Providers({ children }: { children: ReactNode }) {
   const client = testQueryClient()
   client.setQueryData(queryKeys.seerrStatus, status)
+  client.setQueryData(queryKeys.companion, companionWithSeerr())
 
   return (
     <TestProviders client={client} initialEntries={["/discover?row=movies"]}>

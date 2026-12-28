@@ -255,11 +255,14 @@ alternatives are [ADR 0020](../docs/adr/0020-living-library-redacted-queue-proje
   series answers `tracked: false`.
 - `GET /MediaFlick/living/series-statuses`, advertised as
   `living-series-statuses-v1` under the same access rule, returns `items` with
-  the `tvdbId`, `tmdbId`, `status` and `nextAiringUtc` of every series in that
+  the `tvdbId`, `tmdbId`, `status`, `nextAiringUtc` and `nextSeason` of every series in that
   cached Sonarr list, so Desktop's cards and series pages agree. The next airing
   is the earliest future episode outside the specials, monitored or not, that
-  Sonarr's calendar lists for the next 365 days (cached for a minute). Without
-  Sonarr it is empty.
+  Sonarr's calendar lists for the next 365 days (cached for a minute).
+  `nextSeason` is the first season after the newest one with files, only for a
+  continuing series: its `seasonNumber`, the `airDateUtc` of its first episode
+  (in the past once it is out, `null` without a date) and `monitored`, which
+  also needs the series itself to be monitored. Without Sonarr `items` is empty.
 - `GET /MediaFlick/living/movie?tmdbId=` needs a positive TMDB id (else
   `400`) and returns Radarr's `monitored`, `hasFile`, `releaseStatus`, the
   cinema, digital and physical release dates (cached for a minute) and the
@@ -270,6 +273,21 @@ alternatives are [ADR 0020](../docs/adr/0020-living-library-redacted-queue-proje
 Desktop joins arrivals to its own catalog (`libraryItemId`,
 `seriesLibraryItemId`); the plugin never sets them. Without the capability
 Desktop makes none of these calls.
+
+## Future seasons
+
+`seerr-future-seasons-v1` is advertised when both Seerr and Sonarr are
+configured. `POST /MediaFlick/seerr/request` then takes an optional
+`futureSeasons` for a regular-quality series. Once Seerr has approved the
+request and Sonarr has finished adding the series, the plugin sets it in Sonarr:
+
+- `true` monitors new seasons, and the seasons Sonarr already lists after the
+  newest one Seerr has episodes for.
+- `false` stops monitoring new seasons.
+
+This is the plugin's only write to Sonarr. It runs in the background for up to
+two minutes and logs a warning if the series never shows up. Without the field,
+for 4K, or when an administrator still has to approve, Sonarr is left alone.
 
 ## Seerr studio and network discovery
 

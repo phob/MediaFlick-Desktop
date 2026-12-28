@@ -55,7 +55,8 @@ public sealed record SeerrRequestBody(
     IReadOnlyList<int>? Seasons,
     bool Is4k,
     int? ServerId,
-    int? ProfileId);
+    int? ProfileId,
+    bool? FutureSeasons = null);
 
 public sealed record ServiceConfigurationUpdate(
     bool Enabled,

@@ -157,6 +157,26 @@ export function useSeerrRequests(filter: string, enabled = true) {
   })
 }
 
+export function useSeasonRequested(libraryItemId: string, seasonNumber: number, wanted: boolean) {
+  const seerr = useCompanionCapabilities().has("seerr")
+  const enabled = Boolean(useSeerrStatus(wanted && seerr).data?.linked) && wanted && seerr
+  const query = useQuery({
+    queryKey: queryKeys.seerrRequests("all"),
+    queryFn: ({ signal }) => api.seerr.requests("all", 40, signal),
+    select: ({ results }) => results.some((request) =>
+      request.libraryItemId === libraryItemId &&
+      !request.is4k &&
+      request.status !== "declined" &&
+      request.status !== "failed" &&
+      request.seasons.includes(seasonNumber)),
+    enabled,
+    staleTime: 5 * 60_000,
+    refetchInterval: 15 * 60_000,
+    retry: false,
+  })
+  return enabled && query.data === true
+}
+
 export function useSeerrRequest() {
   const client = useQueryClient()
   const t = useT()
@@ -165,6 +185,7 @@ export function useSeerrRequest() {
       mediaType: SeerrMediaType
       tmdbId: number
       seasons?: number[]
+      futureSeasons?: boolean
       is4k?: boolean
       serverId?: number
       profileId?: number

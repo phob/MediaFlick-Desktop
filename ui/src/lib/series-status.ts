@@ -49,6 +49,11 @@ export function resolveSeriesLifecycle({ seerr, seerrPending, sonarr, jellyfin }
   return seerrPending && !fromSeerr ? null : "ended"
 }
 
+export function seerrSeriesContinues(productionStatus: string | null | undefined) {
+  const lifecycle = lookUp(SEERR_STATUSES, productionStatus)
+  return lifecycle === "continuing" || lifecycle === "upcoming"
+}
+
 function nextSonarrAiring(living: LivingSeriesResponse, now: Date): NextAiring | null {
   let next: NextAiring | null = null
   let nextTime = Infinity

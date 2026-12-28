@@ -24,6 +24,7 @@ MOVIE_TMDB = 603
 SERIES_TVDB = 81189
 SERIES_TMDB = 1396
 NEXT_AIRING = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=30)).strftime("%Y-%m-%dT02:00:00Z")
+NEXT_SEASON = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=60)).strftime("%Y-%m-%dT02:00:00Z")
 RADARR_TOTAL = 305
 LEAKS = [
     "Living.E2E.2026.1080p.BluRay.x264-LEAKGROUP",
@@ -98,12 +99,15 @@ def _answer(path: str, query: dict[str, list[str]]) -> object | None:
                  "path": LEAKS[3]}]
     if service == "sonarr" and rest == "api/v3/series":
         return [{"id": 7, "title": "E2E Series", "tvdbId": SERIES_TVDB, "tmdbId": SERIES_TMDB, "status": "continuing",
-                 "path": LEAKS[3], "seasons": [{"seasonNumber": 1, "monitored": True}]}]
+                 "monitored": True, "path": LEAKS[3],
+                 "seasons": [{"seasonNumber": 1, "monitored": True, "statistics": {"episodeFileCount": 1}},
+                             {"seasonNumber": 2, "monitored": False, "statistics": {"episodeFileCount": 0}}]}]
     if service == "sonarr" and rest == "api/v3/episode":
         return [{"seasonNumber": 1, "episodeNumber": number, "title": f"Episode {number}", "monitored": True,
                  "hasFile": number == 1, "airDateUtc": "2026-01-0%dT02:00:00Z" % number} for number in (1, 2, 3)]
     if service == "sonarr" and rest == "api/v3/calendar" and query.get("unmonitored") == ["true"]:
-        return [{"seriesId": 7, "seasonNumber": 1, "episodeNumber": 4, "monitored": False, "airDateUtc": NEXT_AIRING}]
+        return [{"seriesId": 7, "seasonNumber": 1, "episodeNumber": 4, "monitored": False, "airDateUtc": NEXT_AIRING},
+                {"seriesId": 7, "seasonNumber": 2, "episodeNumber": 1, "monitored": False, "airDateUtc": NEXT_SEASON}]
     if rest == "api/v3/system/status":
         return {"version": "4.0.0"}
     return None
@@ -201,6 +205,10 @@ def check_living(request: Request, base: str, admin: str, arr_base: str) -> tupl
     checks["seriesStatuses"] = [item.get("status") for item in tracked] == [series_body.get("seriesStatus")]
     checks["seriesNextAiring"] = [datetime.datetime.fromisoformat(item.get("nextAiringUtc") or "0001-01-01T00:00:00Z") for item in tracked] \
         == [datetime.datetime.fromisoformat(NEXT_AIRING)]
+    next_seasons = [item.get("nextSeason") or {} for item in tracked]
+    checks["seriesNextSeason"] = [(season.get("seasonNumber"), season.get("monitored"),
+                                   datetime.datetime.fromisoformat(season.get("airDateUtc") or "0001-01-01T00:00:00Z")) for season in next_seasons] \
+        == [(2, False, datetime.datetime.fromisoformat(NEXT_SEASON))]
     detail = request(base, "GET", f"/MediaFlick/living/movie?tmdbId={MOVIE_TMDB}", token=admin)
     detail_body = detail.json() if detail.status == 200 else {}
     checks["movieDetail"] = detail_body.get("tracked") is True and detail_body.get("inCinemas") == "2026-03-01" \

@@ -55,7 +55,7 @@ export function useSonarrSeries(itemId: string) {
       const entry = items.find((candidate) => candidate.libraryItemId === itemId)
       if (!entry) return null
       const airing = Date.parse(entry.nextAiringUtc ?? "")
-      return { status: entry.status, nextAiringUtc: airing > Date.now() ? entry.nextAiringUtc : null }
+      return { status: entry.status, nextAiringUtc: airing > Date.now() ? entry.nextAiringUtc : null, nextSeason: entry.nextSeason }
     },
     enabled,
     staleTime: 5 * 60_000,

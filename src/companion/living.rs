@@ -166,6 +166,15 @@ pub struct LivingSeriesResponse {
     pub refreshed_at: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LivingNextSeason {
+    pub season_number: i64,
+    #[serde(default)]
+    pub air_date_utc: Option<String>,
+    pub monitored: bool,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SonarrSeriesStatus {
@@ -176,6 +185,8 @@ struct SonarrSeriesStatus {
     status: String,
     #[serde(default)]
     next_airing_utc: Option<String>,
+    #[serde(default)]
+    next_season: Option<LivingNextSeason>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -189,6 +200,7 @@ pub struct LivingSeriesStatus {
     pub library_item_id: String,
     pub status: String,
     pub next_airing_utc: Option<String>,
+    pub next_season: Option<LivingNextSeason>,
 }
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
@@ -415,6 +427,7 @@ fn join_series_statuses(
                 library_item_id: series.item_id,
                 status: entry.status.clone(),
                 next_airing_utc: entry.next_airing_utc.clone(),
+                next_season: entry.next_season.clone(),
             })
         })
         .collect();

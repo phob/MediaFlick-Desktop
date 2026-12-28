@@ -247,7 +247,8 @@ fn sonarr_statuses_reach_every_library_copy_of_a_series() {
         )
         .expect("seed");
     let statuses: SonarrSeriesStatuses = serde_json::from_str(
-        r#"{"items":[{"tvdbId":455755,"tmdbId":288673,"status":"continuing","nextAiringUtc":"2027-02-24T08:00:00+00:00"},
+        r#"{"items":[{"tvdbId":455755,"tmdbId":288673,"status":"continuing","nextAiringUtc":"2027-02-24T08:00:00+00:00",
+             "nextSeason":{"seasonNumber":2,"airDateUtc":"2027-02-24T08:00:00+00:00","monitored":false}},
             {"tvdbId":371980,"tmdbId":95396,"status":"ended","nextAiringUtc":null},
             {"tvdbId":99,"tmdbId":null,"status":"ended"}]}"#,
     )
@@ -257,7 +258,15 @@ fn sonarr_statuses_reach_every_library_copy_of_a_series() {
         .expect("joined")
         .items
         .into_iter()
-        .map(|item| (item.library_item_id, item.status, item.next_airing_utc))
+        .map(|item| {
+            (
+                item.library_item_id,
+                item.status,
+                item.next_airing_utc,
+                item.next_season
+                    .map(|season| (season.season_number, season.air_date_utc, season.monitored)),
+            )
+        })
         .collect::<Vec<_>>();
     found.sort();
 
@@ -271,7 +280,8 @@ fn sonarr_statuses_reach_every_library_copy_of_a_series() {
         .map(|(id, status, airing)| (
             id.to_string(),
             status.to_string(),
-            airing.map(str::to_string)
+            airing.map(str::to_string),
+            airing.map(|airing| (2, Some(airing.to_string()), false))
         ))
     );
 }

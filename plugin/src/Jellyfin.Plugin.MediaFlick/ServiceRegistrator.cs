@@ -31,7 +31,10 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton(serviceProvider => new SeerrGateway(
             serviceProvider.GetRequiredService<ISeerrTransport>(),
             serviceProvider.GetRequiredService<ILogger<SeerrGateway>>(),
-            arr: serviceProvider.GetRequiredService<ArrFactsLookup>()));
+            arr: serviceProvider.GetRequiredService<ArrFactsLookup>(),
+            futureSeasons: new FutureSeasonMonitor(
+                new CompanionArrTransport(serviceProvider.GetRequiredService<CompanionHttpClient>()),
+                serviceProvider.GetRequiredService<ILogger<FutureSeasonMonitor>>())));
         serviceCollection.AddSingleton<ProviderCacheStore>(serviceProvider =>
         {
             var dataPath = Plugin.Instance?.DataFolderPath

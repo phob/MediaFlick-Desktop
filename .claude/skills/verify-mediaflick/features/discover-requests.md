@@ -12,7 +12,8 @@ When the MediaFlick Companion provides Seerr, the sidebar gains Discover and Req
 - `discover-ask`: with a provider configured in Settings → `AI`, the dedicated `Ask` tab opens a multi-line composer and saved discoveries shelf (`/discover/d/:id`); runs stream confirmed titles live with optional web search, catalog deepening, full filters and sorting, in-place refinement with `Undo`, and `Like this, but…` links. Without a provider configured, `Ask` shows `Set up AI`. A refused key is *proven by `recommendations` (`05-ai-key-refused.png`)*; a real answer needs a paid key and is not driven.
 - `discover-search`: a Seerr search (2 characters or more) with its own results, Format and Library filters, and `Clear search`.
 - `discover-detail`: a title page with status badges, `Watch trailer`, `Open in library`, `Request options`, the external-links menu, Letterboxd reviews, Seasons, Cast, Crew, Release schedule and Details.
-- `request-dialog`: seasons (with partial requests), `Request in 4K` (with permission), Download quality (with advanced requests), quota, `Cancel` and `Request`.
+- `request-dialog`: seasons (with partial requests), `Future seasons` (see `future-seasons`), `Request in 4K` (with permission), Download quality (with advanced requests), quota, `Cancel` and `Request`.
+- `future-seasons`: for a continuing series, with `seerr-future-seasons-v1` and automatic approval, `Future seasons` is on by default, turns off when the newest season is left out, and can be set by hand; it is not offered for 4K. *Proven by `future-seasons` (`01-future-seasons-on.png`, `02-older-seasons-only.png`).*
 - `requests-list`: tabs `All`, `Awaiting approval`, `In progress`, `In your library`; badges; `Open in library`; `Cancel` on a pending request.
 
 ## How to get to it (user POV)

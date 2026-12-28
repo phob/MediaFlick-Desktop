@@ -1,6 +1,7 @@
 use super::images::tmdb_artwork;
 use super::*;
 use crate::companion::{MAX_COMPANY_QUERY_CHARS, SeerrCompanyPage, SeerrNetworkList};
+use crate::seerr::NewRequest;
 
 routes! {
     |services, request|
@@ -378,6 +379,7 @@ pub(super) struct SeerrRequestBody {
     media_type: String,
     tmdb_id: i64,
     seasons: Option<Vec<i64>>,
+    future_seasons: Option<bool>,
     #[serde(default)]
     #[ts(optional = nullable)]
     is4k: bool,
@@ -408,11 +410,14 @@ fn seerr_request(
     companion_call(services, |scope| {
         services.companion.seerr_create_request(
             scope,
-            &body.media_type,
-            body.tmdb_id,
-            body.seasons.as_deref(),
-            body.is4k,
-            profile,
+            NewRequest {
+                media_type: &body.media_type,
+                tmdb_id: body.tmdb_id,
+                seasons: body.seasons.as_deref(),
+                future_seasons: body.future_seasons,
+                is_4k: body.is4k,
+                profile,
+            },
         )
     })
 }

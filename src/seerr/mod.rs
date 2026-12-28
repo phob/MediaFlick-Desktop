@@ -9,3 +9,13 @@ pub struct RequestProfileSelection {
     pub server_id: i64,
     pub profile_id: i64,
 }
+
+#[derive(Debug, Clone, Copy)]
+pub struct NewRequest<'a> {
+    pub media_type: &'a str,
+    pub tmdb_id: i64,
+    pub seasons: Option<&'a [i64]>,
+    pub future_seasons: Option<bool>,
+    pub is_4k: bool,
+    pub profile: Option<RequestProfileSelection>,
+}
