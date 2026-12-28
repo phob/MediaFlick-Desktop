@@ -286,6 +286,61 @@ fn item_detail_includes_genres_and_provider_ids() {
 }
 
 #[test]
+fn series_status_reaches_cards_and_the_detail_page() {
+    let library = Library::open_in_memory().expect("library");
+    library
+        .upsert_page(
+            &crate::jellyfin::session::Live::for_test(),
+            &[
+                dto(
+                    r#"{"Id":"s1","Name":"Severance","Type":"Series","Status":"Continuing",
+                    "DateCreated":"2024-02-02","ProviderIds":{"Tvdb":"371980"}}"#,
+                ),
+                dto(r#"{"Id":"s2","Name":"Chernobyl","Type":"Series","Status":"Ended"}"#),
+                dto(r#"{"Id":"s3","Name":"Untracked","Type":"Series"}"#),
+            ],
+        )
+        .expect("seed");
+
+    let page = library
+        .query(&ItemQuery {
+            kinds: KindFilter::one(CatalogKind::Series),
+            limit: 10,
+            ..Default::default()
+        })
+        .expect("series page");
+    let cards = serde_json::to_value(&page.items).expect("card json");
+    let statuses = cards
+        .as_array()
+        .expect("cards")
+        .iter()
+        .map(|card| (card["name"].as_str(), card["seriesStatus"].as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        statuses,
+        [
+            (Some("Chernobyl"), Some("Ended")),
+            (Some("Severance"), Some("Continuing")),
+            (Some("Untracked"), None),
+        ]
+    );
+
+    let detail = library.item("s1").expect("query").expect("series");
+    let wire = serde_json::to_value(&detail).expect("detail json");
+    assert_eq!(wire["seriesStatus"], "Continuing");
+    assert_eq!(wire["providerIds"]["tvdb"], "371980");
+    assert_eq!(wire["dateCreated"], "2024-02-02");
+}
+
+#[test]
+fn series_status_comes_straight_from_a_live_server_item() {
+    let series = crate::library::ItemSummary::from_dto(&dto(
+        r#"{"Id":"s1","Name":"Severance","Type":"Series","Status":"Continuing"}"#,
+    ));
+    assert_eq!(series.series_status.as_deref(), Some("Continuing"));
+}
+
+#[test]
 fn genre_lookups_follow_items_through_updates() {
     let library = Library::open_in_memory().expect("library");
     library

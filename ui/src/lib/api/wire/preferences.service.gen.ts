@@ -11,6 +11,7 @@ export type AppearanceSettingsPatch = {
   reducedMotion: boolean | null,
   cardPreviews: boolean | null,
   showMediaInfo: boolean | null,
+  showSeriesStatus: boolean | null,
   ratingSources: Array<string> | null,
 };
 

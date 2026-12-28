@@ -19,6 +19,7 @@ const appearance = (cardPreviews: boolean): ClientSettings["appearance"] => ({
   reducedMotion: false,
   cardPreviews,
   showMediaInfo: true,
+  showSeriesStatus: true,
   ratingSources: [],
 })
 
@@ -199,4 +200,33 @@ test("preview delay shares the preview toggle's Save, Reset, and Discard workflo
   expect(input.value).toBe("550")
   fireEvent.click(screen.getByRole("button", {name:"Discard"}))
   expect(input.value).toBe("850")
+})
+
+test("series status on cards previews at once and follows Save, Restore defaults, and Discard", async () => {
+  vi.useRealTimers()
+  renderAppearance(false)
+  const toggle = screen.getByRole("switch", { name: "Show series status on cards" })
+  const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement
+  const preview = requireElement(document.querySelector<HTMLElement>(".appearance-preview"), "appearance preview")
+  const shown = () => [toggle.getAttribute("aria-checked"), preview.dataset.seriesStatus]
+  const save = vi.spyOn(api.settingsPatch, "appearance").mockImplementation(async (patch) => ({
+    ...settings(false), appearance: { ...appearance(false), ...patch },
+  }))
+
+  expect(shown()).toEqual(["true", "true"])
+  fireEvent.click(toggle)
+  expect(shown()).toEqual(["false", "false"])
+  fireEvent.click(button("Discard"))
+  expect(shown()).toEqual(["true", "true"])
+
+  fireEvent.click(toggle)
+  fireEvent.click(button("Save"))
+  await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ showSeriesStatus: false })))
+  await waitFor(() => expect(button("Save").disabled).toBe(true))
+  expect(shown()).toEqual(["false", "false"])
+
+  fireEvent.click(button("Restore defaults"))
+  expect(shown()).toEqual(["true", "true"])
+  fireEvent.click(button("Discard"))
+  expect(shown()).toEqual(["false", "false"])
 })

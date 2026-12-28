@@ -89,6 +89,7 @@ pub struct AppearanceSettingsPatch {
     pub reduced_motion: Option<bool>,
     pub card_previews: Option<bool>,
     pub show_media_info: Option<bool>,
+    pub show_series_status: Option<bool>,
     pub rating_sources: Option<Vec<String>>,
 }
 
@@ -398,6 +399,9 @@ impl PreferencesService {
         if let Some(value) = patch.show_media_info {
             appearance.show_media_info = value;
         }
+        if let Some(value) = patch.show_series_status {
+            appearance.show_series_status = value;
+        }
         if let Some(value) = patch.rating_sources {
             appearance.rating_sources = value;
         }
@@ -614,6 +618,54 @@ mod tests {
             service.snapshot().appearance.accent,
             AppearanceAccent::Violet
         );
+
+        cleanup_account_test(&path);
+    }
+
+    #[test]
+    fn series_status_on_cards_is_shown_until_an_account_hides_it() {
+        let path = account_test_path();
+        let alice = AccountKey::new("server", "alice").expect("alice account");
+        let mut key = serde_json::to_value(&alice).expect("account key");
+        key["appearance"] = json!({ "accent": "violet", "show_media_info": false });
+        crate::preferences::store::atomic_write(
+            &path,
+            json!({ "version": 1, "accounts": [key] })
+                .to_string()
+                .as_bytes(),
+        )
+        .expect("accounts.json from before the setting existed");
+        let open = || {
+            let accounts = Arc::new(
+                AccountConfigurationService::open(path.clone()).expect("open account settings"),
+            );
+            let service = PreferencesService::new(AppSettings::default(), accounts, None);
+            service
+                .activate_account(Some(alice.clone()))
+                .expect("activate Alice");
+            service
+        };
+        let patch = |value: serde_json::Value| {
+            serde_json::from_value::<AppearanceSettingsPatch>(value).expect("appearance patch")
+        };
+
+        let service = open();
+        let before = service.snapshot().appearance;
+        assert_eq!(before.accent, AppearanceAccent::Violet);
+        assert!(!before.show_media_info);
+        assert!(before.show_series_status);
+
+        service
+            .patch_appearance(&alice, patch(json!({ "showSeriesStatus": false })))
+            .expect("hide the series status");
+        service
+            .patch_appearance(&alice, patch(json!({ "accent": "amber" })))
+            .expect("change something else");
+        drop(service);
+
+        let after = open().snapshot().appearance;
+        assert_eq!(after.accent, AppearanceAccent::Amber);
+        assert!(!after.show_series_status);
 
         cleanup_account_test(&path);
     }

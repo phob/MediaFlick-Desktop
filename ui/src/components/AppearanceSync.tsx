@@ -12,6 +12,7 @@ export function AppearanceSync() {
     root.dataset.reducedMotion = String(appearance.reducedMotion)
     root.dataset.cardPreviews = String(appearance.cardPreviews)
     root.dataset.mediaInfo = String(appearance.showMediaInfo)
+    root.dataset.seriesStatus = String(appearance.showSeriesStatus)
     root.style.setProperty("--artwork-intensity", String(appearance.artworkIntensity / 100))
     root.style.setProperty("--backdrop-intensity", String(appearance.backdropIntensity / 100))
   }, [settings?.appearance])

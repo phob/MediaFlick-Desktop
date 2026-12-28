@@ -491,6 +491,9 @@ pub struct ItemSummary {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub index_number_end: Option<i64>,
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series_status: Option<String>,
 }
 
 impl ItemSummary {
@@ -524,6 +527,7 @@ impl ItemSummary {
                 .flatten(),
             primary_aspect: dto.primary_image_aspect_ratio,
             index_number_end: dto.index_number_end,
+            series_status: non_empty(dto.status.as_deref()).map(str::to_string),
             overview: None,
             playlist_index: None,
         }

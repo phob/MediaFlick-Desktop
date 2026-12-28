@@ -21,6 +21,7 @@ import { RequestDialog } from "@/components/seerr/RequestDialog"
 import { PageErrorState } from "@/components/PageHeader"
 import { Button } from "@/components/ui/button"
 import { backdropUrl, type ItemAbout, type ItemDetail as Item, type ItemSummary } from "@/lib/api"
+import { useRefreshAt } from "@/lib/clock"
 import { formatRuntime } from "@/lib/format"
 import { useI18n, type Translator } from "@/lib/i18n"
 import {
@@ -35,6 +36,7 @@ import { seasonRailOrder } from "@/lib/seasons"
 import { evaluateBingeGuard, mergeEpisodesWithLiving, mergeSeasonsWithLiving } from "@/lib/living-library"
 import { useLivingSeries } from "@/lib/living-queries"
 import { useSeriesRequests } from "@/lib/seerr-queries"
+import { nextAiringDeadline, resolveNextAiring, resolveSeriesLifecycle } from "@/lib/series-status"
 
 function episodeCode(episode: ItemSummary) {
   return episode.parentIndexNumber != null && episode.indexNumber != null
@@ -159,6 +161,15 @@ function TitleItemPage({
   const living = useLivingSeries(isSeries ? Number(item.providerIds.tvdb ?? "") || null : null, isSeries ? tmdbId : null)
   const livingSeries = living.data?.tracked ? living.data : null
   const requests = useSeriesRequests(isSeries ? tmdbId : null)
+  const lifecycle = resolveSeriesLifecycle({
+    seerr: requests.media?.productionStatus,
+    seerrPending: requests.isLoading,
+    sonarr: livingSeries?.seriesStatus,
+    jellyfin: item.seriesStatus,
+  })
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const nextAiring = resolveNextAiring(livingSeries, requests.media?.nextEpisode, new Date(nowMs))
+  useRefreshAt(nextAiringDeadline(nextAiring), nowMs, setNowMs)
   const [requestSeasons, setRequestSeasons] = useState<number[] | null>(null)
   const rail = livingSeries
     ? mergeSeasonsWithLiving(seasons, livingSeries.seasons, requests.media?.seasons, i18n)
@@ -213,6 +224,8 @@ function TitleItemPage({
         aboutPending={aboutPending}
         aboutFailed={aboutFailed}
         episodeCount={episodeCount || null}
+        lifecycle={isSeries ? lifecycle : null}
+        nextAiring={nextAiring}
         navigationState={navigationState}
       >
         {isSeries && nextUp.data?.item && <NextUpNote episode={nextUp.data.item} />}

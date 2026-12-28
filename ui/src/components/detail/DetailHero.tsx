@@ -14,10 +14,11 @@ import {
   type ItemAbout,
   type ItemDetail,
 } from "@/lib/api"
-import { formatCommunityRating, formatRuntime, formatYearOnly } from "@/lib/format"
-import { useI18n } from "@/lib/i18n"
+import { formatClockTime, formatCommunityRating, formatDate, formatRuntime, formatYearOnly } from "@/lib/format"
+import { useI18n, type Translator } from "@/lib/i18n"
 import { EPHEMERAL_LIBRARY_STATE, facetRoute } from "@/lib/libraries"
 import type { DetailNavigationState } from "@/lib/navigation"
+import { airingDate, type NextAiring, type SeriesLifecycle } from "@/lib/series-status"
 
 function Breadcrumb({ item, navigationState }: { item: ItemDetail; navigationState: DetailNavigationState }) {
   const { t } = useI18n()
@@ -75,12 +76,39 @@ function JellyfinRatings({ item, about }: { item: ItemDetail; about?: ItemAbout 
   )
 }
 
+function lifecycleLabel(lifecycle: SeriesLifecycle, i18n: Translator) {
+  switch (lifecycle) {
+    case "continuing":
+      return i18n.t("libraryFilters.seriesStatus.continuing")
+    case "ended":
+      return i18n.t("libraryFilters.seriesStatus.ended")
+    case "cancelled":
+      return i18n.t("detail.seriesStatus.cancelled")
+    case "upcoming":
+      return i18n.t("detail.seriesStatus.upcoming")
+    default:
+      return lifecycle satisfies never
+  }
+}
+
+function nextAiringLabel(airing: NextAiring, i18n: Translator) {
+  const { seasonNumber, episodeNumber, hasTime } = airing
+  const code = seasonNumber !== undefined && episodeNumber !== undefined ? `S${seasonNumber}E${episodeNumber}` : null
+  const date = airingDate(airing)
+  const time = hasTime ? formatClockTime(date, i18n.locale) : null
+  return i18n.t("detail.nextAiring", {
+    summary: [code, formatDate(date.toISOString(), i18n.locale), time].filter(Boolean).join(" · "),
+  })
+}
+
 export function DetailHero({
   item,
   about,
   aboutPending = false,
   aboutFailed = false,
   episodeCount,
+  lifecycle,
+  nextAiring,
   navigationState,
   children,
 }: {
@@ -89,6 +117,8 @@ export function DetailHero({
   aboutPending?: boolean
   aboutFailed?: boolean
   episodeCount?: number | null
+  lifecycle?: SeriesLifecycle | null
+  nextAiring?: NextAiring | null
   navigationState: DetailNavigationState
   children?: ReactNode
 }) {
@@ -110,6 +140,8 @@ export function DetailHero({
       : null,
     seasons ? tPlural("detail.seasonCount", seasons) : null,
     episodeCount ? tPlural("detail.episodeCount", episodeCount) : null,
+    lifecycle ? lifecycleLabel(lifecycle, i18n) : null,
+    nextAiring ? nextAiringLabel(nextAiring, i18n) : null,
   ].filter(Boolean)
   const poster = item.primaryImageTag
     ? {

@@ -91,6 +91,11 @@ pub struct AppearanceSettings {
     pub card_previews: bool,
     #[serde(default = "default_show_media_info", skip_serializing_if = "is_true")]
     pub show_media_info: bool,
+    #[serde(
+        default = "default_show_series_status",
+        skip_serializing_if = "is_true"
+    )]
+    pub show_series_status: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rating_sources: Vec<String>,
 }
@@ -105,6 +110,7 @@ impl Default for AppearanceSettings {
             reduced_motion: false,
             card_previews: default_card_previews(),
             show_media_info: default_show_media_info(),
+            show_series_status: default_show_series_status(),
             rating_sources: Vec::new(),
         }
     }
@@ -623,6 +629,10 @@ fn default_show_media_info() -> bool {
     true
 }
 
+fn default_show_series_status() -> bool {
+    true
+}
+
 fn default_card_previews() -> bool {
     true
 }
@@ -742,6 +752,16 @@ mod tests {
         assert_eq!(settings.player_backend, None);
         assert_eq!(settings.effective_backend(), PlayerBackend::Mpv);
         assert_eq!(settings.player_path(), Some("C:/mpv/mpv.exe"));
+    }
+
+    #[test]
+    fn settings_saved_before_the_series_status_option_show_it() {
+        let settings: AppSettings =
+            serde_json::from_str(r#"{"appearance":{"accent":"amber","card_previews":false}}"#)
+                .expect("older settings.json");
+
+        assert!(!settings.appearance.card_previews);
+        assert!(settings.appearance.show_series_status);
     }
 
     #[test]

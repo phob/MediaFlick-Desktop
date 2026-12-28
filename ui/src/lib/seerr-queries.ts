@@ -102,13 +102,15 @@ export function useSeerrGenres(mediaType: SeerrMediaType, enabled = true) {
 
 export function useSeriesRequests(tmdbId: number | null) {
   const hasTmdb = tmdbId !== null && tmdbId > 0
-  const companionSeerr = useCompanionCapabilities().has("seerr")
+  const companion = useCompanionCapabilities()
+  const companionSeerr = companion.has("seerr")
   const status = useSeerrStatus(hasTmdb && companionSeerr)
   const enabled = Boolean(status.data?.linked) && hasTmdb
   const media = useSeerrMedia("tv", tmdbId, enabled)
   const capabilities = status.data?.capabilities
   return {
     media: enabled ? media.data : undefined,
+    isLoading: hasTmdb && (companion.isLoading || status.isLoading || media.isLoading),
     canRequest: Boolean(capabilities?.tv.request || capabilities?.tv4k.request),
   }
 }

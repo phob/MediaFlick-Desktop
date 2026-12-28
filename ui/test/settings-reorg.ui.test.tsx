@@ -61,6 +61,7 @@ function makeRichSettings(): ClientSettings {
       reducedMotion: true,
       cardPreviews: false,
       showMediaInfo: false,
+      showSeriesStatus: false,
       ratingSources: ["imdb"],
     },
   }

@@ -37,6 +37,7 @@ export type AudioDetail = {
   overview?: string,
   playlistIndex?: number,
   indexNumberEnd?: number,
+  seriesStatus?: string,
 };
 
 export type BookDetail = {
@@ -71,6 +72,7 @@ export type BookDetail = {
   overview?: string,
   playlistIndex?: number,
   indexNumberEnd?: number,
+  seriesStatus?: string,
 };
 
 export type DetailView =
@@ -115,6 +117,7 @@ export type GenericItemDetail = {
   overview?: string,
   playlistIndex?: number,
   indexNumberEnd?: number,
+  seriesStatus?: string,
 };
 
 export type ItemSummary = {
@@ -145,6 +148,7 @@ export type ItemSummary = {
   overview?: string,
   playlistIndex?: number,
   indexNumberEnd?: number,
+  seriesStatus?: string,
 };
 
 export type LibraryStats = {
@@ -203,4 +207,5 @@ export type TitleDetail = {
   overview?: string,
   playlistIndex?: number,
   indexNumberEnd?: number,
+  seriesStatus?: string,
 };

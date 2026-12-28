@@ -13,6 +13,7 @@ export type AppearanceView = {
   reducedMotion: boolean,
   cardPreviews: boolean,
   showMediaInfo: boolean,
+  showSeriesStatus: boolean,
   ratingSources: Array<string>,
 };
 
