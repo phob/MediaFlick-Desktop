@@ -97,7 +97,7 @@ export default function AiSettings() {
     () => (savedProvider ? draftFromProvider(savedProvider) : null),
     [savedProvider],
   )
-  const [draft, setDraft] = useSourceDraft(sourceDraft, `${account}:${activeKind}`)
+  const [draft, setDraft, updateDraftState] = useSourceDraft(sourceDraft, `${account}:${activeKind}`)
 
   const listedModels = modelsByProvider[activeKind] ?? EMPTY_MODELS
   const filteredModels = useMemo(() => {
@@ -121,8 +121,12 @@ export default function AiSettings() {
     onSuccess: (response, current) => {
       setModelsByProvider((previous) => ({ ...previous, [current.provider]: response.models }))
       if (response.models.length > 0) setModelsOpen(true)
-      if (!current.model.trim() && response.models[0]) {
-        setDraft({ ...current, model: response.models[0].id })
+      const firstModel = response.models[0]?.id
+      if (firstModel) {
+        updateDraftState((latest) => {
+          if (!latest || latest.provider !== current.provider || latest.model.trim()) return latest
+          return { ...latest, model: firstModel }
+        })
       }
     },
   })

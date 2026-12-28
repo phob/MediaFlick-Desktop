@@ -119,8 +119,17 @@ export function installDiscoveryDetail(client: QueryClient, detail: DiscoveryDet
   const run = detail.activeRun
   const finished = run ? hasRunFinished(run.runId) : false
   const ahead = run ? latestRunSequence(run.runId) > run.sequence : false
-  const next = finished ? { ...detail, activeRun: null } : detail
-  client.setQueryData(queryKeys.discoveryDetail(detail.discovery.id), next)
+  client.setQueryData<DiscoveryDetail>(queryKeys.discoveryDetail(detail.discovery.id), (current) => {
+    if (finished) return { ...detail, activeRun: null }
+    if (
+      run
+      && current?.activeRun?.runId === run.runId
+      && current.activeRun.sequence > run.sequence
+    ) {
+      return { ...detail, activeRun: current.activeRun }
+    }
+    return detail
+  })
   if (finished || ahead) {
     void client.invalidateQueries({ queryKey: queryKeys.discoveryDetail(detail.discovery.id) })
   }
@@ -341,6 +350,7 @@ export function useDismissTitle() {
         refreshDismissedSurfaces()
         return
       }
+      updateTitles(client, (titles) => titles.filter((candidate) => !sameTitle(candidate, title)))
       void client.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
       toast(t("discover.dismissed", { title: title.title }), {
         action: {

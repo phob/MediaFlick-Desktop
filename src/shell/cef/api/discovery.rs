@@ -387,6 +387,7 @@ fn refine_discovery(
     let discovery_scope = existing.scope;
     existing.previous_revision = Some(existing.snapshot_revision());
     existing.prompts.push(change.clone());
+    existing.run_revision = existing.run_revision.saturating_add(1);
     existing.updated_at = crate::app::clock::since_epoch().as_secs();
     services
         .session

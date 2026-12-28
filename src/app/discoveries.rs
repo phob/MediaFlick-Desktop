@@ -600,6 +600,7 @@ pub fn make_initial_discovery(
         previous_revision: None,
         sources: Vec::new(),
         saved: false,
+        run_revision: 0,
         created_at: now,
         updated_at: now,
     }

@@ -167,7 +167,7 @@ export function AskTab() {
     mutationFn: (item: DiscoverySummary) =>
       api.discovery.update(item.id, { saved: !item.saved }),
     onSuccess: (detail) => {
-      cache.setQueryData(queryKeys.discoveryDetail(detail.discovery.id), detail)
+      installDiscoveryDetail(cache, detail)
       void cache.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
     },
   })

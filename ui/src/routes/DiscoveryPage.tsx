@@ -115,7 +115,7 @@ export default function DiscoveryPage() {
   const toggleSave = useMutation({
     mutationFn: (saved: boolean) => api.discovery.update(requireDiscoveryId(), { saved }),
     onSuccess: (updated) => {
-      cache.setQueryData(queryKeys.discoveryDetail(updated.discovery.id), updated)
+      installDiscoveryDetail(cache, updated)
       void cache.invalidateQueries({ queryKey: queryKeys.discoveries, exact: true })
     },
   })

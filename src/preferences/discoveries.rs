@@ -65,6 +65,9 @@ pub struct SavedDiscovery {
     pub sources: Vec<AiSource>,
     #[serde(default)]
     pub saved: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub run_revision: u64,
     pub created_at: u64,
     pub updated_at: u64,
 }
@@ -216,7 +219,9 @@ impl DiscoveriesStore {
         let mut updated = false;
         self.change(|document| {
             let items = &mut account_entry(document, live.account()).items;
-            if let Some(existing) = items.iter_mut().find(|item| item.id == snapshot.id) {
+            if let Some(existing) = items.iter_mut().find(|item| item.id == snapshot.id)
+                && existing.run_revision == snapshot.run_revision
+            {
                 existing.name.clone_from(&snapshot.name);
                 existing.brief.clone_from(&snapshot.brief);
                 existing.titles.clone_from(&snapshot.titles);
@@ -262,6 +267,7 @@ impl DiscoveriesStore {
                 existing.titles = previous.titles;
                 existing.sources = previous.sources;
                 existing.web_search_note = previous.web_search_note;
+                existing.run_revision = existing.run_revision.saturating_add(1);
                 existing.updated_at = crate::app::clock::since_epoch().as_secs();
                 restored = Some(existing.clone());
             }
@@ -381,6 +387,7 @@ mod tests {
             previous_revision: None,
             sources: Vec::new(),
             saved,
+            run_revision: 0,
             created_at: updated_at,
             updated_at,
         }
@@ -439,8 +446,22 @@ mod tests {
         assert!(undone.sources.is_empty());
         assert_eq!(undone.titles.len(), 1);
         assert_eq!(undone.prompts.len(), 1);
+        assert_eq!(undone.run_revision, 1);
+
+        let mut stale_run = sample("pinned", false, 150);
+        stale_run.name = "Stale Refine Run".to_string();
+        assert!(
+            !store
+                .update_run_snapshot(&live, &stale_run)
+                .expect("reject stale revision")
+        );
+        assert_eq!(
+            store.get(live.account(), "pinned").expect("pinned").name,
+            "List pinned"
+        );
 
         let mut bg = sample("pinned", false, 200);
+        bg.run_revision = undone.run_revision;
         bg.name = "Updated by run".to_string();
         assert!(store.update_run_snapshot(&live, &bg).expect("run update"));
         let after_run = store.get(live.account(), "pinned").expect("pinned");
