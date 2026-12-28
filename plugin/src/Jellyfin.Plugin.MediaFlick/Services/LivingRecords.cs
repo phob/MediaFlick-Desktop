@@ -9,7 +9,9 @@ internal sealed record LivingSeriesRecord(
     int? TmdbId,
     string? Status,
     DateTimeOffset? NextAiring,
-    IReadOnlyDictionary<int, bool> SeasonMonitored);
+    bool Monitored,
+    IReadOnlyDictionary<int, bool> SeasonMonitored,
+    int NewestSeasonWithFiles);
 
 internal sealed record LivingEpisodeRecord(
     int SeasonNumber,
@@ -21,7 +23,7 @@ internal sealed record LivingEpisodeRecord(
     bool Monitored,
     bool HasFile);
 
-internal sealed record LivingAiringRecord(int SeriesId, DateTimeOffset AirDateUtc);
+internal sealed record LivingAiringRecord(int SeriesId, int SeasonNumber, int? EpisodeNumber, DateTimeOffset AirDateUtc);
 
 internal sealed record LivingMovieRecord(
     bool Monitored,
@@ -81,11 +83,16 @@ internal static class LivingRecords
         }
 
         var seasons = new Dictionary<int, bool>();
+        var newestWithFiles = 0;
         foreach (var season in (series["seasons"] as JsonArray)?.OfType<JsonObject>() ?? [])
         {
             if (JsonRead.Int32(season, "seasonNumber") is { } number)
             {
                 seasons.TryAdd(number, JsonRead.Bool(season, "monitored") ?? false);
+                if (JsonRead.Int32(season["statistics"] as JsonObject, "episodeFileCount") is > 0)
+                {
+                    newestWithFiles = Math.Max(newestWithFiles, number);
+                }
             }
         }
 
@@ -95,14 +102,16 @@ internal static class LivingRecords
             JsonRead.Int32(series, "tmdbId"),
             JsonRead.String(series, "status"),
             Utc(series, "nextAiring"),
-            seasons);
+            JsonRead.Bool(series, "monitored") ?? true,
+            seasons,
+            newestWithFiles);
     }
 
     private static LivingAiringRecord? Airing(JsonObject episode)
         => JsonRead.Int32(episode, "seriesId") is { } seriesId
-            && JsonRead.Int32(episode, "seasonNumber") is > 0
+            && JsonRead.Int32(episode, "seasonNumber") is > 0 and var seasonNumber
             && Utc(episode, "airDateUtc") is { } airDateUtc
-                ? new LivingAiringRecord(seriesId, airDateUtc)
+                ? new LivingAiringRecord(seriesId, seasonNumber, JsonRead.Int32(episode, "episodeNumber"), airDateUtc)
                 : null;
 
     private static LivingEpisodeRecord? Episode(JsonObject episode)

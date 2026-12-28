@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MediaFlick.Services;
 
-public sealed class LivingLibraryService
+public sealed partial class LivingLibraryService
 {
     internal static readonly TimeSpan ArrivalsLifetime = TimeSpan.FromSeconds(10);
     internal static readonly TimeSpan DetailLifetime = TimeSpan.FromSeconds(60);
@@ -15,7 +15,6 @@ public sealed class LivingLibraryService
     internal static readonly TimeSpan OutageBackoff = TimeSpan.FromMinutes(1);
     internal static readonly TimeSpan StaleLimit = TimeSpan.FromMinutes(10);
     internal const int DetailCapacity = 500;
-    internal const int AiringWindowDays = 365;
 
     private static readonly string[] Services = ["radarr", "sonarr"];
 
@@ -103,14 +102,7 @@ public sealed class LivingLibraryService
             return untracked;
         }
 
-        var episodes = await CachedAsync(
-            "sonarr",
-            _episodes,
-            series.Id,
-            string.Create(CultureInfo.InvariantCulture, $"api/v3/episode?seriesId={series.Id}"),
-            RequestBudget,
-            LivingRecords.Episodes,
-            cancellationToken).ConfigureAwait(false);
+        var episodes = await EpisodesAsync(series.Id, cancellationToken).ConfigureAwait(false);
         var arrivals = (await ArrivalsAsync(cancellationToken).ConfigureAwait(false)).Items
             .Where(arrival => arrival.Kind == "episode" && arrival.TvdbId == series.TvdbId)
             .GroupBy(static arrival => (arrival.SeasonNumber, arrival.EpisodeNumber))
@@ -124,30 +116,6 @@ public sealed class LivingLibraryService
             series.NextAiring,
             Seasons(series, episodes, arrivals, now),
             now);
-    }
-
-    public async Task<LivingSeriesStatusesResponse> SeriesStatusesAsync(CancellationToken cancellationToken)
-    {
-        if (!_transport.IsConfigured("sonarr"))
-        {
-            return new LivingSeriesStatusesResponse([]);
-        }
-
-        var series = await AllSeriesAsync(cancellationToken).ConfigureAwait(false);
-        var airings = await AiringsAsync(cancellationToken).ConfigureAwait(false);
-        var now = _time.GetUtcNow();
-        var next = airings
-            .Where(airing => airing.AirDateUtc > now)
-            .GroupBy(static airing => airing.SeriesId)
-            .ToDictionary(static group => group.Key, static group => group.Min(static airing => airing.AirDateUtc));
-        return new LivingSeriesStatusesResponse(series
-            .Where(static candidate => candidate.Status is not null && (candidate.TvdbId is > 0 || candidate.TmdbId is > 0))
-            .Select(candidate => new LivingSeriesStatus(
-                candidate.TvdbId,
-                candidate.TmdbId,
-                candidate.Status!,
-                next.TryGetValue(candidate.Id, out var airDateUtc) ? airDateUtc : null))
-            .ToArray());
     }
 
     public async Task<LivingMovieResponse> MovieAsync(int? tmdbId, CancellationToken cancellationToken)
@@ -315,20 +283,15 @@ public sealed class LivingLibraryService
     private Task<IReadOnlyList<LivingSeriesRecord>> AllSeriesAsync(CancellationToken cancellationToken)
         => CachedAsync("sonarr", _allSeries, "all", "api/v3/series", SeriesIndexBudget, LivingRecords.Series, cancellationToken);
 
-    private Task<IReadOnlyList<LivingAiringRecord>> AiringsAsync(CancellationToken cancellationToken)
-    {
-        var today = _time.GetUtcNow().UtcDateTime.Date;
-        return CachedAsync(
+    private Task<IReadOnlyList<LivingEpisodeRecord>> EpisodesAsync(int seriesId, CancellationToken cancellationToken)
+        => CachedAsync(
             "sonarr",
-            _airings,
-            "all",
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"api/v3/calendar?start={today:yyyy-MM-dd}&end={today.AddDays(AiringWindowDays):yyyy-MM-dd}&unmonitored=true"),
-            SeriesIndexBudget,
-            LivingRecords.Airings,
+            _episodes,
+            seriesId,
+            string.Create(CultureInfo.InvariantCulture, $"api/v3/episode?seriesId={seriesId}"),
+            RequestBudget,
+            LivingRecords.Episodes,
             cancellationToken);
-    }
 
     private async Task<TValue> CachedAsync<TKey, TValue>(
         string service,

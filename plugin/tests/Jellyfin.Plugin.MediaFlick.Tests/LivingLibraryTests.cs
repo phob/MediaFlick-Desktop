@@ -469,11 +469,86 @@ public sealed class LivingLibraryTests
 
         Assert.Equal(
             [
-                new LivingSeriesStatus(455755, 288673, "continuing", new DateTimeOffset(2026, 11, 28, 2, 0, 0, TimeSpan.Zero)),
-                new LivingSeriesStatus(81189, null, "ended", null),
+                new LivingSeriesStatus(455755, 288673, "continuing", new DateTimeOffset(2026, 11, 28, 2, 0, 0, TimeSpan.Zero), null),
+                new LivingSeriesStatus(81189, null, "ended", null, null),
             ],
             response.Items);
         Assert.Equal([("sonarr", "api/v3/series"), ("sonarr", "api/v3/calendar?start=2026-11-20&end=2027-11-20&unmonitored=true")], _arr.Calls.ToArray());
+    }
+
+    [Fact]
+    public async Task SeriesStatusesNameTheFirstSeasonAfterTheNewestOneWithFiles()
+    {
+        static JsonObject Season(int number, int files, bool monitored = false)
+            => new()
+            {
+                ["seasonNumber"] = number,
+                ["monitored"] = monitored,
+                ["statistics"] = new JsonObject { ["episodeFileCount"] = files, ["totalEpisodeCount"] = 8 },
+            };
+        static JsonObject Series(int id, string status, bool monitored, params JsonNode[] seasons)
+            => new()
+            {
+                ["id"] = id,
+                ["tvdbId"] = id,
+                ["status"] = status,
+                ["monitored"] = monitored,
+                ["seasons"] = new JsonArray(seasons),
+            };
+        static JsonObject Episode(int season, int number, string? airDateUtc)
+            => new() { ["seasonNumber"] = season, ["episodeNumber"] = number, ["airDateUtc"] = airDateUtc };
+        static JsonObject Airing(int seriesId, int season, int number, string airDateUtc)
+        {
+            var airing = Episode(season, number, airDateUtc);
+            airing["seriesId"] = seriesId;
+            return airing;
+        }
+
+        _arr.Configure("sonarr");
+        _arr.Handle("sonarr", "api/v3/series", _ => new JsonArray(
+            Series(1, "continuing", true, Season(0, 2), Season(1, 10), Season(2, 0)),
+            Series(2, "continuing", true, Season(1, 10), Season(2, 0, monitored: true)),
+            Series(3, "continuing", false, Season(1, 10), Season(2, 0, monitored: true)),
+            Series(4, "continuing", true, Season(1, 9), Season(2, 0), Season(3, 0)),
+            Series(5, "continuing", true, Season(1, 0), Season(27, 0), Season(28, 7)),
+            Series(6, "ended", true, Season(1, 10), Season(2, 0)),
+            Series(7, "continuing", true, Season(0, 3), Season(1, 0)),
+            Series(8, "continuing", true, Season(1, 3), Season(2, 0))));
+        _arr.Handle("sonarr", "api/v3/calendar", _ => new JsonArray(
+            Airing(1, 2, 2, "2027-02-25T08:00:00Z"),
+            Airing(1, 2, 1, "2027-02-24T08:00:00Z"),
+            Airing(4, 2, 7, "2026-11-25T08:00:00Z")));
+        _arr.Handle("sonarr", "api/v3/episode", query => query switch
+        {
+            _ when query.Contains("seriesId=2", StringComparison.Ordinal) => new JsonArray(Episode(2, 1, null)),
+            _ when query.Contains("seriesId=3", StringComparison.Ordinal) => new JsonArray(Episode(2, 1, null)),
+            _ when query.Contains("seriesId=4", StringComparison.Ordinal) => new JsonArray(
+                Episode(1, 1, "2025-01-01T08:00:00Z"),
+                Episode(2, 1, "2026-10-14T08:00:00Z"),
+                Episode(2, 7, "2026-11-25T08:00:00Z")),
+            _ => throw new GatewayException(StatusCodes.Status502BadGateway, "broken"),
+        });
+
+        var response = await _service.SeriesStatusesAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [
+                new LivingNextSeason(2, new DateTimeOffset(2027, 2, 24, 8, 0, 0, TimeSpan.Zero), false),
+                new LivingNextSeason(2, null, true),
+                new LivingNextSeason(2, null, false),
+                new LivingNextSeason(2, new DateTimeOffset(2026, 10, 14, 8, 0, 0, TimeSpan.Zero), false),
+                null,
+                null,
+                null,
+                null,
+            ],
+            response.Items.Select(static item => item.NextSeason));
+        Assert.Equal(
+            [2, 3, 4, 8],
+            _arr.Calls
+                .Where(static call => call.Path.StartsWith("api/v3/episode", StringComparison.Ordinal))
+                .Select(static call => int.Parse(call.Path.Split('=')[1], System.Globalization.CultureInfo.InvariantCulture))
+                .Order());
     }
 
     [Fact]

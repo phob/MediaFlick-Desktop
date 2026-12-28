@@ -69,6 +69,7 @@ export const MediaCard = memo(function MediaCard({
   const image = images[imageIndex]
   const unplayed = item.kind === "Series" ? item.unplayedCount ?? 0 : 0
   const unplayedId = useId()
+  const statusId = useId()
   const detailPath = `/item/${encodeURIComponent(item.id)}`
   const hasInlineActions = catalogItem && !previewsEnabled
 
@@ -115,9 +116,10 @@ export const MediaCard = memo(function MediaCard({
         </div>
       )}
       <CardTechnicalReadout item={item} targetRef={cardRef} />
+      {item.kind === "Series" && <CardSeriesStatus id={statusId} item={item} />}
       {(progress > 0 || item.played) && (
         <div
-          className="absolute inset-x-0 bottom-0 z-[7] h-[3px] bg-scrim/65"
+          className="absolute inset-x-0 bottom-[var(--card-band)] z-[7] h-[3px] bg-scrim/65"
           title={progress > 0 ? undefined : t("mediaCard.watched")}
         >
           <div className="h-full bg-primary" style={{ width: `${(progress || 1) * 100}%` }} />
@@ -131,9 +133,8 @@ export const MediaCard = memo(function MediaCard({
       <div className="truncate text-sm font-medium transition-colors group-hover:text-primary">
         {item.name}
       </div>
-      {(item.kind === "Series" || subtitle || remaining) && (
+      {(subtitle || remaining) && (
         <div className="data-value flex min-w-0 items-center gap-1.5 text-muted-foreground">
-          {item.kind === "Series" && <CardSeriesStatus item={item} />}
           {subtitle && <span className="min-w-0 truncate">{subtitle}</span>}
           {subtitle && remaining && (
             <span className="shrink-0 text-primary/50" aria-hidden>
@@ -169,7 +170,7 @@ export const MediaCard = memo(function MediaCard({
             to={detailPath}
             state={navigationState}
             aria-label={t("mediaCard.openDetailsAria", { name: item.name })}
-            aria-describedby={unplayed > 0 ? unplayedId : undefined}
+            aria-describedby={[unplayed > 0 && unplayedId, item.kind === "Series" && statusId].filter(Boolean).join(" ") || undefined}
             className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             {artwork}

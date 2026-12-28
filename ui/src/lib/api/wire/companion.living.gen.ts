@@ -84,6 +84,12 @@ export type LivingMovieResponse = {
   libraryItemId: string | null,
 };
 
+export type LivingNextSeason = {
+  seasonNumber: number,
+  airDateUtc: string | null,
+  monitored: boolean,
+};
+
 export type LivingSeason = {
   seasonNumber: number,
   monitored: boolean,
@@ -110,6 +116,7 @@ export type LivingSeriesStatus = {
   libraryItemId: string,
   status: string,
   nextAiringUtc: string | null,
+  nextSeason: LivingNextSeason | null,
 };
 
 export type LivingSeriesStatusesResponse = {

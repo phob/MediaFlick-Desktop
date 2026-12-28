@@ -4,8 +4,8 @@ import { Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { AppearanceSync } from "@/components/AppearanceSync"
 import { MediaCard } from "@/components/MediaCard"
-import type { ItemDetail, SeerrMediaDetail, SeerrStatusInfo } from "@/lib/api"
-import type { LivingEpisode, LivingSeriesResponse } from "@/lib/api/wire.gen"
+import type { ItemDetail, SeerrMediaDetail, SeerrRequest, SeerrStatusInfo } from "@/lib/api"
+import type { LivingEpisode, LivingNextSeason, LivingSeriesResponse } from "@/lib/api/wire.gen"
 import { queryKeys } from "@/lib/query-client"
 import { DEFAULT_VIEWING, ViewingContext } from "@/lib/viewing"
 import ItemDetailRoute from "@/routes/ItemDetail"
@@ -169,14 +169,24 @@ describe("cards", () => {
     return style
   }
 
-  function renderCard(item: Parameters<typeof itemSummary>[0], showSeriesStatus: boolean, sonarrStatus?: string, nextAiring?: Date) {
+  function renderCard(item: Parameters<typeof itemSummary>[0], showSeriesStatus: boolean, sonarrSeries?: {
+    status: string
+    nextAiring?: Date
+    nextSeason?: LivingNextSeason
+    requests?: SeerrRequest[]
+  }) {
     const client = testQueryClient()
-    if (sonarrStatus) {
+    if (sonarrSeries) {
+      const { status, nextAiring, nextSeason = null, requests } = sonarrSeries
       const base = companionWithSeerr()
       client.setQueryData(queryKeys.companion, {
-        ...base, info: base.info && { ...base.info, capabilities: ["living-series-statuses-v1"] },
+        ...base, info: base.info && { ...base.info, capabilities: ["living-series-statuses-v1", ...(requests ? ["seerr"] : [])] },
       })
-      client.setQueryData(queryKeys.livingSeriesStatuses, { items: [{ libraryItemId: "s", status: sonarrStatus, nextAiringUtc: nextAiring?.toISOString() ?? null }] })
+      client.setQueryData(queryKeys.livingSeriesStatuses, { items: [{ libraryItemId: "s", status, nextAiringUtc: nextAiring?.toISOString() ?? null, nextSeason }] })
+      if (requests) {
+        client.setQueryData(queryKeys.seerrStatus, seerrStatus)
+        client.setQueryData(queryKeys.seerrRequests("all"), { page: 1, totalPages: 1, totalResults: requests.length, results: requests })
+      }
     }
     const settings = clientSettingsFixture()
     client.setQueryData(queryKeys.settings, { ...settings, appearance: { ...settings.appearance, showSeriesStatus } })
@@ -190,62 +200,94 @@ describe("cards", () => {
   })
 
   const series = { id: "s", kind: "Series", name: "Severance", childCount: 2 }
-  const statusDisplayOf = (text: string) => {
-    const label = requireElement(screen.getByText(text), text)
-    return getComputedStyle(requireElement(label.closest(".card-series-status"), "status wrapper")).display
-  }
-  const displayOf = (text: string) => getComputedStyle(requireElement(screen.getByText(text), text)).display
+  const band = () => document.querySelector(".card-series-status")
+  const bandText = () => [...requireElement(band(), "status band").children].map((part) => part.textContent)
+  const bandDisplay = () => getComputedStyle(requireElement(band(), "status band")).display
+  const season2 = (airDate: Date | null, monitored = false): LivingNextSeason =>
+    ({ seasonNumber: 2, airDateUtc: airDate?.toISOString() ?? null, monitored })
+  const request = (overrides: Partial<SeerrRequest>): SeerrRequest => ({
+    id: 1, status: "pending", mediaType: "tv", tmdbId: TMDB, is4k: false, createdAt: null, updatedAt: null,
+    mediaStatus: "partial", seasons: [2], libraryItemId: "s", ...overrides,
+  })
 
-  test.each(["Continuing", "Ended"])("a series card says %s beside its seasons", (seriesStatus) => {
-    renderCard({ ...series, seriesStatus }, true)
-    expect(statusDisplayOf(seriesStatus)).toBe("inline-flex")
-    expect(screen.getByText("2 seasons")).toBeTruthy()
+  test("a running series says Continuing on its poster and only the seasons below it", () => {
+    renderCard({ ...series, seriesStatus: "Continuing" }, true)
+    expect(bandText()).toEqual(["Continuing"])
+    expect(bandDisplay()).toBe("flex")
+    expect(requireElement(screen.getByText("2 seasons").parentElement, "caption").textContent).toBe("2 seasons")
   })
 
   test("Sonarr's status replaces an outdated one from Jellyfin", () => {
-    renderCard({ ...series, seriesStatus: "Ended" }, true, "continuing")
-    expect(statusDisplayOf("Continuing")).toBe("inline-flex")
-    expect(screen.queryByText("Ended")).toBeNull()
-  })
-
-  test("a known next airing replaces Continuing with its local date", () => {
-    renderCard({ ...series, seriesStatus: "Continuing" }, true, "continuing", new Date(2027, 1, 24, 0, 30))
-    expect(statusDisplayOf("Feb 24")).toBe("inline-flex")
-    expect(screen.getByText("Next airing: February 24, 2027")).toBeTruthy()
-    expect(screen.queryByText("Continuing")).toBeNull()
-  })
-
-  test("an airing that has passed or belongs to an ended series leaves the status", () => {
-    renderCard({ ...series, seriesStatus: "Continuing" }, true, "continuing", NOW)
-    expect(statusDisplayOf("Continuing")).toBe("inline-flex")
+    renderCard({ ...series, seriesStatus: "Ended" }, true, { status: "continuing" })
+    expect(bandText()).toEqual(["Continuing"])
     cleanup()
-    renderCard({ ...series, seriesStatus: "Continuing" }, true, "ended", new Date(2027, 1, 24))
-    expect(statusDisplayOf("Ended")).toBe("inline-flex")
+    renderCard({ ...series, seriesStatus: "Continuing" }, true, { status: "ended", nextAiring: new Date(2027, 1, 24) })
+    expect(band()).toBeNull()
   })
 
-  test("a series Sonarr calls upcoming is not shown as Continuing", () => {
-    renderCard({ ...series, seriesStatus: "Continuing" }, true, "upcoming")
-    expect(document.querySelector(".card-series-status")).toBeNull()
-  })
-
-  test("the setting hides the status and keeps the seasons", () => {
-    renderCard({ ...series, seriesStatus: "Ended" }, false)
-    expect(statusDisplayOf("Ended")).toBe("none")
-    expect(displayOf("2 seasons")).not.toBe("none")
-  })
-
-  test("the settings preview shows the status while the saved setting still hides it", () => {
-    renderCard({ ...series, seriesStatus: "Ended" }, false)
-    requireElement(screen.getByRole("article").parentElement, "card parent").dataset.seriesStatus = "true"
-    expect(statusDisplayOf("Ended")).toBe("inline-flex")
+  test("a running season adds the local date of its next episode until that has aired", () => {
+    renderCard({ ...series, seriesStatus: "Continuing" }, true, { status: "continuing", nextAiring: new Date(2027, 1, 24, 0, 30) })
+    expect(bandText()).toEqual(["Continuing", "Feb 24Next airing: February 24, 2027"])
+    cleanup()
+    renderCard({ ...series, seriesStatus: "Continuing" }, true, { status: "continuing", nextAiring: NOW })
+    expect(bandText()).toEqual(["Continuing"])
   })
 
   test.each([
+    ["dated and missing", season2(new Date(2027, 1, 24, 0, 30)), ["S2 Feb 24", "Not requested"]],
+    ["dated and monitored", season2(new Date(2027, 1, 24, 0, 30), true), ["S2 Feb 24", "Requested"]],
+    ["without a date", season2(null), ["S2 TBA", "Not requested"]],
+    ["already out", season2(new Date(2026, 11, 1)), ["S2 out now", "Not requested"]],
+  ])("a next season that is %s", (_, nextSeason, text) => {
+    renderCard({ ...series, seriesStatus: "Continuing" }, true, { status: "continuing", nextAiring: new Date(2027, 1, 24), nextSeason })
+    expect(bandText()).toEqual(text)
+  })
+
+  test("the poster link describes the next season to screen readers", () => {
+    renderCard({ ...series, seriesStatus: "Continuing", unplayedCount: 3 }, true, { status: "continuing", nextSeason: season2(null) })
+    const ids = screen.getByRole("link", { name: "Open details for Severance" }).getAttribute("aria-describedby")
+    expect(ids?.split(" ").map((id) => document.getElementById(id)?.textContent)).toEqual(["33 unwatched episodes", "S2 TBANot requested"])
+  })
+
+  test.each([
+    ["awaiting approval", {}, "Requested"],
+    ["just approved", { status: "approved" }, "Requested"],
+    ["declined", { status: "declined" }, "Not requested"],
+    ["for 4K only", { is4k: true }, "Not requested"],
+    ["for another season", { seasons: [1] }, "Not requested"],
+    ["for another series", { libraryItemId: "other" }, "Not requested"],
+  ] as const)("a request %s leaves the season %s", (_, overrides, text) => {
+    const seasons = "seasons" in overrides ? [...overrides.seasons] : [2]
+    renderCard({ ...series, seriesStatus: "Continuing" }, true, {
+      status: "continuing", nextSeason: season2(null), requests: [request({ ...overrides, seasons })],
+    })
+    expect(bandText()[1]).toBe(text)
+  })
+
+  test("a series Sonarr calls upcoming is not shown as Continuing", () => {
+    renderCard({ ...series, seriesStatus: "Continuing" }, true, { status: "upcoming" })
+    expect(band()).toBeNull()
+  })
+
+  test("the setting hides the band and keeps the seasons", () => {
+    renderCard({ ...series, seriesStatus: "Continuing" }, false)
+    expect(bandDisplay()).toBe("none")
+    expect(getComputedStyle(screen.getByText("2 seasons")).display).not.toBe("none")
+  })
+
+  test("the settings preview shows the band while the saved setting still hides it", () => {
+    renderCard({ ...series, seriesStatus: "Continuing" }, false)
+    requireElement(screen.getByRole("article").parentElement, "card parent").dataset.seriesStatus = "true"
+    expect(bandDisplay()).toBe("flex")
+  })
+
+  test.each([
+    { ...series, seriesStatus: "Ended" },
     { ...series, seriesStatus: "Unreleased" },
     series,
     { id: "m", kind: "Movie", name: "Film", year: 1999, seriesStatus: "Ended" },
   ])("no status on $kind $seriesStatus", (item) => {
     renderCard(item, true)
-    expect(document.querySelector(".card-series-status")).toBeNull()
+    expect(band()).toBeNull()
   })
 })
