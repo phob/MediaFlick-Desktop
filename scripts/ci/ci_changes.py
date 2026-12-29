@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+raise SystemExit("negative control: change detection fails")
 """Choose the ci.yml jobs a change can affect, and check that exactly those ran.
 
 `plan` maps the files a pull request changes to jobs. Anything it does not
