@@ -4,6 +4,10 @@ use crate::library::model::ResolvedPlaybackPreference;
 
 use super::*;
 
+mod trailer;
+
+pub(super) use trailer::{TrailerResponse, TrailerStarted};
+
 routes! {
     |services, request|
     POST ["technical", "batch"] (body: IdsBody) -> TechnicalBatch =
@@ -11,7 +15,8 @@ routes! {
     GET ["item", id, "media"] -> MediaInfoResponse = media_info(services, id),
     PATCH ["item", id, "playback-preference"] (body: PlaybackPreferenceBody) ->
         PlaybackPreferenceSaved = set_item_playback_preference(services, id, body),
-    GET ["item", id, "trailer"] -> TrailerResponse = trailer_info(services, id),
+    GET ["item", id, "trailer"] -> TrailerResponse = trailer::preview(services, id),
+    POST ["item", id, "trailer"] -> TrailerStarted = trailer::watch(services, id),
     GET ["item", id, "nextup"] -> NextUpResponse = next_up(services, id),
     GET ["item", id, "similar"] -> SimilarItems = similar_items(services, id),
     POST ["item", id, "external"] (body: ExternalBody) -> ExternalLinkOpened =
@@ -134,19 +139,6 @@ struct MediaStreamView {
     is_forced: bool,
     is_hearing_impaired: bool,
     is_external: bool,
-}
-
-#[derive(Serialize, ts_rs::TS)]
-pub(super) struct TrailerResponse {
-    trailer: Option<TrailerSummary>,
-}
-
-#[derive(Serialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
-struct TrailerSummary {
-    id: Option<String>,
-    name: String,
-    embed_url: Option<String>,
 }
 
 #[derive(Serialize, ts_rs::TS)]
@@ -427,74 +419,6 @@ fn set_item_playback_preference(
                 playback_preference: resolve_playback_preference(Some(&preference), &sources),
             })
         })
-}
-
-fn trailer_info(services: &Arc<Services>, item_id: &str) -> Result<TrailerResponse, ApiResponse> {
-    let scope = session_scope(services)?;
-    let (local_result, remote_result) = std::thread::scope(|threads| {
-        let remote_handle = threads.spawn(|| {
-            fetch_current(services, &scope, |client, user_id| {
-                items::fetch_remote_trailers(client, user_id, item_id)
-            })
-        });
-        let local_result = fetch_current(services, &scope, |client, user_id| {
-            items::fetch_local_trailers(client, user_id, item_id)
-        });
-        let remote_result = remote_handle
-            .join()
-            .unwrap_or_else(|_| Err(ApiResponse::error(500, "trailer fetch worker failed")));
-        (local_result, remote_result)
-    });
-    let trailers = local_result?;
-    match trailers
-        .into_iter()
-        .find(|trailer| !trailer.id.trim().is_empty())
-    {
-        Some(trailer) => Ok(TrailerResponse {
-            trailer: Some(TrailerSummary {
-                name: trailer.display_name().to_string(),
-                id: Some(trailer.id),
-                embed_url: None,
-            }),
-        }),
-        None => {
-            let trailers = remote_result?;
-            let trailer = trailers.into_iter().find_map(|trailer| {
-                youtube_embed_url(&trailer.url).map(|embed_url| TrailerSummary {
-                    id: None,
-                    name: trailer.name.unwrap_or_else(|| "Trailer".to_string()),
-                    embed_url: Some(embed_url),
-                })
-            });
-            Ok(TrailerResponse { trailer })
-        }
-    }
-}
-
-fn youtube_embed_url(value: &str) -> Option<String> {
-    let value = value.trim();
-    let prefixes = [
-        "https://www.youtube.com/watch?v=",
-        "https://youtube.com/watch?v=",
-        "https://m.youtube.com/watch?v=",
-        "https://youtu.be/",
-        "https://www.youtube.com/embed/",
-        "https://www.youtube-nocookie.com/embed/",
-    ];
-    let remainder = prefixes
-        .iter()
-        .find_map(|prefix| value.strip_prefix(prefix))?;
-    let id = remainder.split(['&', '?', '#', '/']).next()?;
-    if id.len() != 11
-        || !id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-    {
-        return None;
-    }
-    Some(format!(
-        "https://www.youtube-nocookie.com/embed/{id}?autoplay=1&mute=1&controls=0&disablekb=1&enablejsapi=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&showinfo=0&start=5"
-    ))
 }
 
 fn trailer_stream(
