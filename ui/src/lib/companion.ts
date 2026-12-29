@@ -1,4 +1,4 @@
-import type { CompanionStatus } from "./api"
+import type { CompanionFeature, CompanionStatus } from "./api"
 import { useCompanion } from "./integration-queries"
 
 export const COMPANION_GUIDE_URL = "https://flick.media/companion/"
@@ -13,6 +13,6 @@ export function useCompanionCapabilities() {
   return {
     isPending: companion.isPending,
     isLoading: companion.isLoading,
-    has: (capability: string) => capabilities.includes(capability),
+    has: (feature: CompanionFeature) => capabilities.includes(feature),
   }
 }

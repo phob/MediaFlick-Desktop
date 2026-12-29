@@ -30,7 +30,13 @@ def frozen_schema(version):
     return f"fixtures/library-db/released/schema-{version}.sql"
 
 
+COMPANION_FEATURES = "companion/features.json"
+COMPANION_MANIFEST = "website/public/companion/manifest.json"
+
+
 RELEASE_FILES = {
+    COMPANION_FEATURES: '[{"id": "calendar", "since": "0.2.2"}, {"id": "living-library-v1", "since": "0.2.3"}]',
+    COMPANION_MANIFEST: '[{"versions": [{"version": "0.2.3.0"}, {"version": "0.2.2.0"}]}]',
     "CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n\n### Highlights\n\n- **Upcoming.** What it does for you.\n\n### Added\n\n- Upcoming feature.\n",
     "Cargo.toml": '[package]\nname = "mediaflick-desktop"\nversion = "0.1.6"\n',
     "Cargo.lock": '[[package]]\nname = "mediaflick-desktop"\nversion = "0.1.6"\n',
@@ -193,6 +199,23 @@ class PrepareReleaseTests(unittest.TestCase):
             write_release_files(root, files)
             result = run_script(root, "--version", "0.2.0", "--check", "--notes-out", "notes.md")
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_check_refuses_a_companion_feature_nobody_can_install(self):
+        ahead = '[{"id": "calendar", "since": "0.2.2"}, {"id": "living-library-v2", "since": "0.10.0"}]'
+        published = '[{"versions": [{"version": "0.10.0.0"}, {"version": "0.2.3.0"}]}]'
+        prepared = prepared_files("0.2.0") | {COMPANION_FEATURES: ahead}
+        for name, files, refused in (
+            ("unpublished", prepared, "living-library-v2"),
+            ("nothing published", prepared | {COMPANION_MANIFEST: "[]"}, "calendar"),
+            ("no list", {path: text for path, text in prepared.items() if path != COMPANION_FEATURES}, COMPANION_FEATURES),
+            ("published", prepared | {COMPANION_MANIFEST: published}, None),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_release_files(root, files)
+                result = run_script(root, "--version", "0.2.0", "--check", "--notes-out", "notes.md")
+                self.assertEqual(result.returncode == 0, refused is None, result.stderr)
+                self.assertIn(refused or "", result.stderr)
 
     def test_check_cannot_be_combined_with_a_test_draft(self):
         with tempfile.TemporaryDirectory() as directory:

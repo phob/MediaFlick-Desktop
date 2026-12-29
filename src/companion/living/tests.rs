@@ -6,7 +6,7 @@ use super::{
     LivingSeriesResponse, LivingStatusHint, SonarrSeriesStatuses, join_arrivals,
     join_series_statuses, landed_items,
 };
-use crate::companion::{CompanionInfo, CompanionSession, ProbeState};
+use crate::companion::{CompanionFeature, CompanionInfo, CompanionSession, ProbeState};
 use crate::jellyfin::api::ApiError;
 use crate::jellyfin::api::model::BaseItemDto;
 use crate::jellyfin::session::{Live, Session};
@@ -286,7 +286,7 @@ fn sonarr_statuses_reach_every_library_copy_of_a_series() {
     );
 }
 
-fn companion_with(capabilities: &[&str]) -> CompanionSession {
+fn companion_with(capabilities: &[CompanionFeature]) -> CompanionSession {
     let library = Arc::new(Library::open_in_memory().expect("library"));
     let mut credentials = library.credentials();
     credentials.server_url = Some("http://127.0.0.1:9".to_string());
@@ -300,10 +300,7 @@ fn companion_with(capabilities: &[&str]) -> CompanionSession {
         checked: true,
         info: Some(CompanionInfo {
             api_version: 1,
-            capabilities: capabilities
-                .iter()
-                .map(|value| (*value).to_string())
-                .collect(),
+            capabilities: capabilities.to_vec(),
             ..CompanionInfo::default()
         }),
         checked_at: Some(Instant::now()),
@@ -314,7 +311,7 @@ fn companion_with(capabilities: &[&str]) -> CompanionSession {
 
 #[test]
 fn without_the_capability_arrivals_answer_unavailable_and_details_refuse_without_a_call() {
-    let companion = companion_with(&["calendar"]);
+    let companion = companion_with(&[CompanionFeature::Calendar]);
     let scope = companion.session.scope().expect("scope");
 
     let arrivals = companion.living_arrivals(&scope).expect("arrivals");
@@ -336,7 +333,10 @@ fn without_the_capability_arrivals_answer_unavailable_and_details_refuse_without
 
 #[test]
 fn with_the_capability_arrivals_reach_the_companion() {
-    let companion = companion_with(&["calendar", "living-library-v1"]);
+    let companion = companion_with(&[
+        CompanionFeature::Calendar,
+        CompanionFeature::LivingLibraryV1,
+    ]);
     let scope = companion.session.scope().expect("scope");
 
     let error = companion

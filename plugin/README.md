@@ -64,7 +64,13 @@ four numbers; Jellyfin accepts no suffix such as `-test.1`. Compatibility uses
 the advertised API version and capabilities, plus the package's Jellyfin ABI.
 `plugin/build.yaml` names the next release; `just plugin-test` checks that its
 `version` matches `Directory.Build.props` and its `targetAbi` matches the
-`Jellyfin.Controller` floor.
+`Jellyfin.Controller` floor. The version is raised with the first feature that
+the released Companions do not have, and the workflow refuses any other one.
+
+What the Companion advertises comes from `companion/features.json`, the list it
+shares with Desktop. Add a feature there, run `just companion-features`, and mark
+its routes with `[Provides]`. The rules are in
+[ADR 0031](../docs/adr/0031-one-companion-feature-list.md).
 
 1. Run **Companion Release** in GitHub Actions on `main` with step `draft` and
    the version. It tests, stamps and verifies the DLL version, packages the
@@ -81,8 +87,9 @@ the advertised API version and capabilities, plus the package's Jellyfin ABI.
    to.
 4. Publishing runs the workflow's `repository` step. `package.py add`
    downloads the published ZIP anonymously, takes the entry's checksum from
-   those bytes, keeps earlier versions and refuses to replace a listed one. It
-   pushes the result to `companion-repository/v<version>` and the run summary
+   those bytes, keeps earlier versions and refuses to replace a listed one.
+   `scripts/e2e/record-companion.py` then records what the package advertises in
+   `companion/released/`. The step pushes both to `companion-repository/v<version>` and the run summary
    links a pull request to open. If the release event did not run it, run
    **Companion Release** with step `repository` and the version.
 5. Merge that pull request. Cloudflare deploys the website, and servers with

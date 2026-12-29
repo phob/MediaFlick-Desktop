@@ -35,6 +35,7 @@ RULES: tuple[tuple[str, set[str]], ...] = (
     (r"ui/test/fixtures/.*", APP | {"ui"}),
     (r"ui/(test|lint)/.*|ui/(knip\.jsonc|\.oxlintrc\.json|vitest\.config\.ts|tsconfig\.test\.json)", {"ui"}),
     (r"ui/.*", LINUX_TEST | {"ui"}),
+    (r"companion/.*", EVERYTHING),
     (r"plugin/src/Jellyfin\.Plugin\.MediaFlick/Jellyfin\.Plugin\.MediaFlick\.csproj", LINUX_TEST | {"plugin", "ui"}),
     (r"plugin/.*", {"plugin", "ui"}),
     (r"global\.json", {"plugin"}),

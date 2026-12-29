@@ -8,11 +8,8 @@ use crate::library::external::external_links_for_discovery;
 use crate::library::{CatalogKind, Library, ProviderIds, TitleKind};
 use crate::seerr::{DiscoverKind, DiscoverOptions, NewRequest};
 
-use super::CompanionSession;
+use super::{CompanionFeature, CompanionSession};
 
-const STUDIO_NETWORK_DISCOVERY: &str = "seerr-discovery-v5";
-const RELATED_DISCOVERY: &str = "seerr-discovery-v6";
-const FUTURE_SEASONS: &str = "seerr-future-seasons-v1";
 const RELATED_UPDATE: &str =
     "the MediaFlick Companion plugin must be updated for recommendations and themes";
 
@@ -60,7 +57,10 @@ impl CompanionSession {
     }
 
     pub fn seerr_status(&self, scope: &SessionScope) -> Result<Value, ApiError> {
-        self.require_capability("seerr", "MediaFlick Companion does not provide Seerr")?;
+        self.require_capability(
+            CompanionFeature::Seerr,
+            "MediaFlick Companion does not provide Seerr",
+        )?;
         self.get_seerr(scope, "/MediaFlick/seerr/status", &[])
     }
 
@@ -70,7 +70,10 @@ impl CompanionSession {
         query: &str,
         page: i64,
     ) -> Result<Value, ApiError> {
-        self.require_capability("seerr", "MediaFlick Companion does not provide Seerr")?;
+        self.require_capability(
+            CompanionFeature::Seerr,
+            "MediaFlick Companion does not provide Seerr",
+        )?;
         let mut value = self.get_seerr(
             scope,
             "/MediaFlick/seerr/search",
@@ -86,7 +89,7 @@ impl CompanionSession {
         tmdb_id: i64,
     ) -> Result<Value, ApiError> {
         self.require_capability(
-            "seerr-person-discovery",
+            CompanionFeature::SeerrPersonDiscovery,
             "the MediaFlick Companion plugin must be updated for cast discovery",
         )?;
         let mut value = self.get_seerr(
@@ -105,19 +108,22 @@ impl CompanionSession {
         page: i64,
         options: &DiscoverOptions,
     ) -> Result<Value, ApiError> {
-        self.require_capability("seerr", "MediaFlick Companion does not provide Seerr")?;
+        self.require_capability(
+            CompanionFeature::Seerr,
+            "MediaFlick Companion does not provide Seerr",
+        )?;
         let query = options.query_pairs(kind, page);
         if query
             .iter()
             .any(|(name, _)| matches!(*name, "studio" | "network"))
         {
             self.require_capability(
-                STUDIO_NETWORK_DISCOVERY,
+                CompanionFeature::SeerrDiscoveryV5,
                 "the MediaFlick Companion plugin must be updated for studio and network filters",
             )?;
         }
         if query.iter().any(|(name, _)| *name == "keyword") {
-            self.require_capability(RELATED_DISCOVERY, RELATED_UPDATE)?;
+            self.require_capability(CompanionFeature::SeerrDiscoveryV6, RELATED_UPDATE)?;
         }
         let mut value = self.get_seerr(
             scope,
@@ -133,7 +139,7 @@ impl CompanionSession {
         scope: &SessionScope,
         title: TitleRef,
     ) -> Result<Vec<DiscoveryTitle>, ApiError> {
-        self.require_capability(RELATED_DISCOVERY, RELATED_UPDATE)?;
+        self.require_capability(CompanionFeature::SeerrDiscoveryV6, RELATED_UPDATE)?;
         let mut value = self.get_seerr(
             scope,
             &format!(
@@ -152,7 +158,7 @@ impl CompanionSession {
         scope: &SessionScope,
         name: &str,
     ) -> Result<Vec<DiscoveryTitle>, ApiError> {
-        self.require_capability(RELATED_DISCOVERY, RELATED_UPDATE)?;
+        self.require_capability(CompanionFeature::SeerrDiscoveryV6, RELATED_UPDATE)?;
         self.seerr_search(scope, name, 1).map(discovery_titles)
     }
 
@@ -163,7 +169,7 @@ impl CompanionSession {
         page: i64,
     ) -> Result<SeerrCompanyPage, ApiError> {
         self.require_capability(
-            STUDIO_NETWORK_DISCOVERY,
+            CompanionFeature::SeerrDiscoveryV5,
             "the MediaFlick Companion plugin must be updated for studio search",
         )?;
         self.fetch(scope, |client, _| {
@@ -176,7 +182,7 @@ impl CompanionSession {
 
     pub fn seerr_networks(&self, scope: &SessionScope) -> Result<SeerrNetworkList, ApiError> {
         self.require_capability(
-            STUDIO_NETWORK_DISCOVERY,
+            CompanionFeature::SeerrDiscoveryV5,
             "the MediaFlick Companion plugin must be updated for network filters",
         )?;
         self.fetch(scope, |client, _| {
@@ -185,7 +191,10 @@ impl CompanionSession {
     }
 
     pub fn seerr_genres(&self, scope: &SessionScope, media_type: &str) -> Result<Value, ApiError> {
-        self.require_capability("seerr", "MediaFlick Companion does not provide Seerr")?;
+        self.require_capability(
+            CompanionFeature::Seerr,
+            "MediaFlick Companion does not provide Seerr",
+        )?;
         self.get_seerr(
             scope,
             &format!("/MediaFlick/seerr/genres/{media_type}"),
@@ -199,7 +208,10 @@ impl CompanionSession {
         media_type: &str,
         tmdb_id: i64,
     ) -> Result<Value, ApiError> {
-        self.require_capability("seerr", "MediaFlick Companion does not provide Seerr")?;
+        self.require_capability(
+            CompanionFeature::Seerr,
+            "MediaFlick Companion does not provide Seerr",
+        )?;
         let mut value = self.get_seerr(
             scope,
             &format!("/MediaFlick/seerr/media/{media_type}/{tmdb_id}"),
@@ -216,7 +228,10 @@ impl CompanionSession {
         media_type: &str,
         is_4k: bool,
     ) -> Result<Value, ApiError> {
-        self.require_capability("seerr", "MediaFlick Companion does not provide Seerr")?;
+        self.require_capability(
+            CompanionFeature::Seerr,
+            "MediaFlick Companion does not provide Seerr",
+        )?;
         self.get_seerr(
             scope,
             &format!("/MediaFlick/seerr/request-options/{media_type}"),
@@ -229,10 +244,13 @@ impl CompanionSession {
         scope: &SessionScope,
         request: NewRequest<'_>,
     ) -> Result<Value, ApiError> {
-        self.require_capability("seerr", "MediaFlick Companion does not provide Seerr")?;
+        self.require_capability(
+            CompanionFeature::Seerr,
+            "MediaFlick Companion does not provide Seerr",
+        )?;
         if request.future_seasons.is_some() {
             self.require_capability(
-                FUTURE_SEASONS,
+                CompanionFeature::SeerrFutureSeasonsV1,
                 "the MediaFlick Companion plugin must be updated for future seasons",
             )?;
         }
@@ -260,7 +278,10 @@ impl CompanionSession {
         skip: i64,
         filter: &str,
     ) -> Result<Value, ApiError> {
-        self.require_capability("seerr", "MediaFlick Companion does not provide Seerr")?;
+        self.require_capability(
+            CompanionFeature::Seerr,
+            "MediaFlick Companion does not provide Seerr",
+        )?;
         let mut value = self.get_seerr(
             scope,
             "/MediaFlick/seerr/requests",
@@ -279,7 +300,10 @@ impl CompanionSession {
         scope: &SessionScope,
         request_id: i64,
     ) -> Result<(), ApiError> {
-        self.require_capability("seerr", "MediaFlick Companion does not provide Seerr")?;
+        self.require_capability(
+            CompanionFeature::Seerr,
+            "MediaFlick Companion does not provide Seerr",
+        )?;
         self.fetch(scope, |client, _| {
             client.companion_delete_once(&format!("/MediaFlick/seerr/request/{request_id}"))
         })?;

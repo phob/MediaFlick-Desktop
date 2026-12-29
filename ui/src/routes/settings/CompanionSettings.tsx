@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2 } from "lucide-react"
 import { CompanionGuideLink } from "@/components/CompanionGuideLink"
-import { ApiError, type CompanionService } from "@/lib/api"
+import { ApiError, type CompanionFeature, type CompanionService } from "@/lib/api"
 import { companionMissing } from "@/lib/companion"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { useCompanion } from "@/lib/integration-queries"
@@ -21,8 +21,8 @@ const COMPANION_SERVICES: ReadonlyArray<{
 ]
 
 const COMPANION_FEATURES: ReadonlyArray<{
-  capability: string
-  requires: string
+  capability: CompanionFeature
+  requires: CompanionFeature
   nameKey: TranslationKey
 }> = [
   {

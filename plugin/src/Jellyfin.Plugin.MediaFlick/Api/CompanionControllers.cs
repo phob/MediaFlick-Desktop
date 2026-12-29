@@ -55,9 +55,8 @@ public sealed class InfoController : ControllerBase
         var livingAllowed = _living.Allows(User);
         var capabilities = Capabilities(configuration, ratings.Available, livingAllowed);
 
-        var version = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "0.2.3";
         var info = new PluginInfoResponse(
-            version,
+            VersionText(typeof(Plugin).Assembly.GetName().Version!),
             1,
             capabilities,
             new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
@@ -73,47 +72,24 @@ public sealed class InfoController : ControllerBase
         return new JsonResult(info, CompanionJson.CamelCase);
     }
 
-    internal static IReadOnlyList<string> Capabilities(
+    internal static string VersionText(Version version) => version.ToString(version.Revision > 0 ? 4 : 3);
+
+    internal static IReadOnlyList<CompanionFeature> Capabilities(
         PluginConfiguration configuration,
         bool ratingsAvailable,
         bool livingAllowed)
     {
-        var capabilities = new List<string>
+        var configured = new Dictionary<string, bool>
         {
-            "collection-experience-v1",
-            "franchise-memberships-v1"
+            ["sonarr"] = IsConfigured(configuration.Sonarr),
+            ["radarr"] = IsConfigured(configuration.Radarr),
+            ["seerr"] = IsConfigured(configuration.Seerr),
+            ["mdblist"] = ratingsAvailable
         };
-        if (IsConfigured(configuration.Sonarr) || IsConfigured(configuration.Radarr))
-        {
-            capabilities.Add("calendar");
-            if (livingAllowed)
-            {
-                capabilities.Add("living-library-v1");
-                capabilities.Add("living-series-statuses-v1");
-            }
-        }
-
-        if (IsConfigured(configuration.Seerr))
-        {
-            capabilities.Add("seerr");
-            capabilities.Add("seerr-person-discovery");
-            capabilities.Add("seerr-discovery-v2");
-            capabilities.Add("seerr-discovery-v4");
-            capabilities.Add("seerr-discovery-v5");
-            capabilities.Add("seerr-discovery-v6");
-            capabilities.Add("seerr-request-profiles");
-            if (IsConfigured(configuration.Sonarr))
-            {
-                capabilities.Add("seerr-future-seasons-v1");
-            }
-        }
-
-        if (ratingsAvailable)
-        {
-            capabilities.Add("ratings-v1");
-        }
-
-        return capabilities;
+        return CompanionFeatures.All
+            .Where(rule => rule.IsAdvertised(service => configured.GetValueOrDefault(service), livingAllowed))
+            .Select(static rule => rule.Feature)
+            .ToArray();
     }
 
     private static bool IsConfigured(ServiceConfiguration service)
@@ -126,6 +102,7 @@ public sealed class InfoController : ControllerBase
 [ApiController]
 [Authorize]
 [Route("MediaFlick/calendar")]
+[Provides(CompanionFeature.Calendar)]
 public sealed class CalendarController : ControllerBase
 {
     private readonly CalendarService _calendar;
@@ -158,6 +135,7 @@ public sealed class CalendarController : ControllerBase
 [ApiController]
 [Authorize]
 [Route("MediaFlick/seerr")]
+[Provides(CompanionFeature.Seerr)]
 public sealed class SeerrController : ControllerBase
 {
     private readonly SeerrGateway _gateway;
@@ -179,6 +157,7 @@ public sealed class SeerrController : ControllerBase
         => RunAsync(userId => _gateway.SearchAsync(userId, query, page, cancellationToken));
 
     [HttpGet("person/{tmdbId:int}/credits")]
+    [Provides(CompanionFeature.SeerrPersonDiscovery)]
     public Task<IActionResult> PersonCredits(
         int tmdbId,
         CancellationToken cancellationToken)
@@ -217,6 +196,7 @@ public sealed class SeerrController : ControllerBase
             cancellationToken));
 
     [HttpGet("companies")]
+    [Provides(CompanionFeature.SeerrDiscoveryV5)]
     public Task<IActionResult> Companies(
         [FromQuery] string? query,
         [FromQuery] int page = 1,
@@ -224,6 +204,7 @@ public sealed class SeerrController : ControllerBase
         => RunAsync(userId => _gateway.CompaniesAsync(userId, query, page, cancellationToken));
 
     [HttpGet("networks")]
+    [Provides(CompanionFeature.SeerrDiscoveryV5)]
     public IActionResult Networks()
         => new JsonResult(new SeerrNetworksResponse(SeerrNetworks.All), CompanionJson.CamelCase);
 
@@ -243,6 +224,7 @@ public sealed class SeerrController : ControllerBase
             cancellationToken));
 
     [HttpGet("media/{mediaType}/{tmdbId:int}/related")]
+    [Provides(CompanionFeature.SeerrDiscoveryV6)]
     public Task<IActionResult> Related(
         string mediaType,
         int tmdbId,
@@ -254,6 +236,7 @@ public sealed class SeerrController : ControllerBase
             cancellationToken));
 
     [HttpGet("request-options/{mediaType}")]
+    [Provides(CompanionFeature.SeerrRequestProfiles)]
     public Task<IActionResult> RequestOptions(
         string mediaType,
         [FromQuery] bool is4k = false,
@@ -316,6 +299,7 @@ public sealed class SeerrController : ControllerBase
 [ApiController]
 [Authorize]
 [Route("MediaFlick/collection-experience/v1")]
+[Provides(CompanionFeature.CollectionExperienceV1)]
 public sealed class CollectionExperienceController : ControllerBase
 {
     private readonly CollectionProviderService _collections;
@@ -338,6 +322,7 @@ public sealed class CollectionExperienceController : ControllerBase
         => RunAsync(() => _collections.ResultsAsync(request, cancellationToken));
 
     [HttpPost("franchises")]
+    [Provides(CompanionFeature.FranchiseMembershipsV1)]
     public Task<IActionResult> Franchises(
         [FromBody] FranchiseResolveRequest request,
         CancellationToken cancellationToken)

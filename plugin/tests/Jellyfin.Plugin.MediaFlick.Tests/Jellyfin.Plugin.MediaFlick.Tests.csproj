@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <PackageReference Include="Jellyfin.Common" Version="12.0.0" />
+    <PackageReference Include="Jellyfin.Controller" Version="12.0.0" />
     <PackageReference Include="Jellyfin.Model" Version="12.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
@@ -20,5 +21,7 @@
     <ProjectReference Include="..\..\src\Jellyfin.Plugin.MediaFlick\Jellyfin.Plugin.MediaFlick.csproj" />
     <EmbeddedResource Include="..\..\..\fixtures\collections\provider-result-v1.json"
                       Link="Fixtures\provider-result-v1.json" />
+    <EmbeddedResource Include="..\..\..\companion\released\*.json"
+                      LogicalName="Released.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

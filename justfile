@@ -124,6 +124,11 @@ wire-types:
 wire-types:
     $env:MEDIAFLICK_WRITE_WIRE_TYPES = '1'; cargo test --bin mediaflick-desktop wire::typescript::generated_typescript_is_current -- --nocapture
 
+# Regenerate the Rust, C# and TypeScript code made from companion/features.json
+[group('build')]
+companion-features: && wire-types
+    python3 scripts/ci/companion_features.py generate
+
 # Run clippy
 [group('lint')]
 clippy:
@@ -159,6 +164,7 @@ check-pr base="origin/main": fmt-check ui
     python3 scripts/ci/check_changelog_fragment.py {{base}}
     python3 scripts/ci/check_file_size.py {{base}}
     python3 scripts/ci/check_comments.py {{base}}
+    python3 scripts/ci/companion_features.py check {{base}}
     python3 scripts/ci/check_feature_map.py
     python3 scripts/ci/check_ui_ratchet.py {{base}}
     python3 -m unittest discover -s scripts/ci -p 'test_*.py'

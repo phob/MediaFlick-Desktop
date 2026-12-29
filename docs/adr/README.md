@@ -38,6 +38,7 @@ them.
 | [0028](0028-personal-claude-key-on-the-desktop.md) | A user's own Claude key stays in Desktop, which calls Claude directly | Accepted |
 | [0029](0029-release-highlights-are-a-fixed-section.md) | Release highlights are a fixed section of the release notes that installed copies read | Accepted |
 | [0030](0030-release-0-2-3-from-its-own-branch.md) | 0.2.3 is released from its own branch, not from main | Accepted |
+| [0031](0031-one-companion-feature-list.md) | Desktop and the Companion share one list of features | Accepted |
 
 ## When to add a record
 

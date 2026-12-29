@@ -1,5 +1,6 @@
 // Generated from src/shell/cef/api/wire.rs by `just wire-types`. Do not edit.
 
+import type { CompanionFeature } from "./companion.features.gen.ts"
 import type { RatingSourceDefinition } from "./integrations.mdblist.schema.gen.ts"
 
 export type EffectiveOrigin =
@@ -20,7 +21,7 @@ export type RatingsIntegrationStatus = {
 
 export type RatingsPluginStatus = {
   available: boolean,
-  capability: string,
+  capability: CompanionFeature,
   boundaryVersion: number,
   detail: string,
 };

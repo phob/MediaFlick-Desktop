@@ -651,13 +651,11 @@ export default function Discover() {
   const recommendations = useRecommendationsAvailable()
   const [, setDiscoveryDraft] = useDiscoveryDraft()
   const companionManaged = companion.has("seerr")
-  const companionDiscoveryV3 = companion.has("seerr-discovery-v3")
   const companionDiscoveryV4 = companion.has("seerr-discovery-v4")
   const advancedDiscovery =
     !companion.isPending &&
     (!companionManaged ||
       companion.has("seerr-discovery-v2") ||
-      companionDiscoveryV3 ||
       companionDiscoveryV4)
   const decadeDiscovery = advancedDiscovery && (!companionManaged || companionDiscoveryV4)
   const studioNetworkDiscovery = advancedDiscovery && companion.has("seerr-discovery-v5")

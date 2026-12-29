@@ -42,6 +42,12 @@ class PlanTests(unittest.TestCase):
     def test_a_companion_change_skips_the_app(self) -> None:
         self.assertEqual(running("plugin/src/Jellyfin.Plugin.MediaFlick/Plugin.cs"), {"plugin", "ui"})
 
+    def test_the_companion_feature_list_checks_both_sides(self) -> None:
+        for path in ("companion/features.json", "companion/released/0.2.3.0.json"):
+            with self.subTest(path):
+                self.assertTrue((ROOT / path).is_file())
+                self.assertEqual(running(path), ALL_JOBS)
+
     def test_unrecognized_and_ci_files_run_everything(self) -> None:
         for path in ("new-directory/file.txt", ".gitattributes", ".github/workflows/ci.yml", "scripts/ci/ci_changes.py"):
             with self.subTest(path):

@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
+use serde::de::IntoDeserializer;
+use serde::de::value::{self, StrDeserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
 use crate::app::services::ShellBridge;
@@ -14,8 +16,10 @@ use crate::jellyfin::session::{Live, Scoped, Session, SessionScope, Stale};
 use crate::jellyfin::version::{ServerTooOld, ServerVersion};
 use crate::library::{CatalogKind, Library};
 
+mod features;
 mod living;
 mod seerr;
+pub use features::CompanionFeature;
 pub use living::{
     LivingArrivalsResponse, LivingLandedResponse, LivingMovieResponse, LivingSeriesResponse,
     LivingSeriesStatusesResponse, MAX_LANDED_ID_CHARS, MAX_LANDED_IDS, landed_items,
@@ -26,7 +30,6 @@ const MIN_API_VERSION: i64 = 1;
 const MAX_API_VERSION: i64 = 1;
 const FAILED_PROBE_RETRY: Duration = Duration::from_secs(30);
 const SUCCESSFUL_PROBE_REUSE: Duration = Duration::from_secs(5 * 60);
-const FRANCHISE_MEMBERSHIPS_CAPABILITY: &str = "franchise-memberships-v1";
 pub const MINIMUM_SERVER: ServerVersion = ServerVersion::new(12, 0, 0);
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, ts_rs::TS)]
@@ -34,7 +37,8 @@ pub const MINIMUM_SERVER: ServerVersion = ServerVersion::new(12, 0, 0);
 pub struct CompanionInfo {
     pub plugin_version: String,
     pub api_version: i64,
-    pub capabilities: Vec<String>,
+    #[serde(deserialize_with = "known_features")]
+    pub capabilities: Vec<CompanionFeature>,
     pub services: std::collections::BTreeMap<String, bool>,
     pub living_library_restricted: bool,
 }
@@ -44,13 +48,22 @@ impl CompanionInfo {
         (MIN_API_VERSION..=MAX_API_VERSION).contains(&self.api_version)
     }
 
-    pub fn supports(&self, capability: &str) -> bool {
-        self.is_compatible()
-            && self
-                .capabilities
-                .iter()
-                .any(|candidate| candidate == capability)
+    pub fn supports(&self, feature: CompanionFeature) -> bool {
+        self.is_compatible() && self.capabilities.contains(&feature)
     }
+}
+
+fn known_features<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<CompanionFeature>, D::Error> {
+    let advertised = Vec::<String>::deserialize(deserializer)?;
+    Ok(advertised
+        .iter()
+        .filter_map(|id| {
+            let id: StrDeserializer<'_, value::Error> = id.as_str().into_deserializer();
+            CompanionFeature::deserialize(id).ok()
+        })
+        .collect())
 }
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
@@ -108,7 +121,7 @@ impl ProbeState {
         let Some(info) = self.info.as_ref() else {
             return CollectionCapabilities::default();
         };
-        let collection_experience = info.supports("collection-experience-v1");
+        let collection_experience = info.supports(CompanionFeature::CollectionExperienceV1);
         let readiness = if collection_experience {
             ProviderReadiness {
                 tmdb: info.services.get("tmdb").copied().unwrap_or(false),
@@ -119,7 +132,8 @@ impl ProbeState {
         };
         CollectionCapabilities {
             readiness,
-            franchises: collection_experience && info.supports(FRANCHISE_MEMBERSHIPS_CAPABILITY),
+            franchises: collection_experience
+                && info.supports(CompanionFeature::FranchiseMembershipsV1),
             reachable: self.error.is_none() && info.is_compatible(),
         }
     }
@@ -281,11 +295,11 @@ impl CompanionSession {
         self.replace(ProbeState::default());
     }
 
-    pub fn supports(&self, capability: &str) -> bool {
+    pub fn supports(&self, feature: CompanionFeature) -> bool {
         self.read()
             .info
             .as_ref()
-            .is_some_and(|info| info.supports(capability))
+            .is_some_and(|info| info.supports(feature))
     }
 
     pub fn status(&self) -> CompanionStatus {
@@ -313,7 +327,7 @@ impl CompanionSession {
         body: &Value,
     ) -> Result<Scoped<Value>, ApiError> {
         let _ = self.probe(false);
-        if !self.supports("ratings-v1") {
+        if !self.supports(CompanionFeature::RatingsV1) {
             return Err(ApiError::NotConfigured);
         }
         scope.fetch(|client, _| {
@@ -328,7 +342,7 @@ impl CompanionSession {
         end: &str,
     ) -> Result<Value, ApiError> {
         let _ = self.probe(false);
-        if self.supports("calendar") {
+        if self.supports(CompanionFeature::Calendar) {
             let mut value: Value = self.fetch(scope, |client, _| {
                 client.companion_get_json(
                     "/MediaFlick/calendar",
@@ -350,7 +364,9 @@ impl CompanionSession {
 
     pub fn cached_collection_readiness(&self) -> ProviderReadiness {
         let info = self.read().info;
-        let Some(info) = info.filter(|info| info.supports("collection-experience-v1")) else {
+        let Some(info) =
+            info.filter(|info| info.supports(CompanionFeature::CollectionExperienceV1))
+        else {
             return ProviderReadiness::default();
         };
         ProviderReadiness {
@@ -383,7 +399,7 @@ impl CompanionSession {
     ) -> Result<Value, ApiError> {
         self.require_collection_experience()?;
         self.require_capability(
-            FRANCHISE_MEMBERSHIPS_CAPABILITY,
+            CompanionFeature::FranchiseMembershipsV1,
             "MediaFlick Companion does not provide movie franchise membership refresh",
         )?;
         self.fetch(scope, |client, _| {
@@ -462,7 +478,7 @@ impl CompanionSession {
 
     fn require_collection_experience(&self) -> Result<(), ApiError> {
         self.probe(false)?;
-        if self.supports("collection-experience-v1") {
+        if self.supports(CompanionFeature::CollectionExperienceV1) {
             Ok(())
         } else {
             Err(ApiError::NotConfigured)
@@ -590,9 +606,9 @@ impl CompanionSession {
         self.session.fetch_current(scope, call)
     }
 
-    fn require_capability(&self, capability: &str, message: &str) -> Result<(), ApiError> {
+    fn require_capability(&self, feature: CompanionFeature, message: &str) -> Result<(), ApiError> {
         self.probe(false)?;
-        if self.supports(capability) {
+        if self.supports(feature) {
             return Ok(());
         }
         Err(ApiError::Remote {
@@ -693,7 +709,10 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use super::{CompanionInfo, CompanionSession, MINIMUM_SERVER, ProbeState, join_calendar};
+    use super::{
+        CompanionFeature, CompanionInfo, CompanionSession, MINIMUM_SERVER, ProbeState,
+        join_calendar,
+    };
     use crate::jellyfin::api::model::BaseItemDto;
     use crate::jellyfin::session::Session;
     use crate::jellyfin::version::ServerVersion;
@@ -805,17 +824,29 @@ mod tests {
     fn only_supported_api_versions_enable_capabilities() {
         let current = CompanionInfo {
             api_version: 1,
-            capabilities: vec!["calendar".to_string()],
+            capabilities: vec![CompanionFeature::Calendar],
             ..Default::default()
         };
-        assert!(current.supports("calendar"));
+        assert!(current.supports(CompanionFeature::Calendar));
 
         let future = CompanionInfo {
             api_version: 2,
-            capabilities: vec!["calendar".to_string()],
+            capabilities: vec![CompanionFeature::Calendar],
             ..Default::default()
         };
-        assert!(!future.supports("calendar"));
+        assert!(!future.supports(CompanionFeature::Calendar));
+    }
+
+    #[test]
+    fn features_of_a_newer_companion_are_left_out() {
+        let info: CompanionInfo = serde_json::from_str(
+            r#"{"apiVersion":1,"capabilities":["calendar","calendar-v99","seerr"]}"#,
+        )
+        .expect("info");
+        assert_eq!(
+            info.capabilities,
+            [CompanionFeature::Calendar, CompanionFeature::Seerr]
+        );
     }
 
     #[test]
@@ -834,7 +865,7 @@ mod tests {
         server.respond(200, r#"{"apiVersion":1,"capabilities":["calendar"]}"#);
         age_last_probe(&companion, MUCH_LATER);
         assert!(companion.probe(false).expect("retried probe").is_some());
-        assert!(companion.supports("calendar"));
+        assert!(companion.supports(CompanionFeature::Calendar));
         let requests = server.requests();
         assert!(companion.probe(false).expect("reused probe").is_some());
         assert_eq!(server.requests(), requests);
@@ -842,7 +873,7 @@ mod tests {
         server.respond(404, "");
         age_last_probe(&companion, MUCH_LATER);
         assert!(companion.probe(false).expect("refreshed probe").is_none());
-        assert!(!companion.supports("calendar"));
+        assert!(!companion.supports(CompanionFeature::Calendar));
     }
 
     #[test]
