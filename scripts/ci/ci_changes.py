@@ -28,6 +28,7 @@ RULES: tuple[tuple[str, set[str]], ...] = (
     (r"scripts/ci/.*", EVERYTHING),
     (r"scripts/.*", set()),
     (r"(docs|website|changelog\.d|\.claude)/.*", set()),
+    (r"CHANGELOG\.md", LINUX_TEST),
     (r"[^/]+\.md|LICENSE|release\.toml|bacon\.toml", set()),
     (r"justfile", {"clippy-cross"}),
     (r"(src|examples)/.*|Cargo\.(toml|lock)|build\.rs|clippy\.toml|rust-toolchain\.toml", RUST | {"source-quality", "ui"}),
