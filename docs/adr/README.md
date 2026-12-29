@@ -23,12 +23,14 @@ them.
 | [0013](0013-playback-coordinator-and-mpv-runtime-constraints.md) | Playback coordinator actor model and mpv runtime constraints | Accepted |
 | [0014](0014-embedded-book-reader-and-archive-wasm.md) | Embedded book reader uses unbundled foliate-js, no-crypto libarchive.wasm, and query-param ranges | Accepted |
 | [0015](0015-react-ui-rendering-caching-and-interaction.md) | React UI caching, virtualization, portal isolation, and interaction patterns | Accepted |
-| [0016](0016-release-packaging-and-verification-harness.md) | Release state machine, v0.1.6 migration, packaging, and isolated E2E verification | Accepted |
+| [0016](0016-release-packaging-and-verification-harness.md) | Release state machine, v0.1.6 migration, packaging, and isolated E2E verification | Accepted; the release branch amended by [0030](0030-release-0-2-3-from-its-own-branch.md) |
 | [0017](0017-out-of-process-linux-libmpv-helper.md) | Out-of-process Linux built-in libmpv helper and bounded native player shutdown | Accepted |
 | [0018](0018-native-wayland-zero-copy-composition.md) | Native Wayland subsurface video composition and DMA-BUF CEF UI on Linux | Accepted |
 | [0019](0019-durable-playstate-outbox-and-account-epoch-scoping.md) | Durable SQLite playstate outbox uses PlaystatePermit and account_epoch scoping | Accepted |
 | [0020](0020-living-library-redacted-queue-projection.md) | The living library is a redacted, cached projection of the Radarr and Sonarr queues | Accepted |
 | [0021](0021-wayland-client-side-title-bar.md) | The native Wayland host draws its own title bar when the compositor does not | Accepted |
+| [0029](0029-release-highlights-are-a-fixed-section.md) | Release highlights are a fixed section of the release notes that installed copies read | Accepted |
+| [0030](0030-release-0-2-3-from-its-own-branch.md) | 0.2.3 is released from its own branch, not from main | Accepted |
 
 ## When to add a record
 

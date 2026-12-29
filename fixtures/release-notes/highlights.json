@@ -1,0 +1,247 @@
+[
+  {
+    "name": "highlights after an introduction and before the changes",
+    "notes": "MediaFlick 0.3.0 adds AI Discovery.\n\n### Highlights\n\n- **AI Discovery.** Describe what you feel like watching.\n- **End time (beta).** See when a film ends & plan the evening.\n\n### Added\n\n- **Not this.** An ordinary entry.\n",
+    "shown": [
+      [
+        "AI Discovery",
+        "Describe what you feel like watching."
+      ],
+      [
+        "End time (beta)",
+        "See when a film ends & plan the evening."
+      ]
+    ],
+    "release": "highlights"
+  },
+  {
+    "name": "Windows line endings",
+    "notes": "### Highlights\r\n\r\n- **AI Discovery.** Describe what you feel like watching.\r\n\r\n### Added\r\n\r\n- More.\r\n",
+    "shown": [
+      [
+        "AI Discovery",
+        "Describe what you feel like watching."
+      ]
+    ],
+    "release": "highlights"
+  },
+  {
+    "name": "seven highlights",
+    "notes": "### Highlights\n\n- **Name 1.** Text 1.\n- **Name 2.** Text 2.\n- **Name 3.** Text 3.\n- **Name 4.** Text 4.\n- **Name 5.** Text 5.\n- **Name 6.** Text 6.\n- **Name 7.** Text 7.\n",
+    "shown": [
+      [
+        "Name 1",
+        "Text 1."
+      ],
+      [
+        "Name 2",
+        "Text 2."
+      ],
+      [
+        "Name 3",
+        "Text 3."
+      ],
+      [
+        "Name 4",
+        "Text 4."
+      ],
+      [
+        "Name 5",
+        "Text 5."
+      ],
+      [
+        "Name 6",
+        "Text 6."
+      ],
+      [
+        "Name 7",
+        "Text 7."
+      ]
+    ],
+    "release": "highlights"
+  },
+  {
+    "name": "a sentence with a period inside its name",
+    "notes": "### Highlights\n\n- **Jellyfin 12.4.** Works with it.\n",
+    "shown": [
+      [
+        "Jellyfin 12.4",
+        "Works with it."
+      ]
+    ],
+    "release": "highlights"
+  },
+  {
+    "name": "explicitly none",
+    "notes": "### Highlights\n\n<!-- no highlights -->\n\n### Fixed\n\n- A fix.\n",
+    "shown": [],
+    "release": "none"
+  },
+  {
+    "name": "no section",
+    "notes": "### Added\n\n- **AI Discovery.** Describe what you feel like watching.\n",
+    "shown": [],
+    "release": "error"
+  },
+  {
+    "name": "nothing at all",
+    "notes": "",
+    "shown": [],
+    "release": "error"
+  },
+  {
+    "name": "an empty section",
+    "notes": "### Highlights\n\n### Fixed\n\n- A fix.\n",
+    "shown": [],
+    "release": "error"
+  },
+  {
+    "name": "a section at another heading level",
+    "notes": "## Highlights\n\n- **AI Discovery.** Describe what you feel like watching.\n",
+    "shown": [],
+    "release": "error"
+  },
+  {
+    "name": "eight highlights",
+    "notes": "### Highlights\n\n- **Name 1.** Text 1.\n- **Name 2.** Text 2.\n- **Name 3.** Text 3.\n- **Name 4.** Text 4.\n- **Name 5.** Text 5.\n- **Name 6.** Text 6.\n- **Name 7.** Text 7.\n- **Name 8.** Text 8.\n",
+    "shown": [
+      [
+        "Name 1",
+        "Text 1."
+      ],
+      [
+        "Name 2",
+        "Text 2."
+      ],
+      [
+        "Name 3",
+        "Text 3."
+      ],
+      [
+        "Name 4",
+        "Text 4."
+      ],
+      [
+        "Name 5",
+        "Text 5."
+      ],
+      [
+        "Name 6",
+        "Text 6."
+      ],
+      [
+        "Name 7",
+        "Text 7."
+      ]
+    ],
+    "release": "error"
+  },
+  {
+    "name": "an entry without a name",
+    "notes": "### Highlights\n\n- **AI Discovery.** Describe what you feel like watching.\n- Faster start.\n",
+    "shown": [
+      [
+        "AI Discovery",
+        "Describe what you feel like watching."
+      ]
+    ],
+    "release": "error"
+  },
+  {
+    "name": "a paragraph between the entries",
+    "notes": "### Highlights\n\n- **AI Discovery.** Describe what you feel like watching.\n\nAnd much more.\n",
+    "shown": [
+      [
+        "AI Discovery",
+        "Describe what you feel like watching."
+      ]
+    ],
+    "release": "error"
+  },
+  {
+    "name": "a name without its period",
+    "notes": "### Highlights\n\n- **AI Discovery** Describe it.\n",
+    "shown": [],
+    "release": "error"
+  },
+  {
+    "name": "a name without a sentence",
+    "notes": "### Highlights\n\n- **AI Discovery.**\n",
+    "shown": [],
+    "release": "error"
+  },
+  {
+    "name": "markup the dialog does not render",
+    "notes": "### Highlights\n\n- **AI Discovery.** See `Discover`.\n- **Link.** See [the page](https://example.com).\n- **Script.** <script>alert(1)</script>\n- **AI Discovery.** Describe what you feel like watching.\n",
+    "shown": [
+      [
+        "AI Discovery",
+        "Describe what you feel like watching."
+      ]
+    ],
+    "release": "error"
+  },
+  {
+    "name": "the marker next to a highlight",
+    "notes": "### Highlights\n\n<!-- no highlights -->\n- **AI Discovery.** Describe what you feel like watching.\n",
+    "shown": [
+      [
+        "AI Discovery",
+        "Describe what you feel like watching."
+      ]
+    ],
+    "release": "error"
+  },
+  {
+    "name": "a name that is too long",
+    "notes": "### Highlights\n\n- **nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.** Text.\n",
+    "shown": [],
+    "release": "error"
+  },
+  {
+    "name": "the longest name and sentence",
+    "notes": "### Highlights\n\n- **nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.** tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\n",
+    "shown": [
+      [
+        "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ]
+    ],
+    "release": "highlights"
+  },
+  {
+    "name": "a sentence that is too long",
+    "notes": "### Highlights\n\n- **Name.** ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\n",
+    "shown": [],
+    "release": "error"
+  },
+  {
+    "name": "a blank name",
+    "notes": "### Highlights\n\n- ** .** Text.\n",
+    "shown": [],
+    "release": "error"
+  },
+  {
+    "name": "a tab inside the sentence",
+    "notes": "### Highlights\n\n- **Name.** One\ttwo.\n",
+    "shown": [],
+    "release": "error"
+  },
+  {
+    "name": "an indented entry",
+    "notes": "### Highlights\n\n  - **Name.** Text.\n",
+    "shown": [],
+    "release": "error"
+  },
+  {
+    "name": "a second section, which nobody reads",
+    "notes": "### Highlights\n\n- **First.** Text.\n\n### Added\n\n- More.\n\n### Highlights\n\n- **Second.** Text.\n",
+    "shown": [
+      [
+        "First",
+        "Text."
+      ]
+    ],
+    "release": "highlights"
+  }
+]

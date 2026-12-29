@@ -76,8 +76,8 @@ jobs:
             # carries the version, the changelog section and a release.toml
             # naming it as a prerelease, and it passed the PR checks. Nothing
             # is committed here.
-            if [[ "$GITHUB_REF" != "refs/heads/${DEFAULT_BRANCH}" ]]; then
-              echo "A release is built from ${DEFAULT_BRANCH}. Use test_draft on other branches." >&2
+            if [[ "$GITHUB_REF" != "refs/heads/${DEFAULT_BRANCH}" && "$GITHUB_REF" != refs/heads/release/0.2.3 ]]; then
+              echo "A release is built from ${DEFAULT_BRANCH} or release/0.2.3. Use test_draft on other branches." >&2
               exit 1
             fi
             python3 scripts/prepare-release.py --version "$version" --check \
@@ -622,6 +622,10 @@ jobs:
           set -euo pipefail
           git fetch --force --tags
           if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            if [[ "$(git rev-parse "refs/tags/${TAG}^{commit}")" == "$GITHUB_SHA" ]]; then
+              echo "Tag ${TAG} already names this commit."
+              exit 0
+            fi
             echo "Tag ${TAG} already exists." >&2
             exit 1
           fi

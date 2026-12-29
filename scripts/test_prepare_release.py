@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import random
 import subprocess
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 
 
 SCRIPT = Path(__file__).with_name("prepare-release.py")
+HIGHLIGHT_CASES = SCRIPT.parents[1] / "fixtures/release-notes/highlights.json"
 
 
 def release_toml(version, channel):
@@ -27,7 +29,7 @@ def frozen_schema(version):
 
 
 RELEASE_FILES = {
-    "CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- Upcoming feature.\n",
+    "CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n\n### Highlights\n\n- **Upcoming.** What it does for you.\n\n### Added\n\n- Upcoming feature.\n",
     "Cargo.toml": '[package]\nname = "mediaflick-desktop"\nversion = "0.1.6"\n',
     "Cargo.lock": '[[package]]\nname = "mediaflick-desktop"\nversion = "0.1.6"\n',
     "release.toml": release_toml("0.1.6", "latest"),
@@ -330,6 +332,96 @@ class ReleaseFileTests(unittest.TestCase):
                         script.transition(before, after)
                 else:
                     self.assertEqual(script.transition(before, after), want)
+
+
+HIGHLIGHTS = "### Highlights\n\n- **Upcoming.** What it does for you.\n"
+MARKER = "### Highlights\n\n<!-- no highlights -->\n"
+
+
+class HighlightsTests(unittest.TestCase):
+
+    def run_in(self, files, *arguments):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_release_files(root, files)
+            return run_script(root, *arguments), read_files(root)
+
+    def with_highlights(self, files, replacement):
+        self.assertIn(HIGHLIGHTS, files["CHANGELOG.md"])
+        return files | {"CHANGELOG.md": files["CHANGELOG.md"].replace(HIGHLIGHTS, replacement)}
+
+    def test_the_check_and_the_app_read_the_same_notes(self):
+        script = load_script()
+        cases = json.loads(HIGHLIGHT_CASES.read_text(encoding="utf-8"))
+        self.assertEqual({case["release"] for case in cases}, {"highlights", "none", "error"})
+        for case in cases:
+            with self.subTest(case["name"]):
+                self.assertEqual(script.highlights_problem(case["notes"]) is None, case["release"] != "error")
+                if case["release"] == "highlights":
+                    self.assertTrue(case["shown"])
+                if case["release"] == "none":
+                    self.assertEqual(case["shown"], [])
+
+    def test_a_release_without_highlights_fails_wherever_it_is_checked(self):
+        prepared = prepared_files("0.2.0")
+        for name, replacement in {
+            "missing": "",
+            "empty": "### Highlights\n",
+            "unreadable": "### Highlights\n\n- Upcoming, without a name.\n",
+        }.items():
+            with self.subTest(name):
+                unprepared = self.with_highlights(RELEASE_FILES, replacement)
+                promoted, files = self.run_in(unprepared, "--version", "0.2.0", "--notes-out", "notes.md")
+                self.assertEqual(files, unprepared)
+
+                merged = self.with_highlights(prepared, replacement)
+                checked, files = self.run_in(merged, "--version", "0.2.0", "--check", "--notes-out", "notes.md")
+                self.assertEqual(files, merged)
+
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    commit_base(root, RELEASE_FILES)
+                    write_release_files(root, merged)
+                    planned = run_script(root, "--transition", "HEAD")
+
+                for result in (promoted, checked, planned):
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertNotIn("action=", result.stdout)
+                    self.assertIn("### Highlights", result.stderr)
+                    self.assertIn("<!-- no highlights -->", result.stderr)
+
+    def test_a_release_marked_as_having_none_passes(self):
+        base = self.with_highlights(RELEASE_FILES, MARKER)
+        merged = prepared_files("0.2.0", base=base)
+        self.assertIn("<!-- no highlights -->", merged["CHANGELOG.md"])
+        checked, _ = self.run_in(merged, "--version", "0.2.0", "--check", "--notes-out", "notes.md")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
+    def test_the_marker_is_never_a_default(self):
+        self.assertNotIn("no highlights", load_script().EMPTY_UNRELEASED_SECTION)
+        prepared = prepared_files("0.2.0")
+        self.assertIn("## [Unreleased]\n\n### Highlights\n\n### Breaking Changes", prepared["CHANGELOG.md"])
+        next_release, _ = self.run_in(prepared, "--version", "0.2.1", "--notes-out", "notes.md")
+        self.assertNotEqual(next_release.returncode, 0)
+
+    def test_releases_and_pull_requests_that_publish_nothing_need_none(self):
+        older = self.with_highlights(prepared_files("0.2.0"), "")
+        for name, merged, action in (
+            ("a release from before highlights becomes Latest", older | {"release.toml": release_toml("0.2.0", "latest")}, "latest"),
+            ("an ordinary pull request", older | {"README.md": "text\n"}, "none"),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                commit_base(root, older)
+                write_release_files(root, merged)
+                result = run_script(root, "--transition", "HEAD")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(outputs(result.stdout)["action"], action)
+
+    def test_highlights_reach_the_published_notes_unchanged(self):
+        result, files = self.run_in(RELEASE_FILES, "--version", "0.2.0", "--notes-out", "notes.md")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(files["notes.md"].startswith(HIGHLIGHTS + "\n### Added"), files["notes.md"])
 
 
 if __name__ == "__main__":
