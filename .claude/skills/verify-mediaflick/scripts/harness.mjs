@@ -388,7 +388,7 @@ export function createHarness({ app: firstApp, currentChild, evidence, configDir
       const answer = await api("/api/settings/whats-new")
       return answer.status === 200 ? answer.body : null
     }, "/api/settings/whats-new to answer", 60000)
-    if (!shown.releases.length) return false
+    if (!shown.releases?.length) return false
     await press({ role: "button", name: "Got it" })
     await until(async () => !(await api("/api/settings/whats-new")).body.releases.length, "What's new to be recorded as seen")
     return true
