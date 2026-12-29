@@ -1,3 +1,4 @@
+// CI measurement only; this branch is never merged.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
