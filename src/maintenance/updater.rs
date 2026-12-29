@@ -14,6 +14,7 @@ const TEST_ORIGIN: Option<&str> = option_env!("MEDIAFLICK_DESKTOP_UPDATE_TEST_OR
 const GITHUB_API_ORIGIN: &str = "https://api.github.com";
 const RELEASES_PATH: &str = "/repos/phob/mediaflick-desktop/releases";
 const RELEASES_PER_PAGE: usize = 50;
+const WINDOWS_UNINSTALLER: &str = "unins000.exe";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(150);
 
@@ -56,12 +57,13 @@ pub fn check_for_update() -> UpdaterResult<Option<UpdateRelease>> {
     }
 
     let releases = highlights_since(&agent, &latest, &version, current);
-    let asset = if cfg!(target_os = "windows") || TEST_ORIGIN.is_some() {
+    let installs = can_install_updates();
+    let asset = if installs {
         latest.assets.into_iter().find(is_windows_installer)
     } else {
         None
     };
-    if cfg!(target_os = "windows") && asset.is_none() {
+    if cfg!(target_os = "windows") && installs && asset.is_none() {
         tracing::warn!(
             target: "updater",
             version,
@@ -75,6 +77,14 @@ pub fn check_for_update() -> UpdaterResult<Option<UpdateRelease>> {
         asset,
         releases,
     }))
+}
+
+fn can_install_updates() -> bool {
+    if cfg!(target_os = "windows") {
+        std::env::current_exe().is_ok_and(|exe| exe.with_file_name(WINDOWS_UNINSTALLER).is_file())
+    } else {
+        TEST_ORIGIN.is_some()
+    }
 }
 
 fn highlights_since(

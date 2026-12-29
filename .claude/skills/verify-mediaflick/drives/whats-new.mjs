@@ -9,7 +9,7 @@ export default async function whatsNew(ctx) {
   const upgraded = ctx.configStat("settings.json") !== null
   const before = upgraded ? ctx.readConfig("settings.json").whats_new_version : undefined
   if (before === version) throw new Error(`seed a settings.json that an older release than ${version} left`)
-  const changelog = readFileSync(new URL("../../../../CHANGELOG.md", import.meta.url), "utf8")
+  const changelog = readFileSync(new URL("../../../../CHANGELOG.md", import.meta.url), "utf8").replaceAll("\r\n", "\n")
   const section = changelog.split("\n## [").find((part) => part.startsWith(`${version}]`)) ?? ""
   const highlights = (section.split("\n### Highlights\n")[1] ?? "").split("\n### ")[0].split("\n").filter((line) => line.startsWith("- ")).map((line) => line.slice(2).replaceAll("**", ""))
   if (!highlights.length) throw new Error(`CHANGELOG.md has no highlights for ${version}: prepare the release first (docs/releasing.md)`)
