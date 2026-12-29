@@ -19,3 +19,4 @@ Detailed changelog and release procedure moved out of `AGENTS.md` (read on deman
    - A later PR changing only `channel` to `"latest"` promotes the prerelease to Latest without rebuilding.
    - `scripts/prepare-release.py --transition` enforces valid SemVer transitions and frozen `library.db` fixtures.
 5. Workflows: `.github/workflows/release.yml` (driven by `release.toml`), `.github/workflows/draft-release.yml` (manual retry or `test_draft`), `.github/workflows/plugin-release.yml` (Companion releases). Do not duplicate or bypass them.
+
