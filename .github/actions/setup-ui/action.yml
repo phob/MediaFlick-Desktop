@@ -1,0 +1,47 @@
+name: Set up the UI toolchain
+description: Install pnpm, Node and the UI dependencies.
+inputs:
+  save-store:
+    description: Set to "true" in the one job that saves the pnpm store, on a push only
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Install pnpm
+      uses: pnpm/action-setup@v6
+      with:
+        package_json_file: ui/package.json
+
+    # setup-node's own pnpm cache would also save one copy per pull request.
+    - name: Install Node toolchain
+      uses: actions/setup-node@v7
+      with:
+        node-version: 26
+        package-manager-cache: false
+
+    - name: Find the pnpm store
+      id: store
+      if: runner.os == 'Linux'
+      shell: bash
+      run: echo "path=$(pnpm --dir ui store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the pnpm store
+      id: restore
+      if: runner.os == 'Linux'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ui/pnpm-lock.yaml') }}
+        restore-keys: |
+          pnpm-store-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Install UI dependencies
+      shell: bash
+      run: pnpm --dir ui install --frozen-lockfile
+
+    - name: Save the pnpm store
+      if: runner.os == 'Linux' && inputs.save-store == 'true' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: ${{ steps.restore.outputs.cache-primary-key }}

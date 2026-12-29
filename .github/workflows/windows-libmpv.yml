@@ -1,0 +1,58 @@
+name: Windows libmpv
+
+# Builds the bundled Windows libmpv once per recipe and stores it as a
+# prerelease named after the recipe's hash, so a release downloads it instead of
+# building it for half an hour. Runs on main only: Build Release accepts a
+# stored build only with the attestation signed here. A run that finds the build
+# already stored checks it and changes nothing.
+on:
+  push:
+    branches: [main]
+    paths:
+      - distribution/libmpv/windows/**
+      - scripts/ci/windows_libmpv.py
+      - .github/actions/windows-libmpv/**
+      - .github/workflows/windows-libmpv.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-libmpv
+  cancel-in-progress: false
+
+jobs:
+  store:
+    name: Build and store
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Get the Windows libmpv
+        id: libmpv
+        uses: ./.github/actions/windows-libmpv
+
+      - name: Attest the checksums
+        if: steps.libmpv.outputs.stored != 'true'
+        uses: actions/attest@v4
+        with:
+          subject-path: build/libmpv-windows-x64/SHA256SUMS
+
+      - name: Store the build
+        if: steps.libmpv.outputs.stored != 'true'
+        env:
+          TAG: ${{ steps.libmpv.outputs.tag }}
+        run: |
+          gh release create "$TAG" build/libmpv-windows-x64/* \
+            --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Build input: Windows libmpv ${TAG##*-}" \
+            --notes "The libmpv that MediaFlick Desktop bundles on Windows, with its licenses, notices and corresponding sources. Release builds download it from here. It is not an app release."

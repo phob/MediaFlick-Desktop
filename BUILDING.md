@@ -114,8 +114,13 @@ version already published as a prerelease becomes Latest, and a Latest version
 cannot become a prerelease again. A merge that leaves `release.toml` unchanged
 releases nothing.
 
+The Windows package bundles the libmpv that the **Windows libmpv** workflow
+stored for the current recipe ([details](distribution/libmpv/windows/README.md#the-stored-build-that-releases-use)).
+The macOS tests run nightly in the **macOS** workflow, not on pull requests or
+`main`, and again in the release job that builds the arm64 DMG.
+
 When a platform build fails, nothing is tagged or published. Rerun the failed
-jobs, or merge the fix and run **Build Release** in GitHub Actions on `main` with
+jobs, which is also the way out when GitHub had no macOS runner, or merge the fix and run **Build Release** in GitHub Actions on `main` with
 the same version. A run by hand stops within a minute unless `main` holds that
 release and `release.toml` names it as a prerelease.
 

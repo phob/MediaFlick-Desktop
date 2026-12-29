@@ -1,0 +1,51 @@
+name: macOS
+
+# Lints, tests and builds the app on macOS every night. It blocks no pull request
+# and no merge: GitHub often has no macOS runner free. Pull requests keep the
+# macOS Clippy cross-check in ci.yml, and Build Release runs these tests on the
+# runner that builds the arm64 DMG.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: build/cargo-target
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+jobs:
+  build-and-test:
+    name: Build and test (macos-15)
+    runs-on: macos-15
+    env:
+      CEF_PATH: ${{ github.workspace }}/build/cef
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up the app build
+        uses: ./.github/actions/setup-app-build
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked --all-targets
+
+      - name: Check that the untyped-body count runs
+        run: |
+          set -o pipefail
+          cargo test --locked --bin mediaflick-desktop -- --list \
+            | grep -Fx 'shell::cef::api::wire::untyped_count::untyped_responses_only_shrink: test'
+
+      - name: Build
+        run: cargo build --locked --bin mediaflick-desktop
