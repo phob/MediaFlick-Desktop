@@ -1,5 +1,6 @@
 // Generated from src/shell/cef/api/wire.rs by `just wire-types`. Do not edit.
 
+import type { ReleaseHighlights } from "./maintenance.highlights.gen.ts"
 import type { Platform } from "./maintenance.player_setup.gen.ts"
 import type { AppearanceAccent, AppearanceDensity, CloseBehavior, FullscreenBehavior, PlayerBackend, SegmentSkipMode, StreamingQuality } from "./preferences.model.gen.ts"
 import type { AppearanceSettingsPatch, ApplicationSettingsPatch, PlaybackSettingsPatch, PlayerSettingsPatch, RestartRequired } from "./preferences.service.gen.ts"
@@ -120,7 +121,12 @@ export type ViewingView = {
 };
 
 export type WhatsNew = {
-  pending: boolean,
+  version: string,
+  releases: Array<ReleaseHighlights>,
+};
+
+export type WhatsNewSeenBody = {
+  version: string,
 };
 
 export type ApiSettingsRoutes = {
@@ -134,5 +140,5 @@ export type ApiSettingsRoutes = {
   "PATCH /api/settings/client/application": { params: null, body: ApplicationSettingsPatch, kind: "json", response: SettingsView },
   "PATCH /api/settings/appearance": { params: null, body: AppearanceSettingsPatch, kind: "json", response: SettingsView },
   "GET /api/settings/whats-new": { params: null, body: null, kind: "json", response: WhatsNew },
-  "POST /api/settings/whats-new/seen": { params: null, body: null, kind: "json", response: WhatsNew },
+  "POST /api/settings/whats-new/seen": { params: null, body: WhatsNewSeenBody, kind: "json", response: WhatsNew },
 };

@@ -6,6 +6,7 @@ use ts_rs::TS;
 use super::api::Wire;
 use super::document::js_json;
 use super::*;
+use crate::maintenance::updates::UpdateStatus;
 use crate::playback::PlayerSnapshot;
 
 pub(super) struct Channel<T> {
@@ -85,14 +86,6 @@ pub(super) const PLAYBACK_CACHE_REFRESHED: Channel<PlaybackCacheRefreshed> = Cha
     Listener::Hook("__mediaFlickDesktopPlaybackCacheRefreshed"),
     "mediaflick-desktop://playback-cache-refreshed",
 );
-pub(super) const UPDATE_AVAILABLE: Channel<UpdateRelease> = Channel::new(
-    Listener::Script(updater::update_available_script),
-    UPDATE_TOAST_SOURCE,
-);
-pub(super) const UPDATE_PROGRESS: Channel<UpdateProgress> = Channel::new(
-    Listener::Hook("__mediaFlickDesktopUpdateProgress"),
-    UPDATE_TOAST_SOURCE,
-);
 pub(super) const ERROR_TOAST: Channel<ErrorToast> = Channel::new(
     Listener::Script(error_toast::error_toast_script),
     "mediaflick-desktop://error-toast",
@@ -101,8 +94,6 @@ pub(super) const ABOUT_DIALOG: Channel<AboutInfo> = Channel::new(
     Listener::Script(about::dialog_script),
     "mediaflick-desktop://app-about",
 );
-
-const UPDATE_TOAST_SOURCE: &str = "mediaflick-desktop://update-toast";
 
 #[derive(Debug, Serialize, TS)]
 #[serde(tag = "type", content = "payload", rename_all = "kebab-case")]
@@ -116,6 +107,7 @@ pub(super) enum ShellEvent {
     JellyfinSessionExpired {},
     WindowCloseBlocked {},
     OpenSettings {},
+    UpdateChanged(UpdateStatus),
     MpvInstallProgress(MpvInstallProgress),
     FilePickerCompleted(FilePickerCompleted),
 }
@@ -182,20 +174,6 @@ pub(super) struct PlaybackCacheRefreshed {
 pub(super) enum PlaybackCacheRefreshOutcome {
     Refreshed,
     Deferred,
-}
-
-#[derive(Debug, Serialize, TS)]
-#[serde(tag = "state", content = "payload", rename_all = "camelCase")]
-pub(super) enum UpdateProgress {
-    Downloading(DownloadProgress),
-    Installing(DownloadProgress),
-    Error { message: String },
-}
-
-#[derive(Debug, Serialize, TS)]
-pub(super) struct DownloadProgress {
-    pub(super) downloaded: u64,
-    pub(super) total: Option<u64>,
 }
 
 #[derive(Debug, Serialize, TS)]

@@ -44,7 +44,7 @@ async function steps(ctx, { before, presync, phase, schema, report, record }) {
 
   for (const check of presync.checks) record(check.ok, `before any sync: ${check.message}`, check.detail)
 
-  await ctx.find({ role: "link", name: "Settings" }, { timeout: 60000 })
+  await ctx.signedInHome()
   const status = (await ctx.api("/api/status")).body
   record(status?.authenticated === true && status.userName === before.credentials.user_name, `starts signed in as ${before.credentials.user_name}, with no sign-in screen`, status?.userName)
   const database = () => readDatabaseCopy(dataDir, (db) => ({
@@ -119,7 +119,7 @@ async function steps(ctx, { before, presync, phase, schema, report, record }) {
   record(synced !== null && synced["sync.latest_failure"] === "0", "a sync completes on this library.db without a failure", synced && { completedAt: synced["sync.completed_at"], latestFailure: synced["sync.latest_failure"], report: synced["sync.last_report"] })
 
   await ctx.relaunch()
-  await ctx.find({ role: "link", name: "Settings" }, { timeout: 60000 })
+  await ctx.signedInHome()
   const again = (await ctx.api("/api/status")).body
   record(again?.authenticated === true && again.userName === before.credentials.user_name, "after a relaunch it is still signed in", again?.userName)
   const relaunched = await database()

@@ -65,6 +65,8 @@ pub struct AppSettings {
     pub audio_passthrough: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub whats_new_seen: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whats_new_version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -479,11 +481,19 @@ impl Default for AppSettings {
             appearance: AppearanceSettings::default(),
             audio_passthrough: false,
             whats_new_seen: false,
+            whats_new_version: None,
         }
     }
 }
 
 impl AppSettings {
+    pub fn fresh() -> Self {
+        Self {
+            whats_new_version: Some(env!("CARGO_PKG_VERSION").to_string()),
+            ..Self::default()
+        }
+    }
+
     pub fn effective_backend(&self) -> PlayerBackend {
         self.player_backend.unwrap_or_else(|| {
             if self.mpv_path.is_some() {

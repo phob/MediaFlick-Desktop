@@ -61,6 +61,7 @@ export const queryKeys = {
   livingSeries: (tvdbId: number | null, tmdbId: number | null) => key("living", "series", tvdbId, tmdbId),
   livingMovie: (tmdbId: number) => key("living", "movie", tmdbId),
   settings: key("settings"),
+  update: key("update"),
   whatsNew: key("whats-new"),
   viewing: (account: string) => key("viewing", account),
   browsing: (account: string) => key("browsing", account),

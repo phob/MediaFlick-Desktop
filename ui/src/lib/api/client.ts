@@ -135,7 +135,12 @@ export const api = {
   },
   settings: () => request("GET /api/settings"),
   whatsNew: () => request("GET /api/settings/whats-new"),
-  closeWhatsNew: () => request("POST /api/settings/whats-new/seen"),
+  markWhatsNewSeen: (version: string) => request("POST /api/settings/whats-new/seen", { body: { version } }),
+  update: {
+    status: (signal?: AbortSignal) => request("GET /api/update", { signal }),
+    install: () => request("POST /api/update/install"),
+    retry: () => request("POST /api/update/retry"),
+  },
   homeSettings: (account?: string) => request("GET /api/settings/home", { query: { account } }),
   saveHomeSettings: (body: HomeSettingsWrite, account?: string) =>
     request("PATCH /api/settings/home", { body, query: { account } }),
