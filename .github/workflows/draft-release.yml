@@ -250,55 +250,15 @@ jobs:
     runs-on: ubuntu-24.04
 
     env:
-      MEDIAFLICK_LIBMPV_WORK_DIR: ${{ github.workspace }}/../mediaflick-cache/libmpv-windows-x64
+      GH_TOKEN: ${{ github.token }}
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Install libmpv cross-build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            automake \
-            autopoint \
-            bison \
-            build-essential \
-            ccache \
-            cmake \
-            flex \
-            gettext \
-            git \
-            gperf \
-            gyp \
-            libgmp-dev \
-            libmpc-dev \
-            libmpfr-dev \
-            libtool \
-            libtool-bin \
-            mercurial \
-            meson \
-            nasm \
-            ninja-build \
-            p7zip-full \
-            pkgconf \
-            python3-jinja2 \
-            ragel \
-            re2c \
-            subversion \
-            texinfo \
-            unzip \
-            yasm \
-            zstd
-
-      - name: Cache libmpv toolchain and dependency builds
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.MEDIAFLICK_LIBMPV_WORK_DIR }}
-          key: libmpv-windows-x64-${{ hashFiles('distribution/libmpv/windows/build.sh', 'distribution/libmpv/windows/*.patch') }}
-
-      - name: Build libmpv and corresponding sources
-        run: bash distribution/libmpv/windows/build.sh
+      # windows-libmpv.yml builds and stores it once per recipe on main.
+      - name: Get libmpv and its corresponding sources
+        uses: ./.github/actions/windows-libmpv
 
       - name: Upload libmpv runtime
         uses: actions/upload-artifact@v7
@@ -578,6 +538,12 @@ jobs:
           test -f "$app/Contents/Resources/Licenses/LICENSE"
           test -f "$app/Contents/Resources/Licenses/THIRD-PARTY-NOTICES.md"
           test -f "$app/Contents/Resources/Licenses/CREDITS.html"
+
+      # No pull request or merge runs these tests on macOS. They share this
+      # job's runner, so they add no second wait for one.
+      - name: Test on macOS
+        if: ${{ matrix.arch == 'arm64' }}
+        run: cargo test --locked --all-targets
 
       - name: Upload macOS release asset
         uses: actions/upload-artifact@v7

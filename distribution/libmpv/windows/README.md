@@ -32,9 +32,8 @@ and a corresponding source archive.
 
 ## Build on Linux or WSL
 
-Install the dependencies listed by `mpv-winbuild-cmake`. On Ubuntu that means
-the cross-toolchain prerequisites from its README plus CMake, Ninja, Meson,
-Git, Python with Jinja2, NASM, Yasm, Ragel, and zstd. Then run:
+Install the dependencies listed by `mpv-winbuild-cmake`. On Ubuntu those are the
+packages in [`ubuntu-packages.txt`](ubuntu-packages.txt). Then run:
 
 ```sh
 bash distribution/libmpv/windows/build.sh
@@ -47,6 +46,23 @@ The reusable work tree defaults to the user cache at
 `MEDIAFLICK_LIBMPV_WORK_DIR`. Runtime and source-compliance artifacts are
 written to `build/libmpv-windows-x64` unless an output directory is passed as
 the first argument.
+
+## The stored build that releases use
+
+The **Windows libmpv** workflow builds this recipe once, when a change to it
+reaches `main`, and stores the DLL, notices and corresponding sources in a
+GitHub prerelease named `libmpv-windows-x64-<recipe hash>`. The hash covers
+`build.sh`, both patches, `THIRD-PARTY-NOTICES.md` and `ubuntu-packages.txt`.
+**Build Release** downloads that build and refuses it unless the workflow signed
+its checksums on `main`, every file matches them, and the recipe is the one
+being released. If no build is stored for the recipe, as on a branch that
+changes it, the release builds libmpv itself. Do not delete the prerelease of the
+current recipe; if it is lost, run **Windows libmpv** on `main` to store a new one.
+
+The patches pin mpv, libplacebo, and FFmpeg, but not every library below them.
+A stored build keeps the revisions in its `SOURCE-REVISIONS.txt` until the
+recipe changes. To pick up newer ones, such as a security fix, raise
+`build_revision` in `build.sh`.
 
 Do not publish the DLL without its license notices, `SOURCE-REVISIONS.txt`, and
 the generated corresponding-source archive. This is a release-engineering
