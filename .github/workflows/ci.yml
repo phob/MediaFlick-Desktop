@@ -178,7 +178,7 @@ jobs:
       - name: Compile tests
         run: cargo test --locked --all-targets --no-run
         env:
-          CARGO_LOG: cargo::core::compiler::fingerprint=info
+          CARGO_TERM_VERBOSE: "true"
 
       # See the clippy job. Without this, each step below builds CEF's wrapper again.
       - name: Backdate the downloaded CEF files
