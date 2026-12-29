@@ -13,6 +13,36 @@
 ### Removed
 
 
+## [0.2.3] - 2026-12-29
+
+MediaFlick 0.2.3 shows what an update brings before you install it, and downloads updates in the background on Windows. It also starts on Windows PCs without the Microsoft Visual C++ runtime.
+
+On Windows 11, updating an installed 0.2.2 to this version, and this version updating itself through its new dialog, keep your sign-in, settings and library. 0.2.2 finding and downloading 0.2.3 by itself can only be checked once 0.2.3 is Latest. Nothing was checked on a real Mac, where MediaFlick remains an untested alpha.
+
+### Highlights
+
+- **See what's new first.** Installing an update opens its highlights, and nothing is installed until you confirm.
+- **Updates in the background.** On Windows, updates download by themselves and wait until nothing is playing.
+
+### Added
+
+- **See what's new before you update.** When a newer MediaFlick is available, **Install** opens a dialog with its highlights, and those of any release you skipped. Nothing is installed until you press **Install and restart**. On Linux and macOS, and in the portable Windows version, the dialog opens the download page. A link leads to the full release notes, and a release without highlights can still be installed.
+- After an update, MediaFlick shows the new highlights once, unless you already saw them before updating. A fresh install shows nothing. `settings.json` gains a `whats_new_version` field; an older 0.2.x release opens the file as usual and drops the field the next time it saves.
+
+### Changed
+
+- On Windows, updates of an installed MediaFlick now download in the background. The notice appears when the update is ready to install and waits while something is playing. A finished download is checked against the release's checksum and kept, so choosing **Later** does not download it again.
+
+### Fixed
+
+- MediaFlick starts on Windows PCs that do not have the Microsoft Visual C++ runtime, such as a fresh Windows. Until now neither the installed nor the portable version opened there.
+- The portable Windows version no longer downloads and runs the installer, which left a second, installed copy next to the portable one.
+- Downloading an update, or external mpv from the Player settings on Windows, no longer fails when it takes longer than 30 seconds.
+
+### Removed
+
+- The What's new dialog for people coming from 0.1.6. The new highlights replace it.
+
 ## [0.2.2] - 2026-11-29
 
 MediaFlick 0.2.2 adds the Living Library, which shows what Sonarr and Radarr are downloading for your library. Playback shows in your system's media controls and keeps the display awake, the built-in player gets timeline thumbnails, audio passthrough and native Wayland video on Linux, and playback progress now survives a server outage. This release also fixes many races in Settings, Collections, sign-in and library sync.

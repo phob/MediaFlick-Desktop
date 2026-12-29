@@ -77,12 +77,8 @@ not show it:
 `fixtures/release-notes/highlights.json` holds the examples both the check and
 the app are tested against. Add a case there before changing either.
 
-## Release 0.2.3 from its branch
+## After 0.2.3
 
-0.2.3 is released from the branch `release/0.2.3`, because `main` already held the
-0.3.0 work ([ADR 0030](adr/0030-release-0-2-3-from-its-own-branch.md)). That
-branch's `docs/releasing.md` lists the steps. On `main`:
-
-- `release.toml` stays at 0.2.2 and moves to the next version with its own release PR.
-- 0.2.3 becomes Latest before 0.3.0 does.
-- Once 0.2.3 is published, copy its section of `CHANGELOG.md` here.
+0.2.3 was released from its own branch
+([ADR 0030](adr/0030-release-0-2-3-from-its-own-branch.md)), so `release.toml` on
+`main` stays at 0.2.2 and moves to the next version with its own release PR.
