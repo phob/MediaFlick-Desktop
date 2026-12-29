@@ -17,6 +17,11 @@ if (-not (Test-Path (Join-Path $BuildDir "mediaflick-desktop.exe"))) {
     throw "Missing build/mediaflick-desktop.exe. Run 'just release' before staging the installer payload."
 }
 
+$AppBytes = [System.IO.File]::ReadAllBytes((Join-Path $BuildDir "mediaflick-desktop.exe"))
+if ([System.Text.Encoding]::Latin1.GetString($AppBytes) -match '(?i)(vcruntime|msvcp)\d+\w*\.dll') {
+    throw "build/mediaflick-desktop.exe needs $($Matches[0]), which a fresh Windows does not have. Build it with the flags in .cargo/config.toml; a RUSTFLAGS variable replaces them."
+}
+
 if (Test-Path $StagingPath) {
     Remove-Item -Recurse -Force $StagingPath
 }
