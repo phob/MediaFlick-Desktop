@@ -1,6 +1,8 @@
-import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { exe, isWindows } from "../scripts/platform.mjs"
 import { startReleaseFeed } from "../scripts/release-feed.mjs"
 
 const ORIGIN = process.env.MEDIAFLICK_DESKTOP_UPDATE_TEST_ORIGIN
@@ -13,6 +15,7 @@ const TRY_AGAIN = { role: "button", name: "Try again" }
 const DISMISS = { role: "button", name: "Dismiss update notification" }
 const NOTICE = ".update-notice"
 const SLOW_MS = 36000
+const UNINSTALLER = path.join(path.dirname(exe), "unins000.exe")
 const INSTALLER_ARGS = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS", "/MEDIAFLICKAUTOSTART=1"]
 const HIGHLIGHTS = [
   "- **AI Discovery.** Describe what you feel like watching and get matching movies and series, using your own AI key.",
@@ -27,15 +30,41 @@ const notes = (...lines) => `An introduction.\n\n### Highlights\n\n${lines.join(
 
 export default async function updateDialog(ctx) {
   if (!ORIGIN) throw new Error("build and run with MEDIAFLICK_DESKTOP_UPDATE_TEST_ORIGIN=http://127.0.0.1:<free port>")
-  const marker = path.join(os.tmpdir(), `update-installer-ran-${process.pid}.txt`)
-  const installer = Buffer.concat([Buffer.from(`printf '%s\\n' "$@" > '${marker}'\nexit 0\n`), Buffer.alloc(3 * 1024 * 1024, "#")])
+  if (isWindows && existsSync(UNINSTALLER)) throw new Error(`${UNINSTALLER} exists: this drive never runs against an installed copy`)
+  const work = mkdtempSync(path.join(os.tmpdir(), "update-installer-"))
+  const marker = path.join(work, "ran.txt")
+  const installer = Buffer.concat([recordingInstaller(work, marker), Buffer.alloc(3 * 1024 * 1024, "#")])
   let feed = null
   try {
+    setInstalled(true)
     await steps(ctx, { marker, installer, start: async () => (feed = await startReleaseFeed(ORIGIN)) })
   } finally {
     await feed?.close()
-    rmSync(marker, { force: true })
+    setInstalled(false)
+    rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
   }
+}
+
+function setInstalled(installed) {
+  if (!isWindows) return
+  if (installed) writeFileSync(UNINSTALLER, "")
+  else rmSync(UNINSTALLER, { force: true })
+}
+
+function recordingInstaller(work, marker) {
+  if (!isWindows) return Buffer.from(`printf '%s\\n' "$@" > '${marker}'\nexit 0\n`)
+  const source = path.join(work, "installer.cs")
+  const program = path.join(work, "installer.exe")
+  writeFileSync(source, `using System.IO;
+static class Installer {
+  static void Main(string[] args) {
+    File.WriteAllLines(@"${marker}.part", args);
+    File.Move(@"${marker}.part", @"${marker}");
+  }
+}
+`)
+  execFileSync(path.join(process.env.SystemRoot, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"), ["/nologo", "/target:winexe", `/out:${program}`, source])
+  return readFileSync(program)
 }
 
 async function steps(ctx, { marker, installer, start }) {
@@ -117,7 +146,7 @@ async function steps(ctx, { marker, installer, start }) {
   const plain = await dialog()
   await ctx.screenshot("03-no-highlights")
   ctx.check(same(plain.lines, []) && same(plain.buttons, ["Full release notes", "Later", "Install and restart"]), "without readable notes the update can still be installed")
-  const kept = readdirSync(path.join(process.env.XDG_RUNTIME_DIR ?? os.tmpdir(), "mediaflick-desktop-installers"))
+  const kept = readdirSync(path.join(isWindows ? path.resolve(ctx.configDir, "../../Temp") : process.env.XDG_RUNTIME_DIR ?? os.tmpdir(), "mediaflick-desktop-installers"))
   ctx.check(same(kept, ["9.1.1"]), "the download of the older update is removed", kept)
   ctx.check(seenVersion() === "9.1.0", "a dialog without highlights records nothing as seen")
   feed.listFails = false
@@ -141,19 +170,23 @@ async function steps(ctx, { marker, installer, start }) {
   await ctx.find(INSTALL, { timeout: 30000 })
   ctx.check(!existsSync(marker), "a finished retry waits for the dialog instead of installing")
 
-  feed.releases = [feed.entry("9.1.3", notes(...HIGHLIGHTS))]
+  setInstalled(false)
+  feed.releases = [feed.entry("9.1.3", notes(...HIGHLIGHTS), { installer: isWindows ? installer : null })]
+  const fetched = feed.stats.downloads
   await home()
   await ctx.press(UPDATE)
   await ctx.find({ role: "dialog", name: "What's new in MediaFlick 9.1.3" })
   const manual = await dialog()
   await ctx.screenshot("06-download-page")
   ctx.check(same(manual.buttons, ["Full release notes", "Later", "Open download page"]) && manual.links["Open download page"] === `${RELEASES_PAGE}/latest`, "where the app cannot install, the dialog opens the download page")
+  ctx.check(feed.stats.downloads === fetched, "where the app cannot install, it downloads nothing")
   await ctx.key("Escape", { keyCode: 27 })
   await ctx.press(DISMISS)
   await ctx.until(async () => (await notice()) === null, "the notice to close")
 
   if (ctx.account) await whilePlaying(ctx, notice, home)
 
+  setInstalled(true)
   feed.releases = [full]
   await home()
   await ctx.find(INSTALL, { timeout: 30000 })
@@ -165,7 +198,7 @@ async function steps(ctx, { marker, installer, start }) {
   await ctx.press({ role: "button", name: "Install and restart" })
   const exit = await ctx.appExit(20000)
   ctx.check(exit !== null, "Install and restart closes the app", exit)
-  const args = await ctx.until(() => existsSync(marker) && readFileSync(marker, "utf8").trim().split("\n"), "the installer to run")
+  const args = await ctx.until(() => existsSync(marker) && readFileSync(marker, "utf8").trim().split(/\r?\n/), "the installer to run")
   ctx.check(same(args, INSTALLER_ARGS), "the installer got the arguments the update needs")
 }
 
@@ -179,6 +212,7 @@ async function whilePlaying(ctx, notice, home) {
   await ctx.press({ role: "link", name: `Open details for ${item.Name}` }, { nth: 0 })
   await ctx.press({ role: "button", name: "Play" })
   await ctx.until(async () => (await ctx.player()).active, "playback to start", 60000)
+  await ctx.key("m", { code: "KeyM", keyCode: 77 })
   await ctx.until(async () => (await notice()) === null, "the notice to hide while a player is active")
   await ctx.key("q", { code: "KeyQ", keyCode: 81 })
   await ctx.until(async () => !(await ctx.player()).active, "playback to stop", 30000)
