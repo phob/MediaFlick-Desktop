@@ -297,8 +297,8 @@ fn track_git_refs(repo_root: &Path) {
     {
         println!("cargo:rerun-if-changed={}", branch.display());
     }
-    println!(
-        "cargo:rerun-if-changed={}",
-        common_dir.join("packed-refs").display()
-    );
+    let packed_refs = common_dir.join("packed-refs");
+    if packed_refs.is_file() {
+        println!("cargo:rerun-if-changed={}", packed_refs.display());
+    }
 }

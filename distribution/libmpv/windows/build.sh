@@ -3,6 +3,7 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/../../.." && pwd)"
+build_revision=1
 winbuild_commit="cd1edc11dc6887a50f705717619d879f5a93a488"
 patch_file="$script_dir/mpv-winbuild-cmake.patch"
 vapoursynth_runtime_patch="$script_dir/mpv-vapoursynth-runtime.patch"
@@ -80,6 +81,7 @@ install -m 0644 \
 manifest="$output_dir/SOURCE-REVISIONS.txt"
 {
     printf 'MediaFlick Windows libmpv build\n'
+    printf 'Build revision %s\n' "$build_revision"
     printf 'mpv-winbuild-cmake %s\n' "$winbuild_commit"
     printf 'MediaFlick build patch SHA-256 %s\n' "$(sha256sum "$patch_file" | cut -d' ' -f1)"
     printf 'MediaFlick VapourSynth runtime patch SHA-256 %s\n\n' \

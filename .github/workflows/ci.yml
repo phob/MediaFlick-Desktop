@@ -15,10 +15,47 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_TARGET_DIR: build/cargo-target
+  # Panics and backtraces keep file and line; full debug info only slows CI.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
+  # A pull request skips the jobs its files cannot affect. Pushes to main run
+  # every job, and only they save caches.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      source-quality: ${{ steps.plan.outputs.source-quality }}
+      ui: ${{ steps.plan.outputs.ui }}
+      clippy: ${{ steps.plan.outputs.clippy }}
+      test: ${{ steps.plan.outputs.test }}
+      clippy-cross: ${{ steps.plan.outputs.clippy-cross }}
+      plugin: ${{ steps.plan.outputs.plugin }}
+    steps:
+      # A pull request is checked out as its merge commit. Depth 2 brings the
+      # base commit it is compared with.
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Choose jobs
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          # phob-authored PRs, which include every agent PR, build on Ubuntu only;
+          # clippy-cross catches their Windows and macOS compile errors. Check the
+          # author, not the actor who pushes or reruns a workflow.
+          LINUX_ONLY: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'phob' }}
+        run: |
+          python3 scripts/ci/ci_changes.py plan > plan.txt
+          tee -a "$GITHUB_OUTPUT" < plan.txt
+
   source-quality:
     name: Source quality
+    needs: changes
+    if: needs.changes.outputs.source-quality == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -41,25 +78,17 @@ jobs:
 
   ui:
     name: UI
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
+      - name: Set up the UI toolchain
+        uses: ./.github/actions/setup-ui
         with:
-          package_json_file: ui/package.json
-
-      - name: Install Node toolchain
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-          cache-dependency-path: ui/pnpm-lock.yaml
-
-      - name: Install UI dependencies
-        run: pnpm --dir ui install --frozen-lockfile
+          save-store: ${{ github.event_name == 'push' }}
 
       - name: Lint UI
         run: pnpm --dir ui lint
@@ -81,98 +110,79 @@ jobs:
       - name: Check that pnpm left the lockfile unchanged
         run: git diff --exit-code ui/pnpm-lock.yaml
 
-  build-and-test:
-    name: Build and test (${{ matrix.os }})
+  # macOS builds and tests nightly (macos.yml) and in each release, not here.
+  clippy:
+    name: Clippy (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.clippy != '[]'
     runs-on: ${{ matrix.os }}
-
     strategy:
       fail-fast: false
       matrix:
-        # phob-authored PRs, which include every agent PR, build on Ubuntu only;
-        # clippy-cross catches their Windows and macOS compile errors. Check the
-        # author, not the actor who pushes or reruns a workflow.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.user.login == 'phob' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "windows-latest", "macos-15"]') }}
-
+        os: ${{ fromJSON(needs.changes.outputs.clippy) }}
     env:
-      CEF_PATH: ${{ github.workspace }}/../mediaflick-cache/cef
-      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      CEF_PATH: ${{ github.workspace }}/build/cef
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Set up the app build
+        id: setup
+        uses: ./.github/actions/setup-app-build
         with:
-          components: clippy
-
-      # The UI bundle is embedded in the binary, so every Rust job needs it.
-      # build.rs shells out to pnpm unless MEDIAFLICK_DESKTOP_SKIP_UI_BUILD=1.
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          package_json_file: ui/package.json
-
-      - name: Install Node toolchain
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-          cache-dependency-path: ui/pnpm-lock.yaml
-
-      - name: Cache Cargo and CEF downloads
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ${{ env.CEF_PATH }}
-          key: ci-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            ci-${{ matrix.os }}-
-
-      - name: Install UI dependencies
-        run: pnpm --dir ui install --frozen-lockfile
-
-      - name: Install Linux build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            cmake \
-            curl \
-            file \
-            libasound2-dev \
-            libgtk-3-dev \
-            libnss3-dev \
-            libx11-dev \
-            libx11-xcb-dev \
-            libxcb-render0-dev \
-            libxcb-shape0-dev \
-            libxcb-xfixes0-dev \
-            libxcb1-dev \
-            libxcomposite-dev \
-            libxcursor-dev \
-            libxdamage-dev \
-            libxext-dev \
-            libxfixes-dev \
-            libxi-dev \
-            libxrandr-dev \
-            libxrender-dev \
-            libxtst-dev \
-            ninja-build
-
-      - name: Install Windows build dependencies
-        if: runner.os == 'Windows'
-        run: choco install ninja --yes --no-progress
-
-      - name: Install macOS build dependencies
-        if: runner.os == 'macOS'
-        run: brew install cmake ninja
+          save-cache: ${{ github.event_name == 'push' }}
+          link: "false"
 
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
+
+      # cef-dll-sys rebuilds when a CEF file is newer than its last build, which
+      # the download it just made always is.
+      - name: Backdate the downloaded CEF files
+        if: github.event_name == 'push' && steps.setup.outputs.cef-cache-hit != 'true'
+        shell: bash
+        run: find build/cef -exec touch -d 2020-01-01 {} +
+
+      - name: Save CEF
+        if: github.event_name == 'push' && steps.setup.outputs.cef-cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/cef
+            !build/cef/*/*.tar.bz2
+          key: ${{ steps.setup.outputs.cef-cache-key }}
+
+  test:
+    name: Build and test (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.test != '[]'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.changes.outputs.test) }}
+    env:
+      CEF_PATH: ${{ github.workspace }}/build/cef
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up the app build
+        id: setup
+        uses: ./.github/actions/setup-app-build
+        with:
+          save-cache: ${{ github.event_name == 'push' }}
+
+      - name: Compile tests
+        run: cargo test --locked --all-targets --no-run
+
+      # See the clippy job. Without this, each step below builds CEF's wrapper again.
+      - name: Backdate the downloaded CEF files
+        if: steps.setup.outputs.cef-cache-hit != 'true'
+        shell: bash
+        run: find build/cef -exec touch -d 2020-01-01 {} +
 
       - name: Test
         run: cargo test --locked --all-targets
@@ -185,11 +195,14 @@ jobs:
           cargo test --locked --bin mediaflick-desktop -- --list \
             | grep -Fx 'shell::cef::api::wire::untyped_count::untyped_responses_only_shrink: test'
 
+      # The tests enable extra dependency features; this builds without them.
       - name: Build
         run: cargo build --locked --bin mediaflick-desktop
 
   clippy-cross:
     name: Clippy (${{ matrix.name }} target)
+    needs: changes
+    if: needs.changes.outputs.clippy-cross == 'true'
     runs-on: ubuntu-latest
 
     strategy:
@@ -215,23 +228,15 @@ jobs:
         with:
           tool: just
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          package_json_file: ui/package.json
+      - name: Set up the UI toolchain
+        uses: ./.github/actions/setup-ui
 
-      - name: Install Node toolchain
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-          cache-dependency-path: ui/pnpm-lock.yaml
-
-      - name: Cache Rust build
+      - name: Restore compiled dependencies
         uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
           workspaces: ". -> build/cargo-target"
+          save-if: ${{ github.event_name == 'push' }}
 
       # build.rs embeds the bundle; clippy-target expects it already built.
       - name: Build UI bundle
@@ -242,6 +247,8 @@ jobs:
 
   plugin:
     name: Companion plugin
+    needs: changes
+    if: needs.changes.outputs.plugin == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -263,18 +270,16 @@ jobs:
 
   ci:
     name: CI
-    # Runs even when a needed job fails, so a failed, cancelled, or skipped job
-    # turns this required check red instead of leaving it skipped.
+    # Always runs, so a failed or cancelled job turns this required check red.
+    # A skipped job passes only if `changes` chose to skip it.
     if: ${{ always() }}
-    needs: [source-quality, ui, build-and-test, clippy-cross, plugin]
+    needs: [changes, source-quality, ui, clippy, test, clippy-cross, plugin]
     runs-on: ubuntu-latest
     steps:
-      - name: Verify required jobs succeeded
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Verify that every chosen job succeeded
         env:
-          RESULTS: ${{ toJSON(needs.*.result) }}
-        run: |
-          echo "$RESULTS"
-          if [ "$(jq '[.[] | select(. != "success")] | length' <<< "$RESULTS")" != 0 ]; then
-            echo "One or more required CI jobs did not succeed."
-            exit 1
-          fi
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/ci_changes.py gate
