@@ -12,6 +12,8 @@ import { startProxy } from "./proxy.mjs"
 const SKIPPED_ROLES = new Set(["InlineTextBox", "LineBreak", "none", "generic", "ignored"])
 const STATE_PROPERTIES = ["focused", "disabled", "checked", "pressed", "expanded", "selected", "invalid", "required", "readonly"]
 
+const SETTINGS_LINK = { role: "link", name: "Settings" }
+
 export function createHarness({ app: firstApp, currentChild, evidence, configDir, dataDir, log, relaunchApp, reconnectApp, windowShown, account = null, cachedAccount = null, signOutBlocked = () => false, rememberSecret = () => {} }) {
   let app = firstApp
   const proxies = []
@@ -381,13 +383,32 @@ export function createHarness({ app: firstApp, currentChild, evidence, configDir
     return file
   }
 
-  async function signIn({ server, username, password = "", signedIn = { role: "link", name: "Settings" } }) {
+  async function closeWhatsNew() {
+    const shown = await until(async () => {
+      const answer = await api("/api/settings/whats-new")
+      return answer.status === 200 ? answer.body : null
+    }, "/api/settings/whats-new to answer", 60000)
+    if (!shown.releases.length) return false
+    await press({ role: "button", name: "Got it" })
+    await until(async () => !(await api("/api/settings/whats-new")).body.releases.length, "What's new to be recorded as seen")
+    return true
+  }
+
+  async function signedInHome(signedIn = SETTINGS_LINK, timeout = 60000) {
+    if (signedIn === SETTINGS_LINK) {
+      await until(async () => (await api("/api/status")).body?.authenticated === true, "the app to be signed in", timeout)
+      await closeWhatsNew()
+    }
+    await find(signedIn, { timeout })
+  }
+
+  async function signIn({ server, username, password = "", signedIn = SETTINGS_LINK }) {
     if (account?.signedOut) {
       await quickConnect({ approve: true, timeout: 60000, signedIn })
       return
     }
     if (account && !account.login) {
-      await find(signedIn, { timeout: 60000 })
+      await signedInHome(signedIn)
       const status = (await api("/api/status")).body
       if (status?.authenticated !== true || status.userName !== account.userName) throw new Error(`the app did not start signed in as ${account.userName} from the cached session (status: ${JSON.stringify({ authenticated: status?.authenticated, expired: status?.expired, userName: status?.userName })})`)
       log(`signed in from the cached session as ${account.userName}`)
@@ -398,11 +419,11 @@ export function createHarness({ app: firstApp, currentChild, evidence, configDir
     await fill({ role: "textbox", name: "Username" }, username)
     if (password) await fill({ role: "textbox", name: "Password" }, password)
     await press({ role: "button", name: "Sign in" })
-    await find(signedIn, { timeout: 60000 })
+    await signedInHome(signedIn)
     log(`signed in as ${username}`)
   }
 
-  async function quickConnect({ timeout = 600000, approve = false, signedIn = { role: "link", name: "Settings" } } = {}) {
+  async function quickConnect({ timeout = 600000, approve = false, signedIn = SETTINGS_LINK } = {}) {
     const server = await find({ role: "textbox", name: "Server" }, { timeout: 30000 })
     const useQuickConnect = { role: "button", name: "Use Quick Connect" }
     const help = () => app.evaluate(`document.getElementById("quick-connect-help")?.textContent.trim() ?? ""`)
@@ -421,7 +442,7 @@ export function createHarness({ app: firstApp, currentChild, evidence, configDir
     } else {
       log(`QUICK CONNECT CODE ${code} for ${server.properties.value}: approve it in Jellyfin (user menu → Quick Connect) within ${Math.round(timeout / 60000)} min`)
     }
-    await find(signedIn, { timeout })
+    await signedInHome(signedIn, timeout)
     const status = await api("/api/status")
     if (status.body?.authenticated !== true) throw new Error(`Quick Connect finished but /api/status reports ${JSON.stringify(status.body?.authenticated)}`)
     log(`signed in with Quick Connect as ${status.body.userName}`)
@@ -668,6 +689,8 @@ export function createHarness({ app: firstApp, currentChild, evidence, configDir
     appLog,
     writeEvidence,
     signIn,
+    signedInHome,
+    closeWhatsNew,
     quickConnect,
     saveAccount,
     jellyfin,

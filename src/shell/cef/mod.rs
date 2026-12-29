@@ -15,7 +15,6 @@ use crate::jellyfin::api::items;
 use crate::jellyfin::bridge as jellyfin_bridge;
 use crate::jellyfin::playback_reporter::flush_playstate_reports;
 use crate::maintenance::player_setup::{self as mpv_setup, MpvSetupPhase};
-use crate::maintenance::updater::{self, UpdateRelease};
 use crate::playback::{PlaybackCoordinator, PlaybackEvent};
 use crate::players::build_backend;
 use crate::preferences::{AppSettings, CloseBehavior, SettingsChange, WebUiWindowSettings};
@@ -294,7 +293,7 @@ mod ui_events;
 
 use events::{
     start_playback_event_bridge, start_preferences_event_bridge, start_shell_request_bridge,
-    start_update_check_bridge, warm_configured_player,
+    start_update_bridge, warm_configured_player,
 };
 use runtime::ShellApp;
 #[cfg(not(target_os = "windows"))]
@@ -475,8 +474,6 @@ struct BrowserStateInner {
     reveal: recovery::WindowRevealState,
     renderer_recovery: recovery::RendererRecoveryState,
     playback: Arc<PlaybackCoordinator>,
-    update_available: Option<UpdateRelease>,
-    update_download_started: bool,
     mpv_setup_started: bool,
     close: WindowCloseState,
     player_warmed: bool,
@@ -686,8 +683,6 @@ fn new_browser_state(
         reveal: recovery::WindowRevealState::new(initial_show_state == ShowState::HIDDEN),
         renderer_recovery: recovery::RendererRecoveryState::default(),
         playback: playback.clone(),
-        update_available: None,
-        update_download_started: false,
         mpv_setup_started: false,
         close: WindowCloseState::default(),
         player_warmed,
@@ -699,7 +694,7 @@ fn new_browser_state(
             connect_services(&state, services, playback);
         }
     });
-    start_update_check_bridge(state.clone());
+    start_update_bridge(state.clone());
     state
 }
 
@@ -756,8 +751,6 @@ fn test_browser_state(playback: Arc<PlaybackCoordinator>) -> BrowserState {
         reveal: recovery::WindowRevealState::new(false),
         renderer_recovery: recovery::RendererRecoveryState::default(),
         playback,
-        update_available: None,
-        update_download_started: false,
         mpv_setup_started: false,
         close: WindowCloseState::default(),
         player_warmed: false,
@@ -787,8 +780,6 @@ mod tests {
             reveal: recovery::WindowRevealState::new(false),
             renderer_recovery: recovery::RendererRecoveryState::default(),
             playback,
-            update_available: None,
-            update_download_started: false,
             mpv_setup_started: false,
             close: WindowCloseState::default(),
             player_warmed: false,

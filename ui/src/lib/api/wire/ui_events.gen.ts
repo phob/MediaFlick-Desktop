@@ -1,6 +1,7 @@
 // Generated from src/shell/cef/api/wire.rs by `just wire-types`. Do not edit.
 
 import type { DiscoveryProgressEvent } from "./app.discoveries.gen.ts"
+import type { UpdateStatus } from "./maintenance.updates.gen.ts"
 
 export type AboutInfo = {
   appName: string,
@@ -13,11 +14,6 @@ export type CatalogChanges = {
   itemIds: Array<string>,
   contextIds: Array<string>,
   libraryIds: Array<string>,
-};
-
-export type DownloadProgress = {
-  downloaded: number,
-  total: number | null,
 };
 
 export type ErrorToast = {
@@ -63,11 +59,7 @@ export type ShellEvent =
   | { "type": "jellyfin-session-expired", "payload": Record<symbol, never> }
   | { "type": "window-close-blocked", "payload": Record<symbol, never> }
   | { "type": "open-settings", "payload": Record<symbol, never> }
+  | { "type": "update-changed", "payload": UpdateStatus }
   | { "type": "mpv-install-progress", "payload": MpvInstallProgress }
   | { "type": "file-picker-completed", "payload": FilePickerCompleted }
   | { "type": "discovery-progress", "payload": DiscoveryProgressEvent };
-
-export type UpdateProgress =
-  | { "state": "downloading", "payload": DownloadProgress }
-  | { "state": "installing", "payload": DownloadProgress }
-  | { "state": "error", "payload": { message: string } };

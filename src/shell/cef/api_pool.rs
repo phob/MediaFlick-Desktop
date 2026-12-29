@@ -226,6 +226,7 @@ pub(super) fn classify_lane(request: &ApiRequest) -> Lane {
         | ["player", ..]
         | ["recovery", ..]
         | ["i18n", ..]
+        | ["update", ..]
         | ["sync"]
         | ["sync", ..]
         | ["collections", "artwork", _] => Lane::FastLocal,

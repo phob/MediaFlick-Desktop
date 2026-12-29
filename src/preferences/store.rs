@@ -65,7 +65,7 @@ impl AppSettings {
                     "failed to read {}; using defaults and leaving the file unchanged: {error}",
                     path.display()
                 );
-                Self::default()
+                Self::fresh()
             }
         }
     }

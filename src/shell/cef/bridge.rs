@@ -1,7 +1,7 @@
 use super::events::*;
 use super::ui_events::{
-    ABOUT_DIALOG, AboutInfo, DownloadProgress, FilePickerCompleted, MpvInstallProgress,
-    MpvInstallState, SHELL_EVENTS, ShellEvent, UPDATE_PROGRESS, UpdateProgress,
+    ABOUT_DIALOG, AboutInfo, FilePickerCompleted, MpvInstallProgress, MpvInstallState,
+    SHELL_EVENTS, ShellEvent,
 };
 use super::*;
 use crate::app::threads::spawn_named;
@@ -65,8 +65,6 @@ pub(super) fn route_bridge_action(request_url: &str, state: &BrowserState) -> bo
     };
     match action {
         BridgeAction::WindowReady => reveal_main_window(state),
-        BridgeAction::DownloadUpdate => start_update_download(state),
-        BridgeAction::OpenUpdateRelease => open_update_release_page(),
     }
     true
 }
@@ -104,10 +102,6 @@ pub(super) fn open_external_link(url: &str) {
 pub(super) fn open_folder(folder: &std::path::Path) -> std::io::Result<()> {
     tracing::info!(target: "app", folder = %folder.display(), "opening folder in the file manager");
     open_with_default_handler(folder.as_os_str())
-}
-
-fn open_update_release_page() {
-    open_external_link(updater::GITHUB_LATEST_RELEASE_PAGE_URL);
 }
 
 fn is_safe_external_link(url: &str) -> bool {
@@ -323,62 +317,6 @@ pub(super) fn initiate_app_exit(state: &BrowserState) {
         mark_cef_shutting_down();
         quit_message_loop();
     }
-}
-
-fn start_update_download(state: &BrowserState) {
-    let release = match state.lock() {
-        Ok(mut state) => {
-            if state.update_download_started {
-                tracing::debug!(target: "updater", "ignored duplicate update download request");
-                return;
-            }
-            let Some(release) = state.update_available.clone() else {
-                tracing::warn!(target: "updater", "ignored update download request without an available update");
-                return;
-            };
-            if !release.automatic_install || release.asset.is_none() {
-                tracing::debug!(target: "updater", "ignored update download request for a release without automatic installation");
-                return;
-            }
-            state.update_download_started = true;
-            release
-        }
-        Err(error) => {
-            tracing::warn!(target: "updater", "failed to lock browser state for update download: {error}");
-            return;
-        }
-    };
-
-    tracing::info!(
-        target: "updater",
-        version = %release.version,
-        asset = release.asset.as_ref().map(|asset| asset.name.as_str()).unwrap_or("none"),
-        "starting update download"
-    );
-    UPDATE_PROGRESS.broadcast(
-        state,
-        &UpdateProgress::Downloading(DownloadProgress {
-            downloaded: 0,
-            total: release.asset.as_ref().and_then(|asset| asset.size),
-        }),
-    );
-
-    let state_for_thread = state.clone();
-    spawn_named("update-download", move || {
-        let progress_state = state_for_thread.clone();
-        let result = updater::download_update(&release, move |downloaded, total| {
-            post_update_event(
-                progress_state.clone(),
-                UpdateEvent::DownloadProgress { downloaded, total },
-            );
-        });
-        match result {
-            Ok(path) => post_update_event(state_for_thread, UpdateEvent::DownloadReady(path)),
-            Err(error) => {
-                post_update_event(state_for_thread, UpdateEvent::Error(error.to_string()))
-            }
-        }
-    });
 }
 
 pub(super) fn start_mpv_download(state: &BrowserState, request_id: String) {

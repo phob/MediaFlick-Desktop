@@ -26,7 +26,7 @@ async function steps(ctx, report, record) {
   if (typeof config.mpv_path !== "string" || config.player_backend !== undefined) throw new Error("the seed must name mpv_path and, as 0.1.6 saved its default player, no player_backend")
   record(ctx.configStat("settings.json") === null, "the profile starts without settings.json, as a 0.1.6 install")
 
-  await ctx.find({ role: "link", name: "Settings" }, { timeout: 60000 })
+  await ctx.signedInHome()
 
   const { client } = (await ctx.api("/api/settings")).body
   report.player = client.player
