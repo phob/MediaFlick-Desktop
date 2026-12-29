@@ -120,8 +120,9 @@ The macOS tests run nightly in the **macOS** workflow, not on pull requests or
 `main`, and again in the release job that builds the arm64 DMG.
 
 When a platform build fails, nothing is tagged or published. Rerun the failed
-jobs, which is also the way out when GitHub had no macOS runner, or merge the fix and run **Build Release** in GitHub Actions on `main` with
-the same version. A run by hand stops within a minute unless `main` holds that
+jobs, which is also the way out when GitHub had no macOS runner free, or merge
+the fix and run **Build Release** in GitHub Actions on `main` with the same
+version. A run by hand stops within a minute unless `main` holds that
 release and `release.toml` names it as a prerelease.
 
 For a disposable packaged test build, run **Build Release** in GitHub Actions
