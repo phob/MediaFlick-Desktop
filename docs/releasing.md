@@ -11,7 +11,7 @@ Detailed changelog and release procedure moved out of `AGENTS.md` (read on deman
 
 ## Cutting a release
 
-1. Consolidate merged fragments into `CHANGELOG.md` `[Unreleased]` in a release-notes PR, preserving relevant baseline entries, merging overlaps, removing superseded notes, and deleting consumed fragments.
+1. Consolidate merged fragments into `CHANGELOG.md` `[Unreleased]` in a release-notes PR, preserving relevant baseline entries, merging overlaps, removing superseded notes, and deleting consumed fragments. Draft the release's `### Highlights` there ([below](#release-highlights)).
 2. Run `python3 scripts/prepare-release.py --version <version> --notes-out <file>` and commit `CHANGELOG.md`, `Cargo.toml`, `Cargo.lock`, and `release.toml`. Never edit already-released sections unless explicitly requested.
 3. Release candidates (`X.Y.Z-rc.N`) stay on `prerelease` with only entries since the prior candidate; the final `--version X.Y.Z` folds all `[X.Y.Z-rc.N]` sections into `[X.Y.Z]`. Open candidate or release PRs only when asked.
 4. Merging a `release.toml` change IS the release:
@@ -19,3 +19,70 @@ Detailed changelog and release procedure moved out of `AGENTS.md` (read on deman
    - A later PR changing only `channel` to `"latest"` promotes the prerelease to Latest without rebuilding.
    - `scripts/prepare-release.py --transition` enforces valid SemVer transitions and frozen `library.db` fixtures.
 5. Workflows: `.github/workflows/release.yml` (driven by `release.toml`), `.github/workflows/draft-release.yml` (manual retry or `test_draft`), `.github/workflows/plugin-release.yml` (Companion releases). Do not duplicate or bypass them.
+
+## Release highlights
+
+The highlights are what people read in the app before they install an update, and
+once after it. Every installed copy since 0.2.3 reads them from the published
+release notes, so the place and format below never change
+([ADR 0029](adr/0029-release-highlights-are-a-fixed-section.md)).
+
+1. After consolidating the fragments into `[Unreleased]`, the agent preparing the
+   release writes `### Highlights` above the other subsections, from the entries
+   below it. The operator approves them by merging the release PR. No workflow
+   calls a model.
+2. Run `python3 scripts/prepare-release.py --version <version> --notes-out <file>`.
+   It refuses a release whose highlights are missing, empty or not readable by
+   the app, and so do the release PR's checks and the release workflow. A
+   published release that only becomes Latest, an ordinary PR and a test draft
+   need none.
+3. A release candidate is a release too: it needs its own highlights or the marker.
+   The final version takes the highlights in `[Unreleased]` when there are any, and
+   otherwise those of all its candidates, with the newest wording of each. Reduce
+   them to seven when there are more.
+
+```markdown
+### Highlights
+
+- **AI Discovery.** Describe what you feel like watching and get matching movies and series.
+- **End time.** See when a movie or episode would end before you press Play.
+```
+
+What to write:
+
+- At most seven, most important first. Seven is a ceiling: stop when nothing
+  else qualifies.
+- Something qualifies when people can do what they could not do before, when a
+  limitation they hit in normal use is gone, or when a common task takes clearly
+  less time. Judge the outcome, not the size of the change. A new setting or one
+  more edge case is not enough.
+- A fix gets its own line only when people lost work or could not finish a main
+  task. Skip internal work, tests, documentation and dependency updates.
+- A short name as people see it in the app, then one sentence of at most 20 words
+  that says what they can do or what now works. No protocol or implementation
+  details, PR numbers, hype or em dashes.
+- Plain text only: a name of up to 60 characters, a sentence of up to 240, and no
+  Markdown, links or HTML inside either.
+
+For a release that has nothing to highlight, write the marker instead of
+entries. It is a decision for the release PR, never a default, and the app does
+not show it:
+
+```markdown
+### Highlights
+
+<!-- no highlights -->
+```
+
+`fixtures/release-notes/highlights.json` holds the examples both the check and
+the app are tested against. Add a case there before changing either.
+
+## Release 0.2.3 from its branch
+
+0.2.3 is released from the branch `release/0.2.3`, because `main` already held the
+0.3.0 work ([ADR 0030](adr/0030-release-0-2-3-from-its-own-branch.md)). That
+branch's `docs/releasing.md` lists the steps. On `main`:
+
+- `release.toml` stays at 0.2.2 and moves to the next version with its own release PR.
+- 0.2.3 becomes Latest before 0.3.0 does.
+- Once 0.2.3 is published, copy its section of `CHANGELOG.md` here.

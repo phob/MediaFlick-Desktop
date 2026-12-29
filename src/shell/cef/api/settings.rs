@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
 use crate::library::libraries::LibraryRegistry;
+use crate::maintenance::highlights::ReleaseHighlights;
+use crate::maintenance::updates;
 use crate::preferences::{
     EpisodeOrder, NextEpisode, StartupView, SubtitleMode, ViewingSettings, ViewingWrite,
     startup_view,
@@ -27,6 +29,42 @@ routes! {
         patch_application_settings(services, body),
     PATCH ["settings", "appearance"] (body: AppearanceSettingsPatch) -> SettingsView =
         patch_appearance_settings(services, body),
+    GET ["settings", "whats-new"] -> WhatsNew = Ok(whats_new(services)),
+    POST ["settings", "whats-new", "seen"] (body: WhatsNewSeenBody) -> WhatsNew =
+        mark_whats_new_seen(services, body),
+}
+
+#[derive(Serialize, ts_rs::TS)]
+pub(super) struct WhatsNew {
+    version: &'static str,
+    releases: Vec<ReleaseHighlights>,
+}
+
+#[derive(Deserialize, ts_rs::TS)]
+pub(super) struct WhatsNewSeenBody {
+    version: String,
+}
+
+fn whats_new(services: &Services) -> WhatsNew {
+    WhatsNew {
+        version: env!("CARGO_PKG_VERSION"),
+        releases: services.preferences.whats_new(),
+    }
+}
+
+fn mark_whats_new_seen(
+    services: &Services,
+    body: Body<'_, WhatsNewSeenBody>,
+) -> Result<WhatsNew, ApiResponse> {
+    let WhatsNewSeenBody { version } = body.decode()?;
+    if version != env!("CARGO_PKG_VERSION") && !updates::status().offers(&version) {
+        return Err(ApiResponse::error(400, "no such release was shown"));
+    }
+    services
+        .preferences
+        .mark_whats_new_seen(version)
+        .map_err(|error| ApiResponse::error(500, error.to_string()))?;
+    Ok(whats_new(services))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

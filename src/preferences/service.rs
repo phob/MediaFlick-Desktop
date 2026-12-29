@@ -9,6 +9,8 @@ use super::{
     CloseBehavior, FullscreenBehavior, PlayerBackend, SegmentSkipMode, StreamingQuality,
     WebUiWindowSettings, clean_binding,
 };
+use crate::maintenance::highlights::{self, ReleaseHighlights};
+use crate::maintenance::updater::version_order;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum NullablePatch<T> {
@@ -434,6 +436,24 @@ impl PreferencesService {
     pub fn record_window(&self, window: WebUiWindowSettings) -> Result<(), PreferencesError> {
         self.update(move |next| {
             next.webui_window = window;
+            Ok(())
+        })
+        .map(|_| ())
+    }
+
+    pub fn whats_new(&self) -> Vec<ReleaseHighlights> {
+        highlights::installed_since(self.snapshot().whats_new_version.as_deref())
+    }
+
+    pub fn mark_whats_new_seen(&self, version: String) -> Result<(), PreferencesError> {
+        self.update(move |next| {
+            let newest = next
+                .whats_new_version
+                .as_deref()
+                .is_none_or(|seen| version_order(&version, seen).is_gt());
+            if newest {
+                next.whats_new_version = Some(version);
+            }
             Ok(())
         })
         .map(|_| ())

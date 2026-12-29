@@ -1,72 +1,66 @@
 use std::cmp::Ordering;
+use std::fmt::Write as _;
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
-const GITHUB_LATEST_RELEASE_API_URL: &str =
-    "https://api.github.com/repos/phob/mediaflick-desktop/releases/latest";
-pub const GITHUB_LATEST_RELEASE_PAGE_URL: &str =
-    "https://github.com/phob/mediaflick-desktop/releases/latest";
+use super::highlights::{self, ReleaseHighlights};
+
+const TEST_ORIGIN: Option<&str> = option_env!("MEDIAFLICK_DESKTOP_UPDATE_TEST_ORIGIN");
+const GITHUB_API_ORIGIN: &str = "https://api.github.com";
+const RELEASES_PATH: &str = "/repos/phob/mediaflick-desktop/releases";
+const RELEASES_PER_PAGE: usize = 50;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(150);
 
 pub type UpdaterResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
-#[derive(Debug, Clone, Serialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct UpdateRelease {
     pub version: String,
-    pub automatic_install: bool,
     pub asset: Option<UpdateAsset>,
+    pub releases: Vec<ReleaseHighlights>,
 }
 
-#[derive(Debug, Clone, Serialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Deserialize)]
 pub struct UpdateAsset {
-    pub name: String,
-    pub browser_download_url: String,
+    name: String,
+    browser_download_url: String,
     pub size: Option<u64>,
+    digest: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct GithubRelease {
     tag_name: String,
-    #[cfg(target_os = "windows")]
-    assets: Vec<GithubAsset>,
-}
-
-#[cfg(target_os = "windows")]
-#[derive(Debug, Deserialize)]
-struct GithubAsset {
-    name: String,
-    browser_download_url: String,
-    size: Option<u64>,
+    body: Option<String>,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+    #[serde(default)]
+    assets: Vec<UpdateAsset>,
 }
 
 pub fn check_for_update() -> UpdaterResult<Option<UpdateRelease>> {
     let agent = update_agent();
-    let mut response = agent
-        .get(GITHUB_LATEST_RELEASE_API_URL)
-        .header("Accept", "application/vnd.github+json")
-        .header("X-GitHub-Api-Version", "2022-11-28")
-        .call()?;
-    let release = response.body_mut().read_json::<GithubRelease>()?;
-    let version = normalized_version(&release.tag_name);
-    if !version_is_newer(&version, env!("CARGO_PKG_VERSION")) {
+    let latest = github_json::<GithubRelease>(&agent, "/latest")?;
+    let version = normalized_version(&latest.tag_name);
+    let current = env!("CARGO_PKG_VERSION");
+    if !is_release_version(&version) || !version_is_newer(&version, current) {
         return Ok(None);
     }
 
-    #[cfg(target_os = "windows")]
-    let asset = select_windows_installer(release.assets).map(|asset| UpdateAsset {
-        name: asset.name,
-        browser_download_url: asset.browser_download_url,
-        size: asset.size,
-    });
-    #[cfg(not(target_os = "windows"))]
-    let asset: Option<UpdateAsset> = None;
+    let releases = highlights_since(&agent, &latest, &version, current);
+    let asset = if cfg!(target_os = "windows") || TEST_ORIGIN.is_some() {
+        latest.assets.into_iter().find(is_windows_installer)
+    } else {
+        None
+    };
     if cfg!(target_os = "windows") && asset.is_none() {
         tracing::warn!(
             target: "updater",
@@ -78,38 +72,136 @@ pub fn check_for_update() -> UpdaterResult<Option<UpdateRelease>> {
 
     Ok(Some(UpdateRelease {
         version,
-        automatic_install: asset.is_some(),
         asset,
+        releases,
     }))
 }
 
-pub fn download_update<F>(release: &UpdateRelease, progress: F) -> UpdaterResult<PathBuf>
+fn highlights_since(
+    agent: &ureq::Agent,
+    latest: &GithubRelease,
+    version: &str,
+    current: &str,
+) -> Vec<ReleaseHighlights> {
+    let skipped =
+        github_json::<Vec<GithubRelease>>(agent, &format!("?per_page={RELEASES_PER_PAGE}"))
+            .unwrap_or_else(|error| {
+                tracing::warn!(
+                    target: "updater",
+                    "failed to read the notes of skipped releases: {error}"
+                );
+                Vec::new()
+            });
+    let skipped = skipped
+        .iter()
+        .filter(|release| !release.draft && !release.prerelease)
+        .map(|release| (normalized_version(&release.tag_name), release))
+        .filter(|(skipped, _)| {
+            is_release_version(skipped)
+                && version_order(skipped, version).is_lt()
+                && version_order(skipped, current).is_gt()
+        });
+    highlights::newest_first(
+        std::iter::once((version.to_string(), latest))
+            .chain(skipped)
+            .map(|(version, release)| {
+                let notes = release.body.as_deref().unwrap_or_default();
+                (version, highlights::parse(notes))
+            }),
+    )
+}
+
+fn github_json<T: serde::de::DeserializeOwned>(
+    agent: &ureq::Agent,
+    path: &str,
+) -> UpdaterResult<T> {
+    let origin = TEST_ORIGIN.unwrap_or(GITHUB_API_ORIGIN);
+    let mut response = agent
+        .get(format!("{origin}{RELEASES_PATH}{path}"))
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .call()?;
+    Ok(response.body_mut().read_json()?)
+}
+
+pub fn installer_ready<F>(version: &str, asset: &UpdateAsset, progress: F) -> UpdaterResult<PathBuf>
 where
-    F: FnMut(u64, Option<u64>) + Send + 'static,
+    F: FnMut(u64, Option<u64>),
 {
-    let Some(asset) = &release.asset else {
-        return Err(std::io::Error::other("update release has no downloadable asset").into());
-    };
-
-    if !is_trusted_release_url(&asset.browser_download_url) {
-        return Err(std::io::Error::other(format!(
-            "refusing to download update asset from untrusted URL: {}",
-            asset.browser_download_url
-        ))
-        .into());
+    let directory = installers_dir().join(safe_file_name(version));
+    let installer = directory.join(safe_file_name(&asset.name));
+    remove_installers_except(Some(&directory));
+    if is_intact(&installer, asset) {
+        return Ok(installer);
     }
-
-    let download_dir = unique_download_dir();
-    fs::create_dir_all(&download_dir)?;
-    let installer_path = download_dir.join(safe_file_name(&asset.name));
-
+    fs::create_dir_all(&directory)?;
     download_to_file(
         &asset.browser_download_url,
         asset.size,
-        &installer_path,
+        &installer,
         progress,
     )?;
-    Ok(installer_path)
+    if !is_intact(&installer, asset) {
+        let _ = fs::remove_file(&installer);
+        return Err(std::io::Error::other("the download does not match the release").into());
+    }
+    Ok(installer)
+}
+
+pub fn remove_installers_except(kept: Option<&Path>) {
+    let Ok(entries) = fs::read_dir(installers_dir()) else {
+        return;
+    };
+    for path in entries.filter_map(|entry| Some(entry.ok()?.path())) {
+        if Some(path.as_path()) != kept
+            && let Err(error) = fs::remove_dir_all(&path)
+        {
+            tracing::debug!(
+                target: "updater",
+                path = %path.display(),
+                "could not remove an old update download: {error}"
+            );
+        }
+    }
+}
+
+fn installers_dir() -> PathBuf {
+    std::env::temp_dir().join("mediaflick-desktop-installers")
+}
+
+fn is_intact(installer: &Path, asset: &UpdateAsset) -> bool {
+    let Ok(metadata) = fs::metadata(installer) else {
+        return false;
+    };
+    if asset.size.is_some_and(|size| size != metadata.len()) {
+        return false;
+    }
+    let Some(expected) = asset
+        .digest
+        .as_deref()
+        .and_then(|digest| digest.strip_prefix("sha256:"))
+    else {
+        return asset.size.is_some();
+    };
+    sha256_hex(installer).is_ok_and(|found| found.eq_ignore_ascii_case(expected))
+}
+
+fn sha256_hex(path: &Path) -> std::io::Result<String> {
+    let mut hasher = Sha256::new();
+    let mut file = File::open(path)?;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    let mut hex = String::new();
+    for byte in hasher.finalize() {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    Ok(hex)
 }
 
 pub(crate) fn download_to_file<F>(
@@ -129,8 +221,7 @@ where
     }
 
     let partial_path = dest.with_extension("download");
-    let agent = update_agent();
-    let mut response = agent
+    let mut response = download_agent()
         .get(url)
         .header("Accept", "application/octet-stream")
         .call()?;
@@ -163,9 +254,15 @@ where
     Ok(())
 }
 
-#[cfg(target_os = "windows")]
-pub fn start_installer(installer_path: &Path) -> UpdaterResult<()> {
-    std::process::Command::new(installer_path)
+pub fn start_installer(installer: &Path) -> UpdaterResult<()> {
+    let mut command = if cfg!(target_os = "windows") {
+        std::process::Command::new(installer)
+    } else {
+        let mut shell = std::process::Command::new("sh");
+        shell.arg(installer);
+        shell
+    };
+    command
         .args([
             "/SILENT",
             "/SUPPRESSMSGBOXES",
@@ -178,17 +275,6 @@ pub fn start_installer(installer_path: &Path) -> UpdaterResult<()> {
     Ok(())
 }
 
-#[cfg(not(target_os = "windows"))]
-pub fn start_installer(_installer_path: &Path) -> UpdaterResult<()> {
-    Err(std::io::Error::other("automatic installation is only supported on Windows").into())
-}
-
-pub fn update_available_script(release: &str) -> String {
-    include_str!("update_toast.js")
-        .replace("{{update_payload}}", release)
-        .replace("{{bridge_token}}", crate::jellyfin::bridge::bridge_token())
-}
-
 pub(crate) fn update_agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(HTTP_TIMEOUT))
@@ -197,12 +283,27 @@ pub(crate) fn update_agent() -> ureq::Agent {
         .into()
 }
 
-#[cfg(target_os = "windows")]
-fn select_windows_installer(assets: Vec<GithubAsset>) -> Option<GithubAsset> {
-    assets.into_iter().find(|asset| {
-        let name = asset.name.to_ascii_lowercase();
-        name.starts_with("mediaflickdesktop-setup-") && name.ends_with(".exe")
-    })
+fn download_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_connect(Some(HTTP_TIMEOUT))
+        .timeout_recv_response(Some(HTTP_TIMEOUT))
+        .timeout_per_read(Some(HTTP_TIMEOUT))
+        .user_agent(format!("mediaflick-desktop/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+        .into()
+}
+
+fn is_windows_installer(asset: &UpdateAsset) -> bool {
+    let name = asset.name.to_ascii_lowercase();
+    name.starts_with("mediaflickdesktop-setup-") && name.ends_with(".exe")
+}
+
+fn is_release_version(version: &str) -> bool {
+    let parts = version.split('.').collect::<Vec<_>>();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|part| part.len() <= 9 && part.parse::<u32>().is_ok() && !part.starts_with('+'))
 }
 
 fn normalized_version(version: &str) -> String {
@@ -211,6 +312,10 @@ fn normalized_version(version: &str) -> String {
         .trim_start_matches(['v', 'V'])
         .trim()
         .to_string()
+}
+
+pub(crate) fn version_order(left: &str, right: &str) -> Ordering {
+    Precedence::parse(left).cmp(&Precedence::parse(right))
 }
 
 fn version_is_newer(latest: &str, current: &str) -> bool {
@@ -314,14 +419,10 @@ fn content_length(response: &ureq::http::Response<ureq::Body>) -> Option<u64> {
         .and_then(|value| value.parse::<u64>().ok())
 }
 
-pub(crate) fn unique_download_dir() -> PathBuf {
-    let nonce = crate::app::clock::since_epoch().as_nanos();
-    std::env::temp_dir()
-        .join("mediaflick-desktop-updates")
-        .join(format!("{}-{nonce}", std::process::id()))
-}
-
 fn is_trusted_release_url(url: &str) -> bool {
+    if TEST_ORIGIN.is_some_and(|origin| url.starts_with(&format!("{origin}/"))) {
+        return true;
+    }
     let Ok(uri) = url.parse::<ureq::http::Uri>() else {
         return false;
     };
@@ -355,7 +456,7 @@ pub(crate) fn safe_file_name(name: &str) -> String {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{is_trusted_release_url, version_is_newer};
+    use super::{is_release_version, is_trusted_release_url, version_is_newer};
 
     const SEMVER_SPEC_PRECEDENCE: [&str; 8] = [
         "1.0.0-alpha",
@@ -374,6 +475,22 @@ mod tests {
         assert!(version_is_newer("1.0", "0.9.9"));
         assert!(!version_is_newer("0.1.2", "0.1.2"));
         assert!(!version_is_newer("0.1.1", "0.1.2"));
+    }
+
+    #[test]
+    fn only_a_plain_release_version_names_an_update() {
+        assert!(is_release_version("0.3.0"));
+        for tag in [
+            "",
+            "0.3",
+            "0.3.0.1",
+            "0.3.0-rc.1",
+            "0.3.+1",
+            "../../x",
+            "companion-v0.2.3.0",
+        ] {
+            assert!(!is_release_version(tag), "{tag}");
+        }
     }
 
     #[test]

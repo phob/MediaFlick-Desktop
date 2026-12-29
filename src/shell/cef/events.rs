@@ -3,13 +3,14 @@ use std::time::Instant;
 
 use super::bridge::*;
 use super::ui_events::{
-    CatalogChanges, DownloadProgress, ERROR_TOAST, ErrorToast, ItemChanges, LiveChanges,
-    MpvInstallProgress, MpvInstallState, PLAYBACK_CACHE_REFRESHED, PLAYBACK_FAILED,
-    PLAYBACK_STATE_CHANGED, PLAYBACK_STOPPED, PlaybackCacheRefreshOutcome, PlaybackCacheRefreshed,
-    SHELL_EVENTS, ShellEvent, UPDATE_AVAILABLE, UPDATE_PROGRESS, UpdateProgress,
+    CatalogChanges, ERROR_TOAST, ErrorToast, ItemChanges, LiveChanges, MpvInstallProgress,
+    MpvInstallState, PLAYBACK_CACHE_REFRESHED, PLAYBACK_FAILED, PLAYBACK_STATE_CHANGED,
+    PLAYBACK_STOPPED, PlaybackCacheRefreshOutcome, PlaybackCacheRefreshed, SHELL_EVENTS,
+    ShellEvent,
 };
 use super::*;
 use crate::jellyfin::session::Stale;
+use crate::maintenance::updates::{self, UpdateNotice};
 use crate::playback::PlayerSnapshot;
 use crate::preferences::FullscreenBehavior;
 
@@ -245,19 +246,13 @@ pub(super) fn start_shell_request_bridge(state: &BrowserState, services: &Servic
     });
 }
 
-pub(super) fn start_update_check_bridge(state: BrowserState) {
-    spawn_named("update-check", move || match updater::check_for_update() {
-        Ok(Some(release)) => post_update_event(state, UpdateEvent::Available(release)),
-        Ok(None) => tracing::debug!(target: "updater", "no supported update available"),
-        Err(error) => tracing::warn!(target: "updater", "failed to check for updates: {error}"),
+pub(super) fn start_update_bridge(state: BrowserState) {
+    updates::start(move |notice| {
+        let mut task = UpdateNoticeTask::new(state.clone(), notice);
+        if post_ui_task(&mut task) == PostOutcome::Failed {
+            tracing::warn!(target: "updater", "failed to post update notice to CEF UI thread");
+        }
     });
-}
-
-pub(super) fn post_update_event(state: BrowserState, event: UpdateEvent) {
-    let mut task = UpdateEventTask::new(state, event);
-    if post_ui_task(&mut task) == PostOutcome::Failed {
-        tracing::warn!(target: "updater", "failed to post update event to CEF UI thread");
-    }
 }
 
 pub(super) fn post_mpv_setup_event(state: BrowserState, event: MpvSetupEvent) {
@@ -265,14 +260,6 @@ pub(super) fn post_mpv_setup_event(state: BrowserState, event: MpvSetupEvent) {
     if post_ui_task(&mut task) == PostOutcome::Failed {
         tracing::warn!(target: "mpv.setup", "failed to post mpv setup event to CEF UI thread");
     }
-}
-
-#[derive(Debug, Clone)]
-pub(super) enum UpdateEvent {
-    Available(UpdateRelease),
-    DownloadProgress { downloaded: u64, total: Option<u64> },
-    DownloadReady(PathBuf),
-    Error(String),
 }
 
 #[derive(Debug, Clone)]
@@ -330,14 +317,20 @@ wrap_task! {
 }
 
 wrap_task! {
-    struct UpdateEventTask {
+    struct UpdateNoticeTask {
         state: BrowserState,
-        event: UpdateEvent,
+        notice: UpdateNotice,
     }
 
     impl Task {
         fn execute(&self) {
-            handle_update_event(&self.state, self.event.clone());
+            match self.notice {
+                UpdateNotice::Changed => {
+                    let update = updates::status();
+                    SHELL_EVENTS.broadcast(&self.state, &ShellEvent::UpdateChanged(update));
+                }
+                UpdateNotice::InstallerStarted => initiate_app_exit(&self.state),
+            }
         }
     }
 }
@@ -592,60 +585,6 @@ fn dispatch_playback_cache_refreshed(
     );
 }
 
-fn handle_update_event(state: &BrowserState, event: UpdateEvent) {
-    match event {
-        UpdateEvent::Available(release) => {
-            tracing::info!(
-                target: "updater",
-                version = %release.version,
-                asset = release.asset.as_ref().map(|asset| asset.name.as_str()).unwrap_or("none"),
-                "update available"
-            );
-            if let Ok(mut state) = state.lock() {
-                state.update_available = Some(release.clone());
-                state.update_download_started = false;
-            }
-            UPDATE_AVAILABLE.broadcast(state, &release);
-        }
-        UpdateEvent::DownloadProgress { downloaded, total } => {
-            UPDATE_PROGRESS.broadcast(
-                state,
-                &UpdateProgress::Downloading(DownloadProgress { downloaded, total }),
-            );
-        }
-        UpdateEvent::DownloadReady(path) => {
-            UPDATE_PROGRESS.broadcast(
-                state,
-                &UpdateProgress::Installing(DownloadProgress {
-                    downloaded: 1,
-                    total: Some(1),
-                }),
-            );
-            match updater::start_installer(&path) {
-                Ok(()) => initiate_app_exit(state),
-                Err(error) => {
-                    if let Ok(mut state) = state.lock() {
-                        state.update_download_started = false;
-                    }
-                    UPDATE_PROGRESS.broadcast(
-                        state,
-                        &UpdateProgress::Error {
-                            message: error.to_string(),
-                        },
-                    );
-                }
-            }
-        }
-        UpdateEvent::Error(message) => {
-            tracing::warn!(target: "updater", "update failed: {message}");
-            if let Ok(mut state) = state.lock() {
-                state.update_download_started = false;
-            }
-            UPDATE_PROGRESS.broadcast(state, &UpdateProgress::Error { message });
-        }
-    }
-}
-
 fn handle_mpv_setup_event(state: &BrowserState, event: MpvSetupEvent) {
     let progress = |request_id: String, state_now: MpvInstallState| {
         SHELL_EVENTS.broadcast(
@@ -856,17 +795,6 @@ fn handle_shell_request(state: &BrowserState, request: ShellRequest) {
         ShellRequest::SessionExpired => {
             SHELL_EVENTS.broadcast(state, &ShellEvent::JellyfinSessionExpired {});
         }
-    }
-}
-
-pub(super) fn show_pending_update_to_frame(frame: &Frame, state: &BrowserState) {
-    let pending_update = state.lock().ok().and_then(|state| {
-        (!state.update_download_started)
-            .then(|| state.update_available.clone())
-            .flatten()
-    });
-    if let Some(release) = pending_update {
-        UPDATE_AVAILABLE.send(frame, &release);
     }
 }
 

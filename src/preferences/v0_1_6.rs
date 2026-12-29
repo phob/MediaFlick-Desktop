@@ -17,7 +17,12 @@ struct InputBindings {
 }
 
 pub(super) fn import(dir: &Path) -> AppSettings {
-    let mut settings = read::<AppSettings>(&dir.join("config.json")).unwrap_or_default();
+    let device = dir.join("config.json");
+    let mut settings = if device.is_file() {
+        read::<AppSettings>(&device).unwrap_or_default()
+    } else {
+        AppSettings::fresh()
+    };
     if let Some(input) = read::<InputFile>(&dir.join("input.json")) {
         settings.mark_watched_next = clean_binding(Some(&input.bindings.mark_watched_next));
     }

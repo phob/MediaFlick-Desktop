@@ -1,7 +1,7 @@
 use super::bridge::*;
 use super::document::*;
 use super::events::*;
-use super::ui_events::{SHELL_EVENTS, ShellEvent, UPDATE_AVAILABLE};
+use super::ui_events::{SHELL_EVENTS, ShellEvent};
 use super::*;
 
 #[cfg(target_os = "macos")]
@@ -317,14 +317,8 @@ wrap_life_span_handler! {
             let Some(browser) = browser.cloned() else {
                 return;
             };
-            let pending_update = if let Ok(mut state) = self.state.lock() {
+            if let Ok(mut state) = self.state.lock() {
                 state.browsers.push(browser);
-                state.update_available.clone()
-            } else {
-                None
-            };
-            if let Some(release) = pending_update {
-                UPDATE_AVAILABLE.broadcast(&self.state, &release);
             }
         }
 
@@ -400,7 +394,6 @@ wrap_load_handler! {
                 return;
             }
             apply_scrollbar_settings_to_frame(frame, &self.state);
-            show_pending_update_to_frame(frame, &self.state);
 
             let frame_url = CefString::from(&frame.url()).to_string();
             if frame_url.starts_with("data:text/html") {

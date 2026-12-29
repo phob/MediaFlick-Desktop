@@ -9,7 +9,6 @@ const SIGN_IN = { role: "button", name: "Sign in" }
 const QUICK_CONNECT = { role: "button", name: "Use Quick Connect" }
 const CARD = (name) => ({ role: "link", name: `Open details for ${name}` })
 const SIDEBAR = { css: '[data-sidebar="sidebar"]' }
-const SETTINGS = { role: "link", name: "Settings" }
 const numbers = (version) => version.split(".").map(Number)
 const older = (left, right) => {
   for (let index = 0; index < 3; index++) if (left[index] !== right[index]) return left[index] < right[index]
@@ -122,7 +121,7 @@ async function signIn(ctx, server) {
   await ctx.fill({ role: "textbox", name: "Password" }, server.password)
   if (!server.password) await ctx.key("Backspace", { keyCode: 8 })
   await ctx.press(SIGN_IN)
-  await ctx.find(SETTINGS, { timeout: 60000 })
+  await ctx.signedInHome()
 }
 
 async function supported(ctx, server, report) {

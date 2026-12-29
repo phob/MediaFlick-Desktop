@@ -6,8 +6,6 @@ const BRIDGE_TOKEN_ENV: &str = "MEDIAFLICK_BRIDGE_TOKEN";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeAction {
     WindowReady,
-    DownloadUpdate,
-    OpenUpdateRelease,
 }
 
 pub fn parse_bridge_action(request_url: &str) -> Option<BridgeAction> {
@@ -21,8 +19,6 @@ pub fn parse_bridge_action(request_url: &str) -> Option<BridgeAction> {
 
     Some(match action {
         "window-ready" => BridgeAction::WindowReady,
-        "update-download" => BridgeAction::DownloadUpdate,
-        "update-release" => BridgeAction::OpenUpdateRelease,
         _ => return None,
     })
 }
@@ -61,7 +57,7 @@ mod tests {
     fn parses_remaining_native_actions_exactly() {
         assert_eq!(
             parse_bridge_action("mediaflick-desktop://update-download?token=x&version=1#ignored"),
-            Some(BridgeAction::DownloadUpdate)
+            None
         );
         assert_eq!(
             parse_bridge_action("mediaflick-desktop://window-ready"),

@@ -63,7 +63,7 @@ async function steps(ctx, report, record) {
   if (!upgraded) return
 
   await ctx.relaunch()
-  await ctx.find({ role: "link", name: "Settings" }, { timeout: 60000 })
+  await ctx.signedInHome()
   record((await ctx.api("/api/status")).body.authenticated === true, "the relaunched app starts signed in")
   await companionSettings(ctx, report, record, { ...page, name: "02-after-relaunch" })
   record((await ctx.count({ role: "dialog" })) === 0, "no dialog opens on the second start")
