@@ -3,8 +3,6 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/../../.." && pwd)"
-# Releases reuse the stored build of this recipe. Raise this to rebuild it with
-# the current revisions of the dependencies the patches do not pin.
 build_revision=1
 winbuild_commit="cd1edc11dc6887a50f705717619d879f5a93a488"
 patch_file="$script_dir/mpv-winbuild-cmake.patch"

@@ -22,7 +22,6 @@ RUST = APP | {"clippy-cross"}
 LINUX_TEST = {f"test@{LINUX}"}
 EVERYTHING = RUST | {"source-quality", "ui", "plugin"}
 
-# The first match wins. The UI job's clone check also reads src/ and plugin/.
 RULES: tuple[tuple[str, set[str]], ...] = (
     (r"\.github/(workflows/ci\.yml|actions/setup-(ui|app-build)/.*)", EVERYTHING),
     (r"\.github/(workflows/.*|actions/windows-libmpv/.*|renovate\.json|actionlint\.yaml)", set()),
@@ -32,13 +31,9 @@ RULES: tuple[tuple[str, set[str]], ...] = (
     (r"[^/]+\.md|LICENSE|release\.toml|bacon\.toml", set()),
     (r"justfile", {"clippy-cross"}),
     (r"(src|examples)/.*|Cargo\.(toml|lock)|build\.rs|clippy\.toml|rust-toolchain\.toml", RUST | {"source-quality", "ui"}),
-    # Rust tests read these fixtures; every other test, lint and knip file stays in the UI job.
     (r"ui/test/fixtures/.*", APP | {"ui"}),
     (r"ui/(test|lint)/.*|ui/(knip\.jsonc|\.oxlintrc\.json|vitest\.config\.ts|tsconfig\.test\.json)", {"ui"}),
-    # build.rs embeds the bundle and Rust checks the generated wire types. One
-    # platform proves both, and pushes to main still build Windows.
     (r"ui/.*", LINUX_TEST | {"ui"}),
-    # `minimum_server_is_the_jellyfin_the_plugin_builds_against` reads the project file.
     (r"plugin/src/Jellyfin\.Plugin\.MediaFlick/Jellyfin\.Plugin\.MediaFlick\.csproj", LINUX_TEST | {"plugin", "ui"}),
     (r"plugin/.*", {"plugin", "ui"}),
     (r"global\.json", {"plugin"}),
@@ -48,7 +43,6 @@ RULES: tuple[tuple[str, set[str]], ...] = (
     (r"distribution/libmpv/linux/.*", {"source-quality"}),
     (r"distribution/(libmpv/windows|macos)/.*", set()),
     (r"distribution/(linux/.*|app-icon\.(png|svg))", RUST | {"source-quality", "ui"}),
-    # build.rs embeds app.ico into the Windows executable.
     (r"distribution/windows/.*", {f"test@{LINUX}", f"test@{WINDOWS}"}),
 )
 
