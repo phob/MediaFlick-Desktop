@@ -57,10 +57,17 @@ runs:
           libxtst-dev \
           ninja-build
 
+    # aws-lc-sys records its sources under Windows short names (AWS-LC~2.0),
+    # which come out different when the cache is unpacked, so Cargo would build
+    # it and everything above it again. Without short names it records full paths.
     - name: Install Windows build dependencies
       if: runner.os == 'Windows'
-      shell: bash
-      run: choco install ninja --yes --no-progress
+      shell: pwsh
+      run: |
+        fsutil 8dot3name set 1
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        choco install ninja --yes --no-progress
+        exit $LASTEXITCODE
 
     - name: Install macOS build dependencies
       if: runner.os == 'macOS'
