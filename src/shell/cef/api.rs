@@ -218,6 +218,7 @@ mod routes;
 mod seerr;
 mod settings;
 mod shell;
+mod update;
 mod wire;
 
 pub use routes::RawBody;
@@ -226,6 +227,7 @@ pub(super) use wire::Wire;
 
 const MODULES: &[&routes::Routes] = &[
     &recovery::ROUTES,
+    &update::ROUTES,
     &ROUTES,
     &settings::ROUTES,
     &ratings::ROUTES,

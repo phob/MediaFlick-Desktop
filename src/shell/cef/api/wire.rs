@@ -15,16 +15,14 @@ use crate::jellyfin::session::{QuickConnectPoll, QuickConnectStart, ServerInfo};
 use crate::library::ItemPage;
 use crate::library::browse::FilterOptions;
 use crate::library::model::{DetailView, ItemSummary};
-use crate::maintenance::updater::UpdateRelease;
+use crate::maintenance::updates::UpdateStatus;
 use crate::playback::PlayerSnapshot;
 use crate::preferences::{
     AppearanceSettingsPatch, ApplicationSettingsPatch, HomeSettings, PlaybackSettingsPatch,
     PlayerSettingsPatch,
 };
 
-use super::super::ui_events::{
-    AboutInfo, ErrorToast, PlaybackCacheRefreshed, ShellEvent, UpdateProgress,
-};
+use super::super::ui_events::{AboutInfo, ErrorToast, PlaybackCacheRefreshed, ShellEvent};
 use super::auth::{LoginBody, LogoutBody, QuickConnectPollBody, ServerBody};
 use super::books::{BookManifest, BookPositionSaved, BookPositionWrite};
 use super::catalog::{
@@ -57,7 +55,7 @@ use super::recovery::{DataFolderOpened, LibraryRecreated, StartupRecovery};
 use super::seerr::{SeerrRequestBody, SeerrRequestCancelled};
 use super::settings::{
     BrowsingBody, BrowsingRoutes, BrowsingSaved, SettingsView, ViewingSettingsWrite, ViewingView,
-    WhatsNew,
+    WhatsNew, WhatsNewSeenBody,
 };
 use super::shell::{MpvHelpOpened, ShellQueued, ShellRequestBody, ShellRequestQueued};
 use super::{ApiResponse, AppStatus, NO_STORE, StartupResponse};
@@ -199,12 +197,12 @@ wire_types! {
     Tags,
     TechnicalBatch,
     TrailerResponse,
-    UpdateProgress,
-    UpdateRelease,
+    UpdateStatus,
     UploadedArtwork,
     ViewingSettingsWrite,
     ViewingView,
     WhatsNew,
+    WhatsNewSeenBody,
 }
 
 #[derive(Serialize, TS)]

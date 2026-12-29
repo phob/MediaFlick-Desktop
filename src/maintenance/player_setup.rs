@@ -81,7 +81,7 @@ where
     let asset = select_mpv_asset(release.assets)
         .ok_or_else(|| std::io::Error::other("no mpv build is available for this platform"))?;
 
-    let download_dir = updater::unique_download_dir();
+    let download_dir = unique_download_dir();
     std::fs::create_dir_all(&download_dir)?;
     let archive_path = download_dir.join(updater::safe_file_name(&asset.name));
 
@@ -195,6 +195,14 @@ struct GithubAsset {
     browser_download_url: String,
     #[serde(default)]
     size: Option<u64>,
+}
+
+#[cfg(target_os = "windows")]
+fn unique_download_dir() -> PathBuf {
+    let nonce = crate::app::clock::since_epoch().as_nanos();
+    std::env::temp_dir()
+        .join("mediaflick-desktop-updates")
+        .join(format!("{}-{nonce}", std::process::id()))
 }
 
 #[cfg(all(test, target_os = "windows"))]

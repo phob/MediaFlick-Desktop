@@ -22,6 +22,7 @@ export type * from "./wire/api.recovery.gen.ts"
 export type * from "./wire/api.seerr.gen.ts"
 export type * from "./wire/api.settings.gen.ts"
 export type * from "./wire/api.shell.gen.ts"
+export type * from "./wire/api.update.gen.ts"
 export type * from "./wire/api.wire.gen.ts"
 export type * from "./wire/books.gen.ts"
 export type * from "./wire/books.appearance.gen.ts"
@@ -43,8 +44,9 @@ export type * from "./wire/library.external.gen.ts"
 export type * from "./wire/library.libraries.gen.ts"
 export type * from "./wire/library.model.gen.ts"
 export type * from "./wire/library.sync.gen.ts"
+export type * from "./wire/maintenance.highlights.gen.ts"
 export type * from "./wire/maintenance.player_setup.gen.ts"
-export type * from "./wire/maintenance.updater.gen.ts"
+export type * from "./wire/maintenance.updates.gen.ts"
 export type * from "./wire/playback.model.gen.ts"
 export type * from "./wire/playback.segments.gen.ts"
 export type * from "./wire/preferences.accounts.gen.ts"
@@ -55,6 +57,7 @@ export type * from "./wire/preferences.viewing.gen.ts"
 export type * from "./wire/ui_events.gen.ts"
 
 import type { ApiRecoveryRoutes } from "./wire/api.recovery.gen.ts"
+import type { ApiUpdateRoutes } from "./wire/api.update.gen.ts"
 import type { ApiRoutes } from "./wire/api.gen.ts"
 import type { ApiSettingsRoutes } from "./wire/api.settings.gen.ts"
 import type { ApiRatingsRoutes } from "./wire/api.ratings.gen.ts"
@@ -74,6 +77,7 @@ import type { ApiBooksRoutes } from "./wire/api.books.gen.ts"
 /** Every route the native app serves, by method and path. */
 export type Routes =
   & ApiRecoveryRoutes
+  & ApiUpdateRoutes
   & ApiRoutes
   & ApiSettingsRoutes
   & ApiRatingsRoutes
