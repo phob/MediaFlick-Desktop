@@ -7,7 +7,7 @@ name: Release
 # offer. Any other merge, release.toml unchanged included, releases nothing.
 on:
   push:
-    branches: [main]
+    branches: [main, release/0.2.3]
     paths: [release.toml]
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
           fetch-depth: 0
 
       # The PR checks ran the same comparison before the merge.
-      - name: Compare release.toml with main before the push
+      - name: Compare release.toml with the branch before the push
         id: plan
         env:
           BEFORE: ${{ github.event.before }}

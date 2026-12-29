@@ -67,7 +67,8 @@ change to it is the release:
    Both must pass. Put each `report.json`'s scenario list in the release PR.
    Once a later version is Latest, add an `upgrade-<version>` proof for it the
    same way. `fixtures/library-db/README.md` says how to make the 0.2.0 profile.
-1. **Release PR: publish a prerelease.** After consolidating the fragments, run:
+1. **Release PR: publish a prerelease.** After consolidating the fragments and
+   drafting the highlights ([docs/releasing.md](docs/releasing.md)), run:
 
    ```sh
    mkdir -p build
@@ -90,10 +91,13 @@ change to it is the release:
    prerelease as Latest without rebuilding it. It fails if that version has no
    published prerelease.
 
+0.2.3 is released from the branch `release/0.2.3` instead of `main`:
+[docs/releasing.md](docs/releasing.md#release-023-from-its-branch) lists what differs.
+
 The PR checks run `prepare-release.py --transition origin/main` on the merged
 result. `release.toml` must name the version in `Cargo.toml`, versions only move
 forward, a new version starts on the `prerelease` channel with its changelog
-section and its frozen `library.db` schema, and a Latest version cannot become
+section, its highlights and its frozen `library.db` schema, and a Latest version cannot become
 a prerelease again. A merge that leaves `release.toml` unchanged releases
 nothing.
 
