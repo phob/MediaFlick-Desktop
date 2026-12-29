@@ -7,7 +7,7 @@ name: Windows libmpv
 # already stored checks it and changes nothing.
 on:
   push:
-    branches: [main]
+    branches: [ci/measure-base]
     paths:
       - distribution/libmpv/windows/**
       - scripts/ci/windows_libmpv.py
@@ -25,7 +25,7 @@ concurrency:
 jobs:
   store:
     name: Build and store
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/ci/measure-base'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -53,6 +53,6 @@ jobs:
           TAG: ${{ steps.libmpv.outputs.tag }}
         run: |
           gh release create "$TAG" build/libmpv-windows-x64/* \
-            --prerelease --latest=false --target "$GITHUB_SHA" \
+            --draft --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Build input: Windows libmpv ${TAG##*-}" \
             --notes "The libmpv that MediaFlick Desktop bundles on Windows, with its licenses, notices and corresponding sources. Release builds download it from here. It is not an app release."

@@ -33,7 +33,7 @@ runs:
         gh attestation verify "$dir/SHA256SUMS" \
           --repo "$GITHUB_REPOSITORY" \
           --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/windows-libmpv.yml" \
-          --source-ref refs/heads/main \
+          --source-ref refs/heads/ci/measure-base \
           --deny-self-hosted-runners
         python3 scripts/ci/windows_libmpv.py verify "$dir"
         echo "found=true" >> "$GITHUB_OUTPUT"

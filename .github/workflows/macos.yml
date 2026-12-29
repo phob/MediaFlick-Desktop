@@ -5,6 +5,8 @@ name: macOS
 # macOS Clippy cross-check in ci.yml, and Build Release runs these tests on the
 # runner that builds the arm64 DMG.
 on:
+  push:
+    branches: [ci/measure-base]
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:

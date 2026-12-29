@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, ci/measure-base]
 
 permissions:
   contents: read
@@ -47,7 +47,7 @@ jobs:
           # phob-authored PRs, which include every agent PR, build on Ubuntu only;
           # clippy-cross catches their Windows and macOS compile errors. Check the
           # author, not the actor who pushes or reruns a workflow.
-          LINUX_ONLY: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'phob' }}
+          LINUX_ONLY: "false"
         run: |
           python3 scripts/ci/ci_changes.py plan > plan.txt
           tee -a "$GITHUB_OUTPUT" < plan.txt
