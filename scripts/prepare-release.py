@@ -23,6 +23,11 @@ SCHEMA_SOURCE = Path("src/library/db/migrate.rs")
 SCHEMA_VERSION_RE = re.compile(r"^pub const SCHEMA_VERSION: i32 = (\d+);$", re.MULTILINE)
 RELEASED_SCHEMAS = Path("fixtures/library-db/released")
 
+HIGHLIGHTS_HEADING = "### Highlights"
+NO_HIGHLIGHTS = "<!-- no highlights -->"
+HIGHLIGHT_RE = re.compile(r"- \*\*([^*`<>\[\]\x00-\x1f\x7f-\x9f]{1,60})\.\*\* ([^*`<>\[\]\x00-\x1f\x7f-\x9f]{1,240})")
+MAX_HIGHLIGHTS = 7
+
 Channel = Literal["prerelease", "latest"]
 Action = Literal["none", "prerelease", "latest"]
 
@@ -43,6 +48,8 @@ RELEASE_FILE_HEADER = """\
 """
 
 EMPTY_UNRELEASED_SECTION = """## [Unreleased]
+
+### Highlights
 
 ### Breaking Changes
 
@@ -107,6 +114,13 @@ def strip_empty_subsections(section: str) -> str:
     return join_notes(*split_subsections(section))
 
 
+def merge_highlights(bodies: list[str]) -> str:
+    entries = {line.split(".** ")[0]: line for body in bodies for line in body.splitlines() if line.strip()}
+    if len(entries) > 1:
+        entries.pop(NO_HIGHLIGHTS, None)
+    return "\n".join(entries.values())
+
+
 def merge_notes(sections: list[str]) -> str:
     preambles: list[str] = []
     bodies: dict[str, list[str]] = {heading: [] for heading in re.findall(r"(?m)^### .*$", EMPTY_UNRELEASED_SECTION)}
@@ -117,7 +131,40 @@ def merge_notes(sections: list[str]) -> str:
         for heading, body in subsections:
             if body:
                 bodies.setdefault(heading, []).append(body)
+    highlights = dict(split_subsections(sections[-1])[1]).get(HIGHLIGHTS_HEADING) or merge_highlights(bodies[HIGHLIGHTS_HEADING])
+    bodies[HIGHLIGHTS_HEADING] = [highlights]
     return join_notes("\n\n".join(preambles), [(heading, "\n".join(parts)) for heading, parts in bodies.items()])
+
+
+def highlights_problem(release_notes: str) -> str | None:
+    lines = [line.rstrip() for line in release_notes.split("\n")]
+    if HIGHLIGHTS_HEADING not in lines:
+        return f"there is no `{HIGHLIGHTS_HEADING}` section"
+    body = lines[lines.index(HIGHLIGHTS_HEADING) + 1:]
+    end = next((index for index, line in enumerate(body) if re.match(r"#+( |$)", line)), len(body))
+    entries = [line for line in body[:end] if line]
+    if entries == [NO_HIGHLIGHTS]:
+        return None
+    if not entries:
+        return f"the `{HIGHLIGHTS_HEADING}` section is empty"
+    for entry in entries:
+        match = HIGHLIGHT_RE.fullmatch(entry)
+        if not match or not all(part.strip() for part in match.groups()):
+            return f"the app cannot show this line of `{HIGHLIGHTS_HEADING}`: {entry}"
+    if len(entries) > MAX_HIGHLIGHTS:
+        return f"`{HIGHLIGHTS_HEADING}` has {len(entries)} entries and the app shows {MAX_HIGHLIGHTS}"
+    return None
+
+
+def check_highlights(version: str, release_notes: str) -> None:
+    problem = highlights_problem(release_notes)
+    if problem:
+        raise SystemExit(
+            f"{version} cannot be released: {problem}.\n"
+            f"Write 1 to {MAX_HIGHLIGHTS} lines such as `- **AI Discovery.** Describe what you feel like watching.` "
+            f"under `{HIGHLIGHTS_HEADING}` in CHANGELOG.md: a name of up to 60 characters, a sentence of up to 240, no other markup.\n"
+            f"If this release has nothing to highlight, write only `{NO_HIGHLIGHTS}` there. docs/releasing.md says how to draft them."
+        )
 
 
 def candidate_sections(changelog: str, version: str) -> list[tuple[int, int, int]]:
@@ -149,6 +196,8 @@ def promote_changelog(version: str, release_date: str) -> str:
     if not has_entries(release_notes):
         rolled_up = f" or its {version}-rc.N sections" if candidates else ""
         raise SystemExit(f"CHANGELOG.md [Unreleased]{rolled_up} has no bullet entries to release. Run /cl before releasing.")
+
+    check_highlights(version, release_notes)
 
     replacement = f"{EMPTY_UNRELEASED_SECTION}\n\n## [{version}] - {release_date}\n\n{release_notes}\n"
     spans = sorted([(unreleased_heading.start(), unreleased_end, replacement), *((start, end, "") for _, start, end in candidates)])
@@ -308,6 +357,7 @@ def check_prepared(version: str) -> str:
     release_notes = strip_empty_subsections(changelog[heading.end():section_end(changelog, heading)])
     if not has_entries(release_notes):
         raise SystemExit(f"CHANGELOG.md's section for {version} has no bullet entries.")
+    check_highlights(version, release_notes)
     return f"{release_notes}\n"
 
 

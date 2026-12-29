@@ -17,16 +17,14 @@ use crate::jellyfin::session::{QuickConnectPoll, QuickConnectStart, ServerInfo};
 use crate::library::ItemPage;
 use crate::library::browse::FilterOptions;
 use crate::library::model::{DetailView, ItemSummary};
-use crate::maintenance::updater::UpdateRelease;
+use crate::maintenance::updates::UpdateStatus;
 use crate::playback::{PlaybackFailure, PlayerSnapshot};
 use crate::preferences::{
     AiProviderStatus, AiSettingsView, AppearanceSettingsPatch, ApplicationSettingsPatch,
     DiscoverySummary, HomeSettings, PlaybackSettingsPatch, PlayerSettingsPatch, SavedDiscovery,
 };
 
-use super::super::ui_events::{
-    AboutInfo, ErrorToast, PlaybackCacheRefreshed, ShellEvent, UpdateProgress,
-};
+use super::super::ui_events::{AboutInfo, ErrorToast, PlaybackCacheRefreshed, ShellEvent};
 use super::ai::{AiModelsBody, AiModelsResponse, SaveAiProviderBody};
 use super::auth::{LoginBody, LogoutBody, QuickConnectPollBody, ServerBody};
 use super::books::{BookManifest, BookPositionSaved, BookPositionWrite};
@@ -66,6 +64,7 @@ use super::recovery::{DataFolderOpened, LibraryRecreated, StartupRecovery};
 use super::seerr::{SeerrRequestBody, SeerrRequestCancelled};
 use super::settings::{
     BrowsingBody, BrowsingRoutes, BrowsingSaved, SettingsView, ViewingSettingsWrite, ViewingView,
+    WhatsNew, WhatsNewSeenBody,
 };
 use super::shell::{MpvHelpOpened, ShellQueued, ShellRequestBody, ShellRequestQueued};
 use super::{ApiResponse, AppStatus, NO_STORE, StartupResponse};
@@ -235,11 +234,12 @@ wire_types! {
     TechnicalBatch,
     TrailerResponse,
     UpdateDiscoveryBody,
-    UpdateProgress,
-    UpdateRelease,
+    UpdateStatus,
     UploadedArtwork,
     ViewingSettingsWrite,
     ViewingView,
+    WhatsNew,
+    WhatsNewSeenBody,
 }
 
 #[derive(Serialize, TS)]

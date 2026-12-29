@@ -30,7 +30,7 @@ async function steps(ctx, report, record) {
   }, "the app to start signed in", 60000)
   report.status = { authenticated: status.authenticated, userName: status.userName, server: status.server ?? null }
   record(status.authenticated === true, "the app starts signed in as before going back", status.userName)
-  await ctx.find({ role: "link", name: "Settings" }, { timeout: 60000 })
+  await ctx.signedInHome()
   await ctx.screenshot("01-home")
 
   await ctx.press({ role: "link", name: "Settings" })
