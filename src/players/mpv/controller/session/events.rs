@@ -190,7 +190,6 @@ impl ControllerState {
             Some("volume" | "mute") => self.apply_audio_property(property, data),
             Some("track-list") => {
                 self.playback_tracks = playback_tracks(data);
-                self.apply_subtitle_kind();
                 self.publish_snapshot();
             }
             Some(
