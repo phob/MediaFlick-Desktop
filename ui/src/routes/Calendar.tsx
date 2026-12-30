@@ -417,7 +417,7 @@ export default function Calendar() {
             <PageEmptyState
               icon={<CalendarDays className="size-6" />}
               title={t("calendar.emptyTitle")}
-              description={limited ? t("calendar.limitedDescription") : t("calendar.emptyDescription")}
+              description={limited && !calendar.data.entries.length ? t("calendar.limitedDescription") : t("calendar.emptyDescription")}
             />
           </div>
         )}

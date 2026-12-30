@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { api, type CalendarEntry, type ReleaseCalendar } from "@/lib/api"
 import type { FeatureState } from "@/lib/api/wire.gen"
@@ -45,6 +45,14 @@ test("an empty calendar tells a limited account why, without an error", async ()
 
 test("an empty calendar asks an unrestricted account for another month", async () => {
   renderCalendar({ kind: "available" })
+  expect(await screen.findByText(NOTHING_FOUND)).toBeTruthy()
+  expect(screen.queryByText(LIMITED)).toBeNull()
+})
+
+test("a limited account that hides its episodes is asked for more release types", async () => {
+  renderCalendar({ kind: "notForAccount" }, [episode])
+  await screen.findByText("Bluey · S02E26")
+  fireEvent.click(screen.getByRole("button", { name: "Episodes" }))
   expect(await screen.findByText(NOTHING_FOUND)).toBeTruthy()
   expect(screen.queryByText(LIMITED)).toBeNull()
 })
