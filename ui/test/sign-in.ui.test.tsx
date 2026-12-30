@@ -54,6 +54,14 @@ test("fresh configuration offers Quick Connect before any server or credentials 
   expect(api.login).not.toHaveBeenCalled()
 })
 
+test("Enter in the Server field checks a short host name", async () => {
+  renderSignIn()
+  const input = screen.getByLabelText("Server")
+  fireEvent.change(input, { target: { value: "nas" } })
+  fireEvent.keyDown(input, { key: "Enter" })
+  await waitFor(() => expect(api.connect).toHaveBeenCalledWith("nas", expect.any(AbortSignal)))
+})
+
 test("disabled Quick Connect stays visible and password sign-in remains available", async () => {
   vi.mocked(api.connect).mockResolvedValue({ ...serverInfo, quickConnect: false })
   renderSignIn()

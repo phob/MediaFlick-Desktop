@@ -172,6 +172,7 @@ static SHARED_AGENTS: LazyLock<SharedAgents> = LazyLock::new(|| {
             .build()
             .into(),
         probe: configure(PROBE_TIMEOUT, PROBE_CONNECT_TIMEOUT)
+            .max_redirects(0)
             .build()
             .into(),
         sign_in: configure(HTTP_TIMEOUT, CONNECT_TIMEOUT)

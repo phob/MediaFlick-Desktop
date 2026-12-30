@@ -119,6 +119,9 @@ export default function SignIn() {
                   quickConnect.reset()
                 }}
                 onBlur={() => setSettled(serverAddress)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") setSettled(serverAddress)
+                }}
                 placeholder={t("signIn.serverPlaceholder")}
                 autoComplete="url"
                 className="h-11 border-edge bg-field"

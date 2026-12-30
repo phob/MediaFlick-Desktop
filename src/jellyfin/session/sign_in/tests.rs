@@ -247,6 +247,69 @@ fn an_http_address_that_redirects_is_not_offered_for_an_address_without_a_scheme
     assert_eq!(server.seen()[0], TLS);
 }
 
+fn find_through(https_url: &str, http_url: &str) -> Result<String, ApiError> {
+    find_server("media.example.com", |url| {
+        let stand_in = if url == "https://media.example.com" {
+            https_url
+        } else {
+            http_url
+        };
+        JellyfinClient::new(stand_in, "device", None)
+    })
+    .map(|(url, _, _)| url)
+}
+
+#[test]
+fn the_server_check_does_not_follow_redirects() {
+    let https = PlainServer::start(redirect_to_jellyfin);
+    let http = PlainServer::jellyfin();
+    let found = find_through(&https.url(), &http.url());
+    assert_stopped_at_redirect(found, &https.seen());
+    assert!(http.seen().is_empty(), "{:?}", http.seen());
+
+    let typed = PlainServer::start(redirect_to_jellyfin);
+    let connected = session().connect(&typed.url(), None);
+    assert_stopped_at_redirect(connected, &typed.seen());
+}
+
+#[test]
+fn quick_connect_is_not_offered_when_its_check_redirects() {
+    let server = PlainServer::start(|request| {
+        if request.contains("/QuickConnect/Enabled") {
+            redirect("302 Found")
+        } else if request.contains("/elsewhere") {
+            ok("true")
+        } else {
+            ok(INFO)
+        }
+    });
+    let found = session().connect(&server.url(), None).expect("connect");
+
+    assert!(!found.quick_connect);
+    assert!(
+        !server
+            .seen()
+            .iter()
+            .any(|request| request.contains("/elsewhere"))
+    );
+}
+
+#[test]
+fn the_http_check_after_https_is_tried_once() {
+    let no_https = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let closed = format!("http://{}", no_https.local_addr().expect("address"));
+    drop(no_https);
+    let http = PlainServer::start(|_| Reply {
+        status: "503 Service Unavailable",
+        location: None,
+        body: "",
+    });
+
+    let found = find_through(&closed, &http.url());
+    assert_eq!(found, Err(ApiError::Status { status: 503 }));
+    assert_eq!(http.seen().len(), 1);
+}
+
 #[test]
 fn a_server_that_answers_over_https_is_never_replaced_by_its_http_address() {
     for (status, found) in [("200 OK", true), ("503 Service Unavailable", false)] {
@@ -256,17 +319,8 @@ fn a_server_that_answers_over_https_is_never_replaced_by_its_http_address() {
             body: INFO,
         });
         let http = PlainServer::jellyfin();
-        let result = find_server("media.example.com", |url| {
-            let stand_in = if url == "https://media.example.com" {
-                https.url()
-            } else {
-                http.url()
-            };
-            JellyfinClient::new(&stand_in, "device", None)
-        });
-
-        match result {
-            Ok((url, _, _)) if found => assert_eq!(url, "https://media.example.com"),
+        match find_through(&https.url(), &http.url()) {
+            Ok(url) if found => assert_eq!(url, "https://media.example.com"),
             Err(ApiError::Status { status: 503 }) if !found => {}
             other => panic!("{status}: {other:?}"),
         }

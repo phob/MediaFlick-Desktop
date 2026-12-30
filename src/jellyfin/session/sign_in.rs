@@ -14,7 +14,7 @@ pub(super) fn find_server(
     let typed = normalize_server_url(server_url).ok_or(ApiError::NotConfigured)?;
     let https_url = default_to_https(&typed);
     if https_url == typed {
-        let (name, version) = identify(&client_for(&typed))?;
+        let (name, version) = identify(&client_for(&typed).refusing_redirects())?;
         return Ok((typed, name, version));
     }
     let https_error = match identify(&client_for(&https_url).probing()) {
@@ -23,7 +23,7 @@ pub(super) fn find_server(
         Err(error) => return Err(error),
     };
     let http_url = format!("http://{typed}");
-    match identify(&client_for(&http_url).refusing_redirects()) {
+    match identify(&client_for(&http_url).probing()) {
         Ok((name, version)) => Ok((http_url, name, version)),
         Err(ApiError::Transport(_) | ApiError::Redirected) => Err(https_error),
         Err(error) => Err(error),

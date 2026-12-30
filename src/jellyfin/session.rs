@@ -551,7 +551,7 @@ impl Session {
             }
         };
         let (server_url, server_name, version) = find_server(server_url, client_for)?;
-        let client = client_for(&server_url);
+        let client = client_for(&server_url).refusing_redirects();
         if client.is_cancelled() {
             return Err(ApiError::Cancelled);
         }
