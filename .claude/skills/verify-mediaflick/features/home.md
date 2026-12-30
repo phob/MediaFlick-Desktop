@@ -5,7 +5,7 @@ Home opens after sign-in: a rotating billboard of up to five random movies and s
 ## Sub-features
 
 - `home-billboard` shows a featured title with Play/Resume, Details and the favorites toggle, and a `01 / 05` counter with slide ticks when there are two or more titles. A slide holds 12 s (longer while its trailer plays); rotation pauses while the pointer or keyboard focus is in the billboard and resumes on leaving. For a series, Play targets its Next Up episode and is hidden when there is none.
-- `home-shelves` shows each enabled shelf with previous/next arrows and, for most shelves, an `All` link.
+- `home-shelves` shows each enabled shelf with previous/next arrows and, for most shelves, an `All` link. Recently Added Shows holds one episode per series: the first unwatched one of those added within 24 hours of the newest, or the first when all are watched (`src/library/query/episodes.rs`).
 - `home-card` opens a title's detail page from its poster card; resting the pointer on a card opens a preview panel.
 - `home-empty` shows `No titles available` (with `Browse movies` and `Browse series`), `No shelves enabled` (with `Configure Home`), or `Could not load this page` (with `Try again`) instead of shelves.
 
