@@ -4,6 +4,7 @@ use super::ControllerState;
 use crate::playback::{PlayerTrack, PlayerTrackKind};
 use crate::players::mpv::commands::next_request_id;
 use crate::players::mpv::runtime::{LibmpvProfile, MpvRuntimeKind};
+use crate::players::rtx_hdr;
 
 const CONVERT: &str = "@sdr-to-hdr:d3d11vpp=nvidia-true-hdr";
 const DOWNLOAD: &str = "@sdr-to-hdr-download:format=p010";
@@ -18,7 +19,6 @@ enum Conversion {
 
 #[derive(Debug, Default)]
 pub(super) struct SdrToHdr {
-    pub(super) enabled: bool,
     source_gamma: Option<String>,
     display_gamma: Option<String>,
     image_subtitles: bool,
@@ -41,17 +41,7 @@ fn shows_image_subtitles(tracks: &[PlayerTrack]) -> bool {
 }
 
 impl SdrToHdr {
-    pub(super) fn new(enabled: bool) -> Self {
-        Self {
-            enabled,
-            ..Self::default()
-        }
-    }
-
     fn wanted(&self) -> Option<Conversion> {
-        if !self.enabled {
-            return None;
-        }
         let (Some(source), Some(display)) = (&self.source_gamma, &self.display_gamma) else {
             return self.applied;
         };
@@ -104,9 +94,12 @@ impl ControllerState {
         self.refresh_sdr_to_hdr();
     }
 
-    pub(super) fn refresh_sdr_to_hdr(&mut self) {
+    fn refresh_sdr_to_hdr(&mut self) {
         let wanted = self.sdr_to_hdr.wanted();
-        if self.runtime_kind != MpvRuntimeKind::Library || wanted == self.sdr_to_hdr.applied {
+        if self.runtime_kind != MpvRuntimeKind::Library
+            || wanted == self.sdr_to_hdr.applied
+            || !rtx_hdr::supported()
+        {
             return;
         }
         let mut commands = Vec::new();
@@ -134,7 +127,7 @@ impl ControllerState {
     }
 
     pub(super) fn reset_sdr_to_hdr(&mut self) -> Option<Value> {
-        self.sdr_to_hdr = SdrToHdr::new(self.sdr_to_hdr.enabled);
+        self.sdr_to_hdr = SdrToHdr::default();
         (self.runtime_kind == MpvRuntimeKind::Library).then(|| filter_command("remove", ALL_LABELS))
     }
 }
@@ -144,7 +137,7 @@ mod tests {
     use super::*;
 
     fn playing(source: &str, display: &str) -> SdrToHdr {
-        let mut conversion = SdrToHdr::new(true);
+        let mut conversion = SdrToHdr::default();
         conversion.set_gamma("video-params/gamma", Some(source.to_string()));
         conversion.set_gamma("video-target-params/gamma", Some(display.to_string()));
         conversion
@@ -173,13 +166,11 @@ mod tests {
     }
 
     #[test]
-    fn keeps_its_state_between_files_and_stops_when_switched_off() {
+    fn keeps_its_state_between_files() {
         let mut conversion = playing("bt.1886", "pq");
         conversion.applied = Some(Conversion::Video);
         conversion.set_gamma("video-params/gamma", None);
         assert_eq!(conversion.wanted(), Some(Conversion::Video));
-        conversion.enabled = false;
-        assert_eq!(conversion.wanted(), None);
     }
 
     #[test]

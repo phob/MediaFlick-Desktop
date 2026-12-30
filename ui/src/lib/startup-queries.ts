@@ -23,7 +23,6 @@ export async function primeStartupQueries(client: QueryClient, pathname: string)
   startupSettingsNeedsProbe =
     (startup.settings.capabilities.libmpv && startup.settings.capabilities.libmpvVersion === null)
     || startup.settings.client.player.mpvVersion === null
-    || (startup.settings.capabilities.platform === "windows" && !startup.settings.capabilities.sdrToHdr)
   client.setQueryData(queryKeys.status, status)
   client.setQueryData(queryKeys.settings, startup.settings)
   const account = accountKey(status)

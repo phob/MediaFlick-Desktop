@@ -7,7 +7,6 @@ import { ShortcutRecorder } from "@/components/ShortcutRecorder"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
 import { useSourceDraft } from "@/hooks/use-source-draft"
 import { api, type PlayerComfort } from "@/lib/api"
 import { toastFailure } from "@/lib/failure-toast"
@@ -81,7 +80,6 @@ export default function PlayerSettings() {
         playerBackend: value.playerBackend,
         mpvPath: value.mpvPath,
         markWatchedNext: value.markWatchedNext,
-        sdrToHdr: value.sdrToHdr,
         ...(value.playerBackend === "libmpv" ? { comfort: value.comfort } : {}),
       })
     },
@@ -262,16 +260,6 @@ export default function PlayerSettings() {
               )}
             </div>
           )}
-        {draft.playerBackend === "libmpv" && settings.capabilities.sdrToHdr && (
-          <SettingsRow controlId="settings-sdr-to-hdr" title={t("settings.player.sdrToHdr.title")}>
-            <Switch
-              id="settings-sdr-to-hdr"
-              aria-label={t("settings.player.sdrToHdr.title")}
-              checked={draft.sdrToHdr}
-              onCheckedChange={(value) => update("sdrToHdr", value)}
-            />
-          </SettingsRow>
-        )}
         {draft.playerBackend === "mpv" && (
           <>
             <SettingsRow

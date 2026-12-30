@@ -6,10 +6,6 @@ pub fn supported() -> bool {
     *SUPPORTED.get_or_init(probe)
 }
 
-pub fn cached_support() -> bool {
-    SUPPORTED.get().copied().unwrap_or(false)
-}
-
 #[cfg(not(target_os = "windows"))]
 const fn probe() -> bool {
     false

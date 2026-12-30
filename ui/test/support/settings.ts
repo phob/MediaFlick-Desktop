@@ -26,7 +26,6 @@ export function clientSettingsFixture(): ClientSettings {
     markWatchedNext: "w",
     comfort: { ...DEFAULT_COMFORT },
     audioPassthrough: false,
-    sdrToHdr: false,
   }
   const playback = {
     streamingQuality: "original" as const,
@@ -74,7 +73,6 @@ export function clientSettingsFixture(): ClientSettings {
       libmpvBuildFlags: null,
       integratedLibmpvOverlay: false,
       mpvInstaller: true,
-      sdrToHdr: false,
     },
     recoveries: [],
     restartRequired: { logLevel: false, playerBackend: false },

@@ -64,8 +64,6 @@ pub struct AppSettings {
     #[serde(default, skip_serializing_if = "is_false")]
     pub audio_passthrough: bool,
     #[serde(default, skip_serializing_if = "is_false")]
-    pub sdr_to_hdr: bool,
-    #[serde(default, skip_serializing_if = "is_false")]
     pub whats_new_seen: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
@@ -277,7 +275,6 @@ pub struct PlayerPreferences {
     pub subtitles: SubtitleAppearance,
     pub mark_watched_next: Option<String>,
     pub audio_passthrough: bool,
-    pub sdr_to_hdr: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -491,7 +488,6 @@ impl Default for AppSettings {
             mark_watched_next: default_mark_watched_next(),
             appearance: AppearanceSettings::default(),
             audio_passthrough: false,
-            sdr_to_hdr: false,
             whats_new_seen: false,
             language: None,
             whats_new_version: None,
@@ -545,7 +541,6 @@ impl AppSettings {
             },
             mark_watched_next: self.mark_watched_next.clone(),
             audio_passthrough: self.audio_passthrough,
-            sdr_to_hdr: self.sdr_to_hdr && cfg!(target_os = "windows"),
         }
     }
 

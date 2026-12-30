@@ -37,7 +37,6 @@ export type PlayerSettingsPatch = {
   defaultFullscreen: FullscreenBehavior | null,
   markWatchedNext: string | null,
   audioPassthrough: boolean | null,
-  sdrToHdr: boolean | null,
 };
 
 export type RestartRequired = {
