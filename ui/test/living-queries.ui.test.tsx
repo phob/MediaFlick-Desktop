@@ -1,19 +1,19 @@
 import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
-import type { CompanionStatus } from "../src/lib/api"
+import type { CompanionFeature, CompanionStatus } from "../src/lib/api"
 import { useLivingSeries, useLivingTitle } from "../src/lib/living-queries"
 import { queryKeys } from "../src/lib/query-client"
 import { appStatus, companionWithSeerr } from "./support/fixtures"
 import { testQueryClient } from "./test-query-client"
 import { TestProviders } from "./test-utils"
 
-function companion(capabilities: string[]): CompanionStatus {
+function companion(capabilities: CompanionFeature[]): CompanionStatus {
   const base = companionWithSeerr()
   return { ...base, info: base.info ? { ...base.info, capabilities, livingLibraryRestricted: false } : null }
 }
 
-const LIVING = ["calendar", "seerr", "living-library-v1"]
+const LIVING: CompanionFeature[] = ["calendar", "seerr", "living-library-v1"]
 
 function setup() {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {

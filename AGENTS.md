@@ -16,6 +16,7 @@ Desktop-only Jellyfin client (Windows, macOS, Linux). Read on demand: `README.md
 - **Keep `ui/src/locales/en.json` stable; volunteers translate it.** Change existing English text only when it is wrong or the feature changes, never to polish wording.
 - **When the meaning of an English text changes, give it a new key and remove the old one.** Reusing the key keeps showing the outdated translation; a new key falls back to English until it is translated. Fixes that keep the meaning, such as typos, keep their key.
 - `plugin/` (Jellyfin Companion) owns admin credentials and fixed-origin calls to Seerr, Sonarr, Radarr, MDBList, and TMDB. Never expose service URLs, API keys, bearer tokens, or a generic proxy to Desktop.
+- **Companion features live in `companion/features.json`** (`just companion-features` regenerates the code). A released feature never changes its meaning or its entry: a changed one gets a new id, and the Companion keeps serving the old one ([ADR 0031](docs/adr/0031-one-companion-feature-list.md)).
 - Carry contract changes across every affected boundary in the same PR (Rust `wire_types!`, `just wire-types`, UI callers/tests, Companion models/fixtures). Shared media features must cover both Movies and Series.
 - In Rust, release lock guards before networking, callbacks, logging, sleeps, or unrelated work. Do not edit generated outputs (`build/`, `dist/`, `ui/dist/`, `plugin/bin/`, `plugin/obj/`).
 - `build.rs` embeds the UI bundle; pass `MEDIAFLICK_DESKTOP_SKIP_UI_BUILD=1` only when a current bundle exists and integrated bundle verification isn't needed.
@@ -44,6 +45,7 @@ All static, lint, wire-type, comment/file-size/clone/UI ratchet, fixture, and re
 | --- | --- |
 | Rust / Cargo | `just rust-quality`, `just test` |
 | UI | `pnpm --dir ui lint`, `pnpm --dir ui knip`, `pnpm --dir ui test`, `pnpm --dir ui build`, `python3 scripts/ci/check_ui_ratchet.py origin/main` |
+| Companion features | `python3 scripts/ci/companion_features.py check origin/main` |
 | Companion | `just plugin-test`, `just plugin` (run `just plugin-deploy` as final step for deployable changes) |
 | Verify feature map | `python3 scripts/ci/check_feature_map.py` |
 | Any edits | `git diff --check` |

@@ -697,13 +697,16 @@ public sealed class LivingLibraryTests
             => new() { Enabled = enabled, BaseUrl = "http://arr.local:8989", ApiKey = enabled ? "key" : string.Empty };
 
         Assert.DoesNotContain(
-            "living-library-v1",
+            CompanionFeature.LivingLibraryV1,
             InfoController.Capabilities(new PluginConfiguration { Seerr = Service(true) }, false, true));
         Assert.Contains(
-            "living-library-v1",
+            CompanionFeature.LivingLibraryV1,
             InfoController.Capabilities(new PluginConfiguration { Sonarr = Service(true) }, false, true));
         Assert.Contains(
-            "living-library-v1",
+            CompanionFeature.LivingLibraryV1,
+            InfoController.Capabilities(new PluginConfiguration { Radarr = Service(true) }, false, true));
+        Assert.DoesNotContain(
+            CompanionFeature.LivingSeriesStatusesV1,
             InfoController.Capabilities(new PluginConfiguration { Radarr = Service(true) }, false, true));
     }
 

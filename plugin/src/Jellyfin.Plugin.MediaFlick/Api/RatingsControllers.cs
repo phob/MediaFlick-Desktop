@@ -10,6 +10,7 @@ namespace Jellyfin.Plugin.MediaFlick.Api;
 [ApiController]
 [Authorize]
 [Route("MediaFlick/ratings/v1")]
+[Provides(CompanionFeature.RatingsV1)]
 public sealed class RatingsController : ControllerBase
 {
     private readonly RatingsService _ratings;

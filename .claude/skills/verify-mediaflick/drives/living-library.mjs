@@ -1,6 +1,7 @@
 const SIDEBAR = { css: '[data-sidebar="sidebar"]' }
 const SETTINGS_NAV = { role: "navigation", name: "Settings navigation" }
 const CAPABILITY = "living-library-v1"
+const SERIES_STATUSES = "living-series-statuses-v1"
 const LEAKS = ["Living.Probe.2026.1080p.x264-LEAKGROUP", "LeakTracker", "LeakClient", "/downloads/leak-path", "leak: tracker said unregistered"]
 const DAY = 24 * 60 * 60_000
 
@@ -216,7 +217,7 @@ export default async function livingLibrary(ctx) {
     if (path === "/MediaFlick/info") {
       return upstream(url).then((info) => ({
         status: 200,
-        body: { ...info, capabilities: [...info.capabilities.filter((capability) => capability !== CAPABILITY), ...(state.advertise ? [CAPABILITY] : [])] },
+        body: { ...info, capabilities: [...info.capabilities.filter((capability) => ![CAPABILITY, SERIES_STATUSES].includes(capability)), ...(state.advertise ? [CAPABILITY] : [])] },
       }))
     }
     if (path.startsWith("/MediaFlick/living/")) {

@@ -8,6 +8,7 @@ namespace Jellyfin.Plugin.MediaFlick.Api;
 [ApiController]
 [Authorize]
 [Route("MediaFlick/living")]
+[Provides(CompanionFeature.LivingLibraryV1)]
 public sealed class LivingLibraryController : ControllerBase
 {
     private readonly LivingLibraryService _living;
@@ -33,6 +34,7 @@ public sealed class LivingLibraryController : ControllerBase
         => RunAsync(() => _living.SeriesAsync(tvdbId, tmdbId, cancellationToken));
 
     [HttpGet("series-statuses")]
+    [Provides(CompanionFeature.LivingSeriesStatusesV1)]
     [ProducesResponseType<LivingSeriesStatusesResponse>(StatusCodes.Status200OK)]
     public Task<IActionResult> SeriesStatuses(CancellationToken cancellationToken)
         => RunAsync(() => _living.SeriesStatusesAsync(cancellationToken));

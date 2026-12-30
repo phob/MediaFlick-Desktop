@@ -2,14 +2,14 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { ArrivalsIndicator } from "../src/components/living/ArrivalsIndicator"
 import { CompanionIntegration } from "../src/routes/settings/CompanionSettings"
-import type { CompanionStatus, LivingArrival } from "../src/lib/api"
+import type { CompanionFeature, CompanionStatus, LivingArrival } from "../src/lib/api"
 import type { LivingArrivalsResponse } from "../src/lib/api/wire.gen"
 import { queryKeys } from "../src/lib/query-client"
 import { appStatus, companionWithSeerr } from "./support/fixtures"
 import { testQueryClient } from "./test-query-client"
 import { TestProviders } from "./test-utils"
 
-function companion(capabilities: string[], livingLibraryRestricted: boolean): CompanionStatus {
+function companion(capabilities: CompanionFeature[], livingLibraryRestricted: boolean): CompanionStatus {
   const base = companionWithSeerr()
   return {
     ...base,
