@@ -82,18 +82,37 @@ export function appStatus(overrides: Partial<Status> = {}): Status {
   }
 }
 
+export function noCompanion(overrides: Partial<CompanionStatus> = {}): CompanionStatus {
+  return {
+    available: false,
+    compatible: false,
+    tooOld: false,
+    newerThanApp: false,
+    checked: true,
+    info: null,
+    features: [],
+    error: null,
+    supportedApi: { min: 1, max: 1 },
+    serverTooOld: null,
+    ...overrides,
+  }
+}
+
 export function companionWithSeerr(): CompanionStatus {
   return {
     available: true,
     compatible: true,
+    tooOld: false,
+    newerThanApp: false,
     checked: true,
     info: {
-      pluginVersion: "0.2.2",
+      pluginVersion: "0.2.3",
       apiVersion: 1,
       capabilities: ["seerr", "seerr-person-discovery"],
       services: { sonarr: false, radarr: false, seerr: true, mdblist: false, tmdb: false },
       livingLibraryRestricted: false,
     },
+    features: [],
     error: null,
     supportedApi: { min: 1, max: 1 },
     serverTooOld: null,

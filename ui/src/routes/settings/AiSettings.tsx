@@ -16,12 +16,13 @@ import {
 } from "@/components/ui/select"
 import { api, type AiModel, type AiProviderStatus, type ProviderKind } from "@/lib/api"
 import { useSourceDraft } from "@/hooks/use-source-draft"
+import { useNeedsCompanion } from "@/lib/companion"
 import { useAiSettings } from "@/lib/discovery-queries"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { queryKeys } from "@/lib/query-client"
 import { accountKey, useStatus } from "@/lib/session-queries"
 import { cn } from "@/lib/utils"
-import { PageTitle, PendingRow, Section, SettingsError, SettingsLoading, SignInRequired } from "./shared"
+import { PageTitle, PendingRow, RecoveryNotice, Section, SettingsError, SettingsLoading, SignInRequired } from "./shared"
 
 const PROVIDER_LABELS: Record<ProviderKind, TranslationKey> = {
   anthropic: "settings.ai.provider.anthropic",
@@ -59,6 +60,7 @@ export default function AiSettings() {
   const cache = useQueryClient()
   const statusQuery = useStatus()
   const account = accountKey(statusQuery.data)
+  const needsCompanion = useNeedsCompanion("seerr-discovery-v6")
   const aiQuery = useAiSettings(Boolean(statusQuery.data?.authenticated))
   const [selectedKind, setSelectedKind] = useState<ProviderKind | null>(null)
   const [modelQuery, setModelQuery] = useState("")
@@ -196,6 +198,7 @@ export default function AiSettings() {
   return (
     <div className="settings-page">
       <PageTitle title={t("settings.nav.item.ai")} />
+      {needsCompanion && <RecoveryNotice>{needsCompanion}</RecoveryNotice>}
       <fieldset disabled={save.isPending} className="min-w-0 space-y-5">
         <legend className="sr-only">{t("settings.nav.item.ai")}</legend>
         <Section title={t("settings.ai.title")} description={t("settings.ai.description")}>

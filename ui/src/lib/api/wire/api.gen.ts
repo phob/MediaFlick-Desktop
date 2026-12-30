@@ -2,7 +2,7 @@
 
 import type { Billboard, HomeResponse } from "./api.catalog.home.gen.ts"
 import type { BrowsingRoutes, SettingsView, ViewingView } from "./api.settings.gen.ts"
-import type { CompanionStatus } from "./companion.gen.ts"
+import type { CompanionStatus, CompanionUpdate } from "./companion.status.gen.ts"
 import type { LibraryStats } from "./library.model.gen.ts"
 import type { Bootstrap, SyncProgress } from "./library.sync.gen.ts"
 
@@ -35,5 +35,6 @@ export type ApiRoutes = {
   "GET /api/status": { params: null, body: null, kind: "json", response: AppStatus },
   "GET /api/startup": { params: null, body: null, kind: "json", response: StartupResponse },
   "GET /api/companion/info": { params: null, body: null, kind: "json", response: CompanionStatus },
+  "GET /api/companion/update": { params: null, body: null, kind: "json", response: CompanionUpdate },
   "POST /api/companion/probe": { params: null, body: null, kind: "json", response: CompanionStatus },
 };

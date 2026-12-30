@@ -27,6 +27,7 @@ RULES: tuple[tuple[str, set[str]], ...] = (
     (r"\.github/(workflows/.*|actions/windows-libmpv/.*|renovate\.json|actionlint\.yaml)", set()),
     (r"scripts/ci/.*", EVERYTHING),
     (r"scripts/.*", set()),
+    (r"website/public/companion/manifest\.json", LINUX_TEST),
     (r"(docs|website|changelog\.d|\.claude)/.*", set()),
     (r"CHANGELOG\.md", LINUX_TEST),
     (r"[^/]+\.md|LICENSE|release\.toml|bacon\.toml", set()),

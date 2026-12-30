@@ -14,11 +14,30 @@ export type CompanionInfo = {
 export type CompanionStatus = {
   available: boolean,
   compatible: boolean,
+  tooOld: boolean,
+  newerThanApp: boolean,
   checked: boolean,
   info: CompanionInfo | null,
+  features: Array<FeatureStatus>,
   error: string | null,
   supportedApi: SupportedApi,
   serverTooOld: ServerTooOld | null,
+};
+
+export type CompanionUpdate =
+  | { "state": "unknown" }
+  | { "state": "current" }
+  | { "state": "available", version: string };
+
+export type FeatureState =
+  | { "kind": "available" }
+  | { "kind": "needsCompanion", version: string }
+  | { "kind": "needsService", services: Array<Array<string>> }
+  | { "kind": "notForAccount" };
+
+export type FeatureStatus = {
+  feature: CompanionFeature,
+  state: FeatureState,
 };
 
 export type SupportedApi = {

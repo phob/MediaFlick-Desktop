@@ -1,9 +1,15 @@
 import { AlertTriangle, CheckCircle2 } from "lucide-react"
 import { CompanionGuideLink } from "@/components/CompanionGuideLink"
-import { ApiError, type CompanionFeature, type CompanionService } from "@/lib/api"
-import { companionMissing } from "@/lib/companion"
+import {
+  ApiError,
+  type CompanionFeature,
+  type CompanionFeatureState,
+  type CompanionService,
+  type CompanionStatus,
+} from "@/lib/api"
+import { companionMissing, useCompanionNotice } from "@/lib/companion"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
-import { useCompanion } from "@/lib/integration-queries"
+import { useCompanion, useCompanionUpdate } from "@/lib/integration-queries"
 import { useSeerrStatus } from "@/lib/seerr-queries"
 import { useStatus } from "@/lib/session-queries"
 import { PageTitle, Section, SettingsError, SettingsLoading, SettingsRow, SignInRequired } from "./shared"
@@ -20,47 +26,23 @@ const COMPANION_SERVICES: ReadonlyArray<{
   { id: "tmdb", nameKey: "settings.companion.service.tmdb.name", descriptionKey: "settings.companion.service.tmdb.description" },
 ]
 
-const COMPANION_FEATURES: ReadonlyArray<{
-  capability: CompanionFeature
-  requires: CompanionFeature
-  nameKey: TranslationKey
-}> = [
-  {
-    capability: "franchise-memberships-v1",
-    requires: "collection-experience-v1",
-    nameKey: "settings.companion.feature.franchises.name",
-  },
-  {
-    capability: "seerr-person-discovery",
-    requires: "seerr",
-    nameKey: "settings.companion.feature.castDiscovery.name",
-  },
-  {
-    capability: "seerr-discovery-v4",
-    requires: "seerr",
-    nameKey: "settings.companion.feature.decades.name",
-  },
-  {
-    capability: "seerr-discovery-v5",
-    requires: "seerr",
-    nameKey: "settings.companion.feature.studioNetwork.name",
-  },
-  {
-    capability: "seerr-discovery-v6",
-    requires: "seerr",
-    nameKey: "settings.companion.feature.recommendations.name",
-  },
-  {
-    capability: "living-library-v1",
-    requires: "calendar",
-    nameKey: "settings.companion.feature.livingLibrary.name",
-  },
-  {
-    capability: "seerr-request-profiles",
-    requires: "seerr",
-    nameKey: "settings.companion.feature.requestProfiles.name",
-  },
-]
+const FEATURE_NAMES: Record<CompanionFeature, TranslationKey> = {
+  calendar: "settings.companion.feature.calendar.name",
+  "living-library-v1": "settings.companion.feature.livingLibrary.name",
+  "living-series-statuses-v1": "settings.companion.feature.seriesStatus.name",
+  seerr: "settings.companion.feature.discover.name",
+  "seerr-person-discovery": "settings.companion.feature.castDiscovery.name",
+  "seerr-discovery-v2": "settings.companion.feature.discoverFilters.name",
+  "seerr-discovery-v4": "settings.companion.feature.decades.name",
+  "seerr-discovery-v5": "settings.companion.feature.studioNetwork.name",
+  "seerr-discovery-v6": "settings.companion.feature.recommendations.name",
+  "seerr-request-profiles": "settings.companion.feature.requestProfiles.name",
+  "seerr-future-seasons-v1": "settings.companion.feature.futureSeasons.name",
+  "ratings-v1": "settings.companion.feature.ratings.name",
+  "collection-experience-v1": "settings.companion.feature.collections.name",
+  "franchise-memberships-v1": "settings.companion.feature.franchises.name",
+}
+const FEATURE_ORDER = Object.keys(FEATURE_NAMES)
 
 function StatusBadge({ ok, label }: { ok: boolean; label: string }) {
   return (
@@ -81,13 +63,35 @@ function Availability({ available }: { available: boolean }) {
   )
 }
 
-function FeatureCompatibility({ compatible }: { compatible: boolean }) {
+function FeatureBadge({ state }: { state: CompanionFeatureState }) {
+  const { t, locale } = useI18n()
+  if (state.kind === "available") return <Availability available />
+  if (state.kind === "needsCompanion") {
+    return <StatusBadge ok={false} label={t("settings.companion.featureState.needsCompanion", { version: state.version })} />
+  }
+  if (state.kind === "notForAccount") {
+    return <StatusBadge ok={false} label={t("settings.companion.featureState.notForAccount")} />
+  }
+  const names = new Map<string, string>(COMPANION_SERVICES.map((service) => [service.id, t(service.nameKey)]))
+  const either = new Intl.ListFormat(locale, { type: "disjunction" })
+  const services = new Intl.ListFormat(locale).format(
+    state.services.map((alternatives) => either.format(alternatives.map((service) => names.get(service) ?? service))),
+  )
+  return <StatusBadge ok={false} label={t("settings.companion.featureState.needsService", { services })} />
+}
+
+function VersionRow({ companion, administrator }: { companion: CompanionStatus; administrator: boolean }) {
   const { t } = useI18n()
+  const notice = useCompanionNotice()
+  const { data: update } = useCompanionUpdate(companion.info?.pluginVersion)
   return (
-    <StatusBadge
-      ok={compatible}
-      label={compatible ? t("settings.companion.compatibility.compatible") : t("settings.companion.compatibility.missing")}
-    />
+    <SettingsRow
+      title={t("settings.companion.version.title", { version: companion.info?.pluginVersion ?? "" })}
+      description={notice ?? (companion.newerThanApp ? t("settings.companion.version.newerThanApp") : undefined)}
+    >
+      {notice && administrator && <CompanionGuideLink />}
+      {!notice && update?.state === "current" && <StatusBadge ok label={t("settings.companion.version.upToDate")} />}
+    </SettingsRow>
   )
 }
 
@@ -105,22 +109,9 @@ export function CompanionIntegration() {
   if (companionQuery.error && !companion) return <SettingsError query={companionQuery} />
   if (!companion) return <SettingsLoading />
 
-  const pluginDescription = companion.available
-    ? t("settings.companion.plugin.responding")
-    : companion.serverTooOld
-      ? t("settings.companion.plugin.serverTooOld", {
-          minimum: companion.serverTooOld.minimum,
-          version: companion.serverTooOld.version,
-        })
-      : companion.error ?? t("settings.companion.plugin.notFound")
-  const pluginAvailable = companion.available && companion.compatible
-  const capabilities = companion.info?.capabilities ?? []
-  const missingFeatures = pluginAvailable
-    ? COMPANION_FEATURES.filter((feature) =>
-      capabilities.includes(feature.requires)
-        && !capabilities.includes(feature.capability)
-        && !(feature.capability === "living-library-v1" && companion.info?.livingLibraryRestricted))
-    : []
+  const features = companion.features.toSorted(
+    (left, right) => FEATURE_ORDER.indexOf(left.feature) - FEATURE_ORDER.indexOf(right.feature),
+  )
   const seerrMapping = () => {
     if (seerrQuery.data?.mapped) {
       return seerrQuery.data.user?.name
@@ -141,9 +132,21 @@ export function CompanionIntegration() {
         title={t("settings.companion.plugin.title")}
         description={t("settings.companion.plugin.description")}
       >
-        <SettingsRow title={t("settings.companion.plugin.connectionTitle")} description={pluginDescription}>
-          <Availability available={companion.available} />
-        </SettingsRow>
+        {companion.available ? (
+          <VersionRow companion={companion} administrator={status.administrator} />
+        ) : (
+          <SettingsRow
+            title={t("settings.companion.plugin.connectionTitle")}
+            description={companion.serverTooOld
+              ? t("settings.companion.plugin.serverTooOld", {
+                minimum: companion.serverTooOld.minimum,
+                version: companion.serverTooOld.version,
+              })
+              : companion.error ?? t("settings.companion.plugin.notFound")}
+          >
+            <Availability available={false} />
+          </SettingsRow>
+        )}
         {companionMissing(companion) && (
           <SettingsRow
             title={t("settings.companion.install.title")}
@@ -155,47 +158,31 @@ export function CompanionIntegration() {
           </SettingsRow>
         )}
       </Section>
-      {companion.available && (
-        <Section
-          title={t("settings.companion.featureCompat.title")}
-          description={t("settings.companion.featureCompat.description")}
-        >
-          {!companion.compatible && (
-            <SettingsRow
-              title={t("settings.companion.incompatibleVersion.title")}
-              description={t("settings.companion.incompatibleVersion.description")}
-            >
-              <FeatureCompatibility compatible={false} />
-            </SettingsRow>
-          )}
-          {missingFeatures.map((feature) => (
-            <SettingsRow key={feature.capability} title={t(feature.nameKey)}>
-              <FeatureCompatibility compatible={false} />
+      {companion.compatible && (
+        <Section title={t("settings.companion.features.title")}>
+          {features.map(({ feature, state }) => (
+            <SettingsRow key={feature} title={t(FEATURE_NAMES[feature])}>
+              <FeatureBadge state={state} />
             </SettingsRow>
           ))}
-          {companion.compatible && missingFeatures.length === 0 && (
-            <SettingsRow title={t("settings.companion.desktopFeatures.title")}>
-              <FeatureCompatibility compatible />
-            </SettingsRow>
-          )}
         </Section>
       )}
-      <Section
-        title={t("settings.companion.services.title")}
-      >
-        {COMPANION_SERVICES.map((service) => {
-          const available = Boolean(pluginAvailable && companion.info?.services[service.id])
-          const baseDescription = t(service.descriptionKey)
-          const description = service.id === "seerr" && available
-            ? baseDescription + seerrMapping()
-            : baseDescription
-          return (
-            <SettingsRow key={service.id} title={t(service.nameKey)} description={description}>
-              <Availability available={available} />
-            </SettingsRow>
-          )
-        })}
-      </Section>
+      {(companion.compatible || !companion.available) && (
+        <Section title={t("settings.companion.services.title")}>
+          {COMPANION_SERVICES.map((service) => {
+            const available = Boolean(companion.info?.services[service.id])
+            const baseDescription = t(service.descriptionKey)
+            const description = service.id === "seerr" && available
+              ? baseDescription + seerrMapping()
+              : baseDescription
+            return (
+              <SettingsRow key={service.id} title={t(service.nameKey)} description={description}>
+                <Availability available={available} />
+              </SettingsRow>
+            )
+          })}
+        </Section>
+      )}
     </div>
   )
 }

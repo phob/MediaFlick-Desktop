@@ -8,6 +8,8 @@ export type CompanionService = "sonarr" | "radarr" | "seerr" | "mdblist" | "tmdb
 
 export type CompanionFeature = Wire.CompanionFeature
 
+export type CompanionFeatureState = Wire.FeatureState
+
 export type CompanionStatus = Wire.CompanionStatus
 
 export type SyncFailure = Wire.SyncFailure

@@ -7,9 +7,9 @@ from pathlib import Path
 from unittest import mock
 
 import companion_features
-from companion_features import changed_recordings, problems, read_json, read_recordings, release_problems
+from companion_features import changed_recordings, minimum_problems, problems, read_list, read_recordings, release_problems
 
-FEATURES = read_json(companion_features.FEATURES)
+MINIMUM, FEATURES = read_list()
 RECORDINGS = read_recordings()
 RELEASED = [recording["version"] for recording in RECORDINGS]
 NEXT = "99.0.0"
@@ -61,6 +61,15 @@ class ListTests(unittest.TestCase):
                     {"perAccount": False}, {"note": "x"}, {"id": "calendar"}):
             with self.subTest(bad):
                 self.assertTrue(self.found([*self.released_only(), good | bad]))
+
+    def test_the_minimum_is_a_released_companion_the_adr_names_last(self) -> None:
+        table = "| Oldest | From |\n| --- | --- |\n| 0.2.2 | then |\n| 0.2.3 | now |\n"
+        self.assertEqual(minimum_problems("0.2.3", RELEASED, table), [])
+        for minimum in ("0.2.2", "0.4.0"):
+            with self.subTest(minimum):
+                self.assertTrue(minimum_problems(minimum, [*RELEASED, "0.4.0.0"], table))
+        self.assertTrue(minimum_problems("0.4.0", RELEASED, f"{table}| 0.4.0 | later |\n"))
+        self.assertTrue(minimum_problems("0.2.3", RELEASED, ""))
 
     def test_a_companion_release_matches_the_list(self) -> None:
         features = [{"id": "calendar", "since": "0.2.2"}, {"id": "calendar-v2", "since": "0.10.0"}]

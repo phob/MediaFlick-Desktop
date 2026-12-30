@@ -33,7 +33,7 @@ fn started(answers: Answers) -> TrailerStarted {
             } else if line.starts_with("GET /MediaFlick/info") {
                 answers
                     .seerr_key
-                    .map(|_| json!({"apiVersion": 1, "capabilities": ["seerr"]}).to_string())
+                    .map(|_| json!({"apiVersion": 1, "pluginVersion": "0.2.3", "capabilities": ["seerr"]}).to_string())
             } else if line.starts_with("GET /MediaFlick/seerr/media/movie/603 ") {
                 answers.seerr_key.map(|key| {
                     json!({"mediaType": "movie", "tmdbId": 603, "trailer": {"name": "Trailer", "key": key}})

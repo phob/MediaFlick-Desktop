@@ -9,7 +9,8 @@ An entry holds the feature's permanent `id`, the Companion version `since` which
 it exists, and the services it `needs`: all entries of that list, where `a|b`
 means either. `perAccount` features are withheld from accounts limited in what
 they may see. `alwaysAdvertised` marks the two early features the Companion
-announces before their service is set up.
+announces before their service is set up. `minimum` is the oldest Companion
+Desktop works with; raising it takes a row in docs/adr/0032 too.
 
 companion/released/ holds what each released Companion really advertised
 (scripts/e2e/record-companion.py). The list must reproduce every recording, so
@@ -28,6 +29,7 @@ RELEASED = "companion/released"
 PROPS = "plugin/Directory.Build.props"
 MANIFEST = "website/public/companion/manifest.json"
 RUST = "src/companion/features.rs"
+MINIMUM_ADR = "docs/adr/0032-oldest-supported-companion.md"
 CSHARP = "plugin/src/Jellyfin.Plugin.MediaFlick/Models/CompanionFeature.cs"
 
 SERVICES = ("sonarr", "radarr", "seerr", "mdblist", "tmdb")
@@ -101,6 +103,19 @@ def version_problems(features: list[dict], released: list[str], build: str) -> l
     return found
 
 
+def minimum_problems(minimum: str, released: list[str], adr: str) -> list[str]:
+    found = []
+    if f"{minimum}.0" not in released:
+        found.append(f"minimum {minimum}: not a released Companion")
+    rows = re.findall(r"^\| (\d+\.\d+\.\d+) \|", adr, re.MULTILINE)
+    if minimum != (rows[-1] if rows else None):
+        found.append(
+            f"minimum {minimum}: the last row of the table in {MINIMUM_ADR} says {rows[-1] if rows else 'nothing'}. "
+            "Only the operator raises the minimum, and each change gets a row"
+        )
+    return found
+
+
 def manifest_problems(listed: list[str], recorded: list[str]) -> list[str]:
     return [
         f"Companion {version} is published but not recorded. Run `python3 scripts/e2e/record-companion.py {version}`"
@@ -137,12 +152,26 @@ def variant(feature_id: str) -> str:
     return "".join(word.capitalize() for word in feature_id.split("-"))
 
 
-def rust(features: list[dict]) -> str:
+def rust(minimum: str, features: list[dict]) -> str:
     variants = "".join(f'    #[serde(rename = "{feature["id"]}")]\n    {variant(feature["id"])},\n' for feature in features)
+    entries = ""
+    for feature in features:
+        needs = ", ".join("&[" + ", ".join(f'"{service}"' for service in need.split("|")) + "]" for need in feature["needs"])
+        entries += (
+            "    ListedFeature {\n"
+            f"        feature: CompanionFeature::{variant(feature['id'])},\n"
+            f'        since: "{feature["since"]}",\n'
+            f"        needs: &[{needs}],\n"
+            f"        per_account: {str('perAccount' in feature).lower()},\n"
+            "    },\n"
+        )
     return (
         f"// {HEADER}\n\n"
+        "use super::status::ListedFeature;\n\n"
         "#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize, ts_rs::TS)]\n"
-        f"pub enum CompanionFeature {{\n{variants}}}\n"
+        f"pub enum CompanionFeature {{\n{variants}}}\n\n"
+        f'pub const MINIMUM_COMPANION: &str = "{minimum}";\n\n'
+        f"pub const FEATURES: &[ListedFeature] = &[\n{entries}];\n"
     )
 
 
@@ -164,12 +193,17 @@ def csharp(features: list[dict]) -> str:
     )
 
 
-def generated(features: list[dict]) -> dict[str, str]:
-    return {RUST: rust(features), CSHARP: csharp(features)}
+def generated(minimum: str, features: list[dict]) -> dict[str, str]:
+    return {RUST: rust(minimum, features), CSHARP: csharp(features)}
 
 
-def read_json(path: str) -> list[dict]:
+def read_json(path: str) -> dict | list:
     return json.loads((ROOT / path).read_text(encoding="utf-8"))
+
+
+def read_list() -> tuple[str, list[dict]]:
+    listed = read_json(FEATURES)
+    return listed["minimum"], listed["features"]
 
 
 def read_recordings() -> list[dict]:
@@ -202,19 +236,20 @@ def changed_recordings(base: str) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    features = read_json(FEATURES)
+    minimum, features = read_list()
     match argv:
         case ["generate"]:
             found = entry_problems(features)
             if not found:
-                for path, text in generated(features).items():
+                for path, text in generated(minimum, features).items():
                     (ROOT / path).write_text(text, encoding="utf-8")
         case ["check", base]:
             found = problems(features, read_recordings(), listed_versions(), build_version()) + changed_recordings(base)
+            found += minimum_problems(minimum, [recording["version"] for recording in read_recordings()], (ROOT / MINIMUM_ADR).read_text(encoding="utf-8"))
             if not found:
                 found = [
                     f"{path}: out of date; run `just companion-features`"
-                    for path, text in generated(features).items()
+                    for path, text in generated(minimum, features).items()
                     if not (ROOT / path).is_file() or (ROOT / path).read_text(encoding="utf-8") != text
                 ]
         case ["release", version]:

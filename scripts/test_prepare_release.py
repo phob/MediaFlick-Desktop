@@ -35,7 +35,7 @@ COMPANION_MANIFEST = "website/public/companion/manifest.json"
 
 
 RELEASE_FILES = {
-    COMPANION_FEATURES: '[{"id": "calendar", "since": "0.2.2"}, {"id": "living-library-v1", "since": "0.2.3"}]',
+    COMPANION_FEATURES: '{"features": [{"id": "calendar", "since": "0.2.2"}, {"id": "living-library-v1", "since": "0.2.3"}]}',
     COMPANION_MANIFEST: '[{"versions": [{"version": "0.2.3.0"}, {"version": "0.2.2.0"}]}]',
     "CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n\n### Highlights\n\n- **Upcoming.** What it does for you.\n\n### Added\n\n- Upcoming feature.\n",
     "Cargo.toml": '[package]\nname = "mediaflick-desktop"\nversion = "0.1.6"\n',
@@ -201,7 +201,7 @@ class PrepareReleaseTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_check_refuses_a_companion_feature_nobody_can_install(self):
-        ahead = '[{"id": "calendar", "since": "0.2.2"}, {"id": "living-library-v2", "since": "0.10.0"}]'
+        ahead = '{"features": [{"id": "calendar", "since": "0.2.2"}, {"id": "living-library-v2", "since": "0.10.0"}]}'
         published = '[{"versions": [{"version": "0.10.0.0"}, {"version": "0.2.3.0"}]}]'
         prepared = prepared_files("0.2.0") | {COMPANION_FEATURES: ahead}
         for name, files, refused in (

@@ -9,7 +9,7 @@ use crate::app::ids::valid_opaque_id;
 use crate::app::services::Services;
 use crate::app::services::ShellRequest;
 use crate::app::urls::{encode_path_segment, percent_decode, query_param};
-use crate::companion::CompanionStatus;
+use crate::companion::{CompanionStatus, CompanionUpdate};
 use crate::integrations::letterboxd as letterboxd_integration;
 use crate::integrations::letterboxd::ExternalProfile;
 use crate::jellyfin::api::client::BYTE_RESPONSE_LIMIT;
@@ -337,6 +337,10 @@ routes! {
     GET ["status"] -> AppStatus = Ok(app_status(services)),
     GET ["startup"] -> StartupResponse = Ok(startup(services, request)),
     GET ["companion", "info"] -> CompanionStatus = companion_info(services, false),
+    GET ["companion", "update"] -> CompanionUpdate = services
+        .companion
+        .update()
+        .map_err(|error| ApiResponse::from_api_error(&error)),
     POST ["companion", "probe"] -> CompanionStatus = companion_info(services, true),
 }
 

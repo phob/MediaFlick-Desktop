@@ -299,6 +299,7 @@ fn companion_with(capabilities: &[CompanionFeature]) -> CompanionSession {
     companion.replace(ProbeState {
         checked: true,
         info: Some(CompanionInfo {
+            plugin_version: "0.2.3".to_string(),
             api_version: 1,
             capabilities: capabilities.to_vec(),
             ..CompanionInfo::default()

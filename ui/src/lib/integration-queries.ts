@@ -12,6 +12,19 @@ export function useCompanion() {
   })
 }
 
+const UPDATE_CHECK_LIFETIME = 60 * 60_000
+
+export function useCompanionUpdate(installed: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.companionUpdate(installed ?? ""),
+    queryFn: api.companion.update,
+    enabled: installed !== undefined,
+    staleTime: UPDATE_CHECK_LIFETIME,
+    gcTime: UPDATE_CHECK_LIFETIME,
+    retry: false,
+  })
+}
+
 export function useRatingsStatus(enabled = true) {
   return useQuery({
     queryKey: queryKeys.ratingsStatus,
