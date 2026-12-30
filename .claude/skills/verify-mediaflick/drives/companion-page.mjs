@@ -133,7 +133,7 @@ async function steps(ctx, state, evidence) {
   ctx.check(announced(page, "Version 0.3.0 is available. Update it in Jellyfin's dashboard.") && page.cards.Plugin["Version 0.2.3"].link === "Companion install guide", "an administrator sees the update, the dot and the guide")
 
   page = await visit("limited-account", { administrator: false, manifest: manifestWith(), info: released("0.2.3", ALL, true) }, (now) => now.cards.Features)
-  ctx.check(unavailable(page)[0] === "Living library: not available for your account", "a limited account reads why the living library is off")
+  ctx.check(unavailable(page).slice(0, 2).join("; ") === ["Release calendar", "Living library"].map((title) => `${title}: not available for your account`).join("; "), "a limited account reads why the release calendar and the living library are off")
 
   page = await visit("only-seerr", { info: released("0.2.3", ["seerr"]) }, (now) => now.cards.Features)
   ctx.check(["Release calendar: needs Sonarr or Radarr", "Ratings: needs MDBList", "Collections from TMDB and MDBList: needs MDBList or TMDB"].every((row) => unavailable(page).includes(row)), `features name the service they need (${unavailable(page).join("; ")})`)

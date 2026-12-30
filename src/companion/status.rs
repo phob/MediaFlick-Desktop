@@ -68,7 +68,17 @@ impl CompanionInfo {
     }
 
     pub fn supports(&self, feature: CompanionFeature) -> bool {
-        self.is_compatible() && self.capabilities.contains(&feature)
+        self.is_compatible()
+            && self.capabilities.contains(&feature)
+            && !self.is_withheld_from_account(feature)
+    }
+
+    fn is_withheld_from_account(&self, feature: CompanionFeature) -> bool {
+        self.living_library_restricted
+            && (feature == CompanionFeature::Calendar
+                || FEATURES
+                    .iter()
+                    .any(|listed| listed.feature == feature && listed.per_account))
     }
 
     pub(super) fn is_too_old(&self) -> bool {
@@ -98,7 +108,7 @@ impl CompanionInfo {
             FeatureState::NeedsCompanion { version }
         } else if !missing.is_empty() {
             FeatureState::NeedsService { services: missing }
-        } else if listed.per_account && self.living_library_restricted {
+        } else if self.is_withheld_from_account(listed.feature) {
             FeatureState::NotForAccount
         } else if offered {
             FeatureState::Available

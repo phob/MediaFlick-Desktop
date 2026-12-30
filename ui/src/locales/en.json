@@ -20,6 +20,7 @@
   "calendar.kind.cinema": "Cinema",
   "calendar.kind.digital": "Digital",
   "calendar.kind.physical": "Physical",
+  "calendar.limitedDescription": "Your account is limited, so only upcoming episodes from your libraries appear here.",
   "calendar.moreEntries": "+{{count}} more",
   "calendar.nextMonth": "Next month",
   "calendar.previousMonth": "Previous month",

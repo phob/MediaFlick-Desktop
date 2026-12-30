@@ -658,7 +658,7 @@ fn calendar_kind(entry: &Value) -> Option<CatalogKind> {
 mod tests {
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -699,26 +699,32 @@ mod tests {
 
     struct ScriptedServer {
         url: String,
-        response: Arc<Mutex<(u16, &'static str)>>,
-        requests: Arc<AtomicUsize>,
+        routes: Arc<Mutex<Vec<Route>>>,
+        paths: Arc<Mutex<Vec<String>>>,
         stop: Arc<AtomicBool>,
     }
 
+    type Route = (&'static str, u16, String);
+
     impl ScriptedServer {
-        fn start(status: u16, body: &'static str) -> Self {
+        fn start(status: u16, body: &str) -> Self {
+            Self::serve(vec![("/", status, body.to_string())])
+        }
+
+        fn serve(routes: Vec<Route>) -> Self {
             let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
             listener
                 .set_nonblocking(true)
                 .expect("nonblocking listener");
             let server = Self {
                 url: format!("http://{}", listener.local_addr().expect("address")),
-                response: Arc::new(Mutex::new((status, body))),
-                requests: Arc::default(),
+                routes: Arc::new(Mutex::new(routes)),
+                paths: Arc::default(),
                 stop: Arc::default(),
             };
-            let (response, requests, stop) = (
-                server.response.clone(),
-                server.requests.clone(),
+            let (routes, paths, stop) = (
+                server.routes.clone(),
+                server.paths.clone(),
                 server.stop.clone(),
             );
             std::thread::spawn(move || {
@@ -731,12 +737,21 @@ mod tests {
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
                     let mut reader = BufReader::new(&mut stream);
                     let mut line = String::new();
+                    let _ = reader.read_line(&mut line);
+                    let path = line.split(' ').nth(1).unwrap_or("").to_string();
+                    line.clear();
                     while reader.read_line(&mut line).is_ok_and(|read| read > 0) && line != "\r\n" {
                         line.clear();
                     }
                     drop(reader);
-                    requests.fetch_add(1, Ordering::SeqCst);
-                    let (status, body) = *response.lock().expect("scripted response");
+                    let (_, status, body) = routes
+                        .lock()
+                        .expect("routes")
+                        .iter()
+                        .find(|(prefix, ..)| path.starts_with(prefix))
+                        .cloned()
+                        .unwrap_or(("/", 404, String::new()));
+                    paths.lock().expect("paths").push(path);
                     let _ = write!(
                         stream,
                         "HTTP/1.1 {status} Scripted\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -747,12 +762,17 @@ mod tests {
             server
         }
 
-        fn respond(&self, status: u16, body: &'static str) {
-            *self.response.lock().expect("scripted response") = (status, body);
+        fn respond(&self, status: u16, body: &str) {
+            *self.routes.lock().expect("routes") = vec![("/", status, body.to_string())];
         }
 
         fn requests(&self) -> usize {
-            self.requests.load(Ordering::SeqCst)
+            self.paths.lock().expect("paths").len()
+        }
+
+        fn was_asked_for(&self, prefix: &str) -> bool {
+            let paths = self.paths.lock().expect("paths");
+            paths.iter().any(|path| path.starts_with(prefix))
         }
     }
 
@@ -798,6 +818,60 @@ mod tests {
         age_last_probe(&companion, MUCH_LATER);
         assert!(companion.probe(false).expect("refreshed probe").is_none());
         assert!(!companion.supports(CompanionFeature::Calendar));
+    }
+
+    #[test]
+    fn a_limited_account_gets_jellyfins_calendar_even_from_a_companion_that_would_answer() {
+        for (limited, provider, title) in [
+            (false, "plugin", "Server-wide film"),
+            (true, "metadata", "Visible episode"),
+        ] {
+            let server = ScriptedServer::serve(vec![
+                (
+                    "/MediaFlick/info",
+                    200,
+                    json!({
+                        "pluginVersion": "0.2.3",
+                        "apiVersion": 1,
+                        "capabilities": ["calendar"],
+                        "services": { "radarr": true },
+                        "livingLibraryRestricted": limited
+                    })
+                    .to_string(),
+                ),
+                (
+                    "/MediaFlick/calendar",
+                    200,
+                    json!({
+                        "entries": [{ "kind": "movie", "date": "2026-08-02", "title": "Server-wide film" }],
+                        "provider": "plugin"
+                    })
+                    .to_string(),
+                ),
+                (
+                    "/Shows/Upcoming",
+                    200,
+                    json!({ "Items": [{
+                        "Id": "episode-1",
+                        "Name": "Visible episode",
+                        "Type": "Episode",
+                        "PremiereDate": "2026-08-03T00:00:00Z"
+                    }] })
+                    .to_string(),
+                ),
+            ]);
+            let (session, companion) = companion_at(server.url.clone());
+            let scope = session.scope().expect("scope");
+
+            let calendar = companion
+                .calendar(&scope, "2026-08-01", "2026-08-31")
+                .expect("calendar");
+
+            assert_eq!(calendar["provider"], provider);
+            assert_eq!(calendar["entries"].as_array().map(Vec::len), Some(1));
+            assert_eq!(calendar["entries"][0]["title"], title);
+            assert_eq!(server.was_asked_for("/MediaFlick/calendar"), !limited);
+        }
     }
 
     #[test]

@@ -114,7 +114,16 @@ fn only_features_that_depend_on_the_account_are_withheld_from_a_limited_one() {
         .filter(|entry| entry.state == FeatureState::NotForAccount)
         .map(|entry| entry.feature)
         .collect();
-    assert_eq!(withheld, [CompanionFeature::LivingLibraryV1]);
+    assert_eq!(
+        withheld,
+        [
+            CompanionFeature::Calendar,
+            CompanionFeature::LivingLibraryV1
+        ]
+    );
+    let info = status.info.as_ref().expect("info");
+    assert!(info.capabilities.contains(&CompanionFeature::Calendar));
+    assert!(!info.supports(CompanionFeature::Calendar));
 }
 
 #[test]
