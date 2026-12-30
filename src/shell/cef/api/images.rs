@@ -7,8 +7,8 @@ use super::*;
 mod cache;
 
 use cache::{
-    enqueue_store_image, ram_contains, ram_get, ram_insert, run_single_flight,
-    schedule_disownment_check,
+    USE_RECORD_INTERVAL, enqueue_store_image, ram_contains, ram_get, ram_insert,
+    read_recording_use, run_single_flight, schedule_disownment_check,
 };
 
 routes! {
@@ -54,15 +54,24 @@ pub(in crate::shell::cef) fn is_tmdb_cached(size: &str, file_or_path: &str) -> b
     ram_contains(&format!("tmdb:{key}")) || disk_image_exists(&key)
 }
 
-fn cached_image_response(ram_key: &str, cache_path: &Path) -> Option<BinaryAnswer> {
-    if let Some((bytes, content_type)) = ram_get(ram_key, None) {
+fn cached_image_response(
+    ram_key: &str,
+    cache_path: &Path,
+    name_changes_with_content: bool,
+) -> Option<BinaryAnswer> {
+    if let Some((bytes, content_type)) = ram_get(ram_key, Some(USE_RECORD_INTERVAL)) {
         return Some(BinaryAnswer::shared_bytes(
             content_type.into_owned(),
             bytes,
             IMMUTABLE_CACHE,
         ));
     }
-    let bytes = std::fs::read(cache_path).ok()?;
+    let bytes = if name_changes_with_content {
+        read_recording_use(cache_path)
+    } else {
+        std::fs::read(cache_path)
+    }
+    .ok()?;
     if bytes.is_empty() {
         return None;
     }
@@ -163,7 +172,7 @@ fn image(
     let ram_key = format!("img:{key}");
     let cache_path = services.image_cache_dir().join(&key);
 
-    if let Some(cached) = cached_image_response(&ram_key, &cache_path) {
+    if let Some(cached) = cached_image_response(&ram_key, &cache_path, !tag.is_empty()) {
         return Ok(cached);
     }
 
@@ -218,14 +227,14 @@ pub(super) fn tmdb_artwork(
     let ram_key = format!("tmdb:{key}");
     let cache_path = services.image_cache_dir().join(&key);
 
-    if let Some((bytes, content_type)) = ram_get(&ram_key, None) {
+    if let Some((bytes, content_type)) = ram_get(&ram_key, Some(USE_RECORD_INTERVAL)) {
         return Ok(BinaryAnswer::shared_bytes(
             content_type.into_owned(),
             bytes,
             IMMUTABLE_CACHE,
         ));
     }
-    if let Ok(bytes) = std::fs::read(&cache_path)
+    if let Ok(bytes) = read_recording_use(&cache_path)
         && let Some(content_type) = image_mime_type(&bytes)
     {
         let shared: Arc<[u8]> = Arc::from(bytes);
@@ -422,6 +431,7 @@ fn mime_cow_for_image(bytes: &[u8]) -> Cow<'static, str> {
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::AtomicUsize;
+    use std::time::SystemTime;
 
     use super::*;
 
@@ -431,6 +441,133 @@ mod tests {
         };
         let _ = std::fs::create_dir_all(parent)
             .and_then(|()| cache::replace_cached(parent, path, bytes));
+    }
+
+    fn store_aged_image(path: &Path, bytes: &[u8], age: Duration) -> SystemTime {
+        store_image(path, bytes);
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .and_then(|file| file.set_modified(SystemTime::now() - age))
+            .expect("age the cached image");
+        modified(path)
+    }
+
+    fn modified(path: &Path) -> SystemTime {
+        std::fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .expect("modified time")
+    }
+
+    fn get(path: String, query: String) -> ApiRequest {
+        ApiRequest {
+            method: "GET".to_string(),
+            path,
+            query,
+            body: RawBody::new(Vec::new()),
+            range: None,
+            cancelled: Default::default(),
+        }
+    }
+
+    const DAY: Duration = Duration::from_secs(24 * 3600);
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\nCACHED_ART";
+
+    #[test]
+    fn a_recently_read_image_outlives_newer_downloads_nobody_reads() {
+        let unique = crate::app::ids::random_hex(6);
+        let poster = format!("poster{unique}");
+        let artwork = format!("/art{unique}.png");
+        let reads = [
+            (
+                cache_key(&poster, "Primary", "tag1", 400),
+                get(
+                    format!("/api/image/{poster}/Primary"),
+                    "maxWidth=400&tag=tag1".to_string(),
+                ),
+            ),
+            (
+                cache_key("tmdb", "w342", &artwork, 0),
+                get(
+                    "/api/collections/provider-artwork".to_string(),
+                    format!("size=w342&path={artwork}"),
+                ),
+            ),
+        ];
+        for (key, request) in reads {
+            let fixture =
+                crate::app::services::test_support::TestServices::signed_in("http://127.0.0.1:1");
+            let directory = fixture.services.image_cache_dir();
+            let read_daily = directory.join(&key);
+            store_aged_image(&read_daily, PNG, DAY * 40);
+            let unread = [30, 20, 10].map(|days| {
+                let path = directory.join(cache_key(&format!("unread{days}"), "Primary", "t", 400));
+                store_aged_image(&path, PNG, DAY * days);
+                path
+            });
+
+            let response =
+                crate::shell::cef::api::dispatch(&request, || Ok(fixture.services.clone()));
+            assert_eq!(response.status, 200, "{key}");
+            assert_eq!(response.body.as_slice(), PNG, "{key}");
+            cache::prune_image_cache(
+                directory,
+                &cache::DiskLimits {
+                    bytes: u64::MAX,
+                    files: 3,
+                },
+            );
+
+            assert!(read_daily.is_file(), "{key} was read last");
+            assert!(!unread[0].is_file(), "the oldest unread image goes first");
+            assert!(unread[2].is_file(), "the newest unread image stays");
+        }
+    }
+
+    #[test]
+    fn reads_keep_the_stored_time_of_untagged_and_recently_used_images() {
+        let fixture = crate::app::services::test_support::TestServices::signed_out();
+        for (tag, age) in [("", DAY * 40), ("tag1", DAY / 2)] {
+            let item = format!("poster{}", crate::app::ids::random_hex(6));
+            let path = fixture
+                .services
+                .image_cache_dir()
+                .join(cache_key(&item, "Primary", tag, 400));
+            let stored = store_aged_image(&path, PNG, age);
+
+            let request = get(
+                format!("/api/image/{item}/Primary"),
+                format!("maxWidth=400&tag={tag}"),
+            );
+            let response =
+                crate::shell::cef::api::dispatch(&request, || Ok(fixture.services.clone()));
+            assert_eq!(response.status, 200, "tag {tag:?}");
+            assert_eq!(modified(&path), stored, "tag {tag:?}");
+        }
+    }
+
+    #[test]
+    fn the_disk_cache_drops_its_oldest_images_until_it_fits_the_byte_budget() {
+        let fixture = crate::app::services::test_support::TestServices::signed_out();
+        let directory = fixture.services.image_cache_dir();
+        let images = [(400, 4), (300, 3), (300, 2), (200, 1)].map(|(size, days)| {
+            let path = directory.join(format!("{days}.img"));
+            store_aged_image(&path, &vec![0; size], DAY * days);
+            path
+        });
+        let kept = |limit| {
+            cache::prune_image_cache(
+                directory,
+                &cache::DiskLimits {
+                    bytes: limit,
+                    files: 100,
+                },
+            );
+            images.each_ref().map(|path| path.is_file())
+        };
+
+        assert_eq!(kept(1_200), [true; 4]);
+        assert_eq!(kept(1_000), [false, true, true, true]);
     }
 
     #[test]
