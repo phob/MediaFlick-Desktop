@@ -38,6 +38,7 @@ pub struct CompanionInfo {
     pub plugin_version: String,
     pub api_version: i64,
     #[serde(deserialize_with = "known_features")]
+    #[ts(as = "Vec<CompanionFeature>")]
     pub capabilities: Vec<CompanionFeature>,
     pub services: std::collections::BTreeMap<String, bool>,
     pub living_library_restricted: bool,
