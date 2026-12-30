@@ -705,6 +705,9 @@ public sealed class LivingLibraryTests
         Assert.Contains(
             CompanionFeature.LivingLibraryV1,
             InfoController.Capabilities(new PluginConfiguration { Radarr = Service(true) }, false, true));
+        Assert.DoesNotContain(
+            CompanionFeature.LivingSeriesStatusesV1,
+            InfoController.Capabilities(new PluginConfiguration { Radarr = Service(true) }, false, true));
     }
 
     private sealed class FakeArr : IArrTransport
