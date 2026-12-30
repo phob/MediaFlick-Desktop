@@ -4,17 +4,8 @@ use super::ControllerState;
 use crate::players::mpv::commands::next_request_id;
 use crate::players::mpv::runtime::MpvRuntimeKind;
 
-/// Labels the video as sRGB without converting it.
-///
-/// mpv brightens image subtitles together with the video while both have the
-/// same transfer function. It reads sRGB video as gamma 2.2 but leaves the
-/// subtitles alone, so this keeps them at normal white.
 const SEPARATE_SUBTITLES: &str = "@sdr-to-hdr:format=gamma=srgb";
 
-/// Expands SDR video to the brightness range of a display in HDR mode.
-///
-/// mpv's inverse tone mapping also brightens dim HDR scenes, so it runs only
-/// while the video is SDR.
 #[derive(Debug, Default)]
 pub(super) struct SdrToHdr {
     source_gamma: Option<String>,
