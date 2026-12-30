@@ -181,6 +181,16 @@ async function steps(ctx, { marker, installer, start }) {
   ctx.check(same(manual.buttons, ["Full release notes", "Later", "Open download page"]) && manual.links["Open download page"] === `${RELEASES_PAGE}/latest`, "where the app cannot install, the dialog opens the download page")
   ctx.check(feed.stats.downloads === fetched, "where the app cannot install, it downloads nothing")
   await ctx.key("Escape", { keyCode: 27 })
+  await ctx.hover({ css: '[data-sidebar="sidebar"]' })
+  await ctx.press(SIDEBAR)
+  await ctx.find({ role: "button", name: "Restore defaults" })
+  await ctx.park()
+  await ctx.screenshot("07-save-bar")
+  const edges = await ctx.app.evaluate(`({
+    saveBarBottom: document.querySelector(".settings-save-bar").getBoundingClientRect().bottom,
+    noticeTop: document.querySelector(${JSON.stringify(NOTICE)}).getBoundingClientRect().top,
+  })`)
+  ctx.check(edges.saveBarBottom <= edges.noticeTop, "the notice leaves the settings Save bar uncovered", edges)
   await ctx.press(DISMISS)
   await ctx.until(async () => (await notice()) === null, "the notice to close")
 

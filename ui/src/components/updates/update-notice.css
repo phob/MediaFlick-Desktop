@@ -1,3 +1,8 @@
+:root {
+  --update-notice-inset: 18px;
+  --update-notice-height: 56px;
+}
+
 .update-notice {
   --update-black: oklch(18% .006 260);
   --update-chrome: oklch(20% .01 260);
@@ -12,15 +17,15 @@
   --update-outline: oklch(68% .145 227 / .46);
 
   position: fixed;
-  right: 18px;
-  bottom: 18px;
+  right: var(--update-notice-inset);
+  bottom: var(--update-notice-inset);
   z-index: 40;
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto 24px;
   align-items: center;
   gap: 10px;
-  width: min(336px, calc(100vw - 36px));
-  min-height: 56px;
+  width: min(336px, calc(100vw - 2 * var(--update-notice-inset)));
+  min-height: var(--update-notice-height);
   overflow: hidden;
   padding: 10px;
   border: 1px solid var(--update-outline);
@@ -29,6 +34,10 @@
   box-shadow: 0 14px 34px oklch(12% .006 260 / .58), 0 1px 0 oklch(96% .006 260 / .07) inset;
   color: var(--update-text);
   font: 13px/1.35 "Noto Sans", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+body:has(.update-notice) .settings-save-bar {
+  bottom: calc(var(--update-notice-inset) + var(--update-notice-height) + 12px);
 }
 
 .update-notice[data-state="failed"] {
