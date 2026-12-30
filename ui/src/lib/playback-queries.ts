@@ -17,6 +17,7 @@ import {
   stepPendingSeek,
   type PendingSeek,
 } from "./pending-seek"
+import { useQualityOverride } from "./playback-quality"
 import { optionalIdQuery, patchPlayerState, queryKeys } from "./query-client"
 
 export function usePlaybackNeighbors(itemId: string | undefined, enabled = true) {
@@ -134,6 +135,19 @@ export function usePlay() {
           : t("playback.playing"),
       )
       void client.invalidateQueries({ queryKey: queryKeys.playerState })
+    },
+    onError: reportError(client),
+  })
+}
+
+export function useWatchTrailer() {
+  const client = useQueryClient()
+  const play = usePlay()
+  const quality = useQualityOverride() ?? undefined
+  return useMutation({
+    mutationFn: async (itemId: string) => {
+      const trailer = await api.watchTrailer(itemId)
+      if (trailer.kind === "serverFile") play.mutate({ id: trailer.itemId, resume: false, quality })
     },
     onError: reportError(client),
   })

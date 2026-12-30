@@ -2,6 +2,7 @@ import { Check, Heart, Play, RotateCcw, SkipForward } from "lucide-react"
 import { toast } from "sonner"
 import { EndTime } from "@/components/detail/EndTime"
 import { ExternalLinksMenu } from "@/components/detail/ExternalLinksMenu"
+import { TrailerButton } from "@/components/detail/TrailerButton"
 import { RequestSeasonsButton } from "@/components/seerr/RequestSeasonsButton"
 import { Button } from "@/components/ui/button"
 import {
@@ -166,6 +167,7 @@ export function DetailActions({
             {secondaryLabel}
           </Button>
         )}
+        {(item.kind === "Movie" || item.kind === "Series") && <TrailerButton itemId={item.id} />}
         <Button
           variant="secondary"
           size="lg"

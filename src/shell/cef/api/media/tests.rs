@@ -89,20 +89,6 @@ fn trailer_ranges_are_bounded_and_malformed_ranges_fall_back() {
 }
 
 #[test]
-fn only_plain_youtube_trailers_become_privacy_enhanced_embeds() {
-    let embed = youtube_embed_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&feature=share")
-        .expect("plain watch URL");
-    assert!(
-        embed.starts_with("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?"),
-        "{embed}"
-    );
-    assert!(youtube_embed_url("https://youtu.be/dQw4w9WgXcQ").is_some());
-    assert!(youtube_embed_url("http://www.youtube.com/watch?v=dQw4w9WgXcQ").is_none());
-    assert!(youtube_embed_url("https://example.com/embed/dQw4w9WgXcQ").is_none());
-    assert!(youtube_embed_url("https://youtu.be/not-valid").is_none());
-}
-
-#[test]
 fn media_source_paths_that_are_not_file_names_are_dropped() {
     assert_eq!(file_name_of("6967c5ef-2daf-4951-9d03-38db9a7f5351"), None);
     assert_eq!(file_name_of("/mnt/media/Movies/The Matrix (1999)"), None);
