@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 import { Fragment } from "react"
 import { Link as RouterLink, Navigate, Route, Routes, useLocation } from "react-router-dom"
+import { useCompanionNotice } from "@/lib/companion"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import { accountKey, useStatus } from "@/lib/session-queries"
 import { Appearance } from "./settings/AppearanceSettings"
@@ -35,6 +36,8 @@ type SettingsPage = {
   signedIn?: boolean
 }
 
+const COMPANION_PAGE = "/settings/integrations/companion"
+
 const NAVIGATION: SettingsPage[] = [
   { to: "/settings/playback", titleKey: "settings.nav.item.playback", icon: Play, groupKey: "settings.nav.group.watching" },
   { to: "/settings/audio-subtitles", titleKey: "settings.nav.item.audioSubtitles", icon: Captions, groupKey: "settings.nav.group.watching" },
@@ -43,7 +46,7 @@ const NAVIGATION: SettingsPage[] = [
   { to: "/settings/home", titleKey: "sidebar.nav.home", icon: House, signedIn: true, groupKey: "settings.nav.group.interface" },
   { to: "/settings/collections", titleKey: "settings.nav.item.collections", icon: Layers, signedIn: true, groupKey: "settings.nav.group.interface" },
   {
-    to: "/settings/integrations/companion",
+    to: COMPANION_PAGE,
     titleKey: "settings.nav.item.companion",
     icon: Plug,
     signedIn: true,
@@ -58,6 +61,7 @@ function SettingsNavigation() {
   const { t } = useI18n()
   const location = useLocation()
   const { data: status } = useStatus()
+  const companionNotice = useCompanionNotice()
   return (
     <nav className="settings-navigation" aria-label={t("settings.nav.ariaLabel")}>
       {status && !status.authenticated && (
@@ -69,13 +73,20 @@ function SettingsNavigation() {
       <span className="settings-nav-label">{t("sidebar.nav.settings")}</span>
       {NAVIGATION.map((item, index) => {
         const active = location.pathname === item.to || location.pathname.startsWith(`${item.to}/`)
+        const notice = item.to === COMPANION_PAGE ? companionNotice : null
         const previousGroup = NAVIGATION[index - 1]?.groupKey
         return (
           <Fragment key={item.to}>
             {item.groupKey && item.groupKey !== previousGroup && <span className="settings-nav-group">{t(item.groupKey)}</span>}
-            <RouterLink to={item.to} data-active={active} aria-disabled={item.signedIn && !status?.authenticated}>
+            <RouterLink
+              to={item.to}
+              data-active={active}
+              aria-disabled={item.signedIn && !status?.authenticated}
+              aria-description={notice ?? undefined}
+            >
               <item.icon />
               <span>{t(item.titleKey)}</span>
+              {notice && <i className="settings-nav-dot" />}
             </RouterLink>
           </Fragment>
         )

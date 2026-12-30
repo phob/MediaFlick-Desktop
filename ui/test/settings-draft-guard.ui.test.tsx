@@ -15,7 +15,7 @@ import {
 } from "@/lib/shell-navigation"
 import { DEFAULT_VIEWING } from "@/lib/viewing"
 import Settings from "@/routes/Settings"
-import { appStatus, librariesResponse, playerSnapshot } from "./support/fixtures"
+import { appStatus, librariesResponse, noCompanion, playerSnapshot } from "./support/fixtures"
 import { clientSettingsFixture } from "./support/settings"
 import { testQueryClient } from "./test-query-client"
 import { TestProviders } from "./test-utils"
@@ -220,15 +220,7 @@ function seedShellSession(settings: ClientSettings) {
   client.setQueryData(queryKeys.viewing("https://jellyfin.example:user-a"), DEFAULT_VIEWING)
   client.setQueryData(queryKeys.libraries, librariesResponse())
   client.setQueryData(queryKeys.playerState, playerSnapshot())
-  client.setQueryData(queryKeys.companion, {
-    available: false,
-    compatible: false,
-    checked: true,
-    info: null,
-    error: null,
-    supportedApi: { min: 1, max: 1 },
-    serverTooOld: null,
-  })
+  client.setQueryData(queryKeys.companion, noCompanion())
   client.setQueryData(queryKeys.collectionSettings("https://jellyfin.example:user-a"), {
     modeSelection: "jellyfin",
     effectiveMode: "jellyfin",

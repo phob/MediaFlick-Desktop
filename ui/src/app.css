@@ -344,6 +344,7 @@ html[data-libmpv-cursor-hidden] * {
 
 .settings-navigation a svg { width: 1rem; height: 1rem; color: var(--primary); }
 .settings-navigation a span { font-size: 0.9rem; font-weight: 600; }
+.settings-nav-dot { flex-shrink: 0; width: 0.5rem; height: 0.5rem; margin-left: auto; border-radius: 50%; background: var(--primary); }
 
 .settings-main { min-width: 0; padding: clamp(1.25rem, 3vw, 3rem); }
 .settings-page { container: settings-page / inline-size; width: min(100%, 58rem); padding-bottom: 5rem; }

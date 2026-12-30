@@ -470,7 +470,7 @@ mod tests {
                 let (status, answer) = if request_line.contains(" /MediaFlick/info") {
                     (
                         "200 OK",
-                        r#"{"pluginVersion":"0.2.2","apiVersion":1,"capabilities":["ratings-v1"]}"#,
+                        r#"{"pluginVersion":"0.2.3","apiVersion":1,"capabilities":["ratings-v1"]}"#,
                     )
                 } else if request_line.contains(" /MediaFlick/ratings/v1/batch") {
                     recorded

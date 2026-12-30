@@ -389,7 +389,7 @@ def check_companion_published(version: str) -> None:
     for path in (COMPANION_FEATURES, COMPANION_MANIFEST):
         if not path.is_file():
             raise SystemExit(f"{path.as_posix()} is missing, so the Companion {version} needs is unknown.")
-    features = json.loads(COMPANION_FEATURES.read_text(encoding="utf-8"))
+    features = json.loads(COMPANION_FEATURES.read_text(encoding="utf-8"))["features"]
     manifest = json.loads(COMPANION_MANIFEST.read_text(encoding="utf-8"))
     published = [companion_version_key(entry["version"]) for plugin in manifest for entry in plugin["versions"]]
     ahead = [feature for feature in features if companion_version_key(feature["since"]) > max(published, default=())]

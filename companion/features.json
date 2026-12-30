@@ -1,16 +1,19 @@
-[
-  { "id": "collection-experience-v1", "since": "0.2.2", "needs": ["mdblist|tmdb"], "alwaysAdvertised": true },
-  { "id": "franchise-memberships-v1", "since": "0.2.2", "needs": ["tmdb"], "alwaysAdvertised": true },
-  { "id": "calendar", "since": "0.2.2", "needs": ["sonarr|radarr"] },
-  { "id": "living-library-v1", "since": "0.2.3", "needs": ["sonarr|radarr"], "perAccount": true },
-  { "id": "living-series-statuses-v1", "since": "0.3.0", "needs": ["sonarr"], "perAccount": true },
-  { "id": "seerr", "since": "0.2.2", "needs": ["seerr"] },
-  { "id": "seerr-person-discovery", "since": "0.2.2", "needs": ["seerr"] },
-  { "id": "seerr-discovery-v2", "since": "0.2.2", "needs": ["seerr"] },
-  { "id": "seerr-discovery-v4", "since": "0.2.2", "needs": ["seerr"] },
-  { "id": "seerr-discovery-v5", "since": "0.2.2", "needs": ["seerr"] },
-  { "id": "seerr-discovery-v6", "since": "0.3.0", "needs": ["seerr"] },
-  { "id": "seerr-request-profiles", "since": "0.2.2", "needs": ["seerr"] },
-  { "id": "seerr-future-seasons-v1", "since": "0.3.0", "needs": ["seerr", "sonarr"] },
-  { "id": "ratings-v1", "since": "0.2.2", "needs": ["mdblist"] }
-]
+{
+  "minimum": "0.2.3",
+  "features": [
+    { "id": "collection-experience-v1", "since": "0.2.2", "needs": ["mdblist|tmdb"], "alwaysAdvertised": true },
+    { "id": "franchise-memberships-v1", "since": "0.2.2", "needs": ["tmdb"], "alwaysAdvertised": true },
+    { "id": "calendar", "since": "0.2.2", "needs": ["sonarr|radarr"] },
+    { "id": "living-library-v1", "since": "0.2.3", "needs": ["sonarr|radarr"], "perAccount": true },
+    { "id": "living-series-statuses-v1", "since": "0.3.0", "needs": ["sonarr"], "perAccount": true },
+    { "id": "seerr", "since": "0.2.2", "needs": ["seerr"] },
+    { "id": "seerr-person-discovery", "since": "0.2.2", "needs": ["seerr"] },
+    { "id": "seerr-discovery-v2", "since": "0.2.2", "needs": ["seerr"] },
+    { "id": "seerr-discovery-v4", "since": "0.2.2", "needs": ["seerr"] },
+    { "id": "seerr-discovery-v5", "since": "0.2.2", "needs": ["seerr"] },
+    { "id": "seerr-discovery-v6", "since": "0.3.0", "needs": ["seerr"] },
+    { "id": "seerr-request-profiles", "since": "0.2.2", "needs": ["seerr"] },
+    { "id": "seerr-future-seasons-v1", "since": "0.3.0", "needs": ["seerr", "sonarr"] },
+    { "id": "ratings-v1", "since": "0.2.2", "needs": ["mdblist"] }
+  ]
+}

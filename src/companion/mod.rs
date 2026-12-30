@@ -2,9 +2,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use serde::de::IntoDeserializer;
-use serde::de::value::{self, StrDeserializer};
-use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
 use crate::app::services::ShellBridge;
@@ -18,72 +15,22 @@ use crate::library::{CatalogKind, Library};
 
 mod features;
 mod living;
+mod manifest;
 mod seerr;
+mod status;
 pub use features::CompanionFeature;
+use features::MINIMUM_COMPANION;
 pub use living::{
     LivingArrivalsResponse, LivingLandedResponse, LivingMovieResponse, LivingSeriesResponse,
     LivingSeriesStatusesResponse, MAX_LANDED_ID_CHARS, MAX_LANDED_IDS, landed_items,
 };
 pub use seerr::{MAX_COMPANY_QUERY_CHARS, SeerrCompanyPage, SeerrNetworkList};
+pub use status::{CompanionInfo, CompanionStatus, CompanionUpdate};
+use status::{MAX_API_VERSION, MIN_API_VERSION, ReportedInfo};
 
-const MIN_API_VERSION: i64 = 1;
-const MAX_API_VERSION: i64 = 1;
 const FAILED_PROBE_RETRY: Duration = Duration::from_secs(30);
 const SUCCESSFUL_PROBE_REUSE: Duration = Duration::from_secs(5 * 60);
 pub const MINIMUM_SERVER: ServerVersion = ServerVersion::new(12, 0, 0);
-
-#[derive(Debug, Clone, Default, Deserialize, Serialize, ts_rs::TS)]
-#[serde(default, rename_all = "camelCase")]
-pub struct CompanionInfo {
-    pub plugin_version: String,
-    pub api_version: i64,
-    #[serde(deserialize_with = "known_features")]
-    #[ts(as = "Vec<CompanionFeature>")]
-    pub capabilities: Vec<CompanionFeature>,
-    pub services: std::collections::BTreeMap<String, bool>,
-    pub living_library_restricted: bool,
-}
-
-impl CompanionInfo {
-    pub fn is_compatible(&self) -> bool {
-        (MIN_API_VERSION..=MAX_API_VERSION).contains(&self.api_version)
-    }
-
-    pub fn supports(&self, feature: CompanionFeature) -> bool {
-        self.is_compatible() && self.capabilities.contains(&feature)
-    }
-}
-
-fn known_features<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Vec<CompanionFeature>, D::Error> {
-    let advertised = Vec::<String>::deserialize(deserializer)?;
-    Ok(advertised
-        .iter()
-        .filter_map(|id| {
-            let id: StrDeserializer<'_, value::Error> = id.as_str().into_deserializer();
-            CompanionFeature::deserialize(id).ok()
-        })
-        .collect())
-}
-
-#[derive(Debug, Clone, Serialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
-pub struct CompanionStatus {
-    pub available: bool,
-    pub compatible: bool,
-    pub checked: bool,
-    pub info: Option<CompanionInfo>,
-    pub error: Option<String>,
-    pub supported_api: SupportedApi,
-    pub server_too_old: Option<ServerTooOld>,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, ts_rs::TS)]
-pub struct SupportedApi {
-    pub min: i64,
-    pub max: i64,
-}
 
 #[derive(Debug, Clone, Default)]
 struct ProbeState {
@@ -217,18 +164,21 @@ impl CompanionSession {
 
         let scope = self.session.scope()?;
         match scope
-            .fetch(|client, _| client.companion_get_info_json::<CompanionInfo>("/MediaFlick/info"))
+            .fetch(|client, _| client.companion_get_info_json::<ReportedInfo>("/MediaFlick/info"))
         {
             Ok(info) => {
                 let info = self.replace_scoped(&scope, |live| {
-                    let info = live.open(info).map_err(|Stale| ApiError::AccountChanged)?;
+                    let info: CompanionInfo = live
+                        .open(info)
+                        .map_err(|Stale| ApiError::AccountChanged)?
+                        .into();
                     let compatible = info.is_compatible();
                     let state = ProbeState {
                         checked: true,
                         error: (!compatible).then(|| {
                             format!(
-                                "companion API {} is outside the supported range {}–{}",
-                                info.api_version, MIN_API_VERSION, MAX_API_VERSION
+                                "the MediaFlick Companion {} (API {}) does not work with this app, which needs {MINIMUM_COMPANION} or newer and API {MIN_API_VERSION}–{MAX_API_VERSION}",
+                                info.plugin_version, info.api_version
                             )
                         }),
                         info: Some(info.clone()),
@@ -305,21 +255,23 @@ impl CompanionSession {
 
     pub fn status(&self) -> CompanionStatus {
         let state = self.read();
-        CompanionStatus {
-            available: state.info.is_some(),
-            compatible: state
-                .info
-                .as_ref()
-                .is_some_and(CompanionInfo::is_compatible),
-            checked: state.checked,
-            info: state.info,
-            error: state.error,
-            supported_api: SupportedApi {
-                min: MIN_API_VERSION,
-                max: MAX_API_VERSION,
-            },
-            server_too_old: state.server_too_old,
-        }
+        CompanionStatus::new(state.checked, state.info, state.error, state.server_too_old)
+    }
+
+    pub fn update(&self) -> Result<CompanionUpdate, ApiError> {
+        let Some(info) = self.probe(false)? else {
+            return Ok(CompanionUpdate::Unknown);
+        };
+        let scope = self.session.scope()?;
+        let server = self.fetch(&scope, |client, _| auth::public_system_info(client))?;
+        let Some(server) = server.version else {
+            return Ok(CompanionUpdate::Unknown);
+        };
+        let newest = manifest::newest_for(&server.to_string()).unwrap_or_else(|error| {
+            tracing::warn!(target: "companion", "could not check for a newer MediaFlick Companion: {error}");
+            None
+        });
+        Ok(CompanionUpdate::from_newest(&info.plugin_version, newest))
     }
 
     pub fn ratings_v1(
@@ -710,10 +662,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use super::{
-        CompanionFeature, CompanionInfo, CompanionSession, MINIMUM_SERVER, ProbeState,
-        join_calendar,
-    };
+    use super::{CompanionFeature, CompanionSession, MINIMUM_SERVER, ProbeState, join_calendar};
     use crate::jellyfin::api::model::BaseItemDto;
     use crate::jellyfin::session::Session;
     use crate::jellyfin::version::ServerVersion;
@@ -822,35 +771,6 @@ mod tests {
     }
 
     #[test]
-    fn only_supported_api_versions_enable_capabilities() {
-        let current = CompanionInfo {
-            api_version: 1,
-            capabilities: vec![CompanionFeature::Calendar],
-            ..Default::default()
-        };
-        assert!(current.supports(CompanionFeature::Calendar));
-
-        let future = CompanionInfo {
-            api_version: 2,
-            capabilities: vec![CompanionFeature::Calendar],
-            ..Default::default()
-        };
-        assert!(!future.supports(CompanionFeature::Calendar));
-    }
-
-    #[test]
-    fn features_of_a_newer_companion_are_left_out() {
-        let info: CompanionInfo = serde_json::from_str(
-            r#"{"apiVersion":1,"capabilities":["calendar","calendar-v99","seerr"]}"#,
-        )
-        .expect("info");
-        assert_eq!(
-            info.capabilities,
-            [CompanionFeature::Calendar, CompanionFeature::Seerr]
-        );
-    }
-
-    #[test]
     fn failed_probes_are_retried_and_successes_refreshed_after_a_while() {
         const MUCH_LATER: Duration = Duration::from_secs(10 * 60);
         let server = ScriptedServer::start(503, "");
@@ -863,7 +783,10 @@ mod tests {
         assert_eq!(server.requests(), requests);
         assert!(session.is_authenticated());
 
-        server.respond(200, r#"{"apiVersion":1,"capabilities":["calendar"]}"#);
+        server.respond(
+            200,
+            r#"{"pluginVersion":"0.2.3","apiVersion":1,"capabilities":["calendar"]}"#,
+        );
         age_last_probe(&companion, MUCH_LATER);
         assert!(companion.probe(false).expect("retried probe").is_some());
         assert!(companion.supports(CompanionFeature::Calendar));

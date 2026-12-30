@@ -7,11 +7,12 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
 import { useSeerrStatus } from "@/lib/seerr-queries"
-import { useCompanionCapabilities } from "@/lib/companion"
+import { useCompanionCapabilities, useNeedsCompanion } from "@/lib/companion"
 
 export function SeerrGate({ children }: { children: ReactNode }) {
   const { t } = useI18n()
   const companion = useCompanionCapabilities()
+  const needsCompanion = useNeedsCompanion("seerr")
   const companionManaged = companion.has("seerr")
   const status = useSeerrStatus(companionManaged)
 
@@ -47,7 +48,7 @@ export function SeerrGate({ children }: { children: ReactNode }) {
               ? t("seerr.gate.accountNotMappedBody")
               : companionManaged
                 ? t("seerr.gate.unavailableForAccount")
-                : t("seerr.gate.notProvidedByServer")}
+                : needsCompanion ?? t("seerr.gate.notProvidedByServer")}
           </p>
           {status.error && <p className="text-sm text-destructive">{status.error.message}</p>}
           <Button asChild className="self-start">

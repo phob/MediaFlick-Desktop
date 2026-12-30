@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom"
 import { SeerrResults } from "@/components/seerr/SeerrResults"
 import { castDiscoverResults } from "@/lib/cast-search"
+import { useNeedsCompanion } from "@/lib/companion"
 import { useI18n, type TranslationKey } from "@/lib/i18n"
 import type { CastCreditsInput, CastCreditsPhase } from "@/components/seerr/use-cast-credits"
 import { useCastCredits } from "@/components/seerr/use-cast-credits"
@@ -8,13 +9,13 @@ import { useCastCredits } from "@/components/seerr/use-cast-credits"
 const PHASE_COPY_KEYS = {
   "checking-seerr": "common.loading",
   "not-linked": "seerr.cast.notLinked",
-  "needs-plugin": "seerr.cast.needsPlugin",
   resolving: "common.loading",
   "waiting-for-catalog": "seerr.cast.waitingForCatalog",
 } satisfies Partial<Record<CastCreditsPhase, TranslationKey>>
 
 export function CastDiscover(creditsInput: CastCreditsInput) {
   const { t } = useI18n()
+  const needsCompanion = useNeedsCompanion("seerr-person-discovery")
   const { credits, phase, seerrError } = useCastCredits(creditsInput)
 
   let content
@@ -37,7 +38,7 @@ export function CastDiscover(creditsInput: CastCreditsInput) {
       </p>
     )
   } else if (phase !== "ready") {
-    const copy = t(PHASE_COPY_KEYS[phase] ?? "common.loading")
+    const copy = phase === "needs-plugin" ? needsCompanion : t(PHASE_COPY_KEYS[phase])
     content =
       phase === "not-linked" ? (
         <p className="py-4 text-sm text-muted-foreground">

@@ -21,6 +21,7 @@ import {
   MOVIES_LIBRARY_ID,
   seedSignedInLibraries,
   SHOWS_LIBRARY_ID,
+  noCompanion,
 } from "./support/fixtures"
 import { testQueryClient } from "./test-query-client"
 
@@ -247,7 +248,7 @@ function seedSidebarClient(browsing: Record<string, string> = {}, viewing: Viewi
   client.setQueryData(queryKeys.viewing("server:user"), viewing)
   client.setQueryData(queryKeys.libraryOptions(MOVIES_LIBRARY_ID), { genres: ["Action", "Drama"], studios: [], tags: [], officialRatings: [] })
   client.setQueryData(queryKeys.libraryOptions(SHOWS_LIBRARY_ID), { genres: ["Comedy", "Sci-Fi"], studios: [], tags: [], officialRatings: [] })
-  client.setQueryData(queryKeys.companion, { available: false, compatible: false, checked: true, info: null, error: null, supportedApi: { min: 1, max: 1 }, serverTooOld: null })
+  client.setQueryData(queryKeys.companion, noCompanion())
   client.setQueryData(queryKeys.collectionSettings("server:user"), {
     mode: "jellyfin",
     effectiveMode: "jellyfin",

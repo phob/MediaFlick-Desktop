@@ -15,7 +15,7 @@ use crate::shell::cef::api::tests::{post, respond, send, server_url};
 use crate::shell::cef::api::{ApiRequest, ApiResponse};
 
 const COMPANION_INFO: &str =
-    r#"{"pluginVersion":"0.2.2","apiVersion":1,"capabilities":["ratings-v1"]}"#;
+    r#"{"pluginVersion":"0.2.3","apiVersion":1,"capabilities":["ratings-v1"]}"#;
 
 fn post_with_cancellation(path: &str, body: &[u8], cancelled: Arc<AtomicBool>) -> ApiRequest {
     ApiRequest {

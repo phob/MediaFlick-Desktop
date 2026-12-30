@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 
 use super::highlights::{self, ReleaseHighlights};
 
-const TEST_ORIGIN: Option<&str> = option_env!("MEDIAFLICK_DESKTOP_UPDATE_TEST_ORIGIN");
+pub(crate) const TEST_ORIGIN: Option<&str> = option_env!("MEDIAFLICK_DESKTOP_UPDATE_TEST_ORIGIN");
 const GITHUB_API_ORIGIN: &str = "https://api.github.com";
 const RELEASES_PATH: &str = "/repos/phob/mediaflick-desktop/releases";
 const RELEASES_PER_PAGE: usize = 50;

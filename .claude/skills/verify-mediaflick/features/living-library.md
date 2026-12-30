@@ -17,7 +17,7 @@ With a Companion that advertises `living-library-v1` (Sonarr or Radarr configure
 - The sidebar footer (`Downloading · N`), signed in, with the Companion advertising `living-library-v1`.
 - Any series page; the season rail and episode grid.
 - A Discover title page (`/discover/movie/<tmdbId>`), for example from the arrivals popover.
-- Settings → `Settings navigation` → Integrations → `MediaFlick Companion` names `Living library` as missing when the Companion has `calendar` but not `living-library-v1`.
+- Settings → `Settings navigation` → Integrations → `MediaFlick Companion` lists `Living library` with what it needs while the Companion does not offer `living-library-v1`.
 
 ## Driving it with ctx (just verify)
 

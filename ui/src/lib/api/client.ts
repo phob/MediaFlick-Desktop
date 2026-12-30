@@ -135,6 +135,7 @@ export const api = {
   companion: {
     info: () => request("GET /api/companion/info"),
     probe: () => request("POST /api/companion/probe"),
+    update: () => request("GET /api/companion/update"),
   },
   settings: () => request("GET /api/settings"),
   whatsNew: () => request("GET /api/settings/whats-new"),

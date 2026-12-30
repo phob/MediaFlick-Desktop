@@ -58,6 +58,7 @@ export const queryKeys = {
   i18nOverride: key("i18n", "override"),
   recovery: key("recovery"),
   companion: key("companion"),
+  companionUpdate: (installed: string) => key("companion", "update", installed),
   calendar: (start: string, end: string) => key("calendar", start, end),
   livingArrivals: key("living", "arrivals"),
   livingSeries: (tvdbId: number | null, tmdbId: number | null) => key("living", "series", tvdbId, tmdbId),

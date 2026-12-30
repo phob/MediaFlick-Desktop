@@ -7,8 +7,9 @@ use crate::app::discoveries::{DiscoveryProgressEvent, DiscoveryRunSnapshot};
 use crate::books::ReaderAppearance;
 use crate::collections::{CollectionProfile, ProviderResult};
 use crate::companion::{
-    CompanionStatus, LivingArrivalsResponse, LivingLandedResponse, LivingMovieResponse,
-    LivingSeriesResponse, LivingSeriesStatusesResponse, SeerrCompanyPage, SeerrNetworkList,
+    CompanionStatus, CompanionUpdate, LivingArrivalsResponse, LivingLandedResponse,
+    LivingMovieResponse, LivingSeriesResponse, LivingSeriesStatusesResponse, SeerrCompanyPage,
+    SeerrNetworkList,
 };
 use crate::integrations::ai::{AiModel, AiSource, ProviderKind};
 use crate::integrations::letterboxd::ReviewLookup;
@@ -119,6 +120,7 @@ wire_types! {
     CollectionTitle,
     CommittedProfile,
     CompanionStatus,
+    CompanionUpdate,
     ConfirmationBody,
     DataFolderOpened,
     DetailView,

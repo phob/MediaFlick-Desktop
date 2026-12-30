@@ -285,7 +285,7 @@ export default async function livingLibrary(ctx) {
     await ctx.park()
     await ctx.screenshot("00-series-without-living")
     await openSettingsPage(ctx, "MediaFlick Companion")
-    await ctx.until(async () => (await pageText(ctx)).includes("Living library"), "Companion settings to name the missing Living library feature", 30000)
+    await ctx.until(async () => /Living library\s+needs Companion/i.test(await pageText(ctx)), "Companion settings to say what the Living library needs", 30000)
     await ctx.screenshot("01-companion-living-missing")
     expect(state.livingRequests.length === 0, "Desktop sent no living-library request to the Companion without the capability", [...state.livingRequests])
 
