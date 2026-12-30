@@ -43,7 +43,7 @@ addition that looks harmless would have ended provider collections there.
   that 0.2 refuses new fields.
 - A second API version for each change: the Companion would serve whole copies of
   its API, where one new feature id is enough.
-- The full matrix on every pull request: it takes an app build and seven servers,
+- The full matrix on every pull request: it takes an app build and a server for each pair,
   and the recordings already find a changed answer in seconds.
 
 ## Consequences

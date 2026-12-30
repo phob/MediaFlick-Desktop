@@ -165,7 +165,8 @@ impl App {
     }
 
     fn uses(&self) -> Vec<Use> {
-        let mut uses = self.seerr();
+        let mut uses = self.discovery();
+        uses.extend(self.titles_and_requests());
         uses.extend(self.living_and_ratings());
         uses.extend(self.collections());
         uses
@@ -205,20 +206,8 @@ impl App {
         })
     }
 
-    fn seerr(&self) -> Vec<Use> {
+    fn discovery(&self) -> Vec<Use> {
         use CompanionFeature as F;
-        let request = |tmdb_id, seasons, future_seasons, profile| NewRequest {
-            media_type: if seasons == [0; 0] { "movie" } else { "tv" },
-            tmdb_id,
-            seasons: (seasons != [0; 0]).then_some(seasons),
-            future_seasons,
-            is_4k: false,
-            profile,
-        };
-        let profile = RequestProfileSelection {
-            server_id: 0,
-            profile_id: 4,
-        };
         [
             self.when(F::Seerr, "\"linked\":true", |companion, scope| {
                 companion.seerr_status(scope)
@@ -282,6 +271,27 @@ impl App {
                 };
                 companion.related_titles(scope, title)
             }),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    fn titles_and_requests(&self) -> Vec<Use> {
+        use CompanionFeature as F;
+        let request = |tmdb_id, seasons, future_seasons, profile| NewRequest {
+            media_type: if seasons == [0; 0] { "movie" } else { "tv" },
+            tmdb_id,
+            seasons: (seasons != [0; 0]).then_some(seasons),
+            future_seasons,
+            is_4k: false,
+            profile,
+        };
+        let profile = RequestProfileSelection {
+            server_id: 0,
+            profile_id: 4,
+        };
+        [
             self.when(F::Seerr, "Action", |companion, scope| {
                 companion.seerr_genres(scope, "movie")
             }),
