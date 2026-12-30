@@ -20,6 +20,7 @@ use crate::preferences::{
 pub use super::commands::control_command;
 
 mod playback_transition;
+mod sdr_to_hdr;
 mod segment_skip;
 mod session;
 mod state;
@@ -173,6 +174,7 @@ struct ControllerState {
     mark_watched_next: Option<String>,
     subtitle_appearance: SubtitleAppearance,
     audio_passthrough: bool,
+    sdr_to_hdr: sdr_to_hdr::SdrToHdr,
     recent_loads: VecDeque<RecentLoad>,
     next_playback_handoff_until: Option<Instant>,
     replacement_end_file_pending: bool,
@@ -440,6 +442,7 @@ impl ControllerState {
             mark_watched_next: preferences.mark_watched_next,
             subtitle_appearance: preferences.subtitles,
             audio_passthrough: preferences.audio_passthrough,
+            sdr_to_hdr: sdr_to_hdr::SdrToHdr::new(preferences.sdr_to_hdr),
             recent_loads: VecDeque::new(),
             next_playback_handoff_until: None,
             replacement_end_file_pending: false,
@@ -483,6 +486,12 @@ impl ControllerState {
             self.audio_passthrough = preferences.audio_passthrough;
             if writer_alive {
                 self.apply_audio_passthrough();
+            }
+        }
+        if preferences.sdr_to_hdr != self.sdr_to_hdr.enabled {
+            self.sdr_to_hdr.enabled = preferences.sdr_to_hdr;
+            if writer_alive {
+                self.refresh_sdr_to_hdr();
             }
         }
         if preferences.mark_watched_next != self.mark_watched_next {

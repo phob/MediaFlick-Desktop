@@ -66,7 +66,7 @@ export type PlayerControlComfortSlice = Pick<
 
 export type PlayerControlsSlice = Pick<
   PlayerSettings,
-  "playerBackend" | "mpvPath" | "markWatchedNext"
+  "playerBackend" | "mpvPath" | "markWatchedNext" | "sdrToHdr"
 > & {
   comfort: PlayerControlComfortSlice
 }
@@ -139,12 +139,13 @@ function pickPlayerControlComfort(source: PlayerComfort): PlayerControlComfortSl
 }
 
 export function pickPlayerControls(
-  source: Pick<PlayerSettings, "playerBackend" | "mpvPath" | "markWatchedNext" | "comfort">,
+  source: Pick<PlayerSettings, "playerBackend" | "mpvPath" | "markWatchedNext" | "sdrToHdr" | "comfort">,
 ): PlayerControlsSlice {
   return {
     playerBackend: source.playerBackend,
     mpvPath: source.mpvPath,
     markWatchedNext: source.markWatchedNext,
+    sdrToHdr: source.sdrToHdr,
     comfort: pickPlayerControlComfort(source.comfort),
   }
 }

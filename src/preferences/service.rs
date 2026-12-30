@@ -50,6 +50,7 @@ pub struct PlayerSettingsPatch {
     #[ts(as = "Option<String>")]
     pub mark_watched_next: NullablePatch<String>,
     pub audio_passthrough: Option<bool>,
+    pub sdr_to_hdr: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, ts_rs::TS)]
@@ -289,6 +290,9 @@ impl PreferencesService {
             }
             if let Some(enabled) = patch.audio_passthrough {
                 next.audio_passthrough = enabled;
+            }
+            if let Some(enabled) = patch.sdr_to_hdr {
+                next.sdr_to_hdr = enabled;
             }
             if next.effective_backend() == PlayerBackend::Libmpv {
                 next.comfort

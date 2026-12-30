@@ -367,12 +367,13 @@ impl ControllerState {
         }
     }
 
-    pub(super) fn apply_post_connect_setup(&self) {
+    pub(super) fn apply_post_connect_setup(&mut self) {
         let mut commands = self.input_binding_commands();
         commands.extend(self.subtitle_appearance_commands());
         if let Some(passthrough) = self.audio_passthrough_command() {
             commands.push(passthrough);
         }
+        commands.extend(self.reset_sdr_to_hdr());
         match self.send_mpv_batch(commands) {
             Ok(results) => {
                 for result in results {

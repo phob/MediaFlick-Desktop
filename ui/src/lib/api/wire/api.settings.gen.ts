@@ -43,6 +43,7 @@ export type Capabilities = {
   libmpvBuildFlags: string | null,
   integratedLibmpvOverlay: boolean,
   mpvInstaller: boolean,
+  sdrToHdr: boolean,
 };
 
 export type ClientDefaults = {
@@ -72,6 +73,7 @@ export type PlayerDefaults = {
   markWatchedNext: string | null,
   comfort: PlayerComfort,
   audioPassthrough: boolean,
+  sdrToHdr: boolean,
 };
 
 export type PlayerView = {
@@ -81,6 +83,7 @@ export type PlayerView = {
   markWatchedNext: string | null,
   comfort: PlayerComfort,
   audioPassthrough: boolean,
+  sdrToHdr: boolean,
   playerConfigured: boolean,
   mpvVersion: string | null,
 };

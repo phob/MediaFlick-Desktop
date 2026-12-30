@@ -190,6 +190,7 @@ struct PlayerDefaults {
     mark_watched_next: Option<String>,
     comfort: crate::preferences::PlayerComfort,
     audio_passthrough: bool,
+    sdr_to_hdr: bool,
 }
 
 #[derive(Serialize, ts_rs::TS)]
@@ -208,6 +209,7 @@ struct PlayerView {
     mark_watched_next: Option<String>,
     comfort: crate::preferences::PlayerComfort,
     audio_passthrough: bool,
+    sdr_to_hdr: bool,
     player_configured: bool,
     mpv_version: Option<String>,
 }
@@ -254,6 +256,7 @@ struct Capabilities {
     libmpv_build_flags: Option<String>,
     integrated_libmpv_overlay: bool,
     mpv_installer: bool,
+    sdr_to_hdr: bool,
 }
 
 #[derive(Serialize, ts_rs::TS)]
@@ -311,6 +314,7 @@ fn settings_defaults(libmpv: bool) -> SettingsDefaults {
                 mark_watched_next: defaults.mark_watched_next.clone(),
                 comfort: defaults.comfort.clone(),
                 audio_passthrough: defaults.audio_passthrough,
+                sdr_to_hdr: defaults.sdr_to_hdr,
             },
             playback: playback_view(&defaults),
             application: application_view(&defaults),
@@ -351,6 +355,7 @@ fn settings_view(
                 mark_watched_next: settings.mark_watched_next.clone(),
                 comfort: settings.comfort.clone(),
                 audio_passthrough: settings.audio_passthrough,
+                sdr_to_hdr: settings.sdr_to_hdr,
                 player_configured: crate::players::configured_player_path(settings).is_some(),
                 mpv_version,
             },
@@ -366,6 +371,10 @@ fn settings_view(
             libmpv_build_flags: libmpv_info.build_flags,
             integrated_libmpv_overlay: crate::shell::cef::libmpv_overlay::is_active(),
             mpv_installer: player_setup::supported(),
+            sdr_to_hdr: match probe {
+                VersionProbe::Full => crate::players::rtx_hdr::supported(),
+                VersionProbe::CachedOnly => crate::players::rtx_hdr::cached_support(),
+            },
         },
         recoveries,
         restart_required,
@@ -724,6 +733,7 @@ mod tests {
                 "markWatchedNext": canonical.mark_watched_next,
                 "comfort": canonical.comfort,
                 "audioPassthrough": canonical.audio_passthrough,
+                "sdrToHdr": canonical.sdr_to_hdr,
             })
         );
         assert_eq!(

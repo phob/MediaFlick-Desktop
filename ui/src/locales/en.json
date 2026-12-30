@@ -1105,6 +1105,7 @@
   "settings.player.install.extracting": "Extracting mpv…",
   "settings.player.install.help": "Installation help",
   "settings.player.install.installing": "Installing…",
+  "settings.player.sdrToHdr.title": "SDR to HDR",
   "settings.player.seeking.title": "Seeking",
   "settings.player.shortcuts.conflict": "Assign each key combination to only one action.",
   "settings.player.shortcuts.descriptionBuiltIn": "Space always pauses. Left and Right seek.",

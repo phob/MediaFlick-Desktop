@@ -669,6 +669,8 @@ pub(super) const OBSERVED_PROPERTIES: &[&str] = &[
     "current-vo",
     "current-gpu-context",
     "video-out-params",
+    "video-params/gamma",
+    "video-target-params/gamma",
     "audio-out-params",
 ];
 

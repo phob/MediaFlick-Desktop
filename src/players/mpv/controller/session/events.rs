@@ -190,6 +190,7 @@ impl ControllerState {
             Some("volume" | "mute") => self.apply_audio_property(property, data),
             Some("track-list") => {
                 self.playback_tracks = playback_tracks(data);
+                self.apply_subtitle_kind();
                 self.publish_snapshot();
             }
             Some(
@@ -210,6 +211,9 @@ impl ControllerState {
             ) => self.apply_diagnostics_property(property, data),
             Some("eof-reached" | "seeking" | "chapter-list" | "playback-abort") => {
                 self.apply_status_property(property, data);
+            }
+            Some(gamma @ ("video-params/gamma" | "video-target-params/gamma")) => {
+                self.apply_gamma_property(gamma, data);
             }
             Some(other) => {
                 tracing::trace!(target: "mpv.ipc", property = other, "ignored mpv property")

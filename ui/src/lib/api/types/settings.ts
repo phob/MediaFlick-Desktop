@@ -18,6 +18,7 @@ export function playerSettingsWrite(settings: PlayerSettings): PlayerSettingsWri
     markWatchedNext: settings.markWatchedNext,
     comfort: settings.playerBackend === "libmpv" ? settings.comfort : null,
     audioPassthrough: settings.audioPassthrough,
+    sdrToHdr: settings.sdrToHdr,
   }
 }
 
