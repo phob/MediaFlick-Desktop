@@ -13,6 +13,8 @@ use crate::jellyfin::version::ServerTooOld;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(120);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const PLAYSTATE_TIMEOUT: Duration = Duration::from_secs(5);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+const PROBE_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_IDLE_CONNECTIONS: usize = 32;
 const MAX_IDLE_CONNECTIONS_PER_HOST: usize = 16;
 const MAX_IDLE_AGE: Duration = Duration::from_secs(90);
@@ -45,6 +47,7 @@ pub enum ApiError {
     Cancelled,
     AccountChanged,
     ServerTooOld(ServerTooOld),
+    Redirected,
 }
 
 impl ApiError {
@@ -58,7 +61,8 @@ impl ApiError {
             | Self::NotConfigured
             | Self::Cancelled
             | Self::AccountChanged
-            | Self::ServerTooOld(_) => false,
+            | Self::ServerTooOld(_)
+            | Self::Redirected => false,
         }
     }
 
@@ -76,7 +80,10 @@ impl ApiError {
             Self::Unauthorized => 401,
             Self::RateLimited { .. } => 429,
             Self::Status { status } | Self::Remote { status, .. } => *status,
-            Self::NotConfigured | Self::AccountChanged | Self::ServerTooOld(_) => 409,
+            Self::NotConfigured
+            | Self::AccountChanged
+            | Self::ServerTooOld(_)
+            | Self::Redirected => 409,
             Self::Cancelled => 499,
             Self::Transport(_) | Self::Decode(_) => 502,
             Self::Storage(_) => 500,
@@ -113,6 +120,10 @@ impl fmt::Display for ApiError {
                 "This server runs Jellyfin {}. MediaFlick needs Jellyfin {} or newer.",
                 too_old.version, too_old.minimum
             ),
+            Self::Redirected => write!(
+                formatter,
+                "This address redirects to another one, so MediaFlick stopped signing in. Enter the server's final address, usually the one starting with https://."
+            ),
         }
     }
 }
@@ -134,15 +145,18 @@ pub struct JellyfinClient {
     device_name: String,
     token: Option<String>,
     cancelled: Option<Arc<AtomicBool>>,
+    max_attempts: u32,
 }
 
 struct SharedAgents {
     core: ureq::Agent,
     playstate: ureq::Agent,
+    probe: ureq::Agent,
+    sign_in: ureq::Agent,
 }
 
 static SHARED_AGENTS: LazyLock<SharedAgents> = LazyLock::new(|| {
-    let build_agent = |global: Duration, connect: Duration| -> ureq::Agent {
+    let configure = |global: Duration, connect: Duration| {
         ureq::Agent::config_builder()
             .timeout_global(Some(global))
             .timeout_connect(Some(connect))
@@ -151,12 +165,19 @@ static SHARED_AGENTS: LazyLock<SharedAgents> = LazyLock::new(|| {
             .max_idle_age(MAX_IDLE_AGE)
             .http_status_as_error(false)
             .user_agent(format!("mediaflick-desktop/{}", build_info::APP_VERSION))
-            .build()
-            .into()
     };
     SharedAgents {
-        core: build_agent(HTTP_TIMEOUT, CONNECT_TIMEOUT),
-        playstate: build_agent(PLAYSTATE_TIMEOUT, PLAYSTATE_TIMEOUT),
+        core: configure(HTTP_TIMEOUT, CONNECT_TIMEOUT).build().into(),
+        playstate: configure(PLAYSTATE_TIMEOUT, PLAYSTATE_TIMEOUT)
+            .build()
+            .into(),
+        probe: configure(PROBE_TIMEOUT, PROBE_CONNECT_TIMEOUT)
+            .build()
+            .into(),
+        sign_in: configure(HTTP_TIMEOUT, CONNECT_TIMEOUT)
+            .max_redirects(0)
+            .build()
+            .into(),
     }
 });
 
@@ -177,11 +198,23 @@ impl JellyfinClient {
                 .filter(|token| !token.is_empty())
                 .map(str::to_string),
             cancelled: None,
+            max_attempts: MAX_ATTEMPTS,
         }
     }
 
     pub fn with_cancellation(mut self, cancelled: Arc<AtomicBool>) -> Self {
         self.cancelled = Some(cancelled);
+        self
+    }
+
+    pub fn probing(mut self) -> Self {
+        self.agent = SHARED_AGENTS.probe.clone();
+        self.max_attempts = 1;
+        self
+    }
+
+    pub fn refusing_redirects(mut self) -> Self {
+        self.agent = SHARED_AGENTS.sign_in.clone();
         self
     }
 
@@ -441,7 +474,11 @@ impl JellyfinClient {
         send: impl Fn() -> Result<Response, ureq::Error>,
     ) -> Result<Response, ApiError> {
         self.with_retry(path, || {
-            core_response(send().map_err(|error| transport_error(&error))?)
+            let response = send().map_err(|error| transport_error(&error))?;
+            if response.status().is_redirection() && self.agent.config().max_redirects() == 0 {
+                return Err(ApiError::Redirected);
+            }
+            core_response(response)
         })
     }
 
@@ -505,7 +542,7 @@ impl JellyfinClient {
             attempt += 1;
             match call() {
                 Ok(value) => return Ok(value),
-                Err(error) if error.is_retryable() && attempt < MAX_ATTEMPTS => {
+                Err(error) if error.is_retryable() && attempt < self.max_attempts => {
                     if self.is_cancelled() {
                         return Err(ApiError::Cancelled);
                     }

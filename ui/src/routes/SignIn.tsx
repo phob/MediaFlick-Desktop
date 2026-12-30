@@ -42,6 +42,9 @@ export default function SignIn() {
     ? settings.data?.serverUrl ?? ""
     : settled === serverAddress ? settled : ""
   const info = useServerInfo(probeTarget)
+  const signInServer = info.data?.serverUrl ?? serverAddress
+  const unencrypted = /^http:\/\/./i.test(signInServer)
+  const choosingScheme = !/^https?:\/\//i.test(serverAddress) && !info.data && !info.error
 
   useEffect(() => {
     if (!addressComplete) return
@@ -97,7 +100,11 @@ export default function SignIn() {
             className="flex flex-col gap-3"
             onSubmit={(event) => {
               event.preventDefault()
-              login.mutate({ server: serverAddress, username, password })
+              login.mutate({ server: signInServer, username, password }, {
+                onError: () => {
+                  if (info.error) void info.refetch()
+                },
+              })
             }}
           >
             <div className="space-y-1.5">
@@ -116,6 +123,9 @@ export default function SignIn() {
                 autoComplete="url"
                 className="h-11 border-edge bg-field"
               />
+              {unencrypted && (
+                <p role="status" className="text-sm text-warning">{t("signIn.unencrypted")}</p>
+              )}
               {tooOld && (
                 <p role="alert" className="text-sm text-destructive">
                   {t("signIn.serverTooOld", { version: tooOld.version, minimum: tooOld.minimum })}
@@ -145,7 +155,7 @@ export default function SignIn() {
                   disabled={quickConnect.isPending || !quickConnectAvailable}
                   onClick={() => {
                     setQuickConnectError(null)
-                    quickConnect.mutate(serverAddress)
+                    quickConnect.mutate(signInServer)
                   }}
                 >
                   {quickConnect.isPending ? t("signIn.quickConnect.starting") : t("signIn.quickConnect.button")}
@@ -175,7 +185,7 @@ export default function SignIn() {
               />
             </div>
             {login.error && <p className="text-sm text-destructive">{login.error.message}</p>}
-            <Button type="submit" size="lg" disabled={login.isPending || !serverAddress || Boolean(tooOld)}>
+            <Button type="submit" size="lg" disabled={login.isPending || !serverAddress || choosingScheme || Boolean(tooOld)}>
               {login.isPending ? t("signIn.signingIn") : t("signIn.submit")}
             </Button>
           </form>

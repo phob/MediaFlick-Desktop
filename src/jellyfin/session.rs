@@ -8,12 +8,15 @@ use serde::Serialize;
 
 use crate::app::services::ShellBridge;
 use crate::library::{Library, StoredCredentials};
-use crate::preferences::{AccountKey, normalize_server_url};
+use crate::preferences::AccountKey;
 
 use super::api::auth::{self, Credentials};
 use super::api::model::UserAccess;
 use super::api::{ApiError, JellyfinClient};
 use super::version::{ServerTooOld, ServerVersion};
+use sign_in::{find_server, require_supported, sign_in_url};
+
+mod sign_in;
 
 const POLICY_RETRY_COOLDOWN: Duration = Duration::from_secs(30);
 
@@ -538,14 +541,17 @@ impl Session {
     pub fn connect(
         &self,
         server_url: &str,
-        cancelled: Option<Arc<AtomicBool>>,
+        cancelled: Option<&Arc<AtomicBool>>,
     ) -> Result<ServerInfo, ApiError> {
-        let normalized = normalize_server_url(server_url).ok_or(ApiError::NotConfigured)?;
-        let mut client = self.anonymous_client(&normalized);
-        if let Some(cancelled) = cancelled {
-            client = client.with_cancellation(cancelled);
-        }
-        let (server_name, version) = identify(&client)?;
+        let client_for = |url: &str| {
+            let client = self.anonymous_client(url);
+            match cancelled {
+                Some(cancelled) => client.with_cancellation(Arc::clone(cancelled)),
+                None => client,
+            }
+        };
+        let (server_url, server_name, version) = find_server(server_url, client_for)?;
+        let client = client_for(&server_url);
         if client.is_cancelled() {
             return Err(ApiError::Cancelled);
         }
@@ -555,7 +561,7 @@ impl Session {
             return Err(ApiError::Cancelled);
         }
         Ok(ServerInfo {
-            server_url: normalized,
+            server_url,
             server_name,
             version,
             quick_connect,
@@ -569,16 +575,16 @@ impl Session {
         username: &str,
         password: &str,
     ) -> Result<SessionStatus, ApiError> {
-        let normalized = normalize_server_url(server_url).ok_or(ApiError::NotConfigured)?;
-        let client = self.anonymous_client(&normalized);
+        let normalized = sign_in_url(server_url)?;
+        let client = self.anonymous_client(&normalized).refusing_redirects();
         require_supported(&client)?;
         let credentials = auth::authenticate_by_name(&client, username, password)?;
         self.accept(&normalized, credentials, None)
     }
 
     pub fn quick_connect_start(&self, server_url: &str) -> Result<QuickConnectStart, ApiError> {
-        let normalized = normalize_server_url(server_url).ok_or(ApiError::NotConfigured)?;
-        let client = self.anonymous_client(&normalized);
+        let normalized = sign_in_url(server_url)?;
+        let client = self.anonymous_client(&normalized).refusing_redirects();
         require_supported(&client)?;
         if !auth::quick_connect_enabled(&client) {
             return Err(ApiError::Status { status: 501 });
@@ -597,8 +603,8 @@ impl Session {
         secret: &str,
         cancelled: Option<Arc<AtomicBool>>,
     ) -> Result<QuickConnectPoll, ApiError> {
-        let normalized = normalize_server_url(server_url).ok_or(ApiError::NotConfigured)?;
-        let mut client = self.anonymous_client(&normalized);
+        let normalized = sign_in_url(server_url)?;
+        let mut client = self.anonymous_client(&normalized).refusing_redirects();
         if let Some(cancelled) = cancelled {
             client = client.with_cancellation(cancelled);
         }
@@ -956,25 +962,6 @@ impl SessionState {
                 .scope
                 .as_ref()
                 .is_some_and(|scope| self.expired_itself(scope.generation, scope.account()))
-    }
-}
-
-fn identify(client: &JellyfinClient) -> Result<(String, ServerVersion), ApiError> {
-    let info = auth::public_system_info(client)?;
-    let version = info.version.ok_or_else(|| {
-        ApiError::Decode(
-            "the server did not report its Jellyfin version; if it is starting up, try again in a moment"
-                .to_string(),
-        )
-    })?;
-    Ok((info.server_name, version))
-}
-
-fn require_supported(client: &JellyfinClient) -> Result<(), ApiError> {
-    let (_, version) = identify(client)?;
-    match version.short_of(ServerVersion::DESKTOP_MINIMUM) {
-        Some(too_old) => Err(ApiError::ServerTooOld(too_old)),
-        None => Ok(()),
     }
 }
 

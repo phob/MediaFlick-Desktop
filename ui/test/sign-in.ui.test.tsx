@@ -195,3 +195,68 @@ test("a Quick Connect poll failure stops the 2-second polling loop and restores 
   expect(screen.queryByText("could not reach Jellyfin")).toBeNull()
   expect(api.quickConnectPoll).toHaveBeenCalledWith(serverUrl, "retry-secret", expect.any(AbortSignal))
 })
+
+const HTTP_WARNING = /over HTTP, so your password is sent without encryption/
+
+function signInButton() {
+  return screen.getByRole<HTMLButtonElement>("button", { name: "Sign in" })
+}
+
+function enterCredentials() {
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "viewer" } })
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password" } })
+}
+
+test("an address without a scheme signs in at the address the check found", async () => {
+  renderSignIn()
+  enterServer("jellyfin.example")
+  enterCredentials()
+  await waitFor(() => expect(signInButton().disabled).toBe(false))
+  expect(screen.queryByText(HTTP_WARNING)).toBeNull()
+
+  fireEvent.click(signInButton())
+  await waitFor(() => expect(api.login).toHaveBeenCalledWith(serverUrl, "viewer", "password"))
+})
+
+test("an address without a scheme cannot be signed in to until the check has picked HTTPS or HTTP", async () => {
+  let resolveConnect: (value: ServerInfo) => void = () => {}
+  vi.mocked(api.connect).mockReturnValue(new Promise((resolve) => { resolveConnect = resolve }))
+  renderSignIn()
+  enterServer("192.168.1.10:8096")
+  enterCredentials()
+  await waitFor(() => expect(api.connect).toHaveBeenCalled())
+  expect(signInButton().disabled).toBe(true)
+
+  await act(async () => resolveConnect({ ...serverInfo, serverUrl: "http://192.168.1.10:8096" }))
+  expect(await screen.findByText(HTTP_WARNING)).toBeTruthy()
+  expect(signInButton().disabled).toBe(false)
+  fireEvent.click(signInButton())
+  await waitFor(() => expect(api.login).toHaveBeenCalledWith("http://192.168.1.10:8096", "viewer", "password"))
+})
+
+test("a typed HTTP address warns before the check answers", () => {
+  vi.mocked(api.connect).mockReturnValue(new Promise(() => {}))
+  renderSignIn()
+  enterServer("http://jellyfin.example")
+  expect(screen.getByText(HTTP_WARNING)).toBeTruthy()
+  expect(signInButton().disabled).toBe(false)
+
+  enterServer("https://jellyfin.example")
+  expect(screen.queryByText(HTTP_WARNING)).toBeNull()
+})
+
+test("a server that comes up after a failed check is checked again before it can be used over HTTP", async () => {
+  vi.mocked(api.connect)
+    .mockRejectedValueOnce(new ApiError("could not reach Jellyfin", 502))
+    .mockResolvedValue({ ...serverInfo, serverUrl: "http://192.168.1.10:8096" })
+  renderSignIn()
+  enterServer("192.168.1.10:8096")
+  enterCredentials()
+  await waitFor(() => expect(signInButton().disabled).toBe(false))
+  expect(screen.queryByText(HTTP_WARNING)).toBeNull()
+
+  fireEvent.click(signInButton())
+  expect(await screen.findByText(HTTP_WARNING)).toBeTruthy()
+  expect(api.login).toHaveBeenCalledTimes(1)
+  expect(api.login).toHaveBeenCalledWith("192.168.1.10:8096", "viewer", "password")
+})

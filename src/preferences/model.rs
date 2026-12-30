@@ -679,14 +679,20 @@ pub fn normalize_server_url(input: &str) -> Option<String> {
         return None;
     }
 
-    let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with("http://") || lower.starts_with("https://") {
-        Some(trimmed.to_string())
-    } else if has_explicit_scheme(trimmed) {
-        None
+    (has_http_scheme(trimmed) || !has_explicit_scheme(trimmed)).then(|| trimmed.to_string())
+}
+
+pub fn default_to_https(server_url: &str) -> String {
+    if has_http_scheme(server_url) {
+        server_url.to_string()
     } else {
-        Some(format!("http://{trimmed}"))
+        format!("https://{server_url}")
     }
+}
+
+pub fn has_http_scheme(server_url: &str) -> bool {
+    let lower = server_url.to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://")
 }
 
 fn has_explicit_scheme(value: &str) -> bool {
@@ -706,7 +712,7 @@ fn has_explicit_scheme(value: &str) -> bool {
 mod tests {
     use super::{
         AppSettings, AppearanceAccent, PlayerBackend, WebUiWindowPosition, WebUiWindowSettings,
-        normalize_server_url,
+        default_to_https, normalize_server_url,
     };
 
     #[test]
@@ -726,15 +732,17 @@ mod tests {
     }
 
     #[test]
-    fn prefixes_server_hosts() {
-        assert_eq!(
-            normalize_server_url("localhost:8096"),
-            Some("http://localhost:8096".to_string())
-        );
-        assert_eq!(
-            normalize_server_url("media.example.com:8920"),
-            Some("http://media.example.com:8920".to_string())
-        );
+    fn a_server_address_without_a_scheme_defaults_to_https() {
+        for (typed, url) in [
+            (" localhost:8096 ", "https://localhost:8096"),
+            ("media.example.com", "https://media.example.com"),
+            ("http://localhost:8096", "http://localhost:8096"),
+            ("HTTPS://media.example.com", "HTTPS://media.example.com"),
+        ] {
+            let kept = normalize_server_url(typed).expect("usable address");
+            assert_eq!(kept, typed.trim());
+            assert_eq!(default_to_https(&kept), url);
+        }
     }
 
     #[test]
