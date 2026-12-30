@@ -63,6 +63,11 @@ jobs:
             echo "tag=companion-v$version"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Check the feature list for this version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 scripts/ci/companion_features.py release "$VERSION"
+
       - name: Install .NET
         uses: actions/setup-dotnet@v6
         with:
@@ -157,6 +162,17 @@ jobs:
             --source-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/mediaflick-companion_${VERSION}.zip" \
             --manifest website/public/companion/manifest.json
 
+      # Later changes to the feature list are held to what this release answers.
+      - name: Record what the published package advertises
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          version="$VERSION"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            version="${version}.0"
+          fi
+          python3 scripts/e2e/record-companion.py "$version"
+
       # Actions may not open pull requests in this repository, and a pull
       # request opened by the workflow token would not run the required checks.
       # The branch is pushed and the summary links a pull request to open.
@@ -170,7 +186,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch --create "$BRANCH"
-          git commit --all --message "feat(companion): list Companion ${VERSION} in the flick.media repository"
+          git add companion/released website/public/companion/manifest.json
+          git commit --message "feat(companion): list Companion ${VERSION} in the flick.media repository"
           git push --force origin "HEAD:refs/heads/${BRANCH}"
           title="feat(companion): list Companion ${VERSION} in the flick.media repository"
           link="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${BASE}...${BRANCH}?quick_pull=1&title=$(jq -rn --arg t "$title" '$t|@uri')"
@@ -179,6 +196,6 @@ jobs:
             echo
             echo "Open the pull request: ${link}"
             echo
-            echo "It adds ${VERSION} to website/public/companion/manifest.json. Once merged and deployed, Jellyfin servers with the repository https://flick.media/companion/manifest.json offer the update."
+            echo "It adds ${VERSION} to website/public/companion/manifest.json and its recording to companion/released/. Once merged and deployed, Jellyfin servers with the repository https://flick.media/companion/manifest.json offer the update."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=Open the manifest pull request::${link}"

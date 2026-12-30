@@ -7,6 +7,7 @@ import { SeerrCard } from "../src/components/seerr/SeerrCard"
 import ratingIdentities from "../../fixtures/ratings/discovery-identities.json"
 import { discoveryRatingId } from "../src/lib/api"
 import type {
+  CompanionFeature,
   CompanionStatus,
   SeerrCapabilities,
   SeerrResult,
@@ -209,7 +210,7 @@ describe("discovery quick request", () => {
 })
 
 describe("seerr companion capability gating", () => {
-  function companionStatus(caps: string[]): CompanionStatus {
+  function companionStatus(caps: CompanionFeature[]): CompanionStatus {
     const base = companionWithSeerr()
     return {
       ...base,
@@ -236,7 +237,7 @@ describe("seerr companion capability gating", () => {
     })
   }
 
-  function seedClient(caps: string[]) {
+  function seedClient(caps: CompanionFeature[]) {
     const client = testQueryClient()
     client.setQueryData(queryKeys.status, appStatus({ authenticated: true }))
     client.setQueryData(queryKeys.companion, companionStatus(caps))

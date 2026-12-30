@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::companion::CompanionSession;
+use crate::companion::{CompanionFeature, CompanionSession};
 use crate::jellyfin::session::Session;
 use crate::library::Library;
 
@@ -45,7 +45,7 @@ pub struct RatingsIntegrationStatus {
 #[serde(rename_all = "camelCase")]
 struct RatingsPluginStatus {
     available: bool,
-    capability: &'static str,
+    capability: CompanionFeature,
     boundary_version: u8,
     detail: &'static str,
 }
@@ -92,7 +92,7 @@ impl RatingsService {
 
     pub fn status(&self, selected_sources: Vec<String>) -> RatingsIntegrationStatus {
         let _ = self.companion.probe(false);
-        let available = self.companion.supports("ratings-v1");
+        let available = self.companion.supports(CompanionFeature::RatingsV1);
         RatingsIntegrationStatus {
             boundary_version: 1,
             effective_origin: if available {
@@ -104,7 +104,7 @@ impl RatingsService {
             selection_enabled: available,
             plugin: RatingsPluginStatus {
                 available,
-                capability: "ratings-v1",
+                capability: CompanionFeature::RatingsV1,
                 boundary_version: 1,
                 detail: if available {
                     "Server ratings are available."

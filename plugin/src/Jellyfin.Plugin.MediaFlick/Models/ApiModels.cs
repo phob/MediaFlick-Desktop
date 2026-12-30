@@ -10,7 +10,7 @@ public static class CompanionJson
 public sealed record PluginInfoResponse(
     string PluginVersion,
     int ApiVersion,
-    IReadOnlyList<string> Capabilities,
+    IReadOnlyList<CompanionFeature> Capabilities,
     IReadOnlyDictionary<string, bool> Services,
     RatingsCapabilityResponse? Ratings = null,
     bool LivingLibraryRestricted = false);

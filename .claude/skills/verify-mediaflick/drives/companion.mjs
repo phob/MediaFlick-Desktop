@@ -106,6 +106,7 @@ export default async function companion(ctx) {
   evidence.ratings.detail = detail
   await ctx.snapshot("06-detail-ratings")
 
+  if (await ctx.app.evaluate(`!!document.querySelector(".update-notice")`)) await ctx.press({ role: "button", name: "Dismiss update notification" })
   await ctx.press({ role: "link", name: "Settings" })
   await ctx.press({ role: "link", name: "Appearance" })
   await ctx.press({ role: "button", name: "Restore defaults" })

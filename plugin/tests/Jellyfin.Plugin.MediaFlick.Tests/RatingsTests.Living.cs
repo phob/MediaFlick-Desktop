@@ -44,9 +44,9 @@ public sealed partial class RatingsTests
         var result = await controller.GetInfo(TestContext.Current.CancellationToken);
         var info = Assert.IsType<PluginInfoResponse>(Assert.IsType<JsonResult>(result.Result).Value);
 
-        Assert.Equal(advertised, info.Capabilities.Contains("living-library-v1"));
-        Assert.Equal(advertised, info.Capabilities.Contains("living-series-statuses-v1"));
+        Assert.Equal(advertised, info.Capabilities.Contains(CompanionFeature.LivingLibraryV1));
+        Assert.Equal(advertised, info.Capabilities.Contains(CompanionFeature.LivingSeriesStatusesV1));
         Assert.Equal(restricted, info.LivingLibraryRestricted);
-        Assert.Equal(sonarr, info.Capabilities.Contains("calendar"));
+        Assert.Equal(sonarr, info.Capabilities.Contains(CompanionFeature.Calendar));
     }
 }

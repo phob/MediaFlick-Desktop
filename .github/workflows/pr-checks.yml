@@ -61,6 +61,9 @@ jobs:
       - name: Check comment ratchet
         run: python3 scripts/ci/check_comments.py "$BASE"
 
+      - name: Check the Companion feature list
+        run: python3 scripts/ci/companion_features.py check "$BASE"
+
       - name: Check verify feature map proofs
         run: python3 scripts/ci/check_feature_map.py
 

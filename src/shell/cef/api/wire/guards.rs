@@ -352,6 +352,10 @@ const UNCHECKED_CLAIMS: &[(&str, &str)] = &[
         "a newtype over `String` decoded with `try_from = \"String\"`, so a string both ways",
     ),
     (
+        "CompanionInfo.capabilities",
+        "`known_features` reads a list of names and keeps the ones `CompanionFeature` has, so a list of those",
+    ),
+    (
         "FontSize",
         "a newtype over `u16` decoded with `try_from = \"u16\"`, so a number both ways",
     ),

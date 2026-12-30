@@ -22,6 +22,8 @@ HASH_EXTS = {".sh", ".ps1", ".py"}
 SCANNED_EXTS = C_FAMILY | HASH_EXTS
 EXEMPT_PATHS = {
     "ui/src/lib/api/wire.gen.ts",
+    "src/companion/features.rs",
+    "plugin/src/Jellyfin.Plugin.MediaFlick/Models/CompanionFeature.cs",
     "distribution/libarchive-wasm/bundle/worker-bundle.js",
 }
 EXEMPT_PREFIXES = ("ui/src/lib/api/wire/",)

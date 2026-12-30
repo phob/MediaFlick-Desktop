@@ -64,7 +64,7 @@ public sealed partial class RatingsTests
             null).GetInfo(TestContext.Current.CancellationToken);
         var infoJson = Assert.IsType<JsonResult>(infoResult.Result);
         var info = Assert.IsType<PluginInfoResponse>(infoJson.Value);
-        Assert.Contains("ratings-v1", info.Capabilities);
+        Assert.Contains(CompanionFeature.RatingsV1, info.Capabilities);
     }
 
     [Fact]

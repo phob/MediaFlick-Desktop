@@ -2,7 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { RequestDialog } from "../src/components/seerr/RequestDialog"
-import { api, type SeerrResult, type SeerrSeason, type SeerrStatus, type SeerrStatusInfo } from "../src/lib/api"
+import { api, type CompanionFeature, type SeerrResult, type SeerrSeason, type SeerrStatus, type SeerrStatusInfo } from "../src/lib/api"
 import { queryKeys } from "../src/lib/query-client"
 import { testQueryClient } from "./test-query-client"
 
@@ -44,7 +44,7 @@ function season(seasonNumber: number, current: SeerrStatus): SeerrSeason {
 interface Setup {
   productionStatus?: string
   autoApprove?: boolean
-  capabilities?: string[]
+  capabilities?: CompanionFeature[]
   seasons?: SeerrSeason[]
 }
 

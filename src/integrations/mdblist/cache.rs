@@ -4,6 +4,7 @@ use std::sync::atomic::AtomicBool;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::companion::CompanionFeature;
 use crate::jellyfin::api::ApiError;
 use crate::jellyfin::session::{SessionScope, Stale};
 use crate::library::{CachedRatings, RatingTarget, now_unix};
@@ -55,7 +56,7 @@ impl RatingsService {
         if is_cancelled(cancelled) {
             return Err(RatingsError::Cancelled);
         }
-        if !self.companion.supports("ratings-v1") {
+        if !self.companion.supports(CompanionFeature::RatingsV1) {
             return Ok(unavailable_ratings());
         }
         let Ok(scope) = self.session.scope() else {

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import re
 import subprocess
 import tomllib
@@ -22,6 +23,9 @@ RELEASE_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-rc\.([1-9]\d*))?$")
 SCHEMA_SOURCE = Path("src/library/db/migrate.rs")
 SCHEMA_VERSION_RE = re.compile(r"^pub const SCHEMA_VERSION: i32 = (\d+);$", re.MULTILINE)
 RELEASED_SCHEMAS = Path("fixtures/library-db/released")
+
+COMPANION_FEATURES = Path("companion/features.json")
+COMPANION_MANIFEST = Path("website/public/companion/manifest.json")
 
 HIGHLIGHTS_HEADING = "### Highlights"
 NO_HIGHLIGHTS = "<!-- no highlights -->"
@@ -349,6 +353,7 @@ def check_prepared(version: str) -> str:
             raise SystemExit(f"{name} is at {found}, not {version}. {hint}")
 
     check_schema_frozen(version)
+    check_companion_published(version)
 
     changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
     heading = release_heading(changelog, version)
@@ -372,6 +377,27 @@ def check_schema_frozen(version: str) -> None:
         raise SystemExit(
             f"{version} would publish library.db schema {match.group(1)}, which has no frozen {frozen.as_posix()}. "
             "Freeze it in the release-notes PR: BUILDING.md, \"Release a version\", says how."
+        )
+
+
+def companion_version_key(version: str) -> tuple[int, ...]:
+    parts = tuple(int(part) for part in version.split("."))
+    return parts + (0,) * (4 - len(parts))
+
+
+def check_companion_published(version: str) -> None:
+    for path in (COMPANION_FEATURES, COMPANION_MANIFEST):
+        if not path.is_file():
+            raise SystemExit(f"{path.as_posix()} is missing, so the Companion {version} needs is unknown.")
+    features = json.loads(COMPANION_FEATURES.read_text(encoding="utf-8"))
+    manifest = json.loads(COMPANION_MANIFEST.read_text(encoding="utf-8"))
+    published = [companion_version_key(entry["version"]) for plugin in manifest for entry in plugin["versions"]]
+    ahead = [feature for feature in features if companion_version_key(feature["since"]) > max(published, default=())]
+    if ahead:
+        raise SystemExit(
+            f"{version} uses Companion features nobody can install yet: "
+            f"{', '.join(f'{feature["id"]} (Companion {feature["since"]})' for feature in ahead)}. "
+            f"Publish that Companion and merge its {COMPANION_MANIFEST.as_posix()} pull request first."
         )
 
 

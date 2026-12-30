@@ -6,12 +6,10 @@ use crate::jellyfin::api::ApiError;
 use crate::jellyfin::session::SessionScope;
 use crate::library::{CatalogKind, Library};
 
-use super::CompanionSession;
+use super::{CompanionFeature, CompanionSession};
 
-pub const LIVING_LIBRARY: &str = "living-library-v1";
 pub const MAX_LANDED_IDS: usize = 100;
 pub const MAX_LANDED_ID_CHARS: usize = 64;
-const LIVING_SERIES_STATUSES: &str = "living-series-statuses-v1";
 const UNSUPPORTED: &str = "the MediaFlick Companion plugin does not provide the living library";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ts_rs::TS)]
@@ -440,7 +438,7 @@ impl CompanionSession {
         scope: &SessionScope,
     ) -> Result<LivingArrivalsResponse, ApiError> {
         let _ = self.probe(false);
-        if !self.supports(LIVING_LIBRARY) {
+        if !self.supports(CompanionFeature::LivingLibraryV1) {
             return Ok(LivingArrivalsResponse::default());
         }
         let mut response: LivingArrivalsResponse = self.fetch(scope, |client, _| {
@@ -457,7 +455,7 @@ impl CompanionSession {
         tvdb_id: Option<i64>,
         tmdb_id: Option<i64>,
     ) -> Result<LivingSeriesResponse, ApiError> {
-        self.require_capability(LIVING_LIBRARY, UNSUPPORTED)?;
+        self.require_capability(CompanionFeature::LivingLibraryV1, UNSUPPORTED)?;
         let query = [("tvdbId", tvdb_id), ("tmdbId", tmdb_id)]
             .into_iter()
             .filter_map(|(name, id)| id.map(|id| (name, id.to_string())))
@@ -471,7 +469,7 @@ impl CompanionSession {
         &self,
         scope: &SessionScope,
     ) -> Result<LivingSeriesStatusesResponse, ApiError> {
-        self.require_capability(LIVING_SERIES_STATUSES, UNSUPPORTED)?;
+        self.require_capability(CompanionFeature::LivingSeriesStatusesV1, UNSUPPORTED)?;
         let response: SonarrSeriesStatuses = self.fetch(scope, |client, _| {
             client.companion_get_json("/MediaFlick/living/series-statuses", &[])
         })?;
@@ -483,7 +481,7 @@ impl CompanionSession {
         scope: &SessionScope,
         tmdb_id: i64,
     ) -> Result<LivingMovieResponse, ApiError> {
-        self.require_capability(LIVING_LIBRARY, UNSUPPORTED)?;
+        self.require_capability(CompanionFeature::LivingLibraryV1, UNSUPPORTED)?;
         let mut response: LivingMovieResponse = self.fetch(scope, |client, _| {
             client.companion_get_json(
                 "/MediaFlick/living/movie",

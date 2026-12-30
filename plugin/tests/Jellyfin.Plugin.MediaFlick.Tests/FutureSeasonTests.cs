@@ -140,7 +140,7 @@ public sealed class FutureSeasonTests
             false,
             false);
 
-        Assert.Equal(advertised, capabilities.Contains("seerr-future-seasons-v1"));
+        Assert.Equal(advertised, capabilities.Contains(CompanionFeature.SeerrFutureSeasonsV1));
     }
 
     private Task<bool> Apply(bool monitor, int[] requested, int newest)
