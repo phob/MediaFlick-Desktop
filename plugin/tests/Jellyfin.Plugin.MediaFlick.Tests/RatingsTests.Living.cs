@@ -38,7 +38,7 @@ public sealed partial class RatingsTests
                 fixture.Service,
                 fixture.Collections,
                 new LivingLibraryAccess(id => id == LivingCaller && account != "missing" ? LivingAccessTests.Facts(account) : null),
-                () => configuration),
+                Connections.Reading(configuration)),
             account == "missing" ? null : LivingCaller);
 
         var result = await controller.GetInfo(TestContext.Current.CancellationToken);

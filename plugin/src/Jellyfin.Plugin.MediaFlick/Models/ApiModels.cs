@@ -72,7 +72,8 @@ public sealed record CompanionConfigurationUpdate(
 public sealed record ServiceConfigurationResponse(
     bool Enabled,
     string BaseUrl,
-    bool HasApiKey);
+    bool HasApiKey,
+    string? Error = null);
 
 public sealed record CompanionConfigurationResponse(
     ServiceConfigurationResponse Sonarr,

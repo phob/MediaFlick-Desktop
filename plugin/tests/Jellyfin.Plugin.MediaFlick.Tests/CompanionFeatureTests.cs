@@ -32,7 +32,12 @@ public sealed class CompanionFeatureTests
                     : new();
 
             var advertised = InfoController.Capabilities(
-                new PluginConfiguration { Sonarr = Service("sonarr"), Radarr = Service("radarr"), Seerr = Service("seerr") },
+                Connections.Reading(new PluginConfiguration
+                {
+                    Sonarr = Service("sonarr"),
+                    Radarr = Service("radarr"),
+                    Seerr = Service("seerr")
+                }),
                 services.Contains("mdblist"),
                 !(bool)row["restricted"]!);
 

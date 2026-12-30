@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Security.Claims;
-using Jellyfin.Plugin.MediaFlick.Configuration;
 using Jellyfin.Plugin.MediaFlick.Models;
 using Jellyfin.Plugin.MediaFlick.Services;
 using MediaBrowser.Common.Api;
@@ -18,29 +17,20 @@ public sealed class InfoController : ControllerBase
     private readonly RatingsService _ratings;
     private readonly CollectionProviderService _collections;
     private readonly LivingLibraryAccess _living;
-    private readonly Func<PluginConfiguration> _getConfiguration;
+    private readonly ServiceConnections _connections;
 
     public InfoController(
         ServiceHealthStore health,
         RatingsService ratings,
         CollectionProviderService collections,
-        LivingLibraryAccess living)
-        : this(health, ratings, collections, living, static () => Plugin.Instance?.Configuration ?? new PluginConfiguration())
-    {
-    }
-
-    internal InfoController(
-        ServiceHealthStore health,
-        RatingsService ratings,
-        CollectionProviderService collections,
         LivingLibraryAccess living,
-        Func<PluginConfiguration> getConfiguration)
+        ServiceConnections connections)
     {
         _health = health;
         _ratings = ratings;
         _collections = collections;
         _living = living;
-        _getConfiguration = getConfiguration;
+        _connections = connections;
     }
 
     [HttpGet("info")]
@@ -49,11 +39,12 @@ public sealed class InfoController : ControllerBase
         CancellationToken cancellationToken)
     {
         await _collections.RefreshReadinessAsync(cancellationToken).ConfigureAwait(false);
-        var configuration = _getConfiguration();
         var ratings = _ratings.Capability();
-        var arrConfigured = IsConfigured(configuration.Sonarr) || IsConfigured(configuration.Radarr);
+        var sonarr = _connections.Get(ServiceConnections.Sonarr).IsConfigured;
+        var radarr = _connections.Get(ServiceConnections.Radarr).IsConfigured;
+        var seerr = _connections.Get(ServiceConnections.Seerr).IsConfigured;
         var livingAllowed = _living.Allows(User);
-        var capabilities = Capabilities(configuration, ratings.Available, livingAllowed);
+        var capabilities = Capabilities(_connections, ratings.Available, livingAllowed);
 
         var info = new PluginInfoResponse(
             VersionText(typeof(Plugin).Assembly.GetName().Version!),
@@ -61,29 +52,29 @@ public sealed class InfoController : ControllerBase
             capabilities,
             new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
             {
-                ["sonarr"] = IsConfigured(configuration.Sonarr) && _health.IsHealthy("sonarr"),
-                ["radarr"] = IsConfigured(configuration.Radarr) && _health.IsHealthy("radarr"),
-                ["seerr"] = IsConfigured(configuration.Seerr) && _health.IsHealthy("seerr"),
+                ["sonarr"] = sonarr && _health.IsHealthy("sonarr"),
+                ["radarr"] = radarr && _health.IsHealthy("radarr"),
+                ["seerr"] = seerr && _health.IsHealthy("seerr"),
                 ["mdblist"] = _collections.MdbListReady,
                 ["tmdb"] = _collections.TmdbReady
             },
             ratings,
-            arrConfigured && !livingAllowed);
+            (sonarr || radarr) && !livingAllowed);
         return new JsonResult(info, CompanionJson.CamelCase);
     }
 
     internal static string VersionText(Version version) => version.ToString(version.Revision > 0 ? 4 : 3);
 
     internal static IReadOnlyList<CompanionFeature> Capabilities(
-        PluginConfiguration configuration,
+        ServiceConnections connections,
         bool ratingsAvailable,
         bool livingAllowed)
     {
         var configured = new Dictionary<string, bool>
         {
-            ["sonarr"] = IsConfigured(configuration.Sonarr),
-            ["radarr"] = IsConfigured(configuration.Radarr),
-            ["seerr"] = IsConfigured(configuration.Seerr),
+            ["sonarr"] = connections.Get(ServiceConnections.Sonarr).IsConfigured,
+            ["radarr"] = connections.Get(ServiceConnections.Radarr).IsConfigured,
+            ["seerr"] = connections.Get(ServiceConnections.Seerr).IsConfigured,
             ["mdblist"] = ratingsAvailable
         };
         return CompanionFeatures.All
@@ -91,12 +82,6 @@ public sealed class InfoController : ControllerBase
             .Select(static rule => rule.Feature)
             .ToArray();
     }
-
-    private static bool IsConfigured(ServiceConfiguration service)
-        => service.Enabled
-            && !string.IsNullOrWhiteSpace(service.ApiKey)
-            && Uri.TryCreate(service.BaseUrl, UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 }
 
 [ApiController]
@@ -374,53 +359,44 @@ public sealed class CollectionExperienceController : ControllerBase
 public sealed class AdminController : ControllerBase
 {
     private readonly CompanionHttpClient _http;
-    private readonly Func<PluginConfiguration> _getConfiguration;
+    private readonly ServiceConnections _connections;
 
-    public AdminController(CompanionHttpClient http)
-        : this(http, static () => Plugin.Instance?.Configuration ?? new PluginConfiguration())
-    {
-    }
-
-    internal AdminController(
-        CompanionHttpClient http,
-        Func<PluginConfiguration> getConfiguration)
+    public AdminController(CompanionHttpClient http, ServiceConnections connections)
     {
         _http = http;
-        _getConfiguration = getConfiguration;
+        _connections = connections;
     }
 
     [HttpGet("config")]
     [ProducesResponseType<CompanionConfigurationResponse>(StatusCodes.Status200OK)]
     public ActionResult<CompanionConfigurationResponse> GetConfiguration()
     {
-        var configuration = _getConfiguration();
         var response = new CompanionConfigurationResponse(
-            Redact(configuration.Sonarr),
-            Redact(configuration.Radarr),
-            Redact(configuration.Seerr),
-            configuration.AutoImportSeerrUsers);
+            Redact(_connections.Get(ServiceConnections.Sonarr)),
+            Redact(_connections.Get(ServiceConnections.Radarr)),
+            Redact(_connections.Get(ServiceConnections.Seerr)),
+            _connections.AutoImportSeerrUsers);
         return new JsonResult(response, CompanionJson.CamelCase);
     }
 
     [HttpPost("config")]
     public IActionResult UpdateConfiguration([FromBody] CompanionConfigurationUpdate update)
     {
-        var plugin = Plugin.Instance;
-        if (plugin is null)
+        try
         {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "plugin unavailable" });
+            _connections.Save(update);
+            return Ok(new { saved = true });
         }
-
-        plugin.MutateConfiguration(current => new PluginConfiguration
+        catch (GatewayException exception)
         {
-            Sonarr = Merge(current.Sonarr, update.Sonarr),
-            Radarr = Merge(current.Radarr, update.Radarr),
-            Seerr = Merge(current.Seerr, update.Seerr),
-            AutoImportSeerrUsers = update.AutoImportSeerrUsers,
-            ProtectedMdbListApiKey = current.ProtectedMdbListApiKey,
-            ProtectedTmdbApiKey = current.ProtectedTmdbApiKey
-        });
-        return Ok(new { saved = true });
+            return StatusCode(exception.StatusCode, new { error = exception.Message });
+        }
+        catch (InvalidOperationException)
+        {
+            return StatusCode(
+                StatusCodes.Status503ServiceUnavailable,
+                new { error = "secure plugin configuration storage is unavailable" });
+        }
     }
 
     [HttpPost("test/{serviceName}")]
@@ -429,31 +405,21 @@ public sealed class AdminController : ControllerBase
         [FromBody] ServiceConfigurationUpdate? candidate,
         CancellationToken cancellationToken)
     {
-        var configuration = _getConfiguration();
-        var service = serviceName.ToLowerInvariant() switch
-        {
-            "sonarr" => configuration.Sonarr,
-            "radarr" => configuration.Radarr,
-            "seerr" => configuration.Seerr,
-            _ => null
-        };
-        if (service is null)
+        var service = serviceName.ToLowerInvariant();
+        if (!ServiceConnections.IsKnown(service))
         {
             return NotFound(new { error = "unknown service" });
-        }
-        if (candidate is not null)
-        {
-            service = Merge(service, candidate);
         }
 
         try
         {
-            var version = await _http.TestAsync(
-                serviceName.ToLowerInvariant(),
-                service,
-                cancellationToken).ConfigureAwait(false);
+            var connection = candidate is null
+                ? _connections.Get(service)
+                : _connections.Preview(service, candidate);
+            var version = await _http.TestAsync(service, connection, cancellationToken)
+                .ConfigureAwait(false);
             return new JsonResult(
-                new ConnectionTestResponse(serviceName.ToLowerInvariant(), true, version),
+                new ConnectionTestResponse(service, true, version),
                 CompanionJson.CamelCase);
         }
         catch (GatewayException exception)
@@ -462,21 +428,10 @@ public sealed class AdminController : ControllerBase
         }
     }
 
-    private static ServiceConfigurationResponse Redact(ServiceConfiguration service)
+    private static ServiceConfigurationResponse Redact(ServiceConnection service)
         => new(
             service.Enabled,
             service.BaseUrl,
-            !string.IsNullOrWhiteSpace(service.ApiKey));
-
-    private static ServiceConfiguration Merge(
-        ServiceConfiguration previous,
-        ServiceConfigurationUpdate update)
-        => new()
-        {
-            Enabled = update.Enabled,
-            BaseUrl = update.BaseUrl.Trim().TrimEnd('/'),
-            ApiKey = string.IsNullOrWhiteSpace(update.ApiKey)
-                ? previous.ApiKey
-                : update.ApiKey.Trim()
-        };
+            service.HasApiKey,
+            service.Unreadable ? ServiceConnections.UnreadableMessage : null);
 }

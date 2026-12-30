@@ -58,6 +58,17 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         }
     }
 
+    public override void UpdateConfiguration(BasePluginConfiguration configuration)
+    {
+        lock (_configurationLock)
+        {
+            base.UpdateConfiguration(configuration);
+        }
+    }
+
+    public override void SaveConfiguration(PluginConfiguration config)
+        => ConfigurationFile.Write(XmlSerializer, config, ConfigurationFilePath);
+
     public IEnumerable<PluginPageInfo> GetPages()
     {
         yield return new PluginPageInfo
