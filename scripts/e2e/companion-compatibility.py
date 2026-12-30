@@ -13,7 +13,8 @@ from 0.2.0 on, downloaded from its release. Without a side both run.
 Each pair gets a clean Jellyfin at the plugin's minimum version, a film and a
 series, and the services of companion_upstreams.py. The drive
 companion-compatibility.mjs signs in and uses every Companion feature the pair
-has in common. Linux only; evidence and report in build/e2e/companion-compatibility.
+has in common. Nothing plays, so the apps run with External mpv, which needs no
+graphics card. Linux only; evidence and report in build/e2e/companion-compatibility.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ from companion_upstreams import OWNED_MOVIE, SERIES, SERVICES, configure
 from companion_features import listed_versions, read_list, version_key
 
 VERIFY = ROOT / ".claude" / "skills" / "verify-mediaflick"
+EXTERNAL_PLAYER = VERIFY / "seeds" / "external-mpv"
 OUT = ROOT / "build" / "e2e" / "companion-compatibility"
 CACHE = ROOT / "build" / "e2e" / "desktop-releases"
 FIRST_DESKTOP = (0, 2, 0)
@@ -129,7 +131,7 @@ def run_pair(harness, binary: Path, app: str, companion: str, package: Path, scr
                 environment["MEDIAFLICK_DESKTOP_EXE"] = str(desktop(app))
             drive = subprocess.run(
                 ["bash", str(VERIFY / "scripts" / "isolate-linux.sh"), "node", str(VERIFY / "scripts" / "session.mjs"), "companion-compatibility",
-                 "--run-id", run_id, "--account", at.base, "--signed-out", "--timeout", str(ATTEMPT_SECONDS - 60)],
+                 "--run-id", run_id, "--account", at.base, "--signed-out", "--seed", str(EXTERNAL_PLAYER), "--timeout", str(ATTEMPT_SECONDS - 60)],
                 cwd=ROOT, env=environment, capture_output=True, text=True,
             )
             evidence.mkdir(parents=True, exist_ok=True)

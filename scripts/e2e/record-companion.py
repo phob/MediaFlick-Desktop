@@ -82,11 +82,13 @@ def record_answers(harness, at: Running, requests: list[dict]) -> list[dict]:
     """The answers with every service set up.
 
     Jellyfin restarts first: the Companion fills its calendar then and keeps it
-    for hours. Seerr starts each request with the same list, so that what one
+    for hours. Reading the calendar once waits for that, and with it for the
+    state of Sonarr and Radarr in `/MediaFlick/info`. Seerr starts each request with the same list, so that what one
     leaves there does not show in the answer to another.
     """
     configure(harness, at.base, at.admin, at.url, SERVICES)
     at.restart()
+    harness.expect_ok(harness.request(at.base, "GET", "/MediaFlick/calendar", token=at.admin), "calendar")
     offered = harness.expect_ok(harness.request(at.base, "GET", "/MediaFlick/info", token=at.admin), "info").json()["capabilities"]
     answers = []
     for request in requests:
