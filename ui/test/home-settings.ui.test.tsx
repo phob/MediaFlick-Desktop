@@ -13,6 +13,7 @@ const settings: HomeSettingsResponse = {
   settings: {
     billboard: true,
     watching: { continueWatching: true, nextUp: true, combine: true },
+    hideWatched: { recentlyAdded: false, recentlyAddedShows: false },
     elements: [
       { kind: "builtIn", id: "watching", enabled: true, label: "Watching", available: true, category: "Built-in" },
       { kind: "genre", id: "Action", enabled: true, label: "Action", available: true, category: "Genre" },
@@ -22,6 +23,7 @@ const settings: HomeSettingsResponse = {
   defaults: {
     billboard: true,
     watching: { continueWatching: true, nextUp: true, combine: true },
+    hideWatched: { recentlyAdded: false, recentlyAddedShows: false },
     elements: [
       { kind: "builtIn", id: "watching", enabled: true, label: "Watching", available: true, category: "Built-in" },
       { kind: "genre", id: "Action", enabled: true, label: "Action", available: true, category: "Genre" },
@@ -312,4 +314,53 @@ test("switching accounts while Home save is in flight prevents a late 200 from o
 
   await waitFor(() => expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull())
   expect(client.getQueryData(queryKeys.homeSettings)).toEqual(bobSettings)
+})
+
+test("each Recently Added shelf has its own hide watched choice, saved with the page", async () => {
+  const client = testQueryClient()
+  const recent: HomeSettingsResponse = {
+    ...settings,
+    settings: {
+      ...settings.settings,
+      elements: [
+        { kind: "builtIn", id: "recentlyAdded", enabled: true, label: "Recently Added Movies", available: true, category: "Built-in" },
+        { kind: "builtIn", id: "recentlyAddedShows", enabled: true, label: "Recently Added Shows", available: true, category: "Built-in" },
+        { kind: "builtIn", id: "latestMovies", enabled: true, label: "Latest Movies", available: true, category: "Built-in" },
+      ],
+    },
+  }
+  client.setQueryData(queryKeys.status, appStatus({ authenticated: true }))
+  client.setQueryData(queryKeys.homeSettings, recent)
+  const save = vi.spyOn(api, "saveHomeSettings").mockImplementation(async (write) => ({
+    ...recent,
+    settings: { ...recent.settings, hideWatched: write.hideWatched ?? recent.settings.hideWatched },
+  }))
+
+  render(
+    <TestProviders client={client} initialEntries={["/settings/home"]}>
+      <Routes><Route path="/settings/*" element={<Settings />} /></Routes>
+    </TestProviders>,
+  )
+
+  const movies = screen.getByRole("checkbox", { name: "Hide watched movies" })
+  const episodes = screen.getByRole("checkbox", { name: "Hide watched episodes" })
+  expect(movies.closest("[data-home-element-key]")?.getAttribute("data-home-element-key")).toBe("builtIn:recentlyAdded")
+  expect(episodes.closest("[data-home-element-key]")?.getAttribute("data-home-element-key")).toBe("builtIn:recentlyAddedShows")
+  expect(screen.getAllByRole("checkbox", { name: /^Hide watched/ })).toHaveLength(2)
+  expect(movies.getAttribute("aria-checked")).toBe("false")
+  expect(episodes.getAttribute("aria-checked")).toBe("false")
+
+  fireEvent.click(movies)
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith(expect.objectContaining({
+    hideWatched: { recentlyAdded: true, recentlyAddedShows: false },
+  }), "anonymous:anonymous"))
+
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true))
+  fireEvent.click(episodes)
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith(expect.objectContaining({
+    hideWatched: { recentlyAdded: true, recentlyAddedShows: true },
+  }), "anonymous:anonymous"))
 })

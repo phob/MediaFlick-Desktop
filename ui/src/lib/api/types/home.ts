@@ -12,6 +12,7 @@ export function homeSettingsWrite(settings: HomeConfiguration): HomeSettingsWrit
   return {
     billboard: settings.billboard,
     watching: settings.watching,
+    hideWatched: settings.hideWatched,
     elements: settings.elements.map(homeElementWrite),
   }
 }

@@ -351,13 +351,22 @@ impl Library {
         })
     }
 
-    pub fn recently_added_episodes(&self, limit: usize) -> rusqlite::Result<Vec<ItemSummary>> {
+    pub fn recently_added_episodes(
+        &self,
+        limit: usize,
+        hide_watched: bool,
+    ) -> rusqlite::Result<Vec<ItemSummary>> {
+        let unwatched = if hide_watched {
+            "AND COALESCE(u.played, 0) = 0"
+        } else {
+            ""
+        };
         self.db.with_connection(|connection| {
             let mut statement = connection.prepare(&format!(
                 "SELECT {SUMMARY_COLUMNS} FROM items i
                  LEFT JOIN user_data u ON u.jellyfin_id = i.jellyfin_id
                  LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id
-                 WHERE i.kind = 'Episode'
+                 WHERE i.kind = 'Episode' {unwatched}
                  ORDER BY i.date_created DESC NULLS LAST, i.id DESC"
             ))?;
             let mut rows = statement.query([])?;

@@ -208,7 +208,7 @@ fn recently_added_episodes_keep_the_newest_episode_of_each_series() {
 
     let ids = |limit| {
         library
-            .recently_added_episodes(limit)
+            .recently_added_episodes(limit, false)
             .expect("rows")
             .iter()
             .map(|row| row.id.clone())
@@ -216,6 +216,60 @@ fn recently_added_episodes_keep_the_newest_episode_of_each_series() {
     };
     assert_eq!(ids(10), ["sev-2", "silo-1", "andor-1"]);
     assert_eq!(ids(2), ["sev-2", "silo-1"]);
+}
+
+#[test]
+fn recently_added_episodes_without_watched_ones_fall_back_to_the_newest_unwatched() {
+    let library = Library::open_in_memory().expect("library");
+    let episode = |id: &str, series: &str, created: &str, user_data: &str| {
+        dto(&format!(
+            r#"{{"Id":"{id}","Name":"{id}","Type":"Episode","SeriesId":"{series}",
+                "DateCreated":"{created}"{user_data}}}"#
+        ))
+    };
+    library
+        .upsert_page(
+            &crate::jellyfin::session::Live::for_test(),
+            &[
+                episode(
+                    "seen",
+                    "sev",
+                    "2024-05-01",
+                    r#","UserData":{"Played":true}"#,
+                ),
+                episode(
+                    "unseen",
+                    "sev",
+                    "2024-02-01",
+                    r#","UserData":{"Played":false}"#,
+                ),
+                episode(
+                    "finished",
+                    "silo",
+                    "2024-04-01",
+                    r#","UserData":{"Played":true}"#,
+                ),
+                episode(
+                    "started",
+                    "andor",
+                    "2024-03-01",
+                    r#","UserData":{"Played":false,"PlaybackPositionTicks":600000000}"#,
+                ),
+                episode("untouched", "dark", "2024-01-01", ""),
+            ],
+        )
+        .expect("seed");
+
+    let ids = |limit| {
+        library
+            .recently_added_episodes(limit, true)
+            .expect("rows")
+            .iter()
+            .map(|row| row.id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(10), ["started", "unseen", "untouched"]);
+    assert_eq!(ids(2), ["started", "unseen"]);
 }
 
 #[test]

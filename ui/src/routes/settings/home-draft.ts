@@ -5,6 +5,14 @@ export function homeElementKey(element: Pick<HomeElement, "kind" | "id">): strin
   return `${element.kind}:${element.id}`
 }
 
+function mergeOptions<T extends Record<string, boolean>>(previous: T, draft: T, source: T): T {
+  const merged = { ...source }
+  for (const option in draft) {
+    if (draft[option] !== previous[option]) merged[option] = draft[option]
+  }
+  return merged
+}
+
 export function reconcileHomeDraft(
   previous: HomeConfiguration | undefined,
   draft: HomeConfiguration | undefined,
@@ -14,17 +22,8 @@ export function reconcileHomeDraft(
   if (sameJson(previous, draft)) return source
 
   const billboard = draft.billboard !== previous.billboard ? draft.billboard : source.billboard
-  const watching = {
-    continueWatching: draft.watching.continueWatching !== previous.watching.continueWatching
-      ? draft.watching.continueWatching
-      : source.watching.continueWatching,
-    nextUp: draft.watching.nextUp !== previous.watching.nextUp
-      ? draft.watching.nextUp
-      : source.watching.nextUp,
-    combine: draft.watching.combine !== previous.watching.combine
-      ? draft.watching.combine
-      : source.watching.combine,
-  }
+  const watching = mergeOptions(previous.watching, draft.watching, source.watching)
+  const hideWatched = mergeOptions(previous.hideWatched, draft.hideWatched, source.hideWatched)
 
   const prevByKey = new Map(previous.elements.map((element) => [homeElementKey(element), element]))
   const draftByKey = new Map(draft.elements.map((element) => [homeElementKey(element), element]))
@@ -49,6 +48,7 @@ export function reconcileHomeDraft(
     return {
       billboard,
       watching,
+      hideWatched,
       elements: source.elements.map(resolveElement),
     }
   }
@@ -69,5 +69,5 @@ export function reconcileHomeDraft(
     elements.push(resolveElement(sourceElement))
   }
 
-  return { billboard, watching, elements }
+  return { billboard, watching, hideWatched, elements }
 }

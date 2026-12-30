@@ -29,6 +29,7 @@ function renderHome(error: Error | null = null) {
     configuration: {
       billboard: true,
       watching: { continueWatching: true, nextUp: true, combine: true },
+      hideWatched: { recentlyAdded: false, recentlyAddedShows: false },
       elements: [
         { kind: "builtIn", id: "recentlyAdded", enabled: true, label: "Recently Added Movies", available: true, category: "Built-in" },
         { kind: "builtIn", id: "recentlyAddedShows", enabled: true, label: "Recently Added Shows", available: true, category: "Built-in" },
@@ -239,6 +240,7 @@ describe("home latest shelves", () => {
       configuration: {
         billboard: false,
         watching: { continueWatching: true, nextUp: true, combine: false },
+        hideWatched: { recentlyAdded: false, recentlyAddedShows: false },
         elements: [
           { kind: "builtIn", id: "watching", enabled: true, label: "Watching", available: true, category: "Built-in" },
           { kind: "builtIn", id: "recentlyAdded", enabled: true, label: "Recently Added Movies", available: true, category: "Built-in" },
