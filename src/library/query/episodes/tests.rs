@@ -542,6 +542,35 @@ proptest! {
 }
 
 #[test]
+fn recently_added_episodes_leave_out_episodes_without_a_file() {
+    let library = Library::open_in_memory().expect("library");
+    let episode = |id: &str, series: &str, created: &str, location: &str| {
+        dto(&format!(
+            r#"{{"Id":"{id}","Name":"{id}","Type":"Episode","SeriesId":"{series}",
+                "DateCreated":"{created}","LocationType":"{location}"}}"#
+        ))
+    };
+    library
+        .upsert_page(
+            &Live::for_test(),
+            &[
+                episode("missing", "sev", "2026-11-10T12:00:00Z", "Virtual"),
+                episode("on-disk", "sev", "2026-11-01T12:00:00Z", "FileSystem"),
+                episode("announced", "silo", "2026-11-09T12:00:00Z", "Virtual"),
+            ],
+        )
+        .expect("seed");
+
+    let shown = library
+        .recently_added_episodes(10)
+        .expect("rows")
+        .into_iter()
+        .map(|row| row.id)
+        .collect::<Vec<_>>();
+    assert_eq!(shown, ["on-disk"]);
+}
+
+#[test]
 fn recently_added_episodes_start_a_batch_at_its_first_unwatched_episode() {
     let library = Library::open_in_memory().expect("library");
     let episode = |id: &str, season: u32, number: u32, created: &str, played: bool| {

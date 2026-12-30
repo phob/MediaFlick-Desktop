@@ -358,7 +358,7 @@ impl Library {
                 "SELECT {SUMMARY_COLUMNS} FROM items i
                  LEFT JOIN user_data u ON u.jellyfin_id = i.jellyfin_id
                  LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id
-                 WHERE i.kind = 'Episode'
+                 WHERE i.kind = 'Episode' AND i.is_virtual = 0
                  ORDER BY i.date_created DESC NULLS LAST, i.id DESC"
             ))?;
             let mut rows = statement.query([])?;
