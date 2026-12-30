@@ -46,7 +46,7 @@ public sealed class CalendarCache
         }
     }
 
-    public void MarkFailed(string source, bool enabled, string error)
+    public void MarkFailed(string source, string error)
     {
         lock (_gate)
         {
@@ -55,12 +55,30 @@ public sealed class CalendarCache
                 StringComparer.OrdinalIgnoreCase);
             var previous = sources.GetValueOrDefault(source);
             sources[source] = new SourceStatus(
-                enabled,
+                true,
                 false,
                 previous?.RefreshedAt is not null,
                 previous?.RefreshedAt,
                 error);
             _state = _state with { Sources = sources };
+        }
+    }
+
+    public void Disable(string source)
+    {
+        lock (_gate)
+        {
+            var bySource = new Dictionary<string, IReadOnlyList<CalendarEntry>>(
+                _state.BySource,
+                StringComparer.OrdinalIgnoreCase);
+            bySource.Remove(source);
+            var sources = new Dictionary<string, SourceStatus>(
+                _state.Sources,
+                StringComparer.OrdinalIgnoreCase)
+            {
+                [source] = new SourceStatus(false, false, false, null, "disabled")
+            };
+            _state = _state with { BySource = bySource, Sources = sources };
         }
     }
 

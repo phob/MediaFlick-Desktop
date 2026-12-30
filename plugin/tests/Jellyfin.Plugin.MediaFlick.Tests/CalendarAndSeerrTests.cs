@@ -130,7 +130,7 @@ public sealed class CalendarAndSeerrTests
         Assert.True(CalendarService.IsFresh(cache.Snapshot(), attemptedAt.AddHours(23)));
         Assert.False(CalendarService.IsFresh(cache.Snapshot(), attemptedAt.AddHours(24)));
 
-        cache.MarkFailed("radarr", true, "unreachable");
+        cache.MarkFailed("radarr", "unreachable");
         Assert.True(CalendarService.IsFresh(cache.Snapshot(), attemptedAt.AddMinutes(14)));
         Assert.False(CalendarService.IsFresh(cache.Snapshot(), attemptedAt.AddMinutes(15)));
     }
@@ -154,7 +154,7 @@ public sealed class CalendarAndSeerrTests
             false,
             null);
         cache.ReplaceSource("radarr", [entry], today, today.AddDays(60), DateTimeOffset.UtcNow);
-        cache.MarkFailed("radarr", true, "unreachable");
+        cache.MarkFailed("radarr", "unreachable");
 
         var snapshot = cache.Snapshot();
         Assert.Single(snapshot.BySource["radarr"]);

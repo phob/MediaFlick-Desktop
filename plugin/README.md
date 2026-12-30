@@ -249,13 +249,19 @@ approved and on its way.
 ## Release calendar
 
 `GET /MediaFlick/calendar?start=&end=` returns the releases Sonarr and Radarr
-monitor, cached for a day. They are server-wide and can name titles an account
-may not see, so only the accounts that may use the
-[living library](#living-library-v1) get them. Any other account gets the same
-answer with empty `entries` and `sources`, and a request without a Jellyfin user
-gets `401`. `/MediaFlick/info` still lists `calendar` for everyone, as released
-Companions do; `livingLibraryRestricted: true` tells Desktop that the account is
-limited, and Desktop then shows Jellyfin's own upcoming episodes instead.
+monitor, cached for a day. The first read after an administrator turns either
+service on or off, or changes its address or API key, asks both again; other
+settings leave the cache alone. A service that fails keeps its last releases,
+marked `stale`, and is asked again after 15 minutes. One that is turned off
+keeps none, since nothing would ever refresh them.
+
+Releases are server-wide and can name titles an account may not see, so only the
+accounts that may use the [living library](#living-library-v1) get them. Any
+other account gets the same answer with empty `entries` and `sources`, and a
+request without a Jellyfin user gets `401`. `/MediaFlick/info` still lists
+`calendar` for everyone, as released Companions do;
+`livingLibraryRestricted: true` tells Desktop that the account is limited, and
+Desktop then shows Jellyfin's own upcoming episodes instead.
 
 ## Living library v1
 
