@@ -8,17 +8,25 @@ internal static class ConfigurationFile
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + ".tmp";
-        serializer.SerializeToFile(configuration, temporary);
-        using (var written = File.OpenHandle(temporary, FileMode.Open, FileAccess.ReadWrite))
+        try
         {
-            RandomAccess.FlushToDisk(written);
-        }
+            serializer.SerializeToFile(configuration, temporary);
+            using (var written = File.OpenHandle(temporary, FileMode.Open, FileAccess.ReadWrite))
+            {
+                RandomAccess.FlushToDisk(written);
+            }
 
-        if (!OperatingSystem.IsWindows() && File.Exists(path))
+            if (!OperatingSystem.IsWindows() && File.Exists(path))
+            {
+                File.SetUnixFileMode(temporary, File.GetUnixFileMode(path));
+            }
+
+            File.Move(temporary, path, true);
+        }
+        catch
         {
-            File.SetUnixFileMode(temporary, File.GetUnixFileMode(path));
+            File.Delete(temporary);
+            throw;
         }
-
-        File.Move(temporary, path, true);
     }
 }

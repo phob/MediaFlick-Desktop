@@ -39,13 +39,14 @@ internal sealed class SavedPlugin : IDisposable
             () => _configuration,
             mutation =>
             {
-                _configuration = mutation(_configuration);
+                var next = mutation(_configuration);
                 if (DiskIsFull)
                 {
                     throw new IOException("There is not enough space on the disk");
                 }
 
-                ConfigurationFile.Write(DiskXml.Instance, _configuration, FilePath);
+                ConfigurationFile.Write(DiskXml.Instance, next, FilePath);
+                _configuration = next;
             });
     }
 

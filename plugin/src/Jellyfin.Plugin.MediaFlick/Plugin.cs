@@ -30,6 +30,8 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public static Plugin? Instance { get; private set; }
 
+    internal Func<PluginConfiguration, PluginConfiguration>? Encrypt { get; set; }
+
     private void DeleteLegacyCollectionCache()
     {
         try
@@ -62,7 +64,16 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     {
         lock (_configurationLock)
         {
-            base.UpdateConfiguration(configuration);
+            var previous = Configuration;
+            try
+            {
+                base.UpdateConfiguration(Encrypt?.Invoke((PluginConfiguration)configuration) ?? configuration);
+            }
+            catch
+            {
+                Configuration = previous;
+                throw;
+            }
         }
     }
 

@@ -57,24 +57,33 @@ public sealed class ServiceConnections
 
     internal bool ProtectPlainText()
     {
-        var configuration = _read();
-        if (!HasPlainText(configuration.Sonarr)
-            && !HasPlainText(configuration.Radarr)
-            && !HasPlainText(configuration.Seerr))
+        if (!HasPlainText(_read()))
         {
             return false;
         }
 
-        _mutate(current =>
-        {
-            var next = current.Copy();
-            next.Sonarr = WithoutPlainText(Sonarr, current.Sonarr);
-            next.Radarr = WithoutPlainText(Radarr, current.Radarr);
-            next.Seerr = WithoutPlainText(Seerr, current.Seerr);
-            return next;
-        });
+        _mutate(WithoutPlainText);
         return true;
     }
+
+    internal PluginConfiguration WithoutPlainText(PluginConfiguration configuration)
+    {
+        if (!HasPlainText(configuration))
+        {
+            return configuration;
+        }
+
+        var next = configuration.Copy();
+        next.Sonarr = WithoutPlainText(Sonarr, configuration.Sonarr);
+        next.Radarr = WithoutPlainText(Radarr, configuration.Radarr);
+        next.Seerr = WithoutPlainText(Seerr, configuration.Seerr);
+        return next;
+    }
+
+    private static bool HasPlainText(PluginConfiguration configuration)
+        => HasPlainText(configuration.Sonarr)
+            || HasPlainText(configuration.Radarr)
+            || HasPlainText(configuration.Seerr);
 
     private static bool HasPlainText(ServiceConfiguration saved)
         => !string.IsNullOrWhiteSpace(saved.BaseUrl) || !string.IsNullOrWhiteSpace(saved.ApiKey);

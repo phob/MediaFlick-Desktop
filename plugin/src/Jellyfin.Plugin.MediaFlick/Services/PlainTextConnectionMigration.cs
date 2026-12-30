@@ -1,4 +1,4 @@
-using MediaBrowser.Model.Plugins;
+using Jellyfin.Plugin.MediaFlick.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -19,11 +19,12 @@ internal sealed class PlainTextConnectionMigration : IHostedService
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        Migrate();
         if (Plugin.Instance is { } plugin)
         {
-            plugin.ConfigurationChanged += OnConfigurationChanged;
+            plugin.Encrypt = Encrypt;
         }
+
+        Migrate();
 
         return Task.CompletedTask;
     }
@@ -32,13 +33,24 @@ internal sealed class PlainTextConnectionMigration : IHostedService
     {
         if (Plugin.Instance is { } plugin)
         {
-            plugin.ConfigurationChanged -= OnConfigurationChanged;
+            plugin.Encrypt = null;
         }
 
         return Task.CompletedTask;
     }
 
-    private void OnConfigurationChanged(object? sender, BasePluginConfiguration configuration) => Migrate();
+    private PluginConfiguration Encrypt(PluginConfiguration configuration)
+    {
+        try
+        {
+            return _connections().WithoutPlainText(configuration);
+        }
+        catch (Exception exception)
+        {
+            LogPlainTextKept(exception);
+            return configuration;
+        }
+    }
 
     private void Migrate()
     {
@@ -52,9 +64,12 @@ internal sealed class PlainTextConnectionMigration : IHostedService
         }
         catch (Exception exception)
         {
-            _logger.LogWarning(
-                exception,
-                "Could not encrypt the saved Sonarr, Radarr and Seerr addresses and API keys; they stay in plain text and are tried again at the next start");
+            LogPlainTextKept(exception);
         }
     }
+
+    private void LogPlainTextKept(Exception exception)
+        => _logger.LogWarning(
+            exception,
+            "Could not encrypt the saved Sonarr, Radarr and Seerr addresses and API keys; they stay in plain text and are tried again at the next start");
 }

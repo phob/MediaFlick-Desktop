@@ -102,7 +102,8 @@ Data Protection key ring as the MDBList and TMDB keys, and stored as one
 `ProtectedConnection` value per service in Jellyfin's plugin configuration. The
 settings page shows the address again but never the key. Jellyfin's own plugin
 configuration API returns only the encrypted value, and because the key is
-encrypted together with its address, it cannot be combined with another one.
+encrypted together with its address, it cannot be combined with another one. An
+address or key sent to that API in plain text is encrypted before it is saved.
 
 - **A saved key stays with its server.** Leaving the key blank keeps it only
   while the protocol, host and port stay the same. **Test connection** and

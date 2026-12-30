@@ -102,6 +102,24 @@ public sealed class ServiceConnectionTests : IDisposable
             _plugin.FilePath));
 
         Assert.Equal(SavedBy023, _plugin.Xml);
+        Assert.Equal([_plugin.FilePath], Directory.GetFiles(Path.GetDirectoryName(_plugin.FilePath)!));
+    }
+
+    [Fact]
+    public void AFullDiskIsReportedWithoutThePathOrTheKey()
+    {
+        var connections = _plugin.Start(SavedBy023);
+        _plugin.DiskIsFull = true;
+
+        var (status, error) = Answer(Admin(connections).UpdateConfiguration(new CompanionConfigurationUpdate(
+            new ServiceConfigurationUpdate(true, "http://sonarr.internal.example:8989", "typed-key"),
+            Untouched,
+            Untouched,
+            false)));
+
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, status);
+        Assert.DoesNotContain("typed-key", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(_plugin.FilePath, error, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -391,7 +391,8 @@ public sealed class AdminController : ControllerBase
         {
             return StatusCode(exception.StatusCode, new { error = exception.Message });
         }
-        catch (InvalidOperationException)
+        catch (Exception exception) when (exception
+            is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             return StatusCode(
                 StatusCodes.Status503ServiceUnavailable,
