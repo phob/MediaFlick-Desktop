@@ -32,6 +32,7 @@ LIBRARIES = (
     ("Shows", "tvshows", "Shows/Test Show/Season 01/Test Show S01E01.mp4", 30),
     ("Shows", "tvshows", "Shows/Test Show/Season 01/Test Show S01E02.mp4", 30),
 )
+TRAILER = ("Movies/Test Movie (2020)/Test Movie (2020)-trailer.mp4", 12)
 
 
 def fetch(version: str) -> Path:
@@ -56,7 +57,7 @@ def fetch(version: str) -> Path:
 
 
 def media(root: Path) -> None:
-    for _, _, relative, seconds in LIBRARIES:
+    for relative, seconds in [(relative, seconds) for _, _, relative, seconds in LIBRARIES] + [TRAILER]:
         file = root / relative
         if file.exists():
             continue

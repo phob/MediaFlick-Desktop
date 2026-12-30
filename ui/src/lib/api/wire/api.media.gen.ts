@@ -1,5 +1,6 @@
 // Generated from src/shell/cef/api/wire.rs by `just wire-types`. Do not edit.
 
+import type { TrailerResponse, TrailerStarted } from "./api.media.trailer.gen.ts"
 import type { ExternalProvider } from "./library.external.gen.ts"
 import type { ItemSummary, ResolvedPlaybackPreference } from "./library.model.gen.ts"
 
@@ -102,16 +103,6 @@ export type TechnicalBatchBody = {
   ids: Array<string>,
 };
 
-export type TrailerResponse = {
-  trailer: TrailerSummary | null,
-};
-
-export type TrailerSummary = {
-  id: string | null,
-  name: string,
-  embedUrl: string | null,
-};
-
 export type TrickplayInfoView = {
   width: number,
   height: number,
@@ -126,6 +117,7 @@ export type ApiMediaRoutes = {
   "GET /api/item/{id}/media": { params: { id: string | number }, body: null, kind: "json", response: MediaInfoResponse },
   "PATCH /api/item/{id}/playback-preference": { params: { id: string | number }, body: PlaybackTrackPreferenceWrite, kind: "json", response: PlaybackPreferenceSaved },
   "GET /api/item/{id}/trailer": { params: { id: string | number }, body: null, kind: "json", response: TrailerResponse },
+  "POST /api/item/{id}/trailer": { params: { id: string | number }, body: null, kind: "json", response: TrailerStarted },
   "GET /api/item/{id}/nextup": { params: { id: string | number }, body: null, kind: "json", response: NextUpResponse },
   "GET /api/item/{id}/similar": { params: { id: string | number }, body: null, kind: "json", response: SimilarItems },
   "POST /api/item/{id}/external": { params: { id: string | number }, body: ExternalLinkBody, kind: "json", response: ExternalLinkOpened },

@@ -53,7 +53,7 @@ use super::libraries::{LibrariesResponse, LibraryLatest};
 use super::media::{
     ExternalBody, ExternalLinkOpened, FavoriteBody, FavoriteState, IdsBody, MediaInfoResponse,
     NextUpResponse, PlaybackPreferenceBody, PlaybackPreferenceSaved, PlayedBody, PlayedState,
-    SimilarItems, TechnicalBatch, TrailerResponse,
+    SimilarItems, TechnicalBatch, TrailerResponse, TrailerStarted,
 };
 use super::playback::{
     ItemBody, PlayBody, PlayQueueBody, PlayStarted, PlaybackNeighbors, PlayerCommandAccepted,
@@ -233,6 +233,7 @@ wire_types! {
     TastePreviewItem,
     TechnicalBatch,
     TrailerResponse,
+    TrailerStarted,
     UpdateDiscoveryBody,
     UpdateStatus,
     UploadedArtwork,

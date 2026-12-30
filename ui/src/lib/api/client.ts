@@ -254,6 +254,7 @@ export const api = {
   setPlaybackPreference: (id: string, body: PlaybackTrackPreferenceWrite) =>
     request("PATCH /api/item/{id}/playback-preference", { params: { id }, body }),
   trailer: (id: string) => request("GET /api/item/{id}/trailer", { params: { id } }),
+  watchTrailer: (id: string) => request("POST /api/item/{id}/trailer", { params: { id } }),
   trailerStreamUrl: (id: string) => link("GET /api/trailer/{id}/stream", { params: { id } }),
   nextUp: (id: string) => request("GET /api/item/{id}/nextup", { params: { id } }),
   similar: (id: string) => request("GET /api/item/{id}/similar", { params: { id } }),
