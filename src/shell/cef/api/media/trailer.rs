@@ -1,5 +1,4 @@
 use crate::app::urls::encode_query_component;
-use crate::library::ItemDetail;
 use crate::shell::cef::api::catalog::still_signed_in;
 use crate::shell::cef::bridge::open_external_link;
 
@@ -64,11 +63,7 @@ pub(super) fn watch(
     services: &Arc<Services>,
     item_id: &str,
 ) -> Result<TrailerStarted, ApiResponse> {
-    let item = match services.library.item(item_id) {
-        Ok(Some(item)) => item,
-        Ok(None) => return Err(ApiResponse::error(404, "no cached item with that id")),
-        Err(error) => return Err(storage_failure(&error)),
-    };
+    let item = cached_item(services, item_id)?;
     let scope = session_scope(services)?;
     let started = choose(services, &scope, &item);
     still_signed_in(services, &scope)?;

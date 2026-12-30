@@ -1,6 +1,6 @@
 use crate::jellyfin::session::Stale;
-use crate::library::ExternalProvider;
 use crate::library::model::ResolvedPlaybackPreference;
+use crate::library::{ExternalProvider, ItemDetail};
 
 use super::*;
 
@@ -561,17 +561,21 @@ fn similar_items(services: &Arc<Services>, item_id: &str) -> Result<SimilarItems
     Ok(SimilarItems { items })
 }
 
+fn cached_item(services: &Services, item_id: &str) -> Result<ItemDetail, ApiResponse> {
+    match services.library.item(item_id) {
+        Ok(Some(item)) => Ok(item),
+        Ok(None) => Err(ApiResponse::error(404, "no cached item with that id")),
+        Err(error) => Err(storage_failure(&error)),
+    }
+}
+
 fn open_external(
     services: &Arc<Services>,
     item_id: &str,
     body: Body<'_, ExternalBody>,
 ) -> Result<ExternalLinkOpened, ApiResponse> {
     let provider = body.decode()?.provider;
-    let item = match services.library.item(item_id) {
-        Ok(Some(item)) => item,
-        Ok(None) => return Err(ApiResponse::error(404, "no cached item with that id")),
-        Err(error) => return Err(storage_failure(&error)),
-    };
+    let item = cached_item(services, item_id)?;
     let kind = item.summary.kind.as_str();
     let id = item.provider_ids.get(provider.id_field()).unwrap_or("");
     let Some(url) = provider.url(id, kind) else {
