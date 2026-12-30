@@ -19,7 +19,8 @@ Detailed changelog and release procedure moved out of `AGENTS.md` (read on deman
    - A later PR changing only `channel` to `"latest"` promotes the prerelease to Latest without rebuilding.
    - `scripts/prepare-release.py --transition` enforces valid SemVer transitions and frozen `library.db` fixtures.
 5. A Desktop release needs its Companion published first: `prepare-release.py` refuses one while `companion/features.json` holds a feature of a Companion that is not in `website/public/companion/manifest.json`.
-6. Workflows: `.github/workflows/release.yml` (driven by `release.toml`), `.github/workflows/draft-release.yml` (manual retry or `test_draft`), `.github/workflows/plugin-release.yml` (Companion releases). Do not duplicate or bypass them.
+6. Before either release, real apps run against real Companions ([ADR 0033](adr/0033-companion-answers-stay-readable.md)). The `CI` check of a pull request that changes `release.toml` includes it, and **Companion Release** runs it before it drafts. Run it earlier with `just companion-compatibility` or the **Companion compatibility** workflow.
+7. Workflows: `.github/workflows/release.yml` (driven by `release.toml`), `.github/workflows/draft-release.yml` (manual retry or `test_draft`), `.github/workflows/plugin-release.yml` (Companion releases). Do not duplicate or bypass them.
 
 ## Release highlights
 

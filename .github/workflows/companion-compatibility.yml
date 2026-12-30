@@ -1,0 +1,86 @@
+name: Companion compatibility
+
+# Real apps against real Companions, each pair on its own Jellyfin
+# (scripts/e2e/companion-compatibility.py). It guards both releases: ci.yml runs
+# it on a pull request that changes release.toml, plugin-release.yml before it
+# drafts a Companion. It publishes nothing, so it can also be run by hand.
+on:
+  workflow_call:
+    inputs:
+      side:
+        type: string
+        default: both
+  workflow_dispatch:
+    inputs:
+      side:
+        description: "desktop: this app with every supported Companion. companion: this Companion with every published app"
+        type: choice
+        options: [both, desktop, companion]
+        default: both
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: build/cargo-target
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+jobs:
+  pairs:
+    name: Pairs (${{ matrix.side }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        side: ${{ fromJSON(inputs.side == 'both' && '["desktop", "companion"]' || format('["{0}"]', inputs.side)) }}
+    env:
+      CEF_PATH: ${{ github.workspace }}/build/cef
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up the app build
+        if: matrix.side == 'desktop'
+        uses: ./.github/actions/setup-app-build
+
+      - name: Set up Node
+        if: matrix.side == 'companion'
+        uses: ./.github/actions/setup-ui
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # The published apps are AppImages, which mount themselves with FUSE 2.
+      - name: Install what the apps and Jellyfin run on
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb x11-utils dbus-x11 ffmpeg mesa-vulkan-drivers libfuse2t64 libgtk-3-0t64 libnss3 libasound2t64
+
+      - name: Restore Jellyfin
+        uses: actions/cache@v6
+        with:
+          path: build/e2e/jellyfin-servers
+          key: jellyfin-${{ runner.arch }}-${{ hashFiles('plugin/build.yaml') }}
+
+      - name: Build the app
+        if: matrix.side == 'desktop'
+        run: node scripts/stage-app.mjs
+
+      - name: Run every pair
+        env:
+          SIDE: ${{ matrix.side }}
+        run: python3 scripts/e2e/companion-compatibility.py --side "$SIDE" --jobs 2
+
+      - name: Keep the evidence of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: companion-compatibility-${{ matrix.side }}
+          path: |
+            build/e2e/companion-compatibility/report.json
+            build/verify
+          retention-days: 7

@@ -290,7 +290,7 @@ impl CanonicalIdentity {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct NormalizedTitle {
     #[serde(flatten)]
     pub identity: CanonicalIdentity,
@@ -355,7 +355,7 @@ pub struct ProviderReadiness {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct ProviderResult {
     pub items: Vec<NormalizedTitle>,
     pub total: u32,
