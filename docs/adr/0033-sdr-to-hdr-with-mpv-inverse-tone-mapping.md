@@ -26,8 +26,8 @@ HDR titles. The operator's external mpv expands it with NVIDIA RTX Video HDR
 
 ## Rejected alternatives
 
-- RTX Video HDR: it reports HDR output but stopped brightening, in external mpv
-  too, once a browser was open. It also needs a recent NVIDIA card and Windows,
+- RTX Video HDR: it reports HDR output but at times brightens nothing, in external
+  mpv too. That coincided with an open browser. It also needs a recent NVIDIA card and Windows,
   and expands image subtitles unless they are drawn into the video first.
 - The `bt.2446a` curve: brighter midtones than RTX Video HDR, and it would
   overwrite the choice in the tone mapping menu.
