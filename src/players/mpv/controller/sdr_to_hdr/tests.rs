@@ -4,13 +4,8 @@ use super::*;
 use crate::players::mpv::controller::PlaybackPhase;
 use crate::players::mpv::controller::test_support::controller_with_pending_load;
 use crate::players::mpv::ipc::test_server::FakeMpv;
+use crate::players::mpv::runtime::LibmpvProfile;
 
-const VIDEO_ONLY: Mode = Mode::Rtx {
-    image_subtitles: false,
-};
-const WITH_SUBTITLES: Mode = Mode::Rtx {
-    image_subtitles: true,
-};
 const CAPPED: Option<f64> = Some(0.4853);
 const BOOSTED: Option<f64> = Some(0.62);
 const DARK: Option<f64> = Some(0.31);
@@ -89,7 +84,7 @@ fn uses_mpv_at_once_when_rtx_is_unsupported_or_switched_off() {
 #[test]
 fn starts_with_rtx_and_checks_it_when_it_may_work() {
     let conversion = playing_with_rtx();
-    assert_eq!(conversion.applied, VIDEO_ONLY);
+    assert_eq!(conversion.applied, Mode::Rtx);
     assert_eq!(
         conversion.probe_interval(),
         Some(Duration::from_millis(400))
@@ -105,7 +100,7 @@ fn one_highlight_above_sdr_white_keeps_rtx() {
         [Some(Verdict::Boosting), None]
     );
     assert_eq!(conversion.probe_interval(), Some(Duration::from_secs(2)));
-    assert_eq!(conversion.wanted(), VIDEO_ONLY);
+    assert_eq!(conversion.wanted(), Mode::Rtx);
 }
 
 #[test]
@@ -115,7 +110,7 @@ fn dark_scenes_and_missing_measurements_never_give_rtx_up() {
             assert_eq!(verdicts(&mut conversion, "pq", peak, 50), [None; 50]);
         }
         assert_eq!(conversion.observe(None, None), None);
-        assert_eq!(conversion.wanted(), VIDEO_ONLY);
+        assert_eq!(conversion.wanted(), Mode::Rtx);
     }
 }
 
@@ -159,14 +154,14 @@ fn the_next_file_tries_rtx_again_and_remembers_the_display() {
 
     conversion.start_file();
     assert_eq!(conversion.display_gamma.as_deref(), Some("pq"));
-    assert_eq!(conversion.wanted(), VIDEO_ONLY);
+    assert_eq!(conversion.wanted(), Mode::Rtx);
 }
 
 #[test]
 fn the_next_file_checks_a_working_rtx_again() {
     let mut conversion = verified();
     conversion.start_file();
-    assert_eq!(conversion.applied, VIDEO_ONLY);
+    assert_eq!(conversion.applied, Mode::Rtx);
     assert_eq!(
         conversion.probe_interval(),
         Some(Duration::from_millis(400))
@@ -177,47 +172,44 @@ fn the_next_file_checks_a_working_rtx_again() {
 fn keeps_its_mode_and_does_not_measure_between_files() {
     let mut conversion = verified();
     conversion.set_gamma("video-params/gamma", None);
-    assert_eq!(conversion.wanted(), VIDEO_ONLY);
+    assert_eq!(conversion.wanted(), Mode::Rtx);
     assert_eq!(conversion.probe_interval(), None);
 }
 
 #[test]
-fn choosing_image_subtitles_keeps_the_verified_check() {
+fn a_selected_image_subtitle_uses_mpv_until_it_is_switched_off() {
     let mut conversion = verified();
     conversion.image_subtitles = true;
-    assert_eq!(conversion.wanted(), WITH_SUBTITLES);
-    conversion.settle(WITH_SUBTITLES);
-    assert_eq!(conversion.probe_interval(), Some(Duration::from_secs(2)));
+    assert_eq!(conversion.wanted(), Mode::Mpv);
+    conversion.settle(Mode::Mpv);
+    assert_eq!(conversion.probe_interval(), None);
+
+    conversion.image_subtitles = false;
+    assert_eq!(conversion.wanted(), Mode::Rtx);
+    conversion.settle(Mode::Rtx);
+    assert_eq!(
+        conversion.probe_interval(),
+        Some(Duration::from_millis(400))
+    );
 }
 
 #[test]
-fn draws_only_selected_image_subtitles_before_the_conversion() {
+fn switching_image_subtitles_off_does_not_retry_an_rtx_that_fell_back() {
+    let mut conversion = playing_with_rtx();
+    verdicts(&mut conversion, "pq", CAPPED, 4);
+    conversion.image_subtitles = true;
+    assert_eq!(conversion.wanted(), Mode::Mpv);
+    conversion.image_subtitles = false;
+    assert_eq!(conversion.wanted(), Mode::Mpv);
+}
+
+#[test]
+fn recognizes_selected_image_subtitles() {
     for codec in ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"] {
         assert!(shows_image_subtitles(&[subtitle(codec, true)]));
         assert!(!shows_image_subtitles(&[subtitle(codec, false)]));
     }
     assert!(!shows_image_subtitles(&[subtitle("subrip", true)]));
-}
-
-#[test]
-fn builds_the_filter_chain_for_both_profiles() {
-    let chain = |mode, profile| filters(mode, profile).unwrap_or_default();
-    for profile in [LibmpvProfile::Standard, LibmpvProfile::Svp] {
-        assert_eq!(chain(Mode::Off, profile), "");
-        assert_eq!(chain(Mode::Mpv, profile), "@sdr-to-hdr:format=gamma=srgb");
-        assert_eq!(
-            chain(VIDEO_ONLY, profile),
-            "@sdr-to-hdr:d3d11vpp=nvidia-true-hdr"
-        );
-    }
-    assert_eq!(
-        chain(WITH_SUBTITLES, LibmpvProfile::Svp),
-        "@sdr-to-hdr-subtitles:sub,@sdr-to-hdr:d3d11vpp=nvidia-true-hdr"
-    );
-    assert_eq!(
-        chain(WITH_SUBTITLES, LibmpvProfile::Standard),
-        "@sdr-to-hdr-download:format=p010,@sdr-to-hdr-subtitles:sub,@sdr-to-hdr:d3d11vpp=nvidia-true-hdr"
-    );
 }
 
 fn controller_with_rtx(
@@ -259,14 +251,29 @@ fn run_checks(state: &mut ControllerState, checks: usize, ticks_between: i64) {
 
 fn mpv_commands() -> Vec<Value> {
     vec![
-        json!([
-            "vf",
-            "remove",
-            "@sdr-to-hdr-download,@sdr-to-hdr-subtitles,@sdr-to-hdr"
-        ]),
+        json!(["vf", "remove", "@sdr-to-hdr"]),
         json!(["set_property", "inverse-tone-mapping", true]),
         json!(["vf", "add", "@sdr-to-hdr:format=gamma=srgb"]),
     ]
+}
+
+#[test]
+fn both_profiles_use_the_same_commands() {
+    for profile in [LibmpvProfile::Standard, LibmpvProfile::Svp] {
+        let (_fake, mut state, changes) = controller_with_rtx(|_| json!({ "error": "success" }));
+        state.libmpv_profile = profile;
+        state.sdr_to_hdr.settle(Mode::Off);
+        state.apply_sdr_to_hdr();
+        state.sdr_to_hdr.image_subtitles = true;
+        state.apply_sdr_to_hdr();
+        let mut expected = vec![
+            json!(["vf", "remove", "@sdr-to-hdr"]),
+            json!(["set_property", "inverse-tone-mapping", false]),
+            json!(["vf", "add", "@sdr-to-hdr:d3d11vpp=nvidia-true-hdr"]),
+        ];
+        expected.extend(mpv_commands());
+        assert_eq!(*changes.lock().expect("recorded commands"), expected);
+    }
 }
 
 #[test]
@@ -278,7 +285,7 @@ fn a_capped_rtx_is_replaced_by_mpv_while_the_video_plays() {
     });
     state.last_state.pause = true;
     run_checks(&mut state, 8, 1);
-    assert_eq!(state.sdr_to_hdr.applied, VIDEO_ONLY);
+    assert_eq!(state.sdr_to_hdr.applied, Mode::Rtx);
 
     state.last_state.pause = false;
     run_checks(&mut state, 4, 1);
@@ -293,7 +300,7 @@ fn a_video_that_stands_still_is_not_measured() {
         _ => json!({ "error": "property unavailable" }),
     });
     run_checks(&mut state, 8, 0);
-    assert_eq!(state.sdr_to_hdr.applied, VIDEO_ONLY);
+    assert_eq!(state.sdr_to_hdr.applied, Mode::Rtx);
 }
 
 #[test]

@@ -5,14 +5,12 @@ use serde_json::{Value, json};
 use super::ControllerState;
 use crate::playback::{PlayerTrack, PlayerTrackKind};
 use crate::players::mpv::commands::next_request_id;
-use crate::players::mpv::runtime::{LibmpvProfile, MpvRuntimeKind};
+use crate::players::mpv::runtime::MpvRuntimeKind;
 use crate::players::rtx_hdr::{self, RtxAvailability};
 
 const MPV_SEPARATE_SUBTITLES: &str = "@sdr-to-hdr:format=gamma=srgb";
 const RTX_CONVERT: &str = "@sdr-to-hdr:d3d11vpp=nvidia-true-hdr";
-const RTX_DRAW_SUBTITLES: &str = "@sdr-to-hdr-subtitles:sub";
-const RTX_DOWNLOAD: &str = "@sdr-to-hdr-download:format=p010";
-const ALL_LABELS: &str = "@sdr-to-hdr-download,@sdr-to-hdr-subtitles,@sdr-to-hdr";
+const LABEL: &str = "@sdr-to-hdr";
 
 const PQ_BOOSTED_THRESHOLD: f64 = 0.505;
 const PQ_CAPPED_FLOOR: f64 = 0.420;
@@ -26,9 +24,7 @@ const NON_PQ_LIMIT: u32 = 4;
 enum Mode {
     #[default]
     Off,
-    Rtx {
-        image_subtitles: bool,
-    },
+    Rtx,
     Mpv,
 }
 
@@ -36,7 +32,7 @@ impl Mode {
     const fn name(self) -> &'static str {
         match self {
             Self::Off => "off",
-            Self::Rtx { .. } => "rtx",
+            Self::Rtx => "rtx",
             Self::Mpv => "mpv",
         }
     }
@@ -103,11 +99,10 @@ impl SdrToHdr {
             Some(false) => Mode::Off,
             Some(true)
                 if self.rtx_availability == RtxAvailability::Candidate
-                    && !self.rtx_blocked_for_file =>
+                    && !self.rtx_blocked_for_file
+                    && !self.image_subtitles =>
             {
-                Mode::Rtx {
-                    image_subtitles: self.image_subtitles,
-                }
+                Mode::Rtx
             }
             Some(true) => Mode::Mpv,
         }
@@ -123,7 +118,7 @@ impl SdrToHdr {
 
     fn settle(&mut self, mode: Mode) {
         self.applied = mode;
-        if !matches!(mode, Mode::Rtx { .. }) {
+        if mode != Mode::Rtx {
             self.probe_state = ProbeState::Inactive;
         } else if self.probe_state == ProbeState::Inactive {
             self.probe_state = ProbeState::Probing {
@@ -198,28 +193,11 @@ impl SdrToHdr {
     }
 }
 
-fn filters(mode: Mode, profile: LibmpvProfile) -> Option<String> {
-    match (mode, profile) {
-        (Mode::Off, _) => None,
-        (Mode::Mpv, _) => Some(MPV_SEPARATE_SUBTITLES.to_string()),
-        (
-            Mode::Rtx {
-                image_subtitles: false,
-            },
-            _,
-        ) => Some(RTX_CONVERT.to_string()),
-        (
-            Mode::Rtx {
-                image_subtitles: true,
-            },
-            LibmpvProfile::Svp,
-        ) => Some(format!("{RTX_DRAW_SUBTITLES},{RTX_CONVERT}")),
-        (
-            Mode::Rtx {
-                image_subtitles: true,
-            },
-            LibmpvProfile::Standard,
-        ) => Some(format!("{RTX_DOWNLOAD},{RTX_DRAW_SUBTITLES},{RTX_CONVERT}")),
+const fn filter(mode: Mode) -> Option<&'static str> {
+    match mode {
+        Mode::Off => None,
+        Mode::Rtx => Some(RTX_CONVERT),
+        Mode::Mpv => Some(MPV_SEPARATE_SUBTITLES),
     }
 }
 
@@ -227,17 +205,17 @@ fn request(command: &Value) -> Value {
     json!({ "command": command, "request_id": next_request_id() })
 }
 
-fn commands(mode: Mode, profile: LibmpvProfile) -> Vec<Value> {
+fn commands(mode: Mode) -> Vec<Value> {
     let mut commands = vec![
-        request(&json!(["vf", "remove", ALL_LABELS])),
+        request(&json!(["vf", "remove", LABEL])),
         request(&json!([
             "set_property",
             "inverse-tone-mapping",
             mode == Mode::Mpv
         ])),
     ];
-    if let Some(filters) = filters(mode, profile) {
-        commands.push(request(&json!(["vf", "add", filters])));
+    if let Some(filter) = filter(mode) {
+        commands.push(request(&json!(["vf", "add", filter])));
     }
     commands
 }
@@ -276,7 +254,7 @@ impl ControllerState {
             return;
         }
         let result = self
-            .send_mpv_batch(commands(wanted, self.libmpv_profile))
+            .send_mpv_batch(commands(wanted))
             .and_then(|replies| replies.into_iter().collect::<Result<Vec<_>, _>>());
         match result {
             Ok(_) => {
@@ -296,7 +274,7 @@ impl ControllerState {
                     return;
                 }
                 self.sdr_to_hdr.settle(Mode::Off);
-                if matches!(wanted, Mode::Rtx { .. }) {
+                if wanted == Mode::Rtx {
                     self.sdr_to_hdr.rtx_blocked_for_file = true;
                     self.apply_sdr_to_hdr();
                 }
@@ -318,7 +296,7 @@ impl ControllerState {
         {
             return;
         }
-        self.sdr_to_hdr.last_probe = Some((Instant::now(), self.last_state.position_ticks));
+        self.sdr_to_hdr.last_probe = Some((Instant::now(), position));
         let Ok(replies) = self.send_mpv_batch(vec![
             request(&json!(["get_property", "video-out-params/gamma"])),
             request(&json!(["get_property", "video-out-params/max-pq-y"])),

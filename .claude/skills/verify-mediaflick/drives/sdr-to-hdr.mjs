@@ -1,5 +1,4 @@
 const FILTER = "sdr-to-hdr"
-const SUBTITLE_FILTER = "sdr-to-hdr-subtitles"
 const CHOSEN = /changed SDR to HDR conversion mode="(\w+)" image_subtitles=(\w+) rtx=(\w+)/g
 const FELL_BACK = /RTX Video HDR is inactive, falling back to mpv/
 const BRIGHTENING = /RTX Video HDR is brightening the video/
@@ -26,7 +25,6 @@ async function videoState(ctx) {
     await ctx.mpv("inverse-tone-mapping"),
     await ctx.mpv("hwdec-current"),
   ]
-  const own = filters.filter((filter) => filter.label?.startsWith(FILTER))
   return {
     source: source?.gamma,
     output: output?.gamma,
@@ -35,8 +33,7 @@ async function videoState(ctx) {
     expanded,
     hwdec,
     filters: filters.map((filter) => `${filter.label ?? ""}:${filter.name}`),
-    converter: own.find((filter) => filter.label === FILTER)?.name,
-    drawsSubtitles: own.some((filter) => filter.label === SUBTITLE_FILTER),
+    converter: filters.find((filter) => filter.label === FILTER)?.name,
   }
 }
 
@@ -54,11 +51,12 @@ async function play(ctx, movie) {
 
 async function playSdr(ctx, movie) {
   const log = await play(ctx, movie)
+  const changes = () => [...log().matchAll(CHOSEN)].map(([, mode, imageSubtitles, rtx]) => ({ mode, imageSubtitles: imageSubtitles === "true", rtx }))
+  await ctx.until(() => changes().length > 0, "a conversion for the SDR movie")
+  await ctx.mpvCommand(["set_property", "sid", "no"])
   await ctx.mpvCommand(["seek", 25, "absolute-percent"])
-  const chosen = await ctx.until(() => {
-    const seen = [...log().matchAll(CHOSEN)].map(([, mode, imageSubtitles, rtx]) => ({ mode, imageSubtitles: imageSubtitles === "true", rtx }))
-    return seen.length ? seen : null
-  }, "a conversion for the SDR movie")
+  await ctx.sleep(1000)
+  const chosen = changes()
   const tried = chosen.some(({ mode }) => mode === "rtx")
   if (tried) await ctx.until(() => FELL_BACK.test(log()) || BRIGHTENING.test(log()), "the RTX Video HDR check to finish", 120000)
   await ctx.sleep(1500)
@@ -68,24 +66,24 @@ async function playSdr(ctx, movie) {
 
 function checkSdr(ctx, state, when) {
   if (state.display !== "pq") throw new Error(`the display is not in HDR mode (mpv targets ${state.display})`)
+  ctx.check(!state.chosen.some(({ mode, imageSubtitles }) => mode === "rtx" && imageSubtitles), `${when} RTX Video HDR never runs with image subtitles`)
   ctx.check(state.tried === (state.chosen.at(-1).rtx === "Candidate"), `${when} RTX Video HDR is tried exactly when it may work (${state.chosen.at(-1).rtx})`)
   if (state.tried && !state.fellBack) {
     ctx.check(state.converter === "d3d11vpp" && state.output === "pq" && state.expanded === false, `${when} a brightening RTX Video HDR is kept`)
   } else {
     ctx.check(state.converter === "format" && state.output === "srgb" && state.expanded === true, `${when} mpv expands the SDR movie (${state.source}, RTX tried: ${state.tried})`)
-    ctx.check(!state.drawsSubtitles, `${when} no RTX Video HDR filter is left behind`)
   }
 }
 
-async function checkSubtitles(ctx, usesRtx) {
+async function checkSubtitles(ctx, converter) {
   const image = (await ctx.mpv("track-list")).find((track) => track.type === "sub" && track.codec === "hdmv_pgs_subtitle")
   if (!image) throw new Error("mpv lists no PGS subtitle for this movie")
   const seen = {}
-  for (const [name, sid] of [["off", "no"], ["on", image.id]]) {
+  for (const [name, sid, expected] of [["on", image.id, "format"], ["off", "no", converter]]) {
     await ctx.mpvCommand(["set_property", "sid", sid])
     await ctx.sleep(1500)
     seen[name] = await videoState(ctx)
-    ctx.check(seen[name].drawsSubtitles === (usesRtx && name === "on"), `with image subtitles ${name} the filters are ${seen[name].filters.join(", ")}`)
+    ctx.check(seen[name].converter === expected && seen[name].expanded === (expected === "format"), `with image subtitles ${name} the filters are ${seen[name].filters.join(", ")}`)
   }
   return seen
 }
@@ -107,13 +105,13 @@ export default async function sdrToHdr(ctx) {
   try {
     results.sdr = await playSdr(ctx, sdr)
     checkSdr(ctx, results.sdr, "at first")
-    results.subtitles = await checkSubtitles(ctx, results.sdr.converter === "d3d11vpp")
+    results.subtitles = await checkSubtitles(ctx, results.sdr.converter)
     await stop(ctx)
 
     await play(ctx, hdr)
     await ctx.sleep(1500)
     results.hdr = await videoState(ctx)
-    ctx.check(results.hdr.source === "pq" && results.hdr.output === "pq" && results.hdr.expanded === false && !results.hdr.converter && !results.hdr.drawsSubtitles, "an HDR movie is left as it is")
+    ctx.check(results.hdr.source === "pq" && results.hdr.output === "pq" && results.hdr.expanded === false && !results.hdr.converter, "an HDR movie is left as it is")
     await stop(ctx)
 
     results.sdrAgain = await playSdr(ctx, sdr)
