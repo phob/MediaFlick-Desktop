@@ -64,8 +64,8 @@ did not take it away. It also needs Windows and a recent NVIDIA card.
   before mpv takes over. In a dark opening that lasts until the first brighter
   scene.
 - A long scene whose highlights stay between 41 and 97 nits looks like an inactive
-  RTX Video HDR and switches to mpv for the rest of the file. It did not happen in 16
-  scenes across one movie, which peaked at 0.61 to 0.73.
+  RTX Video HDR and switches to mpv for the rest of the file. In 75 seconds
+  of one movie the peak stayed between 0.68 and 0.73; darker movies are not measured.
 - Movies with image subtitles switched on never use RTX Video HDR.
 - With mpv, the label also makes the picture gamma 2.2 instead of 2.4, slightly
   lighter in the shadows.
