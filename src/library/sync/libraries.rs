@@ -143,13 +143,21 @@ fn member_ids(
         })?;
         let counted = *server_count.get_or_insert(page.total_record_count);
         let received = page.items.len() as i64;
+        offset += received;
         ids.extend(
             page.items
                 .into_iter()
                 .map(|item| item.id)
                 .filter(|id| !id.trim().is_empty()),
         );
-        if received < IDENTITY_PAGE_SIZE {
+        if received == 0
+            || items::is_last_page(
+                received,
+                IDENTITY_PAGE_SIZE,
+                offset,
+                page.total_record_count,
+            )
+        {
             if let Some(counted) = counted
                 && (ids.len() as i64) < counted
             {
@@ -164,7 +172,6 @@ fn member_ids(
             }
             return Ok(Some(ids));
         }
-        offset += received;
     }
     tracing::warn!(
         target: "library.sync",
