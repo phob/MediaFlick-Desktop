@@ -41,6 +41,7 @@ them.
 | [0031](0031-one-companion-feature-list.md) | Desktop and the Companion share one list of features | Accepted |
 | [0032](0032-oldest-supported-companion.md) | Desktop supports Companions from a fixed minimum version up | Accepted |
 | [0033](0033-sdr-to-hdr-with-mpv-inverse-tone-mapping.md) | The built-in player expands SDR video with RTX Video HDR, or with mpv when that does nothing | Accepted |
+| [0034](0034-companion-answers-stay-readable.md) | Released apps and Companions keep understanding each other, held to recorded answers | Accepted |
 
 ## When to add a record
 

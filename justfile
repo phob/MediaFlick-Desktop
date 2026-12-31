@@ -46,6 +46,18 @@ plugin-test:
     dotnet test --project plugin/tests/Jellyfin.Plugin.MediaFlick.Tests/Jellyfin.Plugin.MediaFlick.Tests.csproj --configuration Release
     python3 -m unittest discover -s plugin -p 'test_*.py'
 
+# Check that this Companion still gives every answer a published one gave (Linux; about 30 s)
+[group('test')]
+[linux]
+companion-answers:
+    python3 scripts/e2e/record-companion.py --build
+
+# Run real apps against real Companions: `--side desktop`, `--side companion`, or one pair (Linux). Report: build/e2e/companion-compatibility
+[group('test')]
+[linux]
+companion-compatibility *args: build
+    python3 scripts/e2e/companion-compatibility.py {{args}}
+
 # Load the packaged plugin into real Jellyfin servers (default: minimum and newest minor; Linux only)
 [group('test')]
 plugin-e2e *versions:

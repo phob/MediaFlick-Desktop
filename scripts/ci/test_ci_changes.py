@@ -6,7 +6,8 @@ from pathlib import Path
 from ci_changes import FLAG_JOBS, LINUX, MATRIX_JOBS, WINDOWS, gate, plan
 
 ROOT = Path(__file__).resolve().parents[2]
-ALL_JOBS = {*FLAG_JOBS, *MATRIX_JOBS}
+EVERY_JOB = {*FLAG_JOBS, *MATRIX_JOBS}
+ALL_JOBS = EVERY_JOB - {"compatibility"}
 
 
 def planned(*files: str, linux_only: bool = False) -> dict:
@@ -48,6 +49,19 @@ class PlanTests(unittest.TestCase):
                 self.assertTrue((ROOT / path).is_file())
                 self.assertEqual(running(path), ALL_JOBS)
 
+    def test_a_release_runs_the_real_apps_against_the_real_companions(self) -> None:
+        self.assertEqual(running("release.toml"), {"compatibility"})
+        self.assertEqual(running("release.toml", "CHANGELOG.md", "Cargo.lock", linux_only=True), ALL_JOBS - {"plugin"} | {"compatibility"})
+        for path in ("scripts/e2e/companion_upstreams.py", "scripts/e2e/record-companion.py"):
+            with self.subTest(path):
+                self.assertTrue((ROOT / path).is_file())
+                self.assertEqual(running(path), {"plugin", "compatibility"})
+        for path in (".github/workflows/companion-compatibility.yml", "scripts/e2e/companion-compatibility.py",
+                     ".claude/skills/verify-mediaflick/drives/companion-compatibility.mjs"):
+            with self.subTest(path):
+                self.assertTrue((ROOT / path).is_file())
+                self.assertEqual(running(path), {"compatibility"})
+
     def test_unrecognized_and_ci_files_run_everything(self) -> None:
         for path in ("new-directory/file.txt", ".gitattributes", ".github/workflows/ci.yml", "scripts/ci/ci_changes.py"):
             with self.subTest(path):
@@ -57,7 +71,7 @@ class PlanTests(unittest.TestCase):
         for files in (None, []):
             jobs = {job: json.loads(value) for job, value in plan(files, linux_only=False).items()}
             self.assertEqual(jobs["test"], [LINUX, WINDOWS])
-            self.assertTrue(all(jobs.values()))
+            self.assertEqual({job for job, value in jobs.items() if value}, ALL_JOBS)
 
     def test_every_file_rust_reads_outside_src_runs_the_rust_tests(self) -> None:
         read = set()
@@ -109,14 +123,14 @@ class GateTests(unittest.TestCase):
     def test_rejects_skipped_jobs_when_detection_did_not_succeed(self) -> None:
         for result in ("failure", "cancelled", "skipped"):
             with self.subTest(result):
-                needs = {job: {"result": "skipped", "outputs": {}} for job in ALL_JOBS}
+                needs = {job: {"result": "skipped", "outputs": {}} for job in EVERY_JOB}
                 needs["changes"] = {"result": result, "outputs": {}}
                 self.assertTrue(gate(needs))
 
     def test_rejects_a_skip_without_a_plan_and_a_missing_or_unknown_job(self) -> None:
         needs = self.needs(["README.md"])
         needs["changes"]["outputs"] = {}
-        self.assertEqual(len(gate(needs)), len(ALL_JOBS))
+        self.assertEqual(len(gate(needs)), len(EVERY_JOB))
         needs = self.needs(None)
         del needs["ui"]
         self.assertTrue(gate(needs))

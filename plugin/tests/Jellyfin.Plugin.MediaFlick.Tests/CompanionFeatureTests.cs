@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Jellyfin.Plugin.MediaFlick.Api;
 using Jellyfin.Plugin.MediaFlick.Configuration;
 using Jellyfin.Plugin.MediaFlick.Models;
@@ -41,19 +42,33 @@ public sealed class CompanionFeatureTests
         }
     }
 
+    private static readonly MethodInfo[] RoutesDesktopCanCall = [.. typeof(InfoController).Assembly.GetTypes()
+        .Where(static type => type.IsSubclassOf(typeof(ControllerBase))
+            && type.GetCustomAttribute<AuthorizeAttribute>()?.Policy is null
+            && type != typeof(InfoController))
+        .SelectMany(static type => type.GetMethods().Where(static method => method.GetCustomAttributes<HttpMethodAttribute>().Any()))];
+
     [Fact]
     public void EveryRouteDesktopCanCallNamesItsFeature()
     {
-        var routes = typeof(InfoController).Assembly.GetTypes()
-            .Where(static type => type.IsSubclassOf(typeof(ControllerBase))
-                && type.GetCustomAttribute<AuthorizeAttribute>()?.Policy is null
-                && type != typeof(InfoController))
-            .SelectMany(static type => type.GetMethods().Where(static method => method.GetCustomAttributes<HttpMethodAttribute>().Any()))
-            .ToArray();
-
-        Assert.NotEmpty(routes);
-        Assert.All(routes, static route => Assert.NotNull(
+        Assert.NotEmpty(RoutesDesktopCanCall);
+        Assert.All(RoutesDesktopCanCall, static route => Assert.NotNull(
             route.GetCustomAttribute<ProvidesAttribute>() ?? route.DeclaringType!.GetCustomAttribute<ProvidesAttribute>()));
+    }
+
+    [Fact]
+    public void EveryRouteDesktopCanCallIsInTheRequestList()
+    {
+        using var stream = typeof(CompanionFeatureTests).Assembly.GetManifestResourceStream("requests.json");
+        var requests = JsonNode.Parse(stream!)!.AsArray();
+        Assert.All(RoutesDesktopCanCall, route =>
+        {
+            var verb = route.GetCustomAttributes<HttpMethodAttribute>().Single();
+            var template = $"/{route.DeclaringType!.GetCustomAttribute<RouteAttribute>()!.Template}/{verb.Template}".TrimEnd('/');
+            var pattern = $"^{Regex.Replace(Regex.Escape(template), @"\\\{[^}]+}", "[^/]+")}$";
+            Assert.Contains(requests, request => verb.HttpMethods.Contains((string)request!["method"]!)
+                && Regex.IsMatch(((string)request["path"]!).Split('?')[0], pattern));
+        });
     }
 
     [Theory]

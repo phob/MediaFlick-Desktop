@@ -16,7 +16,7 @@ export function startProxy({ upstream, fail = () => false, answer = () => null, 
   const base = new URL(upstream)
   const prefix = base.pathname.replace(/\/+$/, "")
   const transport = base.protocol === "https:" ? https : http
-  const stats = { forwarded: 0, failed: 0, delayed: 0, answered: [], held: [], streams: [], upgrades: 0, refusedUpgrades: 0, pushed: [] }
+  const stats = { forwarded: 0, failed: 0, delayed: 0, answered: [], held: [], streams: [], upgrades: 0, refusedUpgrades: 0, pushed: [], replies: [] }
   const upgraded = new Set()
   const relays = new Map()
   let failing = true
@@ -118,6 +118,7 @@ export function startProxy({ upstream, fail = () => false, answer = () => null, 
       log(`proxy: stream ${method} ${url.pathname} range=${stream.range ?? "none"}`)
     }
     const outbound = transport.request(target(request, url), (reply) => {
+      stats.replies.push({ method, path: url.pathname, search: url.search, status: reply.statusCode })
       if (stream) {
         stream.status = reply.statusCode
         stream.firstByteMs = Date.now() - started
