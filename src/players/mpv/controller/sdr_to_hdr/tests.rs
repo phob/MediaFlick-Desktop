@@ -178,10 +178,14 @@ fn the_next_file_checks_a_working_rtx_again() {
 }
 
 #[test]
-fn clears_conversion_and_does_not_measure_between_files() {
+fn keeps_mode_and_display_across_transient_null_gamma_reconfigs() {
     let mut conversion = verified();
+    conversion.set_gamma("video-target-params/gamma", None);
+    assert_eq!(conversion.display_gamma.as_deref(), Some("pq"));
+    assert_eq!(conversion.wanted(), Mode::Rtx);
+
     conversion.set_gamma("video-params/gamma", None);
-    assert_eq!(conversion.wanted(), Mode::Off);
+    assert_eq!(conversion.wanted(), Mode::Rtx);
     assert_eq!(conversion.probe_interval(), None);
 }
 
@@ -277,6 +281,7 @@ fn mpv_commands() -> Vec<Value> {
     vec![
         json!(["vf", "remove", "@sdr-to-hdr"]),
         json!(["set_property", "inverse-tone-mapping", true]),
+        json!(["set_property", "tone-mapping", "auto"]),
         json!(["vf", "add", "@sdr-to-hdr:format=gamma=srgb"]),
     ]
 }
@@ -347,7 +352,7 @@ fn a_refused_rtx_filter_is_replaced_by_mpv() {
 }
 
 #[test]
-fn starting_a_new_file_clears_previous_conversion_and_resets_tone_mapping() {
+fn starting_a_new_file_clears_previous_conversion_without_touching_tone_mapping() {
     let (_fake, mut state, changes) = controller_with_rtx(|_| json!({ "error": "success" }));
     state.sdr_to_hdr.settle(Mode::Mpv);
     state.restart_rtx_check();
@@ -355,7 +360,6 @@ fn starting_a_new_file_clears_previous_conversion_and_resets_tone_mapping() {
     assert_eq!(
         *changes.lock().expect("recorded commands"),
         vec![
-            json!(["set_property", "tone-mapping", "auto"]),
             json!(["vf", "remove", "@sdr-to-hdr"]),
             json!(["set_property", "inverse-tone-mapping", false]),
         ]

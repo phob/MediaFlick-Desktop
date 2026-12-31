@@ -67,6 +67,7 @@ pub(super) struct SdrToHdr {
     sub_hidden: bool,
     rtx_availability: RtxAvailability,
     rtx_blocked_for_file: bool,
+    awaiting_file_gamma: bool,
     suppress_refresh_seek: bool,
     probe_state: ProbeState,
     last_probe: Option<(Instant, i64)>,
@@ -108,8 +109,12 @@ impl SdrToHdr {
     }
 
     fn wanted(&self) -> Mode {
+        if self.awaiting_file_gamma {
+            return Mode::Off;
+        }
         match self.expands() {
-            None | Some(false) => Mode::Off,
+            None => self.applied,
+            Some(false) => Mode::Off,
             Some(true)
                 if self.rtx_availability == RtxAvailability::Candidate
                     && !self.rtx_blocked_for_file
@@ -124,7 +129,10 @@ impl SdrToHdr {
     fn set_gamma(&mut self, property: &str, gamma: Option<String>) {
         if property == "video-params/gamma" {
             self.source_gamma = gamma;
-        } else {
+            if self.source_gamma.is_some() {
+                self.awaiting_file_gamma = false;
+            }
+        } else if gamma.is_some() {
             self.display_gamma = gamma;
         }
     }
@@ -144,6 +152,7 @@ impl SdrToHdr {
     fn start_file(&mut self) {
         self.source_gamma = None;
         self.rtx_blocked_for_file = false;
+        self.awaiting_file_gamma = true;
         self.suppress_refresh_seek = false;
         self.probe_state = ProbeState::Inactive;
     }
@@ -228,6 +237,9 @@ fn commands(mode: Mode) -> Vec<Value> {
             mode == Mode::Mpv
         ])),
     ];
+    if mode == Mode::Mpv {
+        commands.push(request(&json!(["set_property", "tone-mapping", "auto"])));
+    }
     if let Some(filter) = filter(mode) {
         commands.push(request(&json!(["vf", "add", filter])));
     }
@@ -253,13 +265,6 @@ impl ControllerState {
 
     pub(super) fn restart_rtx_check(&mut self) {
         self.sdr_to_hdr.start_file();
-        if self.runtime_kind == MpvRuntimeKind::Library
-            && self.ipc.worker.is_some()
-            && let Err(error) =
-                self.send_mpv_command(request(&json!(["set_property", "tone-mapping", "auto"])))
-        {
-            tracing::debug!(target: "playback", ?error, "could not reset tone mapping for new file");
-        }
         self.refresh_sdr_to_hdr();
     }
 
