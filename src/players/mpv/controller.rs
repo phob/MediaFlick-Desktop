@@ -633,6 +633,9 @@ impl ControllerState {
             self.sdr_to_hdr.clear_refresh_seek_suppression();
             self.cancel_startup_seek("user requested seek");
         }
+        if matches!(command, PlayerCommand::SetToneMapping(_)) {
+            self.sdr_to_hdr.clear_saved_tone_mapping();
+        }
         if matches!(command, PlayerCommand::Stop) && self.phase.pending().is_some() {
             self.replacement_end_file_pending = false;
             self.next_playback_handoff_until = None;

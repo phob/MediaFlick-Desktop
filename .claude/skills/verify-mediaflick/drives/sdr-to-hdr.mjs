@@ -80,10 +80,14 @@ async function checkSubtitles(ctx, converter) {
   if (!image) throw new Error("mpv lists no PGS subtitle for this movie")
   const seen = {}
   for (const [name, sid, expected] of [["on", image.id, "format"], ["off", "no", converter]]) {
+    const expectedOutput = expected === "format" ? "srgb" : "pq"
     await ctx.mpvCommand(["set_property", "sid", sid])
-    await ctx.sleep(1500)
+    await ctx.until(async () => {
+      const state = await videoState(ctx)
+      return state.converter === expected && state.output === expectedOutput && state.expanded === (expected === "format")
+    }, `image subtitles ${name} to switch output to ${expectedOutput}`, 15000)
     seen[name] = await videoState(ctx)
-    ctx.check(seen[name].converter === expected && seen[name].expanded === (expected === "format"), `with image subtitles ${name} the filters are ${seen[name].filters.join(", ")}`)
+    ctx.check(seen[name].converter === expected && seen[name].output === expectedOutput && seen[name].expanded === (expected === "format"), `with image subtitles ${name} the filters are ${seen[name].filters.join(", ")}`)
   }
   return seen
 }

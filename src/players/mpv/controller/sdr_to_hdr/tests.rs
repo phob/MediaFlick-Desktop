@@ -394,3 +394,31 @@ fn toggling_image_subtitles_while_paused_does_not_skip_a_prompt_segment() {
     assert!(!state.maybe_accept_pending_native_seek(160_000_000));
     assert_eq!(*changes.lock().expect("recorded commands"), mpv_commands());
 }
+
+#[test]
+fn mpv_fallback_saves_and_restores_a_previous_tone_mapping_choice() {
+    let (_fake, mut state, changes) = controller_with_rtx(|command| match command[1].as_str() {
+        Some("tone-mapping") if command[0] == "get_property" => {
+            json!({ "error": "success", "data": "hable" })
+        }
+        _ => json!({ "error": "success" }),
+    });
+    state.sdr_to_hdr.image_subtitles = true;
+    state.apply_sdr_to_hdr();
+    assert_eq!(state.sdr_to_hdr.applied, Mode::Mpv);
+    assert_eq!(
+        state.sdr_to_hdr.saved_tone_mapping.as_deref(),
+        Some("hable")
+    );
+
+    state.restart_rtx_check();
+    assert_eq!(state.sdr_to_hdr.applied, Mode::Off);
+    assert_eq!(state.sdr_to_hdr.saved_tone_mapping, None);
+    let mut expected = mpv_commands();
+    expected.extend([
+        json!(["vf", "remove", "@sdr-to-hdr"]),
+        json!(["set_property", "inverse-tone-mapping", false]),
+        json!(["set_property", "tone-mapping", "hable"]),
+    ]);
+    assert_eq!(*changes.lock().expect("recorded commands"), expected);
+}

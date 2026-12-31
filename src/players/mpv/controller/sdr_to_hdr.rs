@@ -69,6 +69,7 @@ pub(super) struct SdrToHdr {
     rtx_blocked_for_file: bool,
     awaiting_file_gamma: bool,
     suppress_refresh_seek: bool,
+    saved_tone_mapping: Option<String>,
     probe_state: ProbeState,
     last_probe: Option<(Instant, i64)>,
     applied: Mode,
@@ -96,6 +97,10 @@ impl SdrToHdr {
 
     pub(super) fn clear_refresh_seek_suppression(&mut self) {
         self.suppress_refresh_seek = false;
+    }
+
+    pub(super) fn clear_saved_tone_mapping(&mut self) {
+        self.saved_tone_mapping = None;
     }
 
     const fn image_subtitles_visible(&self) -> bool {
@@ -228,7 +233,7 @@ fn request(command: &Value) -> Value {
     json!({ "command": command, "request_id": next_request_id() })
 }
 
-fn commands(mode: Mode) -> Vec<Value> {
+fn commands(mode: Mode, restore_tone_mapping: Option<&str>) -> Vec<Value> {
     let mut commands = vec![
         request(&json!(["vf", "remove", LABEL])),
         request(&json!([
@@ -239,6 +244,8 @@ fn commands(mode: Mode) -> Vec<Value> {
     ];
     if mode == Mode::Mpv {
         commands.push(request(&json!(["set_property", "tone-mapping", "auto"])));
+    } else if let Some(previous) = restore_tone_mapping {
+        commands.push(request(&json!(["set_property", "tone-mapping", previous])));
     }
     if let Some(filter) = filter(mode) {
         commands.push(request(&json!(["vf", "add", filter])));
@@ -279,11 +286,29 @@ impl ControllerState {
         self.apply_sdr_to_hdr();
     }
 
+    fn read_tone_mapping(&self) -> Option<String> {
+        let replies = self
+            .send_mpv_batch(vec![request(&json!(["get_property", "tone-mapping"]))])
+            .ok()?;
+        let value = replies.into_iter().next()?.ok()?;
+        let current = value.as_str()?;
+        (current != "auto").then(|| current.to_string())
+    }
+
     fn apply_sdr_to_hdr(&mut self) {
         let wanted = self.sdr_to_hdr.wanted();
         if wanted == self.sdr_to_hdr.applied {
             return;
         }
+        let saved = if wanted == Mode::Mpv && self.sdr_to_hdr.saved_tone_mapping.is_none() {
+            self.read_tone_mapping()
+        } else {
+            None
+        };
+        let restore = (self.sdr_to_hdr.applied == Mode::Mpv && wanted != Mode::Mpv)
+            .then_some(self.sdr_to_hdr.saved_tone_mapping.as_deref())
+            .flatten()
+            .map(str::to_string);
         let suppress = self.last_state.pause
             && self.mpv_playback_active
             && self.seek_started_at_ticks.is_none();
@@ -291,10 +316,15 @@ impl ControllerState {
             self.sdr_to_hdr.suppress_refresh_seek = true;
         }
         let result = self
-            .send_mpv_batch(commands(wanted))
+            .send_mpv_batch(commands(wanted, restore.as_deref()))
             .and_then(|replies| replies.into_iter().collect::<Result<Vec<_>, _>>());
         match result {
             Ok(_) => {
+                if let Some(previous) = saved {
+                    self.sdr_to_hdr.saved_tone_mapping = Some(previous);
+                } else if restore.is_some() {
+                    self.sdr_to_hdr.saved_tone_mapping = None;
+                }
                 self.sdr_to_hdr.settle(wanted);
                 tracing::info!(
                     target: "playback",
