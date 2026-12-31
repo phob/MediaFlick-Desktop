@@ -20,6 +20,7 @@ use crate::preferences::{
 pub use super::commands::control_command;
 
 mod playback_transition;
+mod sdr_to_hdr;
 mod segment_skip;
 mod session;
 mod state;
@@ -173,6 +174,7 @@ struct ControllerState {
     mark_watched_next: Option<String>,
     subtitle_appearance: SubtitleAppearance,
     audio_passthrough: bool,
+    sdr_to_hdr: sdr_to_hdr::SdrToHdr,
     recent_loads: VecDeque<RecentLoad>,
     next_playback_handoff_until: Option<Instant>,
     replacement_end_file_pending: bool,
@@ -440,6 +442,7 @@ impl ControllerState {
             mark_watched_next: preferences.mark_watched_next,
             subtitle_appearance: preferences.subtitles,
             audio_passthrough: preferences.audio_passthrough,
+            sdr_to_hdr: sdr_to_hdr::SdrToHdr::default(),
             recent_loads: VecDeque::new(),
             next_playback_handoff_until: None,
             replacement_end_file_pending: false,
@@ -627,7 +630,11 @@ impl ControllerState {
             return;
         }
         if matches!(command, PlayerCommand::SeekMilliseconds(_)) {
+            self.sdr_to_hdr.clear_refresh_seek_suppression();
             self.cancel_startup_seek("user requested seek");
+        }
+        if matches!(command, PlayerCommand::SetToneMapping(_)) {
+            self.sdr_to_hdr.clear_saved_tone_mapping();
         }
         if matches!(command, PlayerCommand::Stop) && self.phase.pending().is_some() {
             self.replacement_end_file_pending = false;
