@@ -75,7 +75,7 @@ impl ControllerState {
             );
         }
         match event.name.as_str() {
-            "start-file" => self.started_entry = event.playlist_entry_id,
+            "start-file" => self.start_file(event.playlist_entry_id),
             "file-loaded" => {
                 if let (Some(tracked), Some(started)) = (self.tracked_entry, self.started_entry)
                     && tracked != started
@@ -162,6 +162,11 @@ impl ControllerState {
         }
     }
 
+    fn start_file(&mut self, entry: Option<i64>) {
+        self.started_entry = entry;
+        self.restart_rtx_check();
+    }
+
     fn end_file(&mut self, reason: Option<StopReason>, file_error: Option<&str>) {
         if reason == Some(StopReason::Error) {
             self.fail_active(PlaybackErrorCode::PlaybackFailed, file_error);
@@ -190,6 +195,7 @@ impl ControllerState {
             Some("volume" | "mute") => self.apply_audio_property(property, data),
             Some("track-list") => {
                 self.playback_tracks = playback_tracks(data);
+                self.apply_subtitle_kind();
                 self.publish_snapshot();
             }
             Some(

@@ -1,5 +1,6 @@
 pub mod capabilities;
 pub mod mpv;
+pub mod rtx_hdr;
 pub mod version;
 
 use std::path::{Path, PathBuf};
