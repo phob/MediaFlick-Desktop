@@ -1,5 +1,6 @@
 const FILTER = "sdr-to-hdr"
 const CHOSEN = /changed SDR to HDR conversion mode="(\w+)" image_subtitles=(\w+) rtx=(\w+)/g
+const REJECTED = /mode="rtx".*could not change SDR to HDR conversion/
 const FELL_BACK = /RTX Video HDR is inactive, falling back to mpv/
 const BRIGHTENING = /RTX Video HDR is brightening the video/
 
@@ -57,10 +58,11 @@ async function playSdr(ctx, movie) {
   await ctx.mpvCommand(["seek", 25, "absolute-percent"])
   await ctx.sleep(1000)
   const chosen = changes()
-  const tried = chosen.some(({ mode }) => mode === "rtx")
-  if (tried) await ctx.until(() => FELL_BACK.test(log()) || BRIGHTENING.test(log()), "the RTX Video HDR check to finish", 120000)
+  const rejected = REJECTED.test(log())
+  const tried = chosen.some(({ mode }) => mode === "rtx") || rejected
+  if (tried && !rejected) await ctx.until(() => FELL_BACK.test(log()) || BRIGHTENING.test(log()) || REJECTED.test(log()), "the RTX Video HDR check to finish", 120000)
   await ctx.sleep(1500)
-  const fellBack = log().match(/^.*RTX Video HDR is inactive, falling back to mpv.*$/m)?.[0] ?? null
+  const fellBack = log().match(/^.*(?:RTX Video HDR is inactive, falling back to mpv|mode="rtx".*could not change SDR to HDR conversion).*$/m)?.[0] ?? null
   return { ...(await videoState(ctx)), chosen, tried, fellBack }
 }
 
