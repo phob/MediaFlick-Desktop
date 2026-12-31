@@ -67,6 +67,18 @@ static class Installer {
   return readFileSync(program)
 }
 
+async function saveSettingsBesideTheNotice(ctx) {
+  const spoilerProtection = { role: "switch", name: "Spoiler protection" }
+  await ctx.press(SIDEBAR)
+  await ctx.press({ role: "link", name: "Playback", within: { role: "navigation", name: "Settings navigation" } })
+  await ctx.press(spoilerProtection)
+  await ctx.screenshot("07-save-bar-and-notice")
+  await ctx.press({ role: "button", name: "Discard" })
+  await ctx.press(spoilerProtection)
+  await ctx.press({ role: "button", name: "Save" })
+  await ctx.until(async () => (await ctx.api("/api/settings/viewing")).body?.spoilerProtection === true, "a setting to be saved beside the notice")
+}
+
 async function steps(ctx, { marker, installer, start }) {
   const notice = () => ctx.app.evaluate(`(() => {
     const notice = document.querySelector(${JSON.stringify(NOTICE)})
@@ -116,6 +128,7 @@ async function steps(ctx, { marker, installer, start }) {
   feed.slowMs = 0
   ctx.check(same(await notice(), { state: "ready", text: ["Update available", "MediaFlick Desktop 9.1.0"] }), "the notice offers 9.1.0")
   await ctx.screenshot("01-update-available")
+  await saveSettingsBesideTheNotice(ctx)
   ctx.check(seenVersion() !== "9.1.0", "nothing is recorded as seen before the dialog opens")
 
   await ctx.press(INSTALL)
