@@ -38,10 +38,13 @@ did not take it away. It also needs Windows and a recent NVIDIA card.
   with the video while both have the same transfer function. It reads sRGB video
   as gamma 2.2 (`treat-srgb-as-power22=auto`) and the subtitles as sRGB, so they
   stay at SDR white.
-- While an image subtitle is selected, mpv converts the video, also where RTX Video
-  HDR works. Switching the subtitle off goes back to RTX Video HDR.
-- `tone-mapping` stays untouched, so the player's HDR tone mapping menu keeps
-  working. Of its curves, only the automatic one expands.
+- While an image subtitle is selected and visible, mpv converts the video, also
+  where RTX Video HDR works. Switching the subtitle off or hiding it goes back to
+  RTX Video HDR.
+- Entering mpv mode saves any non-automatic `tone-mapping` choice and switches to
+  `auto` so inverse tone mapping expands the video; leaving mpv mode restores the
+  earlier choice unless the user picked a new one during playback. Of the menu's
+  curves, only the automatic one expands.
 
 ## Rejected alternatives
 
