@@ -16,6 +16,7 @@ use crate::players::mpv::ipc::{
 use crate::preferences::FullscreenBehavior;
 
 use super::super::commands::{loadfile_command, next_request_id};
+use super::sdr_to_hdr::SdrToHdr;
 use super::{
     ConfiguredMpv, ControllerState, DUPLICATE_DEBOUNCE, IPC_COMMAND_TIMEOUT, IPC_CONNECT_TIMEOUT,
     IPC_SUBTITLE_COMMAND_TIMEOUT, MPV_RAISE_PULSE_DELAY, MPV_SESSION_POLL_INTERVAL,
@@ -422,6 +423,7 @@ impl ControllerState {
         self.ipc.next_id = self.ipc.next_id.wrapping_add(1).max(1);
         self.start_event_relay(session_id, event_rx);
         self.runtime = Some(runtime);
+        self.sdr_to_hdr = SdrToHdr::default();
         #[cfg(target_os = "linux")]
         self.install_overlay_target();
         self.current_mpv_path = Some(mpv_path.to_string());

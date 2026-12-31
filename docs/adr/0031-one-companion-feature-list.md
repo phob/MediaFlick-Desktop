@@ -52,6 +52,6 @@ name also could not tell an old Companion from a service that is not set up.
 - The generated code is committed. `companion_features.py check` fails when it is
   out of date.
 - Publishing a Companion adds its recordings to the manifest pull request, also of
-  what it answers ([0033](0033-companion-answers-stay-readable.md)).
+  what it answers ([0034](0034-companion-answers-stay-readable.md)).
 - The two early collection features are advertised even without their services.
   `alwaysAdvertised` records that; new features do not use it.

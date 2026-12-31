@@ -1,4 +1,4 @@
-# 0033. Released apps and Companions keep understanding each other
+# 0034. Released apps and Companions keep understanding each other
 
 Status: Accepted (2026-12-30). Approved by the operator. Extends
 [0012](0012-companion-providers-seerr-and-letterboxd.md),
