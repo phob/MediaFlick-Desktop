@@ -630,6 +630,7 @@ impl ControllerState {
             return;
         }
         if matches!(command, PlayerCommand::SeekMilliseconds(_)) {
+            self.sdr_to_hdr.clear_refresh_seek_suppression();
             self.cancel_startup_seek("user requested seek");
         }
         if matches!(command, PlayerCommand::Stop) && self.phase.pending().is_some() {

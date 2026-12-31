@@ -658,6 +658,7 @@ pub(super) const OBSERVED_PROPERTIES: &[&str] = &[
     "volume",
     "mute",
     "track-list",
+    "sub-visibility",
     "eof-reached",
     "seeking",
     "playback-abort",

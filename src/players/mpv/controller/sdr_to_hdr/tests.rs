@@ -1,10 +1,12 @@
 use std::sync::{Arc, Mutex};
 
 use super::*;
+use crate::playback::segments::{SegmentType, SkipSegment};
 use crate::players::mpv::controller::PlaybackPhase;
 use crate::players::mpv::controller::test_support::controller_with_pending_load;
 use crate::players::mpv::ipc::test_server::FakeMpv;
 use crate::players::mpv::runtime::LibmpvProfile;
+use crate::preferences::{SegmentSkipConfig, SegmentSkipMode};
 
 const CAPPED: Option<f64> = Some(0.4853);
 const BOOSTED: Option<f64> = Some(0.62);
@@ -154,6 +156,9 @@ fn the_next_file_tries_rtx_again_and_remembers_the_display() {
 
     conversion.start_file();
     assert_eq!(conversion.display_gamma.as_deref(), Some("pq"));
+    assert_eq!(conversion.wanted(), Mode::Off);
+    conversion.settle(Mode::Off);
+    conversion.set_gamma("video-params/gamma", Some("bt.1886".to_string()));
     assert_eq!(conversion.wanted(), Mode::Rtx);
 }
 
@@ -161,6 +166,10 @@ fn the_next_file_tries_rtx_again_and_remembers_the_display() {
 fn the_next_file_checks_a_working_rtx_again() {
     let mut conversion = verified();
     conversion.start_file();
+    assert_eq!(conversion.wanted(), Mode::Off);
+    conversion.settle(Mode::Off);
+    conversion.set_gamma("video-params/gamma", Some("bt.1886".to_string()));
+    conversion.settle(conversion.wanted());
     assert_eq!(conversion.applied, Mode::Rtx);
     assert_eq!(
         conversion.probe_interval(),
@@ -169,11 +178,26 @@ fn the_next_file_checks_a_working_rtx_again() {
 }
 
 #[test]
-fn keeps_its_mode_and_does_not_measure_between_files() {
+fn clears_conversion_and_does_not_measure_between_files() {
     let mut conversion = verified();
     conversion.set_gamma("video-params/gamma", None);
-    assert_eq!(conversion.wanted(), Mode::Rtx);
+    assert_eq!(conversion.wanted(), Mode::Off);
     assert_eq!(conversion.probe_interval(), None);
+}
+
+#[test]
+fn hiding_selected_image_subtitles_lets_rtx_resume() {
+    let mut conversion = verified();
+    conversion.image_subtitles = true;
+    assert_eq!(conversion.wanted(), Mode::Mpv);
+    conversion.settle(Mode::Mpv);
+
+    conversion.sub_hidden = true;
+    assert_eq!(conversion.wanted(), Mode::Rtx);
+    conversion.settle(Mode::Rtx);
+
+    conversion.sub_hidden = false;
+    assert_eq!(conversion.wanted(), Mode::Mpv);
 }
 
 #[test]
@@ -320,4 +344,49 @@ fn a_refused_rtx_filter_is_replaced_by_mpv() {
             .expect("recorded commands")
             .ends_with(&mpv_commands())
     );
+}
+
+#[test]
+fn starting_a_new_file_clears_previous_conversion_and_resets_tone_mapping() {
+    let (_fake, mut state, changes) = controller_with_rtx(|_| json!({ "error": "success" }));
+    state.sdr_to_hdr.settle(Mode::Mpv);
+    state.restart_rtx_check();
+    assert_eq!(state.sdr_to_hdr.applied, Mode::Off);
+    assert_eq!(
+        *changes.lock().expect("recorded commands"),
+        vec![
+            json!(["set_property", "tone-mapping", "auto"]),
+            json!(["vf", "remove", "@sdr-to-hdr"]),
+            json!(["set_property", "inverse-tone-mapping", false]),
+        ]
+    );
+}
+
+#[test]
+fn toggling_image_subtitles_while_paused_does_not_skip_a_prompt_segment() {
+    let (_fake, mut state, changes) = controller_with_rtx(|_| json!({ "error": "success" }));
+    state.playback_restarted = true;
+    state.last_state.pause = true;
+    state.last_state.position_ticks = 150_000_000;
+    state.segment_skip_config = SegmentSkipConfig {
+        intro: SegmentSkipMode::Prompt,
+        ..SegmentSkipConfig::default()
+    };
+    state.skip_segments = vec![SkipSegment {
+        segment_type: SegmentType::Intro,
+        start_ticks: 100_000_000,
+        end_ticks: 900_000_000,
+        triggered: false,
+    }];
+
+    state.playback_tracks = vec![subtitle("hdmv_pgs_subtitle", true)];
+    state.apply_subtitle_kind();
+    state.handle_seek_event();
+    state.handle_seeking_property(true);
+    state.handle_seeking_property(false);
+    state.sdr_to_hdr.clear_refresh_seek_suppression();
+
+    state.last_state.pause = false;
+    assert!(!state.maybe_accept_pending_native_seek(160_000_000));
+    assert_eq!(*changes.lock().expect("recorded commands"), mpv_commands());
 }

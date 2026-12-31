@@ -118,6 +118,7 @@ impl ControllerState {
                 self.handle_seek_event();
             }
             "playback-restart" => {
+                self.sdr_to_hdr.clear_refresh_seek_suppression();
                 #[cfg(target_os = "linux")]
                 {
                     self.fullscreen_gate.video_ready = true;
@@ -198,6 +199,9 @@ impl ControllerState {
                 self.apply_subtitle_kind();
                 self.publish_snapshot();
             }
+            Some("sub-visibility") => {
+                self.apply_subtitle_visibility(data);
+            }
             Some(
                 "paused-for-cache"
                 | "demuxer-cache-time"
@@ -259,6 +263,9 @@ impl ControllerState {
                 if let Some(value) = data.and_then(Value::as_bool) {
                     let previous = self.last_state.pause;
                     self.last_state.pause = value;
+                    if !value {
+                        self.sdr_to_hdr.clear_refresh_seek_suppression();
+                    }
                     if previous != value {
                         tracing::debug!(
                             target: "playback",

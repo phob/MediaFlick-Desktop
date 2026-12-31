@@ -64,8 +64,10 @@ pub(super) struct SdrToHdr {
     source_gamma: Option<String>,
     display_gamma: Option<String>,
     image_subtitles: bool,
+    sub_hidden: bool,
     rtx_availability: RtxAvailability,
     rtx_blocked_for_file: bool,
+    suppress_refresh_seek: bool,
     probe_state: ProbeState,
     last_probe: Option<(Instant, i64)>,
     applied: Mode,
@@ -87,6 +89,18 @@ fn shows_image_subtitles(tracks: &[PlayerTrack]) -> bool {
 }
 
 impl SdrToHdr {
+    pub(super) const fn suppresses_refresh_seek(&self) -> bool {
+        self.suppress_refresh_seek
+    }
+
+    pub(super) fn clear_refresh_seek_suppression(&mut self) {
+        self.suppress_refresh_seek = false;
+    }
+
+    const fn image_subtitles_visible(&self) -> bool {
+        self.image_subtitles && !self.sub_hidden
+    }
+
     fn expands(&self) -> Option<bool> {
         let source = self.source_gamma.as_deref()?;
         let display = self.display_gamma.as_deref()?;
@@ -95,12 +109,11 @@ impl SdrToHdr {
 
     fn wanted(&self) -> Mode {
         match self.expands() {
-            None => self.applied,
-            Some(false) => Mode::Off,
+            None | Some(false) => Mode::Off,
             Some(true)
                 if self.rtx_availability == RtxAvailability::Candidate
                     && !self.rtx_blocked_for_file
-                    && !self.image_subtitles =>
+                    && !self.image_subtitles_visible() =>
             {
                 Mode::Rtx
             }
@@ -129,9 +142,10 @@ impl SdrToHdr {
     }
 
     fn start_file(&mut self) {
+        self.source_gamma = None;
         self.rtx_blocked_for_file = false;
+        self.suppress_refresh_seek = false;
         self.probe_state = ProbeState::Inactive;
-        self.settle(self.applied);
     }
 
     fn probe_interval(&self) -> Option<Duration> {
@@ -232,8 +246,20 @@ impl ControllerState {
         self.refresh_sdr_to_hdr();
     }
 
+    pub(super) fn apply_subtitle_visibility(&mut self, data: Option<&Value>) {
+        self.sdr_to_hdr.sub_hidden = data.and_then(Value::as_bool) == Some(false);
+        self.refresh_sdr_to_hdr();
+    }
+
     pub(super) fn restart_rtx_check(&mut self) {
         self.sdr_to_hdr.start_file();
+        if self.runtime_kind == MpvRuntimeKind::Library
+            && self.ipc.worker.is_some()
+            && let Err(error) =
+                self.send_mpv_command(request(&json!(["set_property", "tone-mapping", "auto"])))
+        {
+            tracing::debug!(target: "playback", ?error, "could not reset tone mapping for new file");
+        }
         self.refresh_sdr_to_hdr();
     }
 
@@ -253,6 +279,12 @@ impl ControllerState {
         if wanted == self.sdr_to_hdr.applied {
             return;
         }
+        let suppress = self.last_state.pause
+            && self.mpv_playback_active
+            && self.seek_started_at_ticks.is_none();
+        if suppress {
+            self.sdr_to_hdr.suppress_refresh_seek = true;
+        }
         let result = self
             .send_mpv_batch(commands(wanted))
             .and_then(|replies| replies.into_iter().collect::<Result<Vec<_>, _>>());
@@ -262,13 +294,16 @@ impl ControllerState {
                 tracing::info!(
                     target: "playback",
                     mode = wanted.name(),
-                    image_subtitles = self.sdr_to_hdr.image_subtitles,
+                    image_subtitles = self.sdr_to_hdr.image_subtitles_visible(),
                     rtx = ?self.sdr_to_hdr.rtx_availability,
                     rtx_blocked = self.sdr_to_hdr.rtx_blocked_for_file,
                     "changed SDR to HDR conversion"
                 );
             }
             Err(error) => {
+                if suppress {
+                    self.sdr_to_hdr.suppress_refresh_seek = false;
+                }
                 tracing::warn!(target: "playback", ?error, mode = wanted.name(), "could not change SDR to HDR conversion");
                 if error.is_transport() {
                     return;
