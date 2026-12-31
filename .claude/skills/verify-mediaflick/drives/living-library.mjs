@@ -376,6 +376,7 @@ export default async function livingLibrary(ctx) {
     ctx.step("spoiler protection on")
     await openSettingsPage(ctx, "Playback")
     await ctx.press({ role: "switch", name: "Spoiler protection" })
+    if (await ctx.exists({ role: "button", name: "Dismiss update notification" })) await ctx.press({ role: "button", name: "Dismiss update notification" })
     await ctx.press({ role: "button", name: "Save" })
     await ctx.until(async () => (await ctx.api("/api/settings/viewing")).body?.spoilerProtection === true, "spoiler protection to be saved", 30000)
     await openPopover()
