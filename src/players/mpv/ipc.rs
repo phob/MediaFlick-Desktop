@@ -658,6 +658,7 @@ pub(super) const OBSERVED_PROPERTIES: &[&str] = &[
     "volume",
     "mute",
     "track-list",
+    "sub-visibility",
     "eof-reached",
     "seeking",
     "playback-abort",
@@ -669,6 +670,8 @@ pub(super) const OBSERVED_PROPERTIES: &[&str] = &[
     "current-vo",
     "current-gpu-context",
     "video-out-params",
+    "video-params/gamma",
+    "video-target-params/gamma",
     "audio-out-params",
 ];
 

@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json.Nodes;
-using Jellyfin.Plugin.MediaFlick.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MediaFlick.Services;
@@ -18,17 +17,15 @@ internal interface IArrTransport
 internal sealed class CompanionArrTransport : IArrTransport
 {
     private readonly CompanionHttpClient _http;
+    private readonly ServiceConnections _connections;
 
-    public CompanionArrTransport(CompanionHttpClient http)
+    public CompanionArrTransport(CompanionHttpClient http, ServiceConnections connections)
     {
         _http = http;
+        _connections = connections;
     }
 
-    public bool IsConfigured(string service)
-        => Configuration(service) is { Enabled: true } configuration
-            && !string.IsNullOrWhiteSpace(configuration.ApiKey)
-            && Uri.TryCreate(configuration.BaseUrl, UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+    public bool IsConfigured(string service) => _connections.Get(service).IsConfigured;
 
     public Task<JsonNode?> SendAsync(string service, string path, CancellationToken cancellationToken)
         => SendAsync(service, HttpMethod.Get, path, null, cancellationToken);
@@ -51,24 +48,12 @@ internal sealed class CompanionArrTransport : IArrTransport
         CancellationToken cancellationToken)
         => _http.SendAsync(
             service,
-            Configuration(service)
-                ?? throw new GatewayException(
-                    StatusCodes.Status503ServiceUnavailable,
-                    "the plugin is not initialized",
-                    ServiceFailure.NotConfigured),
+            _connections.Get(service),
             method,
             path,
             body,
             null,
             cancellationToken);
-
-    private static ServiceConfiguration? Configuration(string service)
-        => service switch
-        {
-            "radarr" => Plugin.Instance?.Configuration.Radarr,
-            "sonarr" => Plugin.Instance?.Configuration.Sonarr,
-            _ => null
-        };
 }
 
 public sealed class ArrFactsLookup

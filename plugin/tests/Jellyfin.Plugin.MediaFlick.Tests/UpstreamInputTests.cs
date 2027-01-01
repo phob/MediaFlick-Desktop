@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json.Nodes;
-using Jellyfin.Plugin.MediaFlick.Configuration;
 using Jellyfin.Plugin.MediaFlick.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -114,7 +113,7 @@ public sealed class UpstreamInputTests
         Assert.Equal(expected, CollectionProviderService.IsPrivateList(detail));
     }
 
-    private static ServiceConfiguration Service()
+    private static ServiceConnection Service()
         => new()
         {
             Enabled = true,

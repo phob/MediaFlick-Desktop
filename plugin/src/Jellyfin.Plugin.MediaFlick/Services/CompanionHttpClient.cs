@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Jellyfin.Plugin.MediaFlick.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MediaFlick.Services;
@@ -45,7 +44,7 @@ public sealed class CompanionHttpClient
 
     public async Task<JsonNode?> SendAsync(
         string serviceName,
-        ServiceConfiguration service,
+        ServiceConnection service,
         HttpMethod method,
         string pathAndQuery,
         JsonNode? body,
@@ -177,7 +176,7 @@ public sealed class CompanionHttpClient
 
     public async Task<string?> TestAsync(
         string serviceName,
-        ServiceConfiguration service,
+        ServiceConnection service,
         CancellationToken cancellationToken)
     {
         if (serviceName.Equals("seerr", StringComparison.OrdinalIgnoreCase))
@@ -210,7 +209,7 @@ public sealed class CompanionHttpClient
                 : null;
     }
 
-    private static void ValidateConfiguration(string name, ServiceConfiguration service)
+    private static void ValidateConfiguration(string name, ServiceConnection service)
     {
         if (!service.Enabled)
         {
@@ -220,9 +219,7 @@ public sealed class CompanionHttpClient
                 ServiceFailure.NotConfigured);
         }
 
-        if (!Uri.TryCreate(service.BaseUrl, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
-            || string.IsNullOrWhiteSpace(service.ApiKey))
+        if (!service.IsConfigured)
         {
             throw new GatewayException(
                 StatusCodes.Status503ServiceUnavailable,
@@ -345,7 +342,7 @@ public sealed class CompanionHttpClient
         };
     }
 
-    private static string DisplayName(string serviceName)
+    internal static string DisplayName(string serviceName)
         => serviceName.ToLowerInvariant() switch
         {
             "seerr" => "Seerr",

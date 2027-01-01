@@ -75,7 +75,7 @@ impl ControllerState {
             );
         }
         match event.name.as_str() {
-            "start-file" => self.started_entry = event.playlist_entry_id,
+            "start-file" => self.start_file(event.playlist_entry_id),
             "file-loaded" => {
                 if let (Some(tracked), Some(started)) = (self.tracked_entry, self.started_entry)
                     && tracked != started
@@ -118,6 +118,7 @@ impl ControllerState {
                 self.handle_seek_event();
             }
             "playback-restart" => {
+                self.sdr_to_hdr.clear_refresh_seek_suppression();
                 #[cfg(target_os = "linux")]
                 {
                     self.fullscreen_gate.video_ready = true;
@@ -162,6 +163,11 @@ impl ControllerState {
         }
     }
 
+    fn start_file(&mut self, entry: Option<i64>) {
+        self.started_entry = entry;
+        self.restart_rtx_check();
+    }
+
     fn end_file(&mut self, reason: Option<StopReason>, file_error: Option<&str>) {
         if reason == Some(StopReason::Error) {
             self.fail_active(PlaybackErrorCode::PlaybackFailed, file_error);
@@ -190,7 +196,11 @@ impl ControllerState {
             Some("volume" | "mute") => self.apply_audio_property(property, data),
             Some("track-list") => {
                 self.playback_tracks = playback_tracks(data);
+                self.apply_subtitle_kind();
                 self.publish_snapshot();
+            }
+            Some("sub-visibility") => {
+                self.apply_subtitle_visibility(data);
             }
             Some(
                 "paused-for-cache"
@@ -210,6 +220,9 @@ impl ControllerState {
             ) => self.apply_diagnostics_property(property, data),
             Some("eof-reached" | "seeking" | "chapter-list" | "playback-abort") => {
                 self.apply_status_property(property, data);
+            }
+            Some(gamma @ ("video-params/gamma" | "video-target-params/gamma")) => {
+                self.apply_gamma_property(gamma, data);
             }
             Some(other) => {
                 tracing::trace!(target: "mpv.ipc", property = other, "ignored mpv property")
@@ -250,6 +263,9 @@ impl ControllerState {
                 if let Some(value) = data.and_then(Value::as_bool) {
                     let previous = self.last_state.pause;
                     self.last_state.pause = value;
+                    if !value {
+                        self.sdr_to_hdr.clear_refresh_seek_suppression();
+                    }
                     if previous != value {
                         tracing::debug!(
                             target: "playback",

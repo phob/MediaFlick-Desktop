@@ -1,5 +1,6 @@
 use proptest::prelude::*;
 
+use crate::jellyfin::api::model::BaseItemDto;
 use crate::jellyfin::session::Live;
 use crate::library::test_support::dto;
 use crate::library::{ItemSummary, Library};
@@ -539,4 +540,128 @@ proptest! {
             }
         }
     }
+}
+
+#[test]
+fn recently_added_episodes_leave_out_episodes_without_a_file() {
+    let library = Library::open_in_memory().expect("library");
+    let episode = |id: &str, series: &str, created: &str, location: &str| {
+        dto(&format!(
+            r#"{{"Id":"{id}","Name":"{id}","Type":"Episode","SeriesId":"{series}",
+                "DateCreated":"{created}","LocationType":"{location}"}}"#
+        ))
+    };
+    library
+        .upsert_page(
+            &Live::for_test(),
+            &[
+                episode("missing", "sev", "2026-11-10T12:00:00Z", "Virtual"),
+                episode("on-disk", "sev", "2026-11-01T12:00:00Z", "FileSystem"),
+                episode("announced", "silo", "2026-11-09T12:00:00Z", "Virtual"),
+            ],
+        )
+        .expect("seed");
+
+    let shown = library
+        .recently_added_episodes(10, false)
+        .expect("rows")
+        .into_iter()
+        .map(|row| row.id)
+        .collect::<Vec<_>>();
+    assert_eq!(shown, ["on-disk"]);
+}
+
+fn episode(id: &str, season: u32, number: u32, created: &str, played: bool) -> BaseItemDto {
+    let series = id.split('-').next().expect("series");
+    dto(&format!(
+        r#"{{"Id":"{id}","Name":"{id}","Type":"Episode","SeriesId":"{series}",
+            "IndexNumber":{number},"ParentIndexNumber":{season},
+            "DateCreated":"{created}","UserData":{{"Played":{played}}}}}"#
+    ))
+}
+
+fn recently_added_episode(episodes: &[BaseItemDto]) -> String {
+    let library = Library::open_in_memory().expect("library");
+    library
+        .upsert_page(&Live::for_test(), episodes)
+        .expect("seed");
+    let mut rows = library.recently_added_episodes(10, false).expect("rows");
+    assert_eq!(rows.len(), 1);
+    rows.remove(0).id
+}
+
+#[test]
+fn recently_added_episodes_start_a_batch_at_its_first_unwatched_episode() {
+    let library = Library::open_in_memory().expect("library");
+    library
+        .upsert_page(
+            &Live::for_test(),
+            &[
+                episode("weekly-1", 1, 1, "2026-11-04T02:49:06.4492783Z", false),
+                episode("weekly-2", 1, 2, "2026-11-11T02:38:10.7919341Z", false),
+                episode("new-3", 1, 3, "2026-10-26T13:24:34.2746131Z", false),
+                episode("new-1", 1, 1, "2026-10-26T13:24:21.6752854Z", false),
+                episode("new-2", 1, 2, "2026-10-26T13:24:22.307Z", false),
+                episode("started-3", 1, 3, "2026-10-25T00:05:00Z", false),
+                episode("started-1", 1, 1, "2026-10-24T23:50:00Z", true),
+                episode("started-2", 1, 2, "2026-10-24T23:55:00Z", false),
+                episode("seen-2", 1, 2, "2026-10-23T12:00:30Z", true),
+                episode("seen-1", 1, 1, "2026-10-23T12:00:00Z", true),
+                episode("box-s2e1", 2, 1, "2026-10-22T12:00:30Z", false),
+                episode("box-s1e2", 1, 2, "2026-10-22T12:00:20Z", false),
+                episode("box-s1e1", 1, 1, "2026-10-22T12:00:10Z", true),
+                episode("box-special", 0, 1, "2026-10-22T12:00:00Z", false),
+                episode("next-s2e2", 2, 2, "2026-10-21T12:00:10Z", false),
+                episode("next-s2e1", 2, 1, "2026-10-21T12:00:00Z", false),
+                episode("next-s1e1", 1, 1, "2025-10-21T12:00:00Z", false),
+            ],
+        )
+        .expect("seed");
+
+    let ids = |limit| {
+        library
+            .recently_added_episodes(limit, false)
+            .expect("rows")
+            .iter()
+            .map(|row| row.id.clone())
+            .collect::<Vec<_>>()
+    };
+    let expected = [
+        "weekly-2",
+        "new-1",
+        "started-2",
+        "seen-1",
+        "box-s1e2",
+        "next-s2e1",
+    ];
+    assert_eq!(ids(10), expected);
+    assert_eq!(ids(3), expected[..3]);
+}
+
+#[test]
+fn recently_added_episodes_batch_episodes_added_just_under_a_day_apart() {
+    let shown = recently_added_episode(&[
+        episode("show-1", 1, 1, "2026-11-10T12:10:00Z", false),
+        episode("show-2", 1, 2, "2026-11-11T12:00:00Z", false),
+    ]);
+    assert_eq!(shown, "show-1");
+}
+
+#[test]
+fn recently_added_episodes_show_the_newest_when_added_just_over_a_day_apart() {
+    let shown = recently_added_episode(&[
+        episode("show-1", 1, 1, "2026-11-10T11:50:00Z", false),
+        episode("show-2", 1, 2, "2026-11-11T12:00:00Z", false),
+    ]);
+    assert_eq!(shown, "show-2");
+}
+
+#[test]
+fn recently_added_episodes_show_an_unwatched_special_once_the_regular_ones_are_watched() {
+    let shown = recently_added_episode(&[
+        episode("show-special", 0, 1, "2026-11-11T12:00:00Z", false),
+        episode("show-1", 1, 1, "2026-11-11T12:00:10Z", true),
+        episode("show-2", 1, 2, "2026-11-11T12:00:20Z", true),
+    ]);
+    assert_eq!(shown, "show-special");
 }

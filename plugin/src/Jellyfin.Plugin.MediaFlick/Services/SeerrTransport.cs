@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using Jellyfin.Plugin.MediaFlick.Configuration;
 
 namespace Jellyfin.Plugin.MediaFlick.Services;
 
@@ -18,20 +17,15 @@ internal interface ISeerrTransport
 internal sealed class CompanionSeerrTransport : ISeerrTransport
 {
     private readonly CompanionHttpClient _http;
-    private readonly Func<PluginConfiguration?> _configuration;
+    private readonly ServiceConnections _connections;
 
-    public CompanionSeerrTransport(CompanionHttpClient http)
-        : this(http, static () => Plugin.Instance?.Configuration)
-    {
-    }
-
-    internal CompanionSeerrTransport(CompanionHttpClient http, Func<PluginConfiguration?> configuration)
+    public CompanionSeerrTransport(CompanionHttpClient http, ServiceConnections connections)
     {
         _http = http;
-        _configuration = configuration;
+        _connections = connections;
     }
 
-    public bool AutoImportUsers => _configuration()?.AutoImportSeerrUsers == true;
+    public bool AutoImportUsers => _connections.AutoImportSeerrUsers;
 
     public Task<JsonNode?> SendAsync(
         HttpMethod method,
@@ -39,19 +33,12 @@ internal sealed class CompanionSeerrTransport : ISeerrTransport
         JsonNode? body,
         int? seerrUserId,
         CancellationToken cancellationToken)
-    {
-        var configuration = _configuration()
-            ?? throw new GatewayException(
-                StatusCodes.Status503ServiceUnavailable,
-                "the plugin is not initialized",
-                ServiceFailure.NotConfigured);
-        return _http.SendAsync(
-            "seerr",
-            configuration.Seerr,
+        => _http.SendAsync(
+            ServiceConnections.Seerr,
+            _connections.Get(ServiceConnections.Seerr),
             method,
             path,
             body,
             seerrUserId,
             cancellationToken);
-    }
 }

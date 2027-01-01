@@ -31,6 +31,10 @@ pub const CHILDREN_PAGE_SIZE: i64 = 500;
 
 pub const PERSON_PAGE_SIZE: i64 = 500;
 
+pub fn is_last_page(received: i64, limit: i64, next_offset: i64, total: Option<i64>) -> bool {
+    received < limit && total.is_none_or(|total| next_offset >= total)
+}
+
 fn user_query(user_id: &str) -> (&'static str, String) {
     ("userId", user_id.to_string())
 }

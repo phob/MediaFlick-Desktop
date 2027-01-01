@@ -131,6 +131,45 @@ mod tests {
         assert!(!administrator.access.restricted && !demo.access.restricted);
     }
 
+    fn restricted(policy: &str) -> bool {
+        result(&format!(
+            r#"{{"AccessToken":"tok","ServerId":"srv","User":{{"Id":"uid","Name":"kid","Policy":{policy}}}}}"#
+        ))
+        .expect("credentials")
+        .access
+        .restricted
+    }
+
+    #[test]
+    fn an_account_limited_only_by_allowed_tags_is_restricted() {
+        assert!(restricted(
+            r#"{"IsAdministrator":false,"BlockedTags":[],"AllowedTags":["kids"],"EnableAllFolders":true,"EnabledFolders":[],"BlockUnratedItems":[]}"#
+        ));
+        assert!(!restricted(
+            r#"{"IsAdministrator":false,"BlockedTags":[],"AllowedTags":[],"EnableAllFolders":true,"EnabledFolders":[],"BlockUnratedItems":[]}"#
+        ));
+    }
+
+    #[test]
+    fn an_administrator_with_a_catalog_limit_is_restricted_like_anyone_else() {
+        assert!(restricted(
+            r#"{"IsAdministrator":true,"BlockedTags":[],"AllowedTags":["kids"],"EnableAllFolders":true,"EnabledFolders":[],"BlockUnratedItems":[]}"#
+        ));
+    }
+
+    #[test]
+    fn a_folder_list_only_restricts_while_all_folders_is_off() {
+        assert!(!restricted(
+            r#"{"EnableAllFolders":true,"EnabledFolders":["f137a2dd21bbc1b99aa5c0f6bf02a805"]}"#
+        ));
+        assert!(restricted(
+            r#"{"EnableAllFolders":false,"EnabledFolders":["f137a2dd21bbc1b99aa5c0f6bf02a805"]}"#
+        ));
+        assert!(restricted(
+            r#"{"EnableAllFolders":false,"EnabledFolders":[]}"#
+        ));
+    }
+
     #[test]
     fn rejects_results_without_a_token_user_or_server() {
         assert!(matches!(

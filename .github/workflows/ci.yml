@@ -32,6 +32,7 @@ jobs:
       test: ${{ steps.plan.outputs.test }}
       clippy-cross: ${{ steps.plan.outputs.clippy-cross }}
       plugin: ${{ steps.plan.outputs.plugin }}
+      compatibility: ${{ steps.plan.outputs.compatibility }}
     steps:
       # A pull request is checked out as its merge commit. Depth 2 brings the
       # base commit it is compared with.
@@ -265,15 +266,35 @@ jobs:
       - name: Test package tooling
         run: python3 -m unittest discover -s plugin -p 'test_*.py'
 
+      - name: Restore Jellyfin
+        uses: actions/cache@v6
+        with:
+          path: build/e2e/jellyfin-servers
+          key: jellyfin-${{ runner.arch }}-${{ hashFiles('plugin/build.yaml') }}
+
+      # Installed apps read what released Companions answer; this one must keep it.
+      - name: Hold this Companion to every released answer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python3 scripts/e2e/record-companion.py --build
+
       - name: Publish
         run: dotnet publish plugin/src/Jellyfin.Plugin.MediaFlick/Jellyfin.Plugin.MediaFlick.csproj --configuration Release --output plugin/bin/Release/publish
+
+  # The proof a release needs; only a release.toml change and the scripts themselves run it.
+  compatibility:
+    name: Companion compatibility
+    needs: changes
+    if: needs.changes.outputs.compatibility == 'true'
+    uses: ./.github/workflows/companion-compatibility.yml
 
   ci:
     name: CI
     # Always runs, so a failed or cancelled job turns this required check red.
     # A skipped job passes only if `changes` chose to skip it.
     if: ${{ always() }}
-    needs: [changes, source-quality, ui, clippy, test, clippy-cross, plugin]
+    needs: [changes, source-quality, ui, clippy, test, clippy-cross, plugin, compatibility]
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
