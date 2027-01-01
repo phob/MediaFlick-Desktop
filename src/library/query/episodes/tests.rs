@@ -665,3 +665,48 @@ fn recently_added_episodes_show_an_unwatched_special_once_the_regular_ones_are_w
     ]);
     assert_eq!(shown, "show-special");
 }
+
+fn unwatched_recently_added(episodes: &[BaseItemDto]) -> Vec<String> {
+    let library = Library::open_in_memory().expect("library");
+    library
+        .upsert_page(&Live::for_test(), episodes)
+        .expect("seed");
+    library
+        .recently_added_episodes(10, true)
+        .expect("rows")
+        .into_iter()
+        .map(|row| row.id)
+        .collect()
+}
+
+#[test]
+fn recently_added_episodes_without_watched_ones_drop_a_series_with_only_a_missing_episode_left() {
+    let shown = unwatched_recently_added(&[
+        episode("seen-2", 1, 2, "2026-11-10T12:00:00Z", true),
+        dto(
+            r#"{"Id":"seen-1","Name":"seen-1","Type":"Episode","SeriesId":"seen",
+                "IndexNumber":1,"ParentIndexNumber":1,"LocationType":"Virtual",
+                "DateCreated":"2026-11-01T12:00:00Z","UserData":{"Played":false}}"#,
+        ),
+        episode("open-1", 1, 1, "2026-10-01T12:00:00Z", false),
+    ]);
+    assert_eq!(shown, ["open-1"]);
+}
+
+#[test]
+fn recently_added_episodes_without_watched_ones_start_a_batch_at_its_first_unwatched_episode() {
+    let shown = unwatched_recently_added(&[
+        episode("partly-1", 1, 1, "2026-11-11T12:00:00Z", true),
+        episode("partly-2", 1, 2, "2026-11-11T12:00:10Z", false),
+        episode("partly-3", 1, 3, "2026-11-11T12:00:20Z", false),
+        episode("partly-4", 1, 4, "2026-11-11T12:00:30Z", true),
+        episode("seen-1", 1, 1, "2026-11-10T12:00:00Z", true),
+        episode("seen-2", 1, 2, "2026-11-10T12:00:10Z", true),
+        episode("earlier-s2e1", 2, 1, "2026-11-09T12:00:00Z", true),
+        episode("earlier-s2e2", 2, 2, "2026-11-09T12:00:10Z", true),
+        episode("earlier-s1e1", 1, 1, "2026-10-01T12:00:00Z", true),
+        episode("earlier-s1e2", 1, 2, "2026-10-01T12:00:10Z", false),
+        episode("earlier-s1e3", 1, 3, "2026-10-01T12:00:20Z", false),
+    ]);
+    assert_eq!(shown, ["partly-2", "earlier-s1e2"]);
+}
