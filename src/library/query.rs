@@ -16,6 +16,7 @@ mod sql;
 
 pub use episodes::{SeriesNextUp, resolve_series_next_up, series_sequential_target};
 
+use episodes::first_of_batch;
 use sql::{ItemSql, QueryPlan, fts_match_expression, natural_order, query_base};
 
 const TMDB_CANDIDATE_CHUNK: usize = 400;
@@ -357,7 +358,7 @@ impl Library {
                 "SELECT {SUMMARY_COLUMNS} FROM items i
                  LEFT JOIN user_data u ON u.jellyfin_id = i.jellyfin_id
                  LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id
-                 WHERE i.kind = 'Episode'
+                 WHERE i.kind = 'Episode' AND i.is_virtual = 0
                  ORDER BY i.date_created DESC NULLS LAST, i.id DESC"
             ))?;
             let mut rows = statement.query([])?;
@@ -368,7 +369,7 @@ impl Library {
             {
                 let series_id = row.get::<_, Option<String>>(7)?;
                 if series_id.is_none_or(|id| series.insert(id)) {
-                    episodes.push(summary_row(row)?);
+                    episodes.push(first_of_batch(connection, summary_row(row)?)?);
                 }
             }
             Ok(episodes)
