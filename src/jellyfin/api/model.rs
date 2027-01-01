@@ -34,10 +34,10 @@ pub struct UserDto {
 pub struct UserPolicy {
     pub max_parental_rating: Option<i32>,
     pub blocked_tags: Vec<String>,
+    pub allowed_tags: Vec<String>,
     pub block_unrated_items: Vec<String>,
     #[serde(default = "enabled_by_default")]
     pub enable_all_folders: bool,
-    pub enabled_folders: Vec<String>,
     pub is_administrator: bool,
 }
 
@@ -46,9 +46,9 @@ impl Default for UserPolicy {
         Self {
             max_parental_rating: None,
             blocked_tags: Vec::new(),
+            allowed_tags: Vec::new(),
             block_unrated_items: Vec::new(),
             enable_all_folders: true,
-            enabled_folders: Vec::new(),
             is_administrator: false,
         }
     }
@@ -58,9 +58,9 @@ impl UserPolicy {
     pub fn restricts_catalog(&self) -> bool {
         self.max_parental_rating.is_some()
             || !self.blocked_tags.is_empty()
+            || !self.allowed_tags.is_empty()
             || !self.block_unrated_items.is_empty()
             || !self.enable_all_folders
-            || !self.enabled_folders.is_empty()
     }
 }
 
