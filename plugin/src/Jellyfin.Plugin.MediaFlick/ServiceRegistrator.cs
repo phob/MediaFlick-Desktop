@@ -20,20 +20,22 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<CalendarCache>();
         serviceCollection.AddSingleton<CalendarService>();
         serviceCollection.AddSingleton<ISeerrTransport>(serviceProvider =>
-            new CompanionSeerrTransport(serviceProvider.GetRequiredService<CompanionHttpClient>()));
+            new CompanionSeerrTransport(
+                serviceProvider.GetRequiredService<CompanionHttpClient>(),
+                serviceProvider.GetRequiredService<ServiceConnections>()));
         serviceCollection.AddSingleton(serviceProvider => new ArrFactsLookup(
-            new CompanionArrTransport(serviceProvider.GetRequiredService<CompanionHttpClient>()),
+            ArrTransport(serviceProvider),
             serviceProvider.GetRequiredService<ILogger<ArrFactsLookup>>()));
         serviceCollection.AddSingleton<LivingLibraryAccess>();
         serviceCollection.AddSingleton(serviceProvider => new LivingLibraryService(
-            new CompanionArrTransport(serviceProvider.GetRequiredService<CompanionHttpClient>()),
+            ArrTransport(serviceProvider),
             serviceProvider.GetRequiredService<ILogger<LivingLibraryService>>()));
         serviceCollection.AddSingleton(serviceProvider => new SeerrGateway(
             serviceProvider.GetRequiredService<ISeerrTransport>(),
             serviceProvider.GetRequiredService<ILogger<SeerrGateway>>(),
             arr: serviceProvider.GetRequiredService<ArrFactsLookup>(),
             futureSeasons: new FutureSeasonMonitor(
-                new CompanionArrTransport(serviceProvider.GetRequiredService<CompanionHttpClient>()),
+                ArrTransport(serviceProvider),
                 serviceProvider.GetRequiredService<ILogger<FutureSeasonMonitor>>())));
         serviceCollection.AddSingleton<ProviderCacheStore>(serviceProvider =>
         {
@@ -44,6 +46,13 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
                 serviceProvider.GetRequiredService<ILogger<ProviderCacheStore>>());
         });
         serviceCollection.AddSingleton<IProviderSecretStore>(serviceProvider =>
+            serviceProvider.GetRequiredService<DataProtectedProviderSecretStore>());
+        serviceCollection.AddSingleton(serviceProvider =>
+            new ServiceConnections(serviceProvider.GetRequiredService<DataProtectedProviderSecretStore>()));
+        serviceCollection.AddHostedService(serviceProvider => new PlainTextConnectionMigration(
+            serviceProvider.GetRequiredService<ServiceConnections>,
+            serviceProvider.GetRequiredService<ILogger<PlainTextConnectionMigration>>()));
+        serviceCollection.AddSingleton(serviceProvider =>
         {
             var dataPath = Plugin.Instance?.DataFolderPath
                 ?? throw new InvalidOperationException("plugin data path is unavailable");
@@ -76,4 +85,9 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
             serviceProvider.GetRequiredService<ILogger<RatingsService>>(),
             tmdbTransport: serviceProvider.GetRequiredService<ITmdbTransport>()));
     }
+
+    private static CompanionArrTransport ArrTransport(IServiceProvider serviceProvider)
+        => new(
+            serviceProvider.GetRequiredService<CompanionHttpClient>(),
+            serviceProvider.GetRequiredService<ServiceConnections>());
 }

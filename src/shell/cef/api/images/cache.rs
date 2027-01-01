@@ -5,19 +5,22 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::app::services::Services;
 use crate::jellyfin::session::SessionScope;
 use crate::preferences::AccountKey;
 use crate::shell::cef::api::{ApiRequest, ApiResponse, stale_account_response};
 
-static IMAGE_WRITES: AtomicUsize = AtomicUsize::new(0);
 static IMAGE_TEMPORARIES: AtomicUsize = AtomicUsize::new(0);
 static PRUNE_RUNNING: AtomicBool = AtomicBool::new(false);
 
-const IMAGE_CACHE_MAX_FILES: usize = 4_000;
-const IMAGE_CACHE_PRUNE_EVERY: usize = 200;
+const IMAGE_CACHE_LIMITS: DiskLimits = DiskLimits {
+    bytes: 1024 * 1024 * 1024,
+    files: 50_000,
+};
+const PRUNE_EVERY_BYTES: u64 = 16 * 1024 * 1024;
+const USE_RECORD_INTERVAL: Duration = Duration::from_secs(24 * 3600);
 const RAM_CACHE_MAX_BYTES: usize = 48 * 1024 * 1024;
 const RAM_CACHE_MAX_ENTRY_BYTES: usize = 4 * 1024 * 1024;
 const IMAGE_WRITER_QUEUE_CAP: usize = 512;
@@ -26,11 +29,17 @@ const DISOWN_CHECK_COOLDOWN: Duration = Duration::from_secs(30);
 const DISOWN_CACHE_MAX_ENTRIES: usize = 1_024;
 const FLIGHT_WAIT_POLL: Duration = Duration::from_millis(25);
 
+pub(super) struct DiskLimits {
+    pub(super) bytes: u64,
+    pub(super) files: usize,
+}
+
 struct RamImageEntry {
     bytes: Arc<[u8]>,
     content_type: Cow<'static, str>,
     stamp: u64,
     inserted_at: Instant,
+    use_record_due: Instant,
 }
 
 pub(super) struct ImageMemoryCache {
@@ -89,6 +98,19 @@ impl ImageMemoryCache {
         Some((bytes, content_type))
     }
 
+    fn take_due_use_record(&mut self, key: &str) -> bool {
+        let now = Instant::now();
+        let Some(entry) = self
+            .entries
+            .get_mut(key)
+            .filter(|entry| entry.use_record_due <= now)
+        else {
+            return false;
+        };
+        entry.use_record_due = now + USE_RECORD_INTERVAL;
+        true
+    }
+
     pub(super) fn insert(
         &mut self,
         key: String,
@@ -117,13 +139,15 @@ impl ImageMemoryCache {
         self.next_stamp = stamp;
         self.total_bytes = self.total_bytes.saturating_add(size);
         self.lru.insert(stamp, key.clone());
+        let now = Instant::now();
         self.entries.insert(
             key,
             RamImageEntry {
                 bytes,
                 content_type,
                 stamp,
-                inserted_at: Instant::now(),
+                inserted_at: now,
+                use_record_due: now + USE_RECORD_INTERVAL,
             },
         );
     }
@@ -154,6 +178,33 @@ pub(super) fn ram_get(
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(key, max_age)
+}
+
+pub(super) fn ram_get_recording_use(
+    key: &str,
+    cache_path: &Path,
+) -> Option<(Arc<[u8]>, Cow<'static, str>)> {
+    let mut cache = IMAGE_RAM_CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let image = cache.get(key, None)?;
+    let record_due = cache.take_due_use_record(key);
+    drop(cache);
+    if record_due {
+        let _ = record_use(cache_path);
+    }
+    Some(image)
+}
+
+#[cfg(test)]
+pub(super) fn age_ram_entry(key: &str, age: Duration) {
+    IMAGE_RAM_CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entries
+        .get_mut(key)
+        .expect("RAM entry to age")
+        .use_record_due -= age;
 }
 
 pub(super) fn ram_insert(key: String, bytes: Arc<[u8]>, content_type: Cow<'static, str>) {
@@ -426,9 +477,33 @@ struct ImageWriteJob {
     ack: Option<SyncSender<()>>,
 }
 
+#[derive(Default)]
+struct PruneSchedule {
+    written_since_prune: HashMap<PathBuf, u64>,
+}
+
+impl PruneSchedule {
+    fn record_write(
+        &mut self,
+        directory: &Path,
+        bytes: u64,
+        start_prune: impl FnOnce(PathBuf) -> bool,
+    ) {
+        let written = self
+            .written_since_prune
+            .entry(directory.to_path_buf())
+            .or_insert(PRUNE_EVERY_BYTES);
+        *written = written.saturating_add(bytes);
+        if *written >= PRUNE_EVERY_BYTES && start_prune(directory.to_path_buf()) {
+            *written = 0;
+        }
+    }
+}
+
 static IMAGE_WRITER: LazyLock<SyncSender<ImageWriteJob>> = LazyLock::new(|| {
     let (sender, receiver) = mpsc::sync_channel::<ImageWriteJob>(IMAGE_WRITER_QUEUE_CAP);
     crate::app::threads::spawn_named("image-cache-writer", move || {
+        let mut prune_schedule = PruneSchedule::default();
         while let Ok(job) = receiver.recv() {
             #[cfg(test)]
             if let Some(done) = job.ack {
@@ -443,13 +518,7 @@ static IMAGE_WRITER: LazyLock<SyncSender<ImageWriteJob>> = LazyLock::new(|| {
             {
                 continue;
             }
-            if IMAGE_WRITES
-                .fetch_add(1, Ordering::Relaxed)
-                .wrapping_add(1)
-                .is_multiple_of(IMAGE_CACHE_PRUNE_EVERY)
-            {
-                trigger_async_prune(parent.to_path_buf());
-            }
+            prune_schedule.record_write(parent, job.bytes.len() as u64, trigger_async_prune);
         }
     });
     sender
@@ -463,17 +532,18 @@ impl Drop for PruneFlagGuard {
     }
 }
 
-fn trigger_async_prune(directory: PathBuf) {
+fn trigger_async_prune(directory: PathBuf) -> bool {
     if PRUNE_RUNNING
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
         .is_err()
     {
-        return;
+        return false;
     }
     crate::app::threads::spawn_named("image-cache-prune", move || {
         let _guard = PruneFlagGuard;
-        prune_image_cache(&directory);
+        prune_image_cache(&directory, &IMAGE_CACHE_LIMITS);
     });
+    true
 }
 
 pub(super) fn enqueue_store_image(path: PathBuf, bytes: Arc<[u8]>) {
@@ -513,26 +583,57 @@ pub(super) fn replace_cached(parent: &Path, path: &Path, bytes: &[u8]) -> std::i
     result
 }
 
-fn prune_image_cache(directory: &Path) {
+pub(super) fn read_recording_use(path: &Path) -> std::io::Result<Vec<u8>> {
+    let bytes = std::fs::read(path)?;
+    let _ = record_use(path);
+    Ok(bytes)
+}
+
+fn record_use(path: &Path) -> std::io::Result<()> {
+    let last_use = std::fs::metadata(path)?.modified()?;
+    if last_use
+        .elapsed()
+        .is_ok_and(|age| age < USE_RECORD_INTERVAL)
+    {
+        return Ok(());
+    }
+    std::fs::File::options()
+        .write(true)
+        .open(path)?
+        .set_modified(SystemTime::now())
+}
+
+pub(super) fn prune_image_cache(directory: &Path, limits: &DiskLimits) {
     let Ok(entries) = std::fs::read_dir(directory) else {
         return;
     };
-    let mut files = entries
+    let mut images = entries
         .flatten()
         .filter_map(|entry| {
-            let modified = entry.metadata().ok()?.modified().ok()?;
-            Some((modified, entry.path()))
+            let metadata = entry.metadata().ok()?;
+            Some((metadata.modified().ok()?, metadata.len(), entry.path()))
         })
         .collect::<Vec<_>>();
-    if files.len() <= IMAGE_CACHE_MAX_FILES {
+    let mut bytes = images.iter().map(|(_, size, _)| size).sum::<u64>();
+    let mut files = images.len();
+    if bytes <= limits.bytes && files <= limits.files {
         return;
     }
-    files.sort_by_key(|(modified, _)| *modified);
-    let remove = files.len() - IMAGE_CACHE_MAX_FILES * 3 / 4;
-    for (_, path) in files.into_iter().take(remove) {
-        let _ = std::fs::remove_file(path);
+    let target_bytes = limits.bytes / 10 * 9;
+    let target_files = limits.files * 9 / 10;
+    images.sort_by_key(|(last_use, ..)| *last_use);
+    let mut removed = 0_usize;
+    for (_, size, path) in images {
+        if bytes <= target_bytes && files <= target_files {
+            break;
+        }
+        if std::fs::remove_file(path).is_ok() {
+            bytes -= size;
+            files -= 1;
+            removed += 1;
+        }
     }
-    tracing::debug!(target: "app.api", removed = remove, "pruned the poster cache");
+    tracing::debug!(target: "app.api", removed, bytes, files, "pruned the image cache");
 }
 
 struct DisownJob {
@@ -587,5 +688,33 @@ pub(super) fn schedule_disownment_check(
             scope: scope.clone(),
             item_id: item_id.to_string(),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MIB: u64 = 1024 * 1024;
+
+    #[test]
+    fn a_directory_is_pruned_on_its_first_write_and_after_every_16_mib() {
+        let mut schedule = PruneSchedule::default();
+        let mut write = |directory: &str, bytes, can_start| {
+            let mut asked = false;
+            schedule.record_write(Path::new(directory), bytes, |_| {
+                asked = true;
+                can_start
+            });
+            asked
+        };
+
+        assert!(write("artwork", 1, true), "first write of the session");
+        assert!(!write("artwork", 15 * MIB, true), "15 MiB written");
+        assert!(write("trickplay", 1, true), "its own first write");
+        assert!(write("artwork", MIB, false), "16 MiB written");
+        assert!(write("artwork", 1, true), "retried after a busy prune");
+        assert!(!write("artwork", 16 * MIB - 1, true), "counted from zero");
+        assert!(write("artwork", 1, true), "another 16 MiB written");
     }
 }

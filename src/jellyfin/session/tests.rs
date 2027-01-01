@@ -9,6 +9,7 @@ use super::{Live, Session, UserAccess};
 use crate::app::services::{ShellBridge, ShellRequest};
 use crate::jellyfin::api::ApiError;
 use crate::jellyfin::api::auth::Credentials;
+use crate::jellyfin::api::transport::TransportError;
 use crate::library::Library;
 use crate::library::test_support::dto;
 
@@ -81,7 +82,7 @@ fn other_errors_do_not_expire_the_session() {
     let session = Session::restore(library, Arc::default());
     let scope = session.scope().expect("scope");
     session.note_scoped_error(&scope, &ApiError::Status { status: 500 });
-    session.note_scoped_error(&scope, &ApiError::Transport("reset".to_string()));
+    session.note_scoped_error(&scope, &ApiError::Transport(TransportError::other("reset")));
     assert!(session.is_authenticated());
 }
 

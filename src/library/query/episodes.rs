@@ -1,4 +1,4 @@
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::library::{ItemSummary, Library, days_from_civil, days_in_month};
 use crate::preferences::EpisodeOrder;
@@ -16,6 +16,27 @@ pub struct SeriesEpisode {
 pub struct SeriesNextUp {
     pub item: Option<ItemSummary>,
     pub sequential_next: Option<ItemSummary>,
+}
+
+pub(super) fn first_of_batch(
+    connection: &Connection,
+    newest: ItemSummary,
+) -> rusqlite::Result<ItemSummary> {
+    let first = connection
+        .prepare_cached(&format!(
+            "SELECT {SUMMARY_COLUMNS} FROM items newest
+             JOIN items i ON i.series_id = newest.series_id
+             LEFT JOIN user_data u ON u.jellyfin_id = i.jellyfin_id
+             LEFT JOIN series_aggregates sa ON sa.series_id = i.jellyfin_id
+             WHERE newest.jellyfin_id = ?1 AND i.kind = 'Episode' AND i.is_virtual = 0
+               AND i.date_created >= strftime('%Y-%m-%dT%H:%M:%S', newest.date_created, '-1 day')
+             ORDER BY COALESCE(u.played, 0), COALESCE(i.parent_index_number, 0) = 0,
+                      i.parent_index_number, i.index_number NULLS LAST, i.id
+             LIMIT 1"
+        ))?
+        .query_row([&newest.id], |row| summary_row_at(row, 0))
+        .optional()?;
+    Ok(first.unwrap_or(newest))
 }
 
 fn is_regular_episode(episode: &SeriesEpisode) -> bool {

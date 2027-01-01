@@ -57,7 +57,7 @@ fn auth_connect(
     }
     match services
         .session
-        .connect(&body.server, Some(Arc::clone(&request.cancelled)))
+        .connect(&body.server, Some(&request.cancelled))
     {
         Ok(server) => Ok(server),
         Err(error) => Err(ApiResponse::from_api_error(&error)),

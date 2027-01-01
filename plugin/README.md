@@ -96,6 +96,39 @@ its routes with `[Provides]`. The rules are in
 5. Merge that pull request. Cloudflare deploys the website, and servers with
    the repository offer the update.
 
+## Sonarr, Radarr and Seerr connections
+
+The address and API key of each service are encrypted together, with the same
+Data Protection key ring as the MDBList and TMDB keys, and stored as one
+`ProtectedConnection` value per service in Jellyfin's plugin configuration. The
+settings page shows the address again but never the key. Jellyfin's own plugin
+configuration API returns only the encrypted value, and because the key is
+encrypted together with its address, it cannot be combined with another one. An
+address or key sent to that API in plain text is encrypted before it is saved,
+and nothing is saved when that fails.
+
+- **Changing the address.** Leaving the key blank keeps it only while the
+  protocol, host and port in the settings stay the same. **Test connection** and
+  **Save settings** both ask for the key again when one of them changes, and
+  send nothing until it is typed. Clearing the address forgets the key.
+- **Updating from Companion 0.2.3 or older.** Those versions stored both in
+  plain text. They are encrypted when Jellyfin starts, and the new file replaces
+  the old one only once it is completely written. If that fails, the plain
+  values stay and keep working, the Jellyfin log has a warning, and the next
+  start tries again. Backups made before the update still contain the plain keys.
+- **Going back to Companion 0.2.3 or older.** It cannot read the encrypted
+  values, so the three services are not configured until an administrator enters
+  the addresses and keys again, which that version stores in plain text. Any
+  settings or key saved in the older version also removes the encrypted values.
+  Without such a save they work again after updating.
+- **Lost key ring.** When the plugin data directory is lost or replaced, the
+  saved values cannot be decrypted, and neither can the MDBList and TMDB keys.
+  The service then counts as not configured, the settings page says so, and the
+  plugin keeps running. Enter the address and key again, or restore the
+  directory: while the service is enabled, the encrypted values stay in the
+  configuration until they are replaced. Saving it turned off with a blank
+  address and key removes them.
+
 ## MDBList and TMDB administrator setup
 
 Open **Dashboard → Plugins → MediaFlick Companion**. MDBList and TMDB keys are

@@ -60,7 +60,8 @@ public sealed partial class RatingsTests
                 new ServiceHealthStore(),
                 fixture.Service,
                 fixture.Collections,
-                new LivingLibraryAccess(static _ => null)),
+                new LivingLibraryAccess(static _ => null),
+                Connections.Reading(new PluginConfiguration())),
             null).GetInfo(TestContext.Current.CancellationToken);
         var infoJson = Assert.IsType<JsonResult>(infoResult.Result);
         var info = Assert.IsType<PluginInfoResponse>(infoJson.Value);
@@ -673,33 +674,6 @@ public sealed partial class RatingsTests
                 }
 
                 current = observed;
-            }
-        }
-    }
-
-    private sealed class TemporaryDirectory : IDisposable
-    {
-        public TemporaryDirectory()
-        {
-            Path = System.IO.Path.Combine(
-                System.IO.Path.GetTempPath(),
-                "mediaflick-ratings-tests-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
-        }
-
-        public string Path { get; }
-
-        public void Dispose()
-        {
-            try
-            {
-                Directory.Delete(Path, true);
-            }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
             }
         }
     }
