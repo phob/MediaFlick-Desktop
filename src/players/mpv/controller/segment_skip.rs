@@ -284,6 +284,13 @@ impl ControllerState {
     }
 
     pub(super) fn handle_seek_event(&mut self) {
+        if self.sdr_to_hdr.suppresses_refresh_seek() {
+            tracing::trace!(
+                target: "playback",
+                "ignored native seek event caused by SDR to HDR filter refresh"
+            );
+            return;
+        }
         if let Some(seek) = &mut self.startup_seek {
             seek.awaiting_seek_event = false;
             self.playback_restarted = false;
@@ -323,6 +330,12 @@ impl ControllerState {
     }
 
     pub(super) fn handle_seeking_property(&mut self, seeking: bool) {
+        if self.sdr_to_hdr.suppresses_refresh_seek() {
+            if !seeking {
+                self.sdr_to_hdr.clear_refresh_seek_suppression();
+            }
+            return;
+        }
         if seeking {
             if self.allows_native_prompt_seek() && self.seek_started_at_ticks.is_none() {
                 self.seek_started_at_ticks = Some(self.last_state.position_ticks);

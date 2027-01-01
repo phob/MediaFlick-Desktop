@@ -31,6 +31,8 @@
   font: 13px/1.35 "Noto Sans", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
+body:has(.update-notice) .settings-save-bar { bottom: 84px; }
+
 .update-notice[data-state="failed"] {
   --update-outline: oklch(66% .18 31 / .54);
 }

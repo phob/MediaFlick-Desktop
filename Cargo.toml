@@ -118,6 +118,9 @@ wayland-protocols = { version = "0.32", features = ["client", "server", "staging
 xkbcommon-dl = "0.4"
 zbus = { version = "6", default-features = false, features = ["default-rt", "service"] }
 
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 opt-level = 3
 lto = "fat"

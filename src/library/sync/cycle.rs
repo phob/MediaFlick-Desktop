@@ -370,7 +370,8 @@ fn bootstrap(
         {
             break false;
         }
-        if (page.items.len() as i64) < PAGE_SIZE {
+        let received = page.items.len() as i64;
+        if items::is_last_page(received, PAGE_SIZE, offset, page.total_record_count) {
             break false;
         }
     };
@@ -535,10 +536,13 @@ fn incremental(
         changes.merge(page_changes);
         pages += 1;
 
-        if reached_watermark || (page.items.len() as i64) < PAGE_SIZE {
+        let received = page.items.len() as i64;
+        offset += received;
+        if reached_watermark
+            || items::is_last_page(received, PAGE_SIZE, offset, page.total_record_count)
+        {
             break false;
         }
-        offset += page.items.len() as i64;
     };
 
     if truncated {
@@ -682,9 +686,15 @@ fn walk_identity(
         })?;
         refreshed += changed.item_ids.len();
         changes.merge(changed);
-        offset += page.items.len() as i64;
+        let received = page.items.len() as i64;
+        offset += received;
         pages += 1;
-        if (page.items.len() as i64) < IDENTITY_PAGE_SIZE {
+        if items::is_last_page(
+            received,
+            IDENTITY_PAGE_SIZE,
+            offset,
+            page.total_record_count,
+        ) {
             break false;
         }
     };
