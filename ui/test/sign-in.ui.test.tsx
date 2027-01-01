@@ -253,18 +253,35 @@ test("a typed HTTP address warns before the check answers", () => {
   expect(screen.queryByText(HTTP_WARNING)).toBeNull()
 })
 
-test("a server that comes up after a failed check is checked again before it can be used over HTTP", async () => {
+test("a failed check shows its own error, and Sign in repeats the check instead of sending the password", async () => {
   vi.mocked(api.connect)
-    .mockRejectedValueOnce(new ApiError("could not reach Jellyfin", 502))
+    .mockRejectedValueOnce(new ApiError("Jellyfin returned HTTP 503", 503))
     .mockResolvedValue({ ...serverInfo, serverUrl: "http://192.168.1.10:8096" })
+  vi.mocked(api.login).mockReturnValue(new Promise(() => {}))
   renderSignIn()
   enterServer("192.168.1.10:8096")
   enterCredentials()
-  await waitFor(() => expect(signInButton().disabled).toBe(false))
+  expect(await screen.findByText("Jellyfin returned HTTP 503")).toBeTruthy()
+  expect(screen.queryByText("Could not check Quick Connect.")).toBeNull()
   expect(screen.queryByText(HTTP_WARNING)).toBeNull()
+  expect(signInButton().disabled).toBe(false)
 
   fireEvent.click(signInButton())
   expect(await screen.findByText(HTTP_WARNING)).toBeTruthy()
-  expect(api.login).toHaveBeenCalledTimes(1)
-  expect(api.login).toHaveBeenCalledWith("192.168.1.10:8096", "viewer", "password")
+  expect(screen.queryByText("Jellyfin returned HTTP 503")).toBeNull()
+  expect(api.connect).toHaveBeenCalledTimes(2)
+  expect(api.login).not.toHaveBeenCalled()
+
+  fireEvent.click(signInButton())
+  await waitFor(() => expect(api.login).toHaveBeenCalledWith("http://192.168.1.10:8096", "viewer", "password"))
+})
+
+test("a typed scheme still signs in after a failed check", async () => {
+  vi.mocked(api.connect).mockRejectedValue(new ApiError("could not reach Jellyfin", 502))
+  renderSignIn()
+  enterServer("http://192.168.1.10:8096")
+  enterCredentials()
+  expect(await screen.findByText("could not reach Jellyfin")).toBeTruthy()
+  fireEvent.click(signInButton())
+  await waitFor(() => expect(api.login).toHaveBeenCalledWith("http://192.168.1.10:8096", "viewer", "password"))
 })

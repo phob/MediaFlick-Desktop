@@ -10,6 +10,8 @@ use crate::app::build_info;
 use crate::app::urls::{build_query, join_url};
 use crate::jellyfin::version::ServerTooOld;
 
+use super::transport::TransportError;
+
 const HTTP_TIMEOUT: Duration = Duration::from_secs(120);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const PLAYSTATE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -40,7 +42,7 @@ pub enum ApiError {
     Status { status: u16 },
     RateLimited { retry_after_secs: Option<u64> },
     Remote { status: u16, message: String },
-    Transport(String),
+    Transport(TransportError),
     Decode(String),
     Storage(String),
     NotConfigured,
@@ -48,6 +50,7 @@ pub enum ApiError {
     AccountChanged,
     ServerTooOld(ServerTooOld),
     Redirected,
+    NotOverHttps(Box<Self>),
 }
 
 impl ApiError {
@@ -62,7 +65,8 @@ impl ApiError {
             | Self::Cancelled
             | Self::AccountChanged
             | Self::ServerTooOld(_)
-            | Self::Redirected => false,
+            | Self::Redirected
+            | Self::NotOverHttps(_) => false,
         }
     }
 
@@ -85,7 +89,7 @@ impl ApiError {
             | Self::ServerTooOld(_)
             | Self::Redirected => 409,
             Self::Cancelled => 499,
-            Self::Transport(_) | Self::Decode(_) => 502,
+            Self::Transport(_) | Self::Decode(_) | Self::NotOverHttps(_) => 502,
             Self::Storage(_) => 500,
         }
     }
@@ -104,7 +108,7 @@ impl fmt::Display for ApiError {
             ),
             Self::RateLimited { .. } => write!(formatter, "Jellyfin rate limited requests"),
             Self::Remote { message, .. } => write!(formatter, "{message}"),
-            Self::Transport(message) => write!(formatter, "could not reach Jellyfin: {message}"),
+            Self::Transport(error) => write!(formatter, "{error}"),
             Self::Decode(message) => {
                 write!(formatter, "unexpected Jellyfin response: {message}")
             }
@@ -124,6 +128,19 @@ impl fmt::Display for ApiError {
                 formatter,
                 "This address redirects to another one, so MediaFlick stopped signing in. Enter the server's final address, usually the one starting with https://."
             ),
+            Self::NotOverHttps(error) => {
+                match **error {
+                    Self::Unauthorized | Self::Status { .. } => write!(
+                        formatter,
+                        "the site that answers over HTTPS at this address is not a Jellyfin server"
+                    )?,
+                    _ => write!(formatter, "{error}")?,
+                }
+                write!(
+                    formatter,
+                    ". If this server uses HTTP, type http:// before its address."
+                )
+            }
         }
     }
 }
@@ -493,9 +510,9 @@ impl JellyfinClient {
         let attempt = || {
             let response = send().map_err(|error| match diagnostics {
                 Diagnostics::Relayed => transport_error(&error),
-                Diagnostics::Withheld => ApiError::Transport(
-                    "could not reach the MediaFlick Companion plugin".to_string(),
-                ),
+                Diagnostics::Withheld => ApiError::Transport(TransportError::other(
+                    "could not reach the MediaFlick Companion plugin",
+                )),
             })?;
             companion_response(response, diagnostics)
         };
@@ -597,7 +614,7 @@ enum Diagnostics {
 }
 
 fn transport_error(error: &ureq::Error) -> ApiError {
-    ApiError::Transport(error.to_string())
+    ApiError::Transport(error.into())
 }
 
 fn status_response(

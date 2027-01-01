@@ -22,6 +22,7 @@ import {
 } from "@/lib/session-queries"
 import { useSettings } from "@/lib/settings-queries"
 import { looksLikeServerAddress } from "@/lib/server-address"
+import { cn } from "@/lib/utils"
 
 const PROBE_DEBOUNCE_MS = 400
 const COPIED_FEEDBACK_MS = 2000
@@ -44,7 +45,8 @@ export default function SignIn() {
   const info = useServerInfo(probeTarget)
   const signInServer = info.data?.serverUrl ?? serverAddress
   const unencrypted = /^http:\/\/./i.test(signInServer)
-  const choosingScheme = !/^https?:\/\//i.test(serverAddress) && !info.data && !info.error
+  const schemeUnknown = !/^https?:\/\//i.test(serverAddress) && !info.data
+  const choosingScheme = schemeUnknown && !info.error
 
   useEffect(() => {
     if (!addressComplete) return
@@ -71,7 +73,7 @@ export default function SignIn() {
     if (!probeTarget || info.isPending) {
       quickConnectHelp = t("signIn.quickConnect.checking")
     } else if (info.error) {
-      quickConnectHelp = t("signIn.quickConnect.checkFailed")
+      quickConnectHelp = info.error.message
     } else if (tooOld) {
       quickConnectHelp = t("signIn.quickConnect.serverUpdateRequired")
     } else if (!info.data?.quickConnect) {
@@ -100,6 +102,10 @@ export default function SignIn() {
             className="flex flex-col gap-3"
             onSubmit={(event) => {
               event.preventDefault()
+              if (schemeUnknown) {
+                void info.refetch()
+                return
+              }
               login.mutate({ server: signInServer, username, password }, {
                 onError: () => {
                   if (info.error) void info.refetch()
@@ -136,7 +142,7 @@ export default function SignIn() {
               )}
             </div>
             <div className="flex flex-col gap-3 border-b border-white/8 pb-4">
-              <p id="quick-connect-help" className="text-sm text-muted-foreground" role="status">
+              <p id="quick-connect-help" className={cn("text-sm", info.error ? "text-destructive" : "text-muted-foreground")} role="status">
                 {quickConnectHelp}
               </p>
               {quickConnect.data ? (

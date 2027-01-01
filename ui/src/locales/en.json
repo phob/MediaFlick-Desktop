@@ -1228,7 +1228,6 @@
   "signIn.quickConnect.approveHelp": "Approve a code on a device that is already signed in.",
   "signIn.quickConnect.approved": "Approved — signing in…",
   "signIn.quickConnect.button": "Use Quick Connect",
-  "signIn.quickConnect.checkFailed": "Could not check Quick Connect.",
   "signIn.quickConnect.checking": "Checking Quick Connect…",
   "signIn.quickConnect.disabled": "Quick Connect is off on this server.",
   "signIn.quickConnect.enterServerFirst": "Enter the server address first.",

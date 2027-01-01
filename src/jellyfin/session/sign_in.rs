@@ -1,4 +1,5 @@
 use super::{ApiError, JellyfinClient, ServerVersion, auth};
+use crate::jellyfin::api::transport::TransportKind;
 use crate::preferences::{default_to_https, normalize_server_url};
 
 pub(super) fn sign_in_url(server_url: &str) -> Result<String, ApiError> {
@@ -19,14 +20,26 @@ pub(super) fn find_server(
     }
     let https_error = match identify(&client_for(&https_url).probing()) {
         Ok((name, version)) => return Ok((https_url, name, version)),
-        Err(error @ ApiError::Transport(_)) => error,
-        Err(error) => return Err(error),
+        Err(ApiError::Transport(error)) if error.kind == TransportKind::NoConnection => {
+            ApiError::Transport(error)
+        }
+        Err(error) => return Err(suggest_http(error)),
     };
     let http_url = format!("http://{typed}");
     match identify(&client_for(&http_url).probing()) {
         Ok((name, version)) => Ok((http_url, name, version)),
         Err(ApiError::Transport(_) | ApiError::Redirected) => Err(https_error),
         Err(error) => Err(error),
+    }
+}
+
+fn suggest_http(error: ApiError) -> ApiError {
+    match error {
+        ApiError::Transport(_)
+        | ApiError::Decode(_)
+        | ApiError::Unauthorized
+        | ApiError::Status { status: 400..500 } => ApiError::NotOverHttps(Box::new(error)),
+        _ => error,
     }
 }
 

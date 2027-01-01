@@ -5,6 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+
 use super::find_server;
 use crate::jellyfin::api::{ApiError, JellyfinClient};
 use crate::jellyfin::session::Session;
@@ -327,4 +329,110 @@ fn a_server_that_answers_over_https_is_never_replaced_by_its_http_address() {
         assert_eq!(https.seen().len(), 1);
         assert!(http.seen().is_empty(), "{:?}", http.seen());
     }
+}
+
+const TYPE_HTTP: &str = "type http:// before its address";
+
+fn plain(status: &'static str, body: &'static str) -> Reply {
+    Reply {
+        status,
+        location: None,
+        body,
+    }
+}
+
+fn message<T>(result: Result<T, ApiError>) -> String {
+    result.err().expect("the check fails").to_string()
+}
+
+fn serve_untrusted_certificate() -> (String, thread::JoinHandle<()>) {
+    let signed = rcgen::generate_simple_self_signed(["127.0.0.1".to_string()]).expect("sign");
+    let key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(signed.signing_key.serialize_der()));
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .expect("protocol versions")
+    .with_no_client_auth()
+    .with_single_cert(vec![signed.cert.der().clone()], key)
+    .expect("certificate");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let url = format!("https://{}", listener.local_addr().expect("address"));
+    let worker = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut tls = rustls::ServerConnection::new(Arc::new(config)).expect("connection");
+        while tls.is_handshaking() && tls.complete_io(&mut stream).is_ok() {}
+    });
+    (url, worker)
+}
+
+#[test]
+fn an_untrusted_certificate_is_reported_and_never_replaced_by_http() {
+    let (https, worker) = serve_untrusted_certificate();
+    let http = PlainServer::jellyfin();
+    let error = message(find_through(&https, &http.url()));
+    worker.join().expect("server");
+
+    assert!(error.contains("secure connection"), "{error}");
+    assert!(error.contains("certificate"), "{error}");
+    assert!(error.contains(TYPE_HTTP), "{error}");
+    assert!(http.seen().is_empty(), "{:?}", http.seen());
+}
+
+#[test]
+fn an_https_address_that_does_not_answer_in_time_is_never_replaced_by_http() {
+    let silent = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let https = format!("https://{}", silent.local_addr().expect("address"));
+    let http = PlainServer::jellyfin();
+    let error = message(find_through(&https, &http.url()));
+
+    assert!(error.contains("timeout"), "{error}");
+    assert!(error.contains(TYPE_HTTP), "{error}");
+    assert!(http.seen().is_empty(), "{:?}", http.seen());
+}
+
+#[test]
+fn a_port_that_only_speaks_http_falls_back_to_http() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let https = format!("https://{}", listener.local_addr().expect("address"));
+    let worker = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let _ = stream.read(&mut [0; 4096]).expect("client hello");
+        stream
+            .write_all(
+                b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            )
+            .expect("response");
+    });
+    let http = PlainServer::jellyfin();
+    let found = find_through(&https, &http.url());
+    worker.join().expect("server");
+
+    assert_eq!(found, Ok("http://media.example.com".to_string()));
+}
+
+#[test]
+fn another_site_on_https_gets_a_hint_to_type_http() {
+    for (status, body) in [
+        ("404 Not Found", ""),
+        ("401 Unauthorized", ""),
+        ("200 OK", "<html>Router</html>"),
+    ] {
+        let https = PlainServer::start(move |_| plain(status, body));
+        let http = PlainServer::jellyfin();
+        let error = message(find_through(&https.url(), &http.url()));
+
+        assert!(error.contains(TYPE_HTTP), "{status}: {error}");
+        assert!(http.seen().is_empty(), "{status}: {:?}", http.seen());
+    }
+}
+
+#[test]
+fn a_server_that_is_starting_over_http_reports_its_own_error() {
+    let server = PlainServer::start(|_| plain("503 Service Unavailable", ""));
+    let result = session().connect(&server.host, None);
+
+    assert_eq!(result.err(), Some(ApiError::Status { status: 503 }));
+    assert_eq!(server.seen().len(), 2);
+    assert_eq!(server.seen()[0], TLS);
 }
