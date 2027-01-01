@@ -1,10 +1,13 @@
 set dotenv-load := true
 set windows-shell := ["C:\\Program Files\\PowerShell\\7\\pwsh.exe", "-NoLogo", "-ExecutionPolicy", "Bypass", "-Command"]
 
-# Keep the reusable CEF download outside the checkout.
+# Keep the reusable CEF and Cargo build caches outside the checkout so worktrees share them.
 cache_root := if os() == "windows" { env_var_or_default("LOCALAPPDATA", home_directory()) / "MediaFlick" / "cache" } else { env_var_or_default("XDG_CACHE_HOME", home_directory() / ".cache") / "mediaflick" }
+cmake_launcher := if os() == "windows" { "" } else { shell("command -v sccache || true") }
 export CEF_PATH := env_var_or_default("CEF_PATH", cache_root / "cef")
-export CARGO_TARGET_DIR := env_var_or_default("CARGO_TARGET_DIR", "build/cargo-target")
+export CARGO_TARGET_DIR := env_var_or_default("CARGO_TARGET_DIR", cache_root / "cargo-target")
+export CMAKE_C_COMPILER_LAUNCHER := env_var_or_default("CMAKE_C_COMPILER_LAUNCHER", cmake_launcher)
+export CMAKE_CXX_COMPILER_LAUNCHER := env_var_or_default("CMAKE_CXX_COMPILER_LAUNCHER", cmake_launcher)
 
 # List recipes
 [private]
@@ -28,6 +31,11 @@ clean:
     rm -rf build target dist release TestResults ui/node_modules ui/dist plugin/bin .bacon-locations
     find plugin -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
     find . -path ./.git -prune -o -type d -name __pycache__ -prune -exec rm -rf {} +
+
+# Remove stale CEF versions, legacy cache folders, and extracted archives from CEF_PATH
+[group('maintenance')]
+prune-cef *args:
+    node scripts/prune-cef-cache.mjs {{args}}
 
 # Build the UI bundle into ui/dist (cargo build does this too, via build.rs)
 [group('build')]
@@ -158,6 +166,7 @@ rust-quality: fmt-check clippy
 clippy-target target:
     #!/usr/bin/env bash
     set -euo pipefail
+    unset CMAKE_C_COMPILER_LAUNCHER CMAKE_CXX_COMPILER_LAUNCHER
     stub="$PWD/scripts/ci/cross-stub"
     triple="{{replace(target, "-", "_")}}"
     case "{{target}}" in
@@ -165,6 +174,7 @@ clippy-target target:
       *) export "CC_$triple=$stub/clang" "AR_$triple=$stub/ar" ;;
     esac
     MEDIAFLICK_DESKTOP_SKIP_UI_BUILD="${MEDIAFLICK_DESKTOP_SKIP_UI_BUILD:-1}" \
+      RUSTC_WRAPPER="" \
       cargo clippy --locked --all-targets --target {{target}} --features cef/dox -- -D warnings
 
 # Every check CI runs on a PR, cheapest first. A PR label maps to an env var:
@@ -181,7 +191,7 @@ check-pr base="origin/main": fmt-check ui
     python3 scripts/ci/check_ui_ratchet.py {{base}}
     python3 -m unittest discover -s scripts/ci -p 'test_*.py'
     python3 -m unittest discover -s scripts -p 'test_prepare_release.py'
-    node --test scripts/website/cdp.test.mjs scripts/website/intro-changes.test.mjs
+    node --test scripts/prune-cef-cache.test.mjs scripts/website/cdp.test.mjs scripts/website/intro-changes.test.mjs
     python3 scripts/prepare-release.py --transition {{base}}
     shellcheck distribution/libmpv/linux/build.sh distribution/linux/build-appimage.sh
     python3 -m unittest discover -s distribution/libmpv/linux -p 'test_*.py'

@@ -1,12 +1,36 @@
 import { spawn } from "node:child_process"
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs"
+import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, rmSync } from "node:fs"
 import path from "node:path"
 import { createInterface } from "node:readline"
+import { formatBytes, pruneCefCache, readPinnedCefVersion } from "./prune-cef-cache.mjs"
 
 const root = path.resolve(import.meta.dirname, "..")
 const stageDir = path.join(root, "build")
 const release = process.argv.includes("--release")
 const runtimeLibrary = { linux: "libcef.so", win32: "libcef.dll" }[process.platform]
+
+function linkOrCopyFile(source, target) {
+  rmSync(target, { force: true })
+  try {
+    linkSync(source, target)
+  } catch {
+    copyFileSync(source, target)
+  }
+}
+
+function linkOrCopyDir(sourceDir, targetDir) {
+  rmSync(targetDir, { recursive: true, force: true })
+  mkdirSync(targetDir, { recursive: true })
+  for (const entry of readdirSync(sourceDir, { withFileTypes: true })) {
+    const sourcePath = path.join(sourceDir, entry.name)
+    const targetPath = path.join(targetDir, entry.name)
+    if (entry.isDirectory()) {
+      linkOrCopyDir(sourcePath, targetPath)
+    } else if (entry.isFile()) {
+      linkOrCopyFile(sourcePath, targetPath)
+    }
+  }
+}
 
 const cargo = spawn(
   "cargo",
@@ -29,7 +53,11 @@ if (code !== 0) process.exit(code ?? 1)
 if (!binary.executable) throw new Error("cargo reported no mediaflick-desktop executable")
 
 mkdirSync(stageDir, { recursive: true })
-for (const file of binary.filenames) copyFileSync(file, path.join(stageDir, path.basename(file)))
+for (const file of binary.filenames) {
+  const target = path.join(stageDir, path.basename(file))
+  rmSync(target, { force: true })
+  copyFileSync(file, target)
+}
 
 if (runtimeLibrary) {
   const cefDir = cefLinkPaths.find((dir) => existsSync(path.join(dir, runtimeLibrary)))
@@ -37,11 +65,20 @@ if (runtimeLibrary) {
     throw new Error(`cef-dll-sys reported no CEF directory containing ${runtimeLibrary} (link paths: ${cefLinkPaths.join(", ") || "none"})`)
   }
   for (const entry of readdirSync(cefDir, { withFileTypes: true })) {
-    if (entry.isFile()) copyFileSync(path.join(cefDir, entry.name), path.join(stageDir, entry.name))
+    if (entry.isFile()) linkOrCopyFile(path.join(cefDir, entry.name), path.join(stageDir, entry.name))
   }
-  rmSync(path.join(stageDir, "locales"), { recursive: true, force: true })
-  cpSync(path.join(cefDir, "locales"), path.join(stageDir, "locales"), { recursive: true })
+  linkOrCopyDir(path.join(cefDir, "locales"), path.join(stageDir, "locales"))
   console.log(`Staged ${path.basename(binary.executable)} and the CEF runtime from ${cefDir} in build/`)
 } else {
   console.log(`Staged ${path.basename(binary.executable)} in build/`)
+}
+
+try {
+  const activeVersion = readPinnedCefVersion(root)
+  const { removed, freedBytes } = pruneCefCache({ cefPath: process.env.CEF_PATH, activeVersion })
+  if (removed.length > 0) {
+    console.log(`Pruned ${removed.length} stale CEF cache ${removed.length === 1 ? "entry" : "entries"} (${formatBytes(freedBytes)}).`)
+  }
+} catch (error) {
+  console.warn(`Warning: failed to prune stale CEF cache entries: ${error.message}`)
 }
