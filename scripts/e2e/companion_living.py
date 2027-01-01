@@ -4,10 +4,10 @@ A loopback HTTP server plays Radarr and Sonarr (paths /radarr and /sonarr)
 with realistic v3 queue, series, episode and movie answers whose records carry
 release titles, indexers, download clients, output paths, download ids and
 status messages. The Companion is pointed at it through
-POST /MediaFlick/admin/config, then /MediaFlick/info and
-/MediaFlick/living/* are read as the administrator, as an unrestricted user
-and as users restricted by folders, by a parental rating limit and by a
-blocked tag.
+POST /MediaFlick/admin/config, then /MediaFlick/info, /MediaFlick/living/* and
+/MediaFlick/calendar are read as the administrator, as an unrestricted user
+and as users restricted by folders, by a parental rating limit, by a blocked
+tag and by an allowed tag.
 """
 
 from __future__ import annotations
@@ -39,7 +39,9 @@ RESTRICTIONS: dict[str, dict[str, object]] = {
     "folders": {"EnableAllFolders": False, "EnabledFolders": []},
     "parental-rating": {"MaxParentalRating": 13},
     "blocked-tags": {"BlockedTags": ["e2e-blocked"]},
+    "allowed-tags": {"AllowedTags": ["e2e-allowed"]},
 }
+CALENDAR = "/MediaFlick/calendar?start=2000-01-01&end=2100-01-01"
 USER_PASSWORD = "e2e-living-password"
 
 
@@ -91,7 +93,7 @@ def _answer(path: str, query: dict[str, list[str]]) -> object | None:
         page = int(query.get("page", ["1"])[0])
         return _radarr_queue(page) if service == "radarr" else _sonarr_queue()
     if service == "radarr" and rest == "api/v3/movie":
-        tmdb = int(query.get("tmdbId", ["0"])[0])
+        tmdb = int(query.get("tmdbId", [str(MOVIE_TMDB)])[0])
         if tmdb != MOVIE_TMDB:
             return []
         return [{"title": f"E2E Movie {tmdb}", "tmdbId": tmdb, "monitored": True, "hasFile": False,
@@ -108,6 +110,10 @@ def _answer(path: str, query: dict[str, list[str]]) -> object | None:
     if service == "sonarr" and rest == "api/v3/calendar" and query.get("unmonitored") == ["true"]:
         return [{"seriesId": 7, "seasonNumber": 1, "episodeNumber": 4, "monitored": False, "airDateUtc": NEXT_AIRING},
                 {"seriesId": 7, "seasonNumber": 2, "episodeNumber": 1, "monitored": False, "airDateUtc": NEXT_SEASON}]
+    if service == "sonarr" and rest == "api/v3/calendar" and query.get("unmonitored") == ["false"]:
+        return [{"title": "Fourth", "seasonNumber": 1, "episodeNumber": 4, "monitored": True, "hasFile": False,
+                 "airDateUtc": NEXT_AIRING,
+                 "series": {"title": "E2E Series", "tvdbId": SERIES_TVDB, "tmdbId": SERIES_TMDB, "path": LEAKS[3]}}]
     if rest == "api/v3/system/status":
         return {"version": "4.0.0"}
     return None
@@ -163,7 +169,13 @@ def _user(request: Request, base: str, admin: str, name: str, restriction: dict[
     return session.json()["AccessToken"]
 
 
-def check_living(request: Request, base: str, admin: str, arr_base: str) -> tuple[dict[str, object], dict[str, bool]]:
+def _releases(calendar: dict[str, object]) -> set[tuple[str, str]]:
+    return {(entry["kind"], entry["seriesTitle"] or entry["title"]) for entry in calendar.get("entries", [])}
+
+
+def check_living(request: Request, base: str, admin: str, arr_base: str,
+                 restart: Callable[[], object]) -> tuple[dict[str, object], dict[str, bool]]:
+    """Jellyfin restarts once the services are saved: the Companion fills its calendar at startup and keeps it for a day."""
     checks: dict[str, bool] = {}
     service = lambda prefix: {"enabled": True, "baseUrl": f"{arr_base}/{prefix}", "apiKey": API_KEY}
     saved = request(base, "POST", "/MediaFlick/admin/config", token=admin, body={
@@ -173,6 +185,7 @@ def check_living(request: Request, base: str, admin: str, arr_base: str) -> tupl
         "autoImportSeerrUsers": False,
     })
     checks["arrConfigured"] = saved.status == 200
+    restart()
     info = request(base, "GET", "/MediaFlick/info", token=admin).json()
     checks["adminSeesCapability"] = "living-library-v1" in info.get("capabilities", []) and info.get("livingLibraryRestricted") is False
 
@@ -225,6 +238,10 @@ def check_living(request: Request, base: str, admin: str, arr_base: str) -> tupl
     checks["unrestrictedUserSeesCapability"] = "living-library-v1" in open_info.get("capabilities", []) \
         and open_info.get("livingLibraryRestricted") is False
     checks["unrestrictedUserReadsArrivals"] = request(base, "GET", "/MediaFlick/living/arrivals", token=open_token).status == 200
+    open_calendar = request(base, "GET", CALENDAR, token=open_token)
+    open_calendar_body = open_calendar.json() if open_calendar.status == 200 else {}
+    checks["unrestrictedUserReadsCalendar"] = _releases(open_calendar_body) == {("episode", "E2E Series"), ("movie", f"E2E Movie {MOVIE_TMDB}")} \
+        and set(open_calendar_body.get("sources", {})) == {"sonarr", "radarr"}
 
     restricted: dict[str, dict[str, object]] = {}
     for name, restriction in RESTRICTIONS.items():
@@ -234,15 +251,20 @@ def check_living(request: Request, base: str, admin: str, arr_base: str) -> tupl
         limited = {path: request(base, "GET", path, token=limited_token) for path in (
             "/MediaFlick/living/arrivals", "/MediaFlick/living/series-statuses",
             f"/MediaFlick/living/series?tvdbId={SERIES_TVDB}", f"/MediaFlick/living/movie?tmdbId={MOVIE_TMDB}")}
+        calendar = request(base, "GET", CALENDAR, token=limited_token)
+        calendar_body = calendar.json() if calendar.status == 200 else {}
         checks[f"{name}UserPolicyApplied"] = all(policy.get(key) == value for key, value in restriction.items())
         checks[f"{name}UserLacksCapability"] = "living-library-v1" not in limited_info.get("capabilities", []) \
             and "calendar" in limited_info.get("capabilities", []) and limited_info.get("livingLibraryRestricted") is True
         checks[f"{name}UserRefused403"] = all(response.status == 403 for response in limited.values())
+        checks[f"{name}UserGetsEmptyCalendar"] = calendar.status == 200 and calendar_body.get("entries") == [] \
+            and calendar_body.get("sources") == {}
         restricted[name] = {
             "policy": {key: policy.get(key) for key in restriction},
             "info": {key: limited_info.get(key) for key in ("capabilities", "livingLibraryRestricted")},
             "statuses": {path: response.status for path, response in limited.items()},
             "body": limited["/MediaFlick/living/arrivals"].body[:200],
+            "calendar": {"status": calendar.status, "body": calendar.body[:300]},
         }
     checks["anonymousLivingRefused401"] = request(base, "GET", "/MediaFlick/living/arrivals").status == 401
 
@@ -258,6 +280,7 @@ def check_living(request: Request, base: str, admin: str, arr_base: str) -> tupl
         "invalidStatuses": invalid,
         "leaked": leaked,
         "unrestrictedInfo": {key: open_info.get(key) for key in ("capabilities", "livingLibraryRestricted")},
+        "unrestrictedCalendar": {"status": open_calendar.status, "body": open_calendar.body[:2000]},
         "restricted": restricted,
         "arrRequests": len(_ArrHandler.requests),
     }
