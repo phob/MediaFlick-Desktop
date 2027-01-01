@@ -89,7 +89,8 @@ its routes with `[Provides]`. The rules are in
    downloads the published ZIP anonymously, takes the entry's checksum from
    those bytes, keeps earlier versions and refuses to replace a listed one.
    `scripts/e2e/record-companion.py` then records what the package advertises in
-   `companion/released/`. The step pushes both to `companion-repository/v<version>` and the run summary
+   `companion/released/` and what it answers in `companion/answers/`. The step
+   pushes them with the entry to `companion-repository/v<version>` and the run summary
    links a pull request to open. If the release event did not run it, run
    **Companion Release** with step `repository` and the version.
 5. Merge that pull request. Cloudflare deploys the website, and servers with

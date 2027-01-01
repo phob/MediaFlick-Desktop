@@ -13,6 +13,8 @@ use crate::jellyfin::session::{Live, Scoped, Session, SessionScope, Stale};
 use crate::jellyfin::version::{ServerTooOld, ServerVersion};
 use crate::library::{CatalogKind, Library};
 
+#[cfg(test)]
+mod answers;
 mod features;
 mod living;
 mod manifest;

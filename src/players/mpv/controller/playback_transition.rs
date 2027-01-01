@@ -186,17 +186,21 @@ impl ControllerState {
             self.maybe_poll_mpv_session();
             self.maybe_finish_mpv_raise();
             self.maybe_poll_diagnostics();
+            self.maybe_verify_rtx();
             self.prune_recent_loads();
         }
     }
 
+    pub(super) fn can_poll_video(&self) -> bool {
+        self.mpv_playback_active
+            && self.phase.pending().is_none()
+            && self.startup_seek.is_none()
+            && !self.playing_audio()
+            && self.ipc.worker.is_some()
+    }
+
     fn maybe_poll_diagnostics(&mut self) {
-        if !self.mpv_playback_active
-            || self.phase.pending().is_some()
-            || self.startup_seek.is_some()
-            || self.playing_audio()
-            || self.ipc.worker.is_none()
-        {
+        if !self.can_poll_video() {
             return;
         }
         if self
