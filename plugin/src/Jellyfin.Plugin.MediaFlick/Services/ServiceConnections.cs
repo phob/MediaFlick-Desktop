@@ -155,7 +155,7 @@ public sealed class ServiceConnections
 
         if (baseUrl.Length == 0)
         {
-            return new() { Enabled = update.Enabled, Unreadable = saved.Unreadable };
+            return new() { Enabled = update.Enabled, Unreadable = saved.Unreadable && update.Enabled };
         }
 
         if (saved.Unreadable)
@@ -163,7 +163,7 @@ public sealed class ServiceConnections
             throw KeyNeeded(service, UnreadableMessage);
         }
 
-        if (saved.HasApiKey && !IsSameHost(saved.BaseUrl, baseUrl))
+        if (saved.HasApiKey && !IsSameServer(saved.BaseUrl, baseUrl))
         {
             throw KeyNeeded(service, "The saved key is only used with the protocol, host and port it was saved for.");
         }
@@ -175,6 +175,9 @@ public sealed class ServiceConnections
         => new(
             StatusCodes.Status400BadRequest,
             $"Enter the {CompanionHttpClient.DisplayName(service)} API key again. {reason}");
+
+    private static bool IsSameServer(string saved, string typed)
+        => saved.Trim().TrimEnd('/') == typed || IsSameHost(saved, typed);
 
     private static bool IsSameHost(string saved, string typed)
         => Uri.TryCreate(saved, UriKind.Absolute, out var savedUri)

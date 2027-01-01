@@ -1,4 +1,3 @@
-using Jellyfin.Plugin.MediaFlick.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -21,7 +20,7 @@ internal sealed class PlainTextConnectionMigration : IHostedService
     {
         if (Plugin.Instance is { } plugin)
         {
-            plugin.Encrypt = Encrypt;
+            plugin.Encrypt = configuration => _connections().WithoutPlainText(configuration);
         }
 
         Migrate();
@@ -39,19 +38,6 @@ internal sealed class PlainTextConnectionMigration : IHostedService
         return Task.CompletedTask;
     }
 
-    private PluginConfiguration Encrypt(PluginConfiguration configuration)
-    {
-        try
-        {
-            return _connections().WithoutPlainText(configuration);
-        }
-        catch (Exception exception)
-        {
-            LogPlainTextKept(exception);
-            return configuration;
-        }
-    }
-
     private void Migrate()
     {
         try
@@ -64,12 +50,9 @@ internal sealed class PlainTextConnectionMigration : IHostedService
         }
         catch (Exception exception)
         {
-            LogPlainTextKept(exception);
+            _logger.LogWarning(
+                exception,
+                "Could not encrypt the saved Sonarr, Radarr and Seerr addresses and API keys; they stay in plain text and are tried again at the next start");
         }
     }
-
-    private void LogPlainTextKept(Exception exception)
-        => _logger.LogWarning(
-            exception,
-            "Could not encrypt the saved Sonarr, Radarr and Seerr addresses and API keys; they stay in plain text and are tried again at the next start");
 }

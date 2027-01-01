@@ -195,6 +195,56 @@ public sealed class ServiceConnectionTests : IDisposable
             "sonarr-key-1a2b");
     }
 
+    [Theory]
+    [InlineData("192.168.1.5:8989", "192.168.1.5:8989")]
+    [InlineData("192.168.1.5:8989/", " 192.168.1.5:8989/ ")]
+    public void AnUnchangedAddressWithoutAProtocolDoesNotBlockSavingOtherSettings(string saved, string shown)
+    {
+        var connections = _plugin.Start(SavedBy023.Replace(
+            "http://sonarr.internal.example:8989/tv",
+            saved,
+            StringComparison.Ordinal));
+
+        connections.Save(new CompanionConfigurationUpdate(
+            new ServiceConfigurationUpdate(true, shown, null),
+            Untouched,
+            Untouched,
+            false));
+
+        var restarted = _plugin.Start();
+        AssertConnection(restarted.Get("sonarr"), true, "192.168.1.5:8989", "sonarr-key-1a2b");
+        Assert.False(restarted.AutoImportSeerrUsers);
+    }
+
+    [Theory]
+    [InlineData("192.168.1.6:8989")]
+    [InlineData("http://192.168.1.5:8989")]
+    public void AChangedAddressWithoutAProtocolNeedsTheKeyAgain(string typed)
+    {
+        var connections = _plugin.Start(SavedBy023.Replace(
+            "http://sonarr.internal.example:8989/tv",
+            "192.168.1.5:8989",
+            StringComparison.Ordinal));
+
+        Assert.Throws<GatewayException>(() =>
+            connections.Preview("sonarr", new ServiceConfigurationUpdate(true, typed, null)));
+    }
+
+    [Fact]
+    public async Task TurningAnUnreadableServiceOffWithoutAnAddressOrKeyForgetsTheConnection()
+    {
+        await MigrateAsync(_plugin.Start(SavedBy023));
+        _plugin.KeyRing = "another-server";
+        var connections = _plugin.Start();
+        Assert.True(connections.Get("sonarr").Unreadable);
+
+        connections.Save(new CompanionConfigurationUpdate(Untouched, Untouched, Untouched, false));
+
+        AssertConnection(_plugin.Start().Get("sonarr"), false, string.Empty, string.Empty);
+        _plugin.KeyRing = "keys";
+        AssertConnection(_plugin.Start().Get("sonarr"), false, string.Empty, string.Empty);
+    }
+
     [Fact]
     public async Task AnEncryptedConnectionOnlyOpensForItsOwnService()
     {

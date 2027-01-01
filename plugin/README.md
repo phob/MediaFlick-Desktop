@@ -104,10 +104,11 @@ Data Protection key ring as the MDBList and TMDB keys, and stored as one
 settings page shows the address again but never the key. Jellyfin's own plugin
 configuration API returns only the encrypted value, and because the key is
 encrypted together with its address, it cannot be combined with another one. An
-address or key sent to that API in plain text is encrypted before it is saved.
+address or key sent to that API in plain text is encrypted before it is saved,
+and nothing is saved when that fails.
 
-- **A saved key stays with its server.** Leaving the key blank keeps it only
-  while the protocol, host and port stay the same. **Test connection** and
+- **Changing the address.** Leaving the key blank keeps it only while the
+  protocol, host and port in the settings stay the same. **Test connection** and
   **Save settings** both ask for the key again when one of them changes, and
   send nothing until it is typed. Clearing the address forgets the key.
 - **Updating from Companion 0.2.3 or older.** Those versions stored both in
@@ -124,8 +125,9 @@ address or key sent to that API in plain text is encrypted before it is saved.
   saved values cannot be decrypted, and neither can the MDBList and TMDB keys.
   The service then counts as not configured, the settings page says so, and the
   plugin keeps running. Enter the address and key again, or restore the
-  directory: the encrypted values stay in the configuration until they are
-  replaced.
+  directory: while the service is enabled, the encrypted values stay in the
+  configuration until they are replaced. Saving it turned off with a blank
+  address and key removes them.
 
 ## MDBList and TMDB administrator setup
 

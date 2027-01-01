@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using Jellyfin.Plugin.MediaFlick.Configuration;
 using Jellyfin.Plugin.MediaFlick.Services;
 using MediaBrowser.Common.Configuration;
@@ -41,13 +42,7 @@ public sealed class PluginSaveTests : IDisposable
     [Fact]
     public async Task PlainTextSavedThroughJellyfinNeverReachesTheDisk()
     {
-        var connections = new ServiceConnections(Connections.Secrets(
-            DataProtectionProvider.Create(new DirectoryInfo(Path.Combine(_directory.Path, "keys"))),
-            new CapturingLogger<DataProtectedProviderSecretStore>()));
-        var migration = new PlainTextConnectionMigration(
-            () => connections,
-            NullLogger<PlainTextConnectionMigration>.Instance);
-        await migration.StartAsync(TestContext.Current.CancellationToken);
+        var (connections, migration) = await StartAsync("keys");
         _xml.Written.Clear();
 
         _plugin.UpdateConfiguration(new PluginConfiguration
@@ -62,10 +57,71 @@ public sealed class PluginSaveTests : IDisposable
         await migration.StopAsync(TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task PlainTextSavedThroughJellyfinIsRejectedWhenItCannotBeEncrypted()
+    {
+        _plugin.MutateConfiguration(static saved => WithTmdbKey(saved, "saved-ciphertext"));
+        await File.WriteAllTextAsync(
+            Path.Combine(_directory.Path, "not-a-directory"),
+            string.Empty,
+            TestContext.Current.CancellationToken);
+        var (_, migration) = await StartAsync("not-a-directory");
+        _xml.Written.Clear();
+
+        Assert.Throws<InvalidOperationException>(() => _plugin.UpdateConfiguration(new PluginConfiguration
+        {
+            Sonarr = new() { Enabled = true, BaseUrl = "http://sonarr.internal.example:8989", ApiKey = "sonarr-key-1a2b" }
+        }));
+
+        Assert.Empty(_xml.Written);
+        Assert.Equal("saved-ciphertext", _plugin.Configuration.ProtectedTmdbApiKey);
+        Assert.Equal(string.Empty, _plugin.Configuration.Sonarr.ApiKey);
+        await migration.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task MissingValuesSavedThroughJellyfinCountAsEmpty()
+    {
+        var (connections, migration) = await StartAsync("keys");
+
+        _plugin.UpdateConfiguration(JsonSerializer.Deserialize<PluginConfiguration>(
+            """
+            {
+              "Sonarr": null,
+              "Radarr": { "Enabled": true, "ProtectedConnection": null, "BaseUrl": null, "ApiKey": "radarr-key-3c4d" },
+              "Seerr": { "Enabled": true, "BaseUrl": "http://seerr.internal.example:5055", "ApiKey": null }
+            }
+            """)!);
+
+        Assert.False(connections.Get("sonarr").IsConfigured);
+        Assert.Equal(string.Empty, connections.Get("radarr").BaseUrl);
+        Assert.Equal("radarr-key-3c4d", connections.Get("radarr").ApiKey);
+        Assert.Equal("http://seerr.internal.example:5055", connections.Get("seerr").BaseUrl);
+        Assert.Equal(string.Empty, connections.Get("seerr").ApiKey);
+        Assert.DoesNotContain(
+            "radarr-key-3c4d",
+            await File.ReadAllTextAsync(_plugin.ConfigurationFilePath, TestContext.Current.CancellationToken),
+            StringComparison.Ordinal);
+        await migration.StopAsync(TestContext.Current.CancellationToken);
+    }
+
     public void Dispose()
     {
         typeof(Plugin).GetProperty(nameof(Plugin.Instance))!.SetValue(null, null);
         _directory.Dispose();
+    }
+
+    private async Task<(ServiceConnections Connections, PlainTextConnectionMigration Migration)> StartAsync(
+        string keyRing)
+    {
+        var connections = new ServiceConnections(Connections.Secrets(
+            DataProtectionProvider.Create(new DirectoryInfo(Path.Combine(_directory.Path, keyRing))),
+            new CapturingLogger<DataProtectedProviderSecretStore>()));
+        var migration = new PlainTextConnectionMigration(
+            () => connections,
+            NullLogger<PlainTextConnectionMigration>.Instance);
+        await migration.StartAsync(TestContext.Current.CancellationToken);
+        return (connections, migration);
     }
 
     private static PluginConfiguration WithTmdbKey(PluginConfiguration saved, string protectedKey)
