@@ -7,7 +7,7 @@ use super::*;
 mod cache;
 
 use cache::{
-    USE_RECORD_INTERVAL, enqueue_store_image, ram_contains, ram_get, ram_insert,
+    enqueue_store_image, ram_contains, ram_get, ram_get_recording_use, ram_insert,
     read_recording_use, run_single_flight, schedule_disownment_check,
 };
 
@@ -59,7 +59,12 @@ fn cached_image_response(
     cache_path: &Path,
     name_changes_with_content: bool,
 ) -> Option<BinaryAnswer> {
-    if let Some((bytes, content_type)) = ram_get(ram_key, Some(USE_RECORD_INTERVAL)) {
+    let in_ram = if name_changes_with_content {
+        ram_get_recording_use(ram_key, cache_path)
+    } else {
+        ram_get(ram_key, None)
+    };
+    if let Some((bytes, content_type)) = in_ram {
         return Some(BinaryAnswer::shared_bytes(
             content_type.into_owned(),
             bytes,
@@ -227,7 +232,7 @@ pub(super) fn tmdb_artwork(
     let ram_key = format!("tmdb:{key}");
     let cache_path = services.image_cache_dir().join(&key);
 
-    if let Some((bytes, content_type)) = ram_get(&ram_key, Some(USE_RECORD_INTERVAL)) {
+    if let Some((bytes, content_type)) = ram_get_recording_use(&ram_key, &cache_path) {
         return Ok(BinaryAnswer::shared_bytes(
             content_type.into_owned(),
             bytes,
@@ -473,13 +478,13 @@ mod tests {
     const DAY: Duration = Duration::from_secs(24 * 3600);
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\nCACHED_ART";
 
-    #[test]
-    fn a_recently_read_image_outlives_newer_downloads_nobody_reads() {
+    fn artwork_requests() -> [(&'static str, String, ApiRequest); 2] {
         let unique = crate::app::ids::random_hex(6);
         let poster = format!("poster{unique}");
         let artwork = format!("/art{unique}.png");
-        let reads = [
+        [
             (
+                "img",
                 cache_key(&poster, "Primary", "tag1", 400),
                 get(
                     format!("/api/image/{poster}/Primary"),
@@ -487,14 +492,19 @@ mod tests {
                 ),
             ),
             (
+                "tmdb",
                 cache_key("tmdb", "w342", &artwork, 0),
                 get(
                     "/api/collections/provider-artwork".to_string(),
                     format!("size=w342&path={artwork}"),
                 ),
             ),
-        ];
-        for (key, request) in reads {
+        ]
+    }
+
+    #[test]
+    fn a_recently_read_image_outlives_newer_downloads_nobody_reads() {
+        for (_, key, request) in artwork_requests() {
             let fixture =
                 crate::app::services::test_support::TestServices::signed_in("http://127.0.0.1:1");
             let directory = fixture.services.image_cache_dir();
@@ -543,6 +553,58 @@ mod tests {
                 crate::shell::cef::api::dispatch(&request, || Ok(fixture.services.clone()));
             assert_eq!(response.status, 200, "tag {tag:?}");
             assert_eq!(modified(&path), stored, "tag {tag:?}");
+            if tag.is_empty() {
+                let key = cache_key(&item, "Primary", tag, 400);
+                cache::age_ram_entry(&format!("img:{key}"), DAY);
+                crate::shell::cef::api::dispatch(&request, || Ok(fixture.services.clone()));
+                assert_eq!(modified(&path), stored, "untagged RAM hit");
+            }
+        }
+    }
+
+    #[test]
+    fn a_day_old_ram_image_is_still_served_when_its_file_is_gone() {
+        let fixture =
+            crate::app::services::test_support::TestServices::signed_in("http://127.0.0.1:1");
+        let read = |request: &ApiRequest| {
+            crate::shell::cef::api::dispatch(request, || Ok(fixture.services.clone()))
+        };
+        for (kind, key, request) in artwork_requests() {
+            let path = fixture.services.image_cache_dir().join(&key);
+            store_image(&path, PNG);
+            assert_eq!(read(&request).status, 200, "{key}");
+            std::fs::remove_file(&path).expect("remove the cached file");
+
+            for _ in 0..2 {
+                cache::age_ram_entry(&format!("{kind}:{key}"), DAY);
+                let response = read(&request);
+                assert_eq!(response.status, 200, "{key}");
+                assert_eq!(response.body.as_slice(), PNG, "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn ram_hits_record_use_on_disk_once_a_day() {
+        let fixture =
+            crate::app::services::test_support::TestServices::signed_in("http://127.0.0.1:1");
+        for (kind, key, request) in artwork_requests() {
+            let path = fixture.services.image_cache_dir().join(&key);
+            let ram_key = format!("{kind}:{key}");
+            let hit_changes_time = || {
+                let stored = store_aged_image(&path, PNG, DAY * 40);
+                let response =
+                    crate::shell::cef::api::dispatch(&request, || Ok(fixture.services.clone()));
+                assert_eq!(response.status, 200, "{key}");
+                modified(&path) > stored + DAY * 39
+            };
+
+            assert!(hit_changes_time(), "{key}: read from disk");
+            cache::age_ram_entry(&ram_key, DAY / 2);
+            assert!(!hit_changes_time(), "{key}: half a day in RAM");
+            cache::age_ram_entry(&ram_key, DAY / 2);
+            assert!(hit_changes_time(), "{key}: a day in RAM");
+            assert!(!hit_changes_time(), "{key}: right after recording");
         }
     }
 

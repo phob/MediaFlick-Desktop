@@ -20,7 +20,7 @@ const IMAGE_CACHE_LIMITS: DiskLimits = DiskLimits {
     files: 50_000,
 };
 const PRUNE_EVERY_BYTES: u64 = 16 * 1024 * 1024;
-pub(super) const USE_RECORD_INTERVAL: Duration = Duration::from_secs(24 * 3600);
+const USE_RECORD_INTERVAL: Duration = Duration::from_secs(24 * 3600);
 const RAM_CACHE_MAX_BYTES: usize = 48 * 1024 * 1024;
 const RAM_CACHE_MAX_ENTRY_BYTES: usize = 4 * 1024 * 1024;
 const IMAGE_WRITER_QUEUE_CAP: usize = 512;
@@ -39,6 +39,7 @@ struct RamImageEntry {
     content_type: Cow<'static, str>,
     stamp: u64,
     inserted_at: Instant,
+    use_record_due: Instant,
 }
 
 pub(super) struct ImageMemoryCache {
@@ -97,6 +98,19 @@ impl ImageMemoryCache {
         Some((bytes, content_type))
     }
 
+    fn take_due_use_record(&mut self, key: &str) -> bool {
+        let now = Instant::now();
+        let Some(entry) = self
+            .entries
+            .get_mut(key)
+            .filter(|entry| entry.use_record_due <= now)
+        else {
+            return false;
+        };
+        entry.use_record_due = now + USE_RECORD_INTERVAL;
+        true
+    }
+
     pub(super) fn insert(
         &mut self,
         key: String,
@@ -125,13 +139,15 @@ impl ImageMemoryCache {
         self.next_stamp = stamp;
         self.total_bytes = self.total_bytes.saturating_add(size);
         self.lru.insert(stamp, key.clone());
+        let now = Instant::now();
         self.entries.insert(
             key,
             RamImageEntry {
                 bytes,
                 content_type,
                 stamp,
-                inserted_at: Instant::now(),
+                inserted_at: now,
+                use_record_due: now + USE_RECORD_INTERVAL,
             },
         );
     }
@@ -162,6 +178,33 @@ pub(super) fn ram_get(
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(key, max_age)
+}
+
+pub(super) fn ram_get_recording_use(
+    key: &str,
+    cache_path: &Path,
+) -> Option<(Arc<[u8]>, Cow<'static, str>)> {
+    let mut cache = IMAGE_RAM_CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let image = cache.get(key, None)?;
+    let record_due = cache.take_due_use_record(key);
+    drop(cache);
+    if record_due {
+        let _ = record_use(cache_path);
+    }
+    Some(image)
+}
+
+#[cfg(test)]
+pub(super) fn age_ram_entry(key: &str, age: Duration) {
+    IMAGE_RAM_CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entries
+        .get_mut(key)
+        .expect("RAM entry to age")
+        .use_record_due -= age;
 }
 
 pub(super) fn ram_insert(key: String, bytes: Arc<[u8]>, content_type: Cow<'static, str>) {
@@ -434,10 +477,33 @@ struct ImageWriteJob {
     ack: Option<SyncSender<()>>,
 }
 
+#[derive(Default)]
+struct PruneSchedule {
+    written_since_prune: HashMap<PathBuf, u64>,
+}
+
+impl PruneSchedule {
+    fn record_write(
+        &mut self,
+        directory: &Path,
+        bytes: u64,
+        start_prune: impl FnOnce(PathBuf) -> bool,
+    ) {
+        let written = self
+            .written_since_prune
+            .entry(directory.to_path_buf())
+            .or_insert(PRUNE_EVERY_BYTES);
+        *written = written.saturating_add(bytes);
+        if *written >= PRUNE_EVERY_BYTES && start_prune(directory.to_path_buf()) {
+            *written = 0;
+        }
+    }
+}
+
 static IMAGE_WRITER: LazyLock<SyncSender<ImageWriteJob>> = LazyLock::new(|| {
     let (sender, receiver) = mpsc::sync_channel::<ImageWriteJob>(IMAGE_WRITER_QUEUE_CAP);
     crate::app::threads::spawn_named("image-cache-writer", move || {
-        let mut written_since_prune = HashMap::<PathBuf, u64>::new();
+        let mut prune_schedule = PruneSchedule::default();
         while let Ok(job) = receiver.recv() {
             #[cfg(test)]
             if let Some(done) = job.ack {
@@ -452,13 +518,7 @@ static IMAGE_WRITER: LazyLock<SyncSender<ImageWriteJob>> = LazyLock::new(|| {
             {
                 continue;
             }
-            let written = written_since_prune
-                .entry(parent.to_path_buf())
-                .or_insert(PRUNE_EVERY_BYTES);
-            *written = written.saturating_add(job.bytes.len() as u64);
-            if *written >= PRUNE_EVERY_BYTES && trigger_async_prune(parent.to_path_buf()) {
-                *written = 0;
-            }
+            prune_schedule.record_write(parent, job.bytes.len() as u64, trigger_async_prune);
         }
     });
     sender
@@ -628,5 +688,33 @@ pub(super) fn schedule_disownment_check(
             scope: scope.clone(),
             item_id: item_id.to_string(),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MIB: u64 = 1024 * 1024;
+
+    #[test]
+    fn a_directory_is_pruned_on_its_first_write_and_after_every_16_mib() {
+        let mut schedule = PruneSchedule::default();
+        let mut write = |directory: &str, bytes, can_start| {
+            let mut asked = false;
+            schedule.record_write(Path::new(directory), bytes, |_| {
+                asked = true;
+                can_start
+            });
+            asked
+        };
+
+        assert!(write("artwork", 1, true), "first write of the session");
+        assert!(!write("artwork", 15 * MIB, true), "15 MiB written");
+        assert!(write("trickplay", 1, true), "its own first write");
+        assert!(write("artwork", MIB, false), "16 MiB written");
+        assert!(write("artwork", 1, true), "retried after a busy prune");
+        assert!(!write("artwork", 16 * MIB - 1, true), "counted from zero");
+        assert!(write("artwork", 1, true), "another 16 MiB written");
     }
 }
