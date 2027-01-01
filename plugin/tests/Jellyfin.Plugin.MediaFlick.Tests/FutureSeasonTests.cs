@@ -136,7 +136,7 @@ public sealed class FutureSeasonTests
             => new() { Enabled = enabled, BaseUrl = "http://arr.local:8989", ApiKey = enabled ? "key" : string.Empty };
 
         var capabilities = InfoController.Capabilities(
-            new PluginConfiguration { Seerr = Service(seerr), Sonarr = Service(sonarr) },
+            Connections.Reading(new PluginConfiguration { Seerr = Service(seerr), Sonarr = Service(sonarr) }),
             false,
             false);
 

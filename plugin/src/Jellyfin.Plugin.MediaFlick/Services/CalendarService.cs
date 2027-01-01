@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
-using Jellyfin.Plugin.MediaFlick.Configuration;
 using Jellyfin.Plugin.MediaFlick.Models;
 using Microsoft.Extensions.Logging;
 
@@ -15,6 +14,7 @@ public sealed class CalendarService
     internal const string RadarrPath = "api/v3/movie?excludeLocalCovers=true";
 
     private readonly CompanionHttpClient _http;
+    private readonly ServiceConnections _connections;
     private readonly CalendarCache _cache;
     private readonly ServiceHealthStore _health;
     private readonly ILogger<CalendarService> _logger;
@@ -23,12 +23,14 @@ public sealed class CalendarService
 
     public CalendarService(
         CompanionHttpClient http,
+        ServiceConnections connections,
         CalendarCache cache,
         ServiceHealthStore health,
         ILogger<CalendarService> logger,
         TimeProvider? timeProvider = null)
     {
         _http = http;
+        _connections = connections;
         _cache = cache;
         _health = health;
         _logger = logger;
@@ -49,22 +51,17 @@ public sealed class CalendarService
                 return;
             }
 
-            var plugin = Plugin.Instance
-                ?? throw new InvalidOperationException("The MediaFlick plugin is not initialized");
-            var configuration = plugin.Configuration;
             var completed = 0;
 
             await RefreshSourceAsync(
-                "sonarr",
-                configuration.Sonarr,
+                ServiceConnections.Sonarr,
                 SonarrPath(),
                 ParseSonarr,
                 cancellationToken).ConfigureAwait(false);
             progress?.Report(++completed * 50);
 
             await RefreshSourceAsync(
-                "radarr",
-                configuration.Radarr,
+                ServiceConnections.Radarr,
                 RadarrPath,
                 ParseRadarr,
                 cancellationToken).ConfigureAwait(false);
@@ -138,12 +135,12 @@ public sealed class CalendarService
 
     private async Task RefreshSourceAsync(
         string sourceName,
-        ServiceConfiguration configuration,
         string path,
         Func<JsonNode?, IReadOnlyList<CalendarEntry>> parse,
         CancellationToken cancellationToken)
     {
-        if (!configuration.Enabled)
+        var connection = _connections.Get(sourceName);
+        if (!connection.Enabled)
         {
             _cache.MarkFailed(sourceName, false, "disabled");
             return;
@@ -153,7 +150,7 @@ public sealed class CalendarService
         {
             var response = await _http.SendAsync(
                 sourceName,
-                configuration,
+                connection,
                 HttpMethod.Get,
                 path,
                 null,

@@ -4,6 +4,7 @@ using Jellyfin.Plugin.MediaFlick.Api;
 using Jellyfin.Plugin.MediaFlick.Configuration;
 using Jellyfin.Plugin.MediaFlick.Models;
 using Jellyfin.Plugin.MediaFlick.Services;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
@@ -44,7 +45,7 @@ public sealed class AdminControllerTests
             ProtectedTmdbApiKey = "protected-tmdb-secret"
         };
 
-        var controller = CreateController(() => configuration);
+        var controller = CreateController(Connections.Reading(configuration));
         var actionResult = controller.GetConfiguration();
 
         var jsonResult = Assert.IsType<JsonResult>(actionResult.Result);
@@ -79,7 +80,8 @@ public sealed class AdminControllerTests
     [Fact]
     public async Task GetConfigurationDefaultsToUnconfiguredServicesWhenPluginInstanceIsAbsent()
     {
-        var controller = new AdminController(CreateHttpClient());
+        var controller = CreateController(
+            new ServiceConnections(Connections.Secrets(new EphemeralDataProtectionProvider())));
         var actionResult = controller.GetConfiguration();
 
         var jsonResult = Assert.IsType<JsonResult>(actionResult.Result);
@@ -123,7 +125,7 @@ public sealed class AdminControllerTests
             }
         };
 
-        var controller = CreateController(() => configuration);
+        var controller = CreateController(Connections.Reading(configuration));
         var jsonResult = Assert.IsType<JsonResult>(controller.GetConfiguration().Result);
         var (_, _, body) = await ExecuteUnderPascalCaseHostAsync(jsonResult);
 
@@ -144,21 +146,20 @@ public sealed class AdminControllerTests
     {
         var service = Assert.IsType<JsonObject>(node);
         Assert.Equal(
-            ["enabled", "baseUrl", "hasApiKey"],
+            ["enabled", "baseUrl", "hasApiKey", "error"],
             service.Select(static pair => pair.Key));
         Assert.Equal(expectedEnabled, service["enabled"]!.GetValue<bool>());
         Assert.Equal(expectedBaseUrl, service["baseUrl"]!.GetValue<string>());
         Assert.Equal(expectedHasApiKey, service["hasApiKey"]!.GetValue<bool>());
     }
 
-    private static AdminController CreateController(Func<PluginConfiguration> getConfiguration)
-        => new(CreateHttpClient(), getConfiguration);
-
-    private static CompanionHttpClient CreateHttpClient()
+    private static AdminController CreateController(ServiceConnections connections)
         => new(
-            new StubFactory(new StubHandler()),
-            new ServiceHealthStore(),
-            NullLogger<CompanionHttpClient>.Instance);
+            new CompanionHttpClient(
+                new StubFactory(new StubHandler()),
+                new ServiceHealthStore(),
+                NullLogger<CompanionHttpClient>.Instance),
+            connections);
 
     private static async Task<(int StatusCode, string? ContentType, string Body)>
         ExecuteUnderPascalCaseHostAsync(IActionResult result)

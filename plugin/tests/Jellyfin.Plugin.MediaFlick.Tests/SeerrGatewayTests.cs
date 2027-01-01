@@ -216,7 +216,7 @@ public sealed class SeerrGatewayTests
                 new StubFactory(handler),
                 new ServiceHealthStore(),
                 NullLogger<CompanionHttpClient>.Instance),
-            () => configuration);
+            Connections.Reading(configuration));
 
         var response = await transport.SendAsync(
             HttpMethod.Get,
@@ -227,13 +227,13 @@ public sealed class SeerrGatewayTests
 
         Assert.Equal("2.0.0", response?["version"]?.GetValue<string>());
 
-        var uninitialized = new CompanionSeerrTransport(
+        var unconfigured = new CompanionSeerrTransport(
             new CompanionHttpClient(
                 new StubFactory(handler),
                 new ServiceHealthStore(),
                 NullLogger<CompanionHttpClient>.Instance),
-            () => null);
-        var error = await Assert.ThrowsAsync<GatewayException>(() => uninitialized.SendAsync(
+            Connections.Reading(new PluginConfiguration()));
+        var error = await Assert.ThrowsAsync<GatewayException>(() => unconfigured.SendAsync(
             HttpMethod.Get,
             "api/v1/status",
             null,

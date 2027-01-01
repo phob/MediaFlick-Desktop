@@ -175,8 +175,8 @@
             <header class="mf-header">
                 <h2>MediaFlick Companion</h2>
                 <p class="fieldDescription">
-                    Configure server integrations and provider credentials. Credentials stay on this
-                    Jellyfin server, and blank API key fields keep their saved values.
+                    Configure server integrations and provider credentials. Addresses and API keys are
+                    encrypted on this Jellyfin server and saved keys are never shown again.
                 </p>
             </header>
             <form id="MediaFlickCompanionConfigForm">
@@ -184,7 +184,9 @@
                     <div class="mf-section-heading">
                         <h3 id="MediaFlickServicesHeading">Service connections</h3>
                         <p class="fieldDescription">
-                            Connect the services MediaFlick uses for monitoring and requests.
+                            Connect the services MediaFlick uses for monitoring and requests. Leave an
+                            API key blank to keep the saved one. Enter it again when the
+                            protocol, host or port changes.
                         </p>
                     </div>
                     <div id="MediaFlickServices"></div>
@@ -356,20 +358,28 @@
                 }
             }
 
+            async function loadServices() {
+                const config = await api("MediaFlick/admin/config");
+                names.forEach(name => {
+                    field(name, "Enabled").checked = config[name].enabled;
+                    field(name, "Url").value = config[name].baseUrl || "";
+                    field(name, "Key").value = "";
+                    field(name, "Key").placeholder = config[name].hasApiKey
+                        ? "Saved — leave blank to keep it"
+                        : "API key";
+                    field(name, "Result").textContent = config[name].error
+                        ? "Not configured — " + config[name].error
+                        : "";
+                });
+                document.querySelector("#AutoImportSeerrUsers").checked =
+                    config.autoImportSeerrUsers;
+            }
+
             document.querySelector("#MediaFlickCompanionConfigPage")
                 .addEventListener("pageshow", async function () {
                     Dashboard.showLoadingMsg();
                     try {
-                        const config = await api("MediaFlick/admin/config");
-                        names.forEach(name => {
-                            field(name, "Enabled").checked = config[name].enabled;
-                            field(name, "Url").value = config[name].baseUrl || "";
-                            field(name, "Key").placeholder = config[name].hasApiKey
-                                ? "Saved — leave blank to keep it"
-                                : "API key";
-                        });
-                        document.querySelector("#AutoImportSeerrUsers").checked =
-                            config.autoImportSeerrUsers;
+                        await loadServices();
                         await loadRatingStatus();
                     } finally {
                         Dashboard.hideLoadingMsg();
@@ -474,9 +484,11 @@
                             // The rejection was not an HTTP response body.
                         }
                         Dashboard.alert(message);
+                        return false;
                     } finally {
                         Dashboard.hideLoadingMsg();
                     }
+                    await loadServices();
                     return false;
                 });
         }());

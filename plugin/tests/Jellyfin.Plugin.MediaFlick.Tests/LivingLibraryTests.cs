@@ -698,16 +698,16 @@ public sealed class LivingLibraryTests
 
         Assert.DoesNotContain(
             CompanionFeature.LivingLibraryV1,
-            InfoController.Capabilities(new PluginConfiguration { Seerr = Service(true) }, false, true));
+            InfoController.Capabilities(Connections.Reading(new PluginConfiguration { Seerr = Service(true) }), false, true));
         Assert.Contains(
             CompanionFeature.LivingLibraryV1,
-            InfoController.Capabilities(new PluginConfiguration { Sonarr = Service(true) }, false, true));
+            InfoController.Capabilities(Connections.Reading(new PluginConfiguration { Sonarr = Service(true) }), false, true));
         Assert.Contains(
             CompanionFeature.LivingLibraryV1,
-            InfoController.Capabilities(new PluginConfiguration { Radarr = Service(true) }, false, true));
+            InfoController.Capabilities(Connections.Reading(new PluginConfiguration { Radarr = Service(true) }), false, true));
         Assert.DoesNotContain(
             CompanionFeature.LivingSeriesStatusesV1,
-            InfoController.Capabilities(new PluginConfiguration { Radarr = Service(true) }, false, true));
+            InfoController.Capabilities(Connections.Reading(new PluginConfiguration { Radarr = Service(true) }), false, true));
     }
 
     private sealed class FakeArr : IArrTransport

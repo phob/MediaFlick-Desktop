@@ -1,5 +1,4 @@
 using System.Net;
-using Jellyfin.Plugin.MediaFlick.Configuration;
 using Jellyfin.Plugin.MediaFlick.Services;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -20,7 +19,7 @@ public sealed class CompanionLoggingTests
             new StubFactory(handler),
             new ServiceHealthStore(),
             logger);
-        var service = new ServiceConfiguration
+        var service = new ServiceConnection
         {
             Enabled = true,
             BaseUrl = $"http://{ServiceHost}:5055",
@@ -84,7 +83,7 @@ public sealed class CompanionLoggingTests
 
     private static Task<System.Text.Json.Nodes.JsonNode?> SendAsync(
         CompanionHttpClient client,
-        ServiceConfiguration service)
+        ServiceConnection service)
         => client.SendAsync(
             "seerr",
             service,

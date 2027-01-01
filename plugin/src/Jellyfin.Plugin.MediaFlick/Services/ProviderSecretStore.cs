@@ -85,31 +85,13 @@ internal sealed class DataProtectedProviderSecretStore : IProviderSecretStore
             return null;
         }
 
-        try
-        {
-            return _protector.Unprotect(protectedValue);
-        }
-        catch (CryptographicException exception)
-        {
-            if (_reportedUnreadable.TryAdd(normalized, 0))
-            {
-                _logger.LogWarning(
-                    exception,
-                    "The saved {Provider} credential cannot be decrypted; replace or remove it in the MediaFlick Companion settings",
-                    normalized);
-            }
-
-            throw new InvalidOperationException("the saved credential cannot be decrypted");
-        }
+        return Unprotect(_protector, normalized, protectedValue);
     }
 
     public void Set(string provider, string secret)
     {
         var normalized = CredentialProviders.Normalize(provider);
-        var protectedValue = _protector.Protect(secret);
-        _writeProtectedValue(normalized, protectedValue);
-        _reportedUnreadable.TryRemove(normalized, out _);
-        RestrictKeyRingPermissions();
+        _writeProtectedValue(normalized, Protect(_protector, normalized, secret));
     }
 
     public void Remove(string provider)
@@ -117,6 +99,54 @@ internal sealed class DataProtectedProviderSecretStore : IProviderSecretStore
         var normalized = CredentialProviders.Normalize(provider);
         _writeProtectedValue(normalized, string.Empty);
         _reportedUnreadable.TryRemove(normalized, out _);
+    }
+
+    internal string ProtectConnection(string service, string connection)
+        => Protect(ConnectionProtector(service), service, connection);
+
+    internal string UnprotectConnection(string service, string protectedConnection)
+        => Unprotect(ConnectionProtector(service), service, protectedConnection);
+
+    private IDataProtector ConnectionProtector(string service)
+        => _protector.CreateProtector("ServiceConnection", service);
+
+    private string Protect(IDataProtector protector, string name, string value)
+    {
+        try
+        {
+            var protectedValue = protector.Protect(value);
+            _reportedUnreadable.TryRemove(name, out _);
+            RestrictKeyRingPermissions();
+            return protectedValue;
+        }
+        catch (CryptographicException exception)
+        {
+            _logger.LogWarning(
+                exception,
+                "The {Provider} credential cannot be encrypted; check that Jellyfin can write to the MediaFlick Companion data directory",
+                name);
+            throw new InvalidOperationException("the credential cannot be encrypted");
+        }
+    }
+
+    private string Unprotect(IDataProtector protector, string name, string protectedValue)
+    {
+        try
+        {
+            return protector.Unprotect(protectedValue);
+        }
+        catch (CryptographicException exception)
+        {
+            if (_reportedUnreadable.TryAdd(name, 0))
+            {
+                _logger.LogWarning(
+                    exception,
+                    "The saved {Provider} credential cannot be decrypted; replace or remove it in the MediaFlick Companion settings",
+                    name);
+            }
+
+            throw new InvalidOperationException("the saved credential cannot be decrypted");
+        }
     }
 
     private static void WritePluginConfiguration(string provider, string protectedValue)
@@ -130,19 +160,19 @@ internal sealed class DataProtectedProviderSecretStore : IProviderSecretStore
         PluginConfiguration previous,
         string provider,
         string protectedValue)
-        => new()
+    {
+        var next = previous.Copy();
+        if (provider == CredentialProviders.MdbList)
         {
-            Sonarr = previous.Sonarr,
-            Radarr = previous.Radarr,
-            Seerr = previous.Seerr,
-            AutoImportSeerrUsers = previous.AutoImportSeerrUsers,
-            ProtectedMdbListApiKey = provider == CredentialProviders.MdbList
-                ? protectedValue
-                : previous.ProtectedMdbListApiKey,
-            ProtectedTmdbApiKey = provider == CredentialProviders.Tmdb
-                ? protectedValue
-                : previous.ProtectedTmdbApiKey
-        };
+            next.ProtectedMdbListApiKey = protectedValue;
+        }
+        else
+        {
+            next.ProtectedTmdbApiKey = protectedValue;
+        }
+
+        return next;
+    }
 
     private static string ProtectedValue(PluginConfiguration configuration, string provider)
         => provider == CredentialProviders.MdbList
