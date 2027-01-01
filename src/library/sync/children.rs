@@ -90,6 +90,7 @@ fn reconcile_children(
             }
         };
         let received = page.items.len() as i64;
+        let total = page.total_record_count;
         if page.items.is_empty() {
             break;
         }
@@ -98,7 +99,7 @@ fn reconcile_children(
         }
         live_items.extend(page.items);
         offset += received;
-        if received < items::CHILDREN_PAGE_SIZE {
+        if items::is_last_page(received, items::CHILDREN_PAGE_SIZE, offset, total) {
             break;
         }
     }

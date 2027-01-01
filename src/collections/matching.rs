@@ -29,7 +29,7 @@ pub struct SecondaryIdentityRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct ResolvedIdentityMapping {
     pub media_type: MediaType,
     pub provider: String,

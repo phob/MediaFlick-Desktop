@@ -9,7 +9,7 @@ use windows_sys::Win32::System::Environment::{ExpandEnvironmentStringsW, SetEnvi
 use windows_sys::Win32::System::LibraryLoader::{AddDllDirectory, RemoveDllDirectory};
 use windows_sys::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY,
-    REG_EXPAND_SZ, REG_SZ, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
+    REG_DWORD, REG_EXPAND_SZ, REG_SZ, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
 };
 
 const UNINSTALL_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
@@ -185,10 +185,10 @@ fn prepend_python_path(directory: &Path) -> io::Result<()> {
     Ok(())
 }
 
-struct RegistryKey(HKEY);
+pub(in crate::players) struct RegistryKey(HKEY);
 
 impl RegistryKey {
-    fn open(root: HKEY, path: &str, access: u32) -> Option<Self> {
+    pub(in crate::players) fn open(root: HKEY, path: &str, access: u32) -> Option<Self> {
         let path = wide_null(OsStr::new(path));
         let mut key = std::ptr::null_mut();
         // SAFETY: `path` is null-terminated, and `key` is valid output storage.
@@ -200,11 +200,11 @@ impl RegistryKey {
         }
     }
 
-    fn open_subkey(&self, name: &str, access: u32) -> Option<Self> {
+    pub(in crate::players) fn open_subkey(&self, name: &str, access: u32) -> Option<Self> {
         Self::open(self.0, name, access)
     }
 
-    fn subkey_name(&self, index: u32) -> Option<String> {
+    pub(in crate::players) fn subkey_name(&self, index: u32) -> Option<String> {
         let mut buffer = [0_u16; MAX_SUBKEY_NAME_LENGTH];
         let mut length = u32::try_from(buffer.len()).ok()?;
         // SAFETY: this key owns a valid handle, and the API receives the exact
@@ -226,6 +226,26 @@ impl RegistryKey {
         }
         let length = usize::try_from(length).ok()?;
         Some(String::from_utf16_lossy(buffer.get(..length)?))
+    }
+
+    pub(in crate::players) fn dword_value(&self, name: &str) -> Option<u32> {
+        let name = wide_null(OsStr::new(name));
+        let mut value_type = 0;
+        let mut value = 0_u32;
+        let mut byte_count = size_of::<u32>() as u32;
+        // SAFETY: this key owns a valid handle, `name` is null-terminated, and
+        // `value` is writable storage of exactly `byte_count` bytes.
+        let status = unsafe {
+            RegQueryValueExW(
+                self.0,
+                name.as_ptr(),
+                std::ptr::null(),
+                &mut value_type,
+                (&raw mut value).cast(),
+                &mut byte_count,
+            )
+        };
+        (status == ERROR_SUCCESS && value_type == REG_DWORD).then_some(value)
     }
 
     fn string_value(&self, name: &str) -> Option<String> {

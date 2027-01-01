@@ -23,6 +23,7 @@ use crate::library::{ItemQuery, Library, LibraryChangeBatch, StoredCredentials};
 mod audit;
 mod deletions;
 mod libraries;
+mod short_pages;
 
 fn receive_target(listener: &TcpListener) -> (TcpStream, String) {
     let (mut stream, _) = listener.accept().expect("accept");

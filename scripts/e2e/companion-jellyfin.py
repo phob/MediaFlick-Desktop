@@ -43,7 +43,9 @@ import importlib.util
 import json
 import os
 import platform
+import random
 import re
+import secrets
 import shutil
 import signal
 import socket
@@ -57,8 +59,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterator
 
 from companion_living import check_living, start_arr
 
@@ -190,10 +194,34 @@ def serve_repositories(root: Path, archive: Path, meta: dict[str, str]) -> tuple
     return Repositories(f"{base}/site/companion/manifest.json", f"{base}/local/companion/manifest.json", requested), server
 
 
+@contextmanager
+def scratch_directory(prefix: str, parent: Path) -> Iterator[Path]:
+    """A directory whose path has no underscore.
+
+    Jellyfin 12 reads a plugin's version from the last underscore of the whole
+    path, takes every unversioned plugin folder below one for the same plugin and
+    deletes all but one of them when it starts, `configurations` included.
+    """
+    path = parent / f"{prefix}{secrets.token_hex(4)}"
+    if "_" in str(path):
+        raise SystemExit(f"Jellyfin loses plugin settings under a path with an underscore; pass a --cache-dir without one ({path})")
+    path.mkdir(parents=True)
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
+
+
 def free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
+    """A port below the range the system hands out, which would give it away while Jellyfin still starts."""
+    while True:
+        port = random.randrange(20000, 32000)
+        with socket.socket() as probe:
+            try:
+                probe.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+        return port
 
 
 def request(base: str, method: str, path: str, *, token: str | None = None, body: object | None = None) -> Response:
@@ -290,7 +318,7 @@ class Server:
         self.base = f"http://127.0.0.1:{port}"
         self.process: subprocess.Popen[bytes] | None = None
 
-    def start(self, console: Path) -> dict[str, object]:
+    def start(self, console: Path, environment: dict[str, str] | None = None) -> dict[str, object]:
         command = [str(self.binary / "jellyfin"), "--datadir", str(self.data), "--configdir", str(self.config),
                    "--cachedir", str(self.cache), "--logdir", str(self.logs), "--nowebclient"]
         ffmpeg = shutil.which("ffmpeg")
@@ -298,7 +326,7 @@ class Server:
             command += ["--ffmpeg", ffmpeg]
         with console.open("wb") as sink:
             self.process = subprocess.Popen(command, stdout=sink, stderr=subprocess.STDOUT,
-                                            env={**os.environ, "TMPDIR": str(self.temp)}, start_new_session=True)
+                                            env={**os.environ, **(environment or {}), "TMPDIR": str(self.temp)}, start_new_session=True)
         return wait_for_server(self.base, self.process)
 
     def stop(self) -> None:
@@ -329,8 +357,8 @@ def run_server(version: str, binary: Path, repositories: Repositories, meta: dic
     output.mkdir(parents=True, exist_ok=True)
     committed = json.loads(SITE_MANIFEST.read_text(encoding="utf-8"))
     expected_site_versions = sorted(str(entry["version"]) for plugin in committed for entry in plugin["versions"])
-    with tempfile.TemporaryDirectory(prefix=f"jellyfin-{version}-", dir=scratch_base) as scratch:
-        server = Server(binary, Path(scratch))
+    with scratch_directory(f"jellyfin-{version}-", scratch_base) as scratch:
+        server = Server(binary, scratch)
         first_console, restarted_console = output / "console.log", output / "console-restarted.log"
         checks: dict[str, bool] = {}
         result["checks"] = checks

@@ -2,7 +2,8 @@
 """Choose the ci.yml jobs a change can affect, and check that exactly those ran.
 
 `plan` maps the files a pull request changes to jobs. Anything it does not
-recognize, a diff it cannot resolve and every push to main run all jobs.
+recognize, a diff it cannot resolve and every push to main run all jobs but
+`compatibility`: it proves a release and takes long, so only its rules choose it.
 `gate` is the required `CI` check: a job may be skipped only if `plan` said so.
 """
 
@@ -14,7 +15,7 @@ import sys
 
 LINUX = "ubuntu-24.04"
 WINDOWS = "windows-latest"
-FLAG_JOBS = ("source-quality", "ui", "clippy-cross", "plugin")
+FLAG_JOBS = ("source-quality", "ui", "clippy-cross", "plugin", "compatibility")
 MATRIX_JOBS = ("clippy", "test")
 
 APP = {f"{job}@{runner}" for job in MATRIX_JOBS for runner in (LINUX, WINDOWS)}
@@ -24,13 +25,16 @@ EVERYTHING = RUST | {"source-quality", "ui", "plugin"}
 
 RULES: tuple[tuple[str, set[str]], ...] = (
     (r"\.github/(workflows/ci\.yml|actions/setup-(ui|app-build)/.*)", EVERYTHING),
+    (r"release\.toml|\.github/workflows/companion-compatibility\.yml", {"compatibility"}),
+    (r"scripts/e2e/companion-compatibility\.py|\.claude/skills/verify-mediaflick/drives/companion-compatibility\.mjs", {"compatibility"}),
+    (r"scripts/e2e/(companion_.*|companion-jellyfin|record-companion)\.py", {"plugin", "compatibility"}),
     (r"\.github/(workflows/.*|actions/windows-libmpv/.*|renovate\.json|actionlint\.yaml)", set()),
     (r"scripts/ci/.*", EVERYTHING),
     (r"scripts/.*", set()),
     (r"website/public/companion/manifest\.json", LINUX_TEST),
     (r"(docs|website|changelog\.d|\.claude)/.*", set()),
     (r"CHANGELOG\.md", LINUX_TEST),
-    (r"[^/]+\.md|LICENSE|release\.toml|bacon\.toml", set()),
+    (r"[^/]+\.md|LICENSE|bacon\.toml", set()),
     (r"justfile", {"clippy-cross"}),
     (r"(src|examples)/.*|Cargo\.(toml|lock)|build\.rs|clippy\.toml|rust-toolchain\.toml", RUST | {"source-quality", "ui"}),
     (r"ui/test/fixtures/.*", APP | {"ui"}),

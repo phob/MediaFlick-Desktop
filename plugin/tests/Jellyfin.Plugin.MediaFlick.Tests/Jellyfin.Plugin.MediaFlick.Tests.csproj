@@ -23,5 +23,6 @@
                       Link="Fixtures\provider-result-v1.json" />
     <EmbeddedResource Include="..\..\..\companion\released\*.json"
                       LogicalName="Released.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../../companion/requests.json" LogicalName="requests.json" />
   </ItemGroup>
 </Project>

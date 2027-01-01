@@ -23,9 +23,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+from companion_answers import request_id
+
 ROOT = Path(__file__).resolve().parents[2]
 FEATURES = "companion/features.json"
 RELEASED = "companion/released"
+ANSWERS = "companion/answers"
+REQUESTS = "companion/requests.json"
 PROPS = "plugin/Directory.Build.props"
 MANIFEST = "website/public/companion/manifest.json"
 RUST = "src/companion/features.rs"
@@ -148,6 +152,22 @@ def release_problems(version: str, features: list[dict], released: list[str], bu
     return found
 
 
+def answer_problems(features: list[dict], requests: list[dict], answers: dict[str, list[dict]], released: list[str]) -> list[str]:
+    asked = {request["feature"] for request in requests}
+    known = {request_id(request) for request in requests}
+    found = [f"{feature['id']}: {REQUESTS} has no request for it" for feature in features if feature["id"] not in asked]
+    found += [f"{name}: {REQUESTS} asks for a feature that is not listed" for name in asked - {feature["id"] for feature in features} - {None}]
+    found += [
+        f"{version}: released without its answers. Run `python3 scripts/e2e/record-companion.py {version}`"
+        for version in released if version not in answers
+    ]
+    found += [
+        f"{answer['method']} {answer['path']}: Companion {version} answers it, so installed apps can ask it. Restore the request"
+        for version, given in answers.items() for answer in given if request_id(answer) not in known
+    ]
+    return found
+
+
 def variant(feature_id: str) -> str:
     return "".join(word.capitalize() for word in feature_id.split("-"))
 
@@ -210,6 +230,11 @@ def read_recordings() -> list[dict]:
     return [json.loads(path.read_text(encoding="utf-8")) for path in sorted((ROOT / RELEASED).glob("*.json"))]
 
 
+def read_answers() -> dict[str, list[dict]]:
+    recordings = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((ROOT / ANSWERS).glob("*.json"))]
+    return {recording["version"]: recording["answers"] for recording in recordings}
+
+
 def listed_versions() -> list[str]:
     return [entry["version"] for plugin in read_json(MANIFEST) for entry in plugin["versions"]]
 
@@ -227,7 +252,7 @@ def git(*args: str) -> bytes:
 
 def changed_recordings(base: str) -> list[str]:
     commit = git("merge-base", base, "HEAD").decode().strip()
-    paths = git("ls-tree", "-r", "--name-only", commit, "--", RELEASED).decode().splitlines()
+    paths = git("ls-tree", "-r", "--name-only", commit, "--", RELEASED, ANSWERS).decode().splitlines()
     return [
         f"{path}: a recording of a released Companion never changes"
         for path in paths
@@ -246,6 +271,7 @@ def main(argv: list[str]) -> int:
         case ["check", base]:
             found = problems(features, read_recordings(), listed_versions(), build_version()) + changed_recordings(base)
             found += minimum_problems(minimum, [recording["version"] for recording in read_recordings()], (ROOT / MINIMUM_ADR).read_text(encoding="utf-8"))
+            found += answer_problems(features, read_json(REQUESTS), read_answers(), listed_versions())
             if not found:
                 found = [
                     f"{path}: out of date; run `just companion-features`"
