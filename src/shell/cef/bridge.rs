@@ -5,6 +5,7 @@ use super::ui_events::{
 };
 use super::*;
 use crate::app::threads::spawn_named;
+use crate::preferences::has_http_scheme;
 
 pub(super) fn bridge_request_is_trusted(
     request_url: &str,
@@ -74,6 +75,7 @@ pub(super) fn open_server_dashboard(state: &BrowserState) {
         .lock()
         .ok()
         .and_then(|state| state.settings.jellyfin_url.clone())
+        .filter(|server_url| has_http_scheme(server_url))
         .or_else(|| locator::services().and_then(|services| services.session.server_url()));
     let Some(server_url) = server_url else {
         notify_error(

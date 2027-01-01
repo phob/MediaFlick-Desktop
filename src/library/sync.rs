@@ -167,7 +167,9 @@ impl SyncFailure {
             | ApiError::NotConfigured
             | ApiError::Cancelled
             | ApiError::AccountChanged
-            | ApiError::ServerTooOld(_) => Self::Server,
+            | ApiError::ServerTooOld(_)
+            | ApiError::Redirected
+            | ApiError::NotOverHttps(_) => Self::Server,
         }
     }
 }
@@ -438,7 +440,9 @@ pub(super) fn optional<T>(
         | ApiError::Decode(_)
         | ApiError::NotConfigured
         | ApiError::AccountChanged
-        | ApiError::ServerTooOld(_) => {
+        | ApiError::ServerTooOld(_)
+        | ApiError::Redirected
+        | ApiError::NotOverHttps(_) => {
             tracing::warn!(target: "library.sync", "could not sync {step}; keeping what is stored: {error}");
             Ok(Step::Failed)
         }

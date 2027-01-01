@@ -24,6 +24,7 @@ roxmltree = "0.21.1"
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rustls = { version = "0.23", default-features = false, features = ["std"] }
 sha2 = "0.11"
 ureq = { version = "3.5.2", features = ["json"] }
 rusqlite = { version = "0.44", features = ["bundled", "functions"] }
@@ -62,6 +63,7 @@ unwrap_used = "forbid"
 
 [dev-dependencies]
 proptest = "1"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
 syn = { version = "3", features = ["full", "visit"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
