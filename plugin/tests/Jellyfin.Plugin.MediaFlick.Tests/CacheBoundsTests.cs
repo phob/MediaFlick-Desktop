@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json.Nodes;
-using Jellyfin.Plugin.MediaFlick.Configuration;
 using Jellyfin.Plugin.MediaFlick.Models;
 using Jellyfin.Plugin.MediaFlick.Services;
 using Microsoft.AspNetCore.Http;
@@ -138,7 +137,7 @@ public sealed class CacheBoundsTests : IDisposable
     private static Task<JsonNode?> Send(CompanionHttpClient client)
         => client.SendAsync(
             "sonarr",
-            new ServiceConfiguration
+            new ServiceConnection
             {
                 Enabled = true,
                 BaseUrl = "http://sonarr.internal.example:8989",

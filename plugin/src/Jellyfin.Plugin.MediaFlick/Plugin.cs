@@ -30,6 +30,8 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public static Plugin? Instance { get; private set; }
 
+    internal Func<PluginConfiguration, PluginConfiguration>? Encrypt { get; set; }
+
     private void DeleteLegacyCollectionCache()
     {
         try
@@ -57,6 +59,26 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             UpdateConfiguration(mutation(Configuration));
         }
     }
+
+    public override void UpdateConfiguration(BasePluginConfiguration configuration)
+    {
+        lock (_configurationLock)
+        {
+            var previous = Configuration;
+            try
+            {
+                base.UpdateConfiguration(Encrypt?.Invoke((PluginConfiguration)configuration) ?? configuration);
+            }
+            catch
+            {
+                Configuration = previous;
+                throw;
+            }
+        }
+    }
+
+    public override void SaveConfiguration(PluginConfiguration config)
+        => ConfigurationFile.Write(XmlSerializer, config, ConfigurationFilePath);
 
     public IEnumerable<PluginPageInfo> GetPages()
     {
