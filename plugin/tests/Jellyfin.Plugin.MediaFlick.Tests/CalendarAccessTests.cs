@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Jellyfin.Plugin.MediaFlick.Api;
+using Jellyfin.Plugin.MediaFlick.Configuration;
 using Jellyfin.Plugin.MediaFlick.Models;
 using Jellyfin.Plugin.MediaFlick.Services;
 using Microsoft.AspNetCore.Http;
@@ -57,7 +58,7 @@ public sealed class CalendarAccessTests
             Respond = static _ => throw new InvalidOperationException("a fresh calendar is read from the cache")
         };
         var http = new CompanionHttpClient(new StubFactory(handler), health, NullLogger<CompanionHttpClient>.Instance);
-        var service = new CalendarService(http, cache, health, NullLogger<CalendarService>.Instance, new ManualTime(now));
+        var service = new CalendarService(http, Connections.Reading(new PluginConfiguration()), cache, health, NullLogger<CalendarService>.Instance, new ManualTime(now));
         var controller = LivingAccessTests.WithCaller(
             new CalendarController(service, new LivingLibraryAccess(id => id == UserId ? facts : null)),
             caller);
