@@ -22,6 +22,7 @@ public sealed class CalendarService
     private readonly ILogger<CalendarService> _logger;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private readonly TimeProvider _time;
+    private ReadServices? _lastRead;
 
     public CalendarService(
         CompanionHttpClient http,
@@ -46,8 +47,10 @@ public sealed class CalendarService
         await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var now = _time.GetUtcNow();
-            if (IsFresh(_cache.Snapshot(), now))
+            var sonarr = _connections.Get(ServiceConnections.Sonarr);
+            var radarr = _connections.Get(ServiceConnections.Radarr);
+            var services = new ReadServices(ServiceAccess.From(sonarr), ServiceAccess.From(radarr));
+            if (services == _lastRead && IsFresh(_cache.Snapshot(), _time.GetUtcNow()))
             {
                 progress?.Report(100);
                 return;
@@ -57,6 +60,7 @@ public sealed class CalendarService
 
             await RefreshSourceAsync(
                 ServiceConnections.Sonarr,
+                sonarr,
                 SonarrPath(),
                 ParseSonarr,
                 cancellationToken).ConfigureAwait(false);
@@ -64,11 +68,13 @@ public sealed class CalendarService
 
             await RefreshSourceAsync(
                 ServiceConnections.Radarr,
+                radarr,
                 RadarrPath,
                 ParseRadarr,
                 cancellationToken).ConfigureAwait(false);
             progress?.Report(++completed * 50);
             _cache.MarkRefreshAttempt(_time.GetUtcNow());
+            _lastRead = services;
         }
         finally
         {
@@ -136,14 +142,14 @@ public sealed class CalendarService
 
     private async Task RefreshSourceAsync(
         string sourceName,
+        ServiceConnection connection,
         string path,
         Func<JsonNode?, IReadOnlyList<CalendarEntry>> parse,
         CancellationToken cancellationToken)
     {
-        var connection = _connections.Get(sourceName);
         if (!connection.Enabled)
         {
-            _cache.MarkFailed(sourceName, false, "disabled");
+            _cache.Disable(sourceName);
             return;
         }
 
@@ -175,7 +181,7 @@ public sealed class CalendarService
                 exception.StatusCode);
             var failure = exception.Failure ?? ServiceFailure.Unavailable;
             _health.Failure(sourceName, failure);
-            _cache.MarkFailed(sourceName, true, FailureReason(failure));
+            _cache.MarkFailed(sourceName, FailureReason(failure));
         }
     }
 
@@ -319,5 +325,15 @@ public sealed class CalendarService
         }
 
         return null;
+    }
+
+    private sealed record ReadServices(ServiceAccess? Sonarr, ServiceAccess? Radarr);
+
+    private sealed record ServiceAccess(string BaseUrl, string ApiKey)
+    {
+        public static ServiceAccess? From(ServiceConnection service)
+            => service.Enabled ? new ServiceAccess(service.BaseUrl, service.ApiKey) : null;
+
+        public override string ToString() => nameof(ServiceAccess);
     }
 }

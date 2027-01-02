@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Jellyfin.Plugin.MediaFlick.Api;
 using Jellyfin.Plugin.MediaFlick.Configuration;
@@ -45,23 +46,24 @@ public sealed class CalendarAccessTests
     private static async Task<CalendarResponse> ReadAsync(UserAccessFacts? facts)
         => Assert.IsType<CalendarResponse>(Assert.IsType<JsonResult>((await AskAsync(facts, UserId)).Result).Value);
 
-    private static Task<ActionResult<CalendarResponse>> AskAsync(UserAccessFacts? facts, Guid? caller)
+    private static async Task<ActionResult<CalendarResponse>> AskAsync(UserAccessFacts? facts, Guid? caller)
     {
-        var now = new DateTimeOffset(2026, 8, 24, 12, 0, 0, TimeSpan.Zero);
-        var cache = new CalendarCache();
-        var film = new CalendarEntry("movie", "2026-08-25", "digital", "Mickey 17", null, null, null, 696506, null, true, false, null);
-        cache.ReplaceSource("radarr", [film], CalendarService.CalendarStart, CalendarService.CalendarEnd, now);
-        cache.MarkRefreshAttempt(now);
+        var configuration = new PluginConfiguration
+        {
+            Radarr = new() { Enabled = true, BaseUrl = "http://radarr:7878", ApiKey = "key" }
+        };
         var health = new ServiceHealthStore();
         using var handler = new StubHandler
         {
-            Respond = static _ => throw new InvalidOperationException("a fresh calendar is read from the cache")
+            Respond = static _ => StubHandler.Json(
+                HttpStatusCode.OK,
+                """[{"title":"Mickey 17","digitalRelease":"2026-08-25T00:00:00Z"}]""")
         };
         var http = new CompanionHttpClient(new StubFactory(handler), health, NullLogger<CompanionHttpClient>.Instance);
-        var service = new CalendarService(http, Connections.Reading(new PluginConfiguration()), cache, health, NullLogger<CalendarService>.Instance, new ManualTime(now));
+        var service = new CalendarService(http, Connections.Reading(configuration), new CalendarCache(), health, NullLogger<CalendarService>.Instance);
         var controller = LivingAccessTests.WithCaller(
             new CalendarController(service, new LivingLibraryAccess(id => id == UserId ? facts : null)),
             caller);
-        return controller.GetCalendar(new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 31), TestContext.Current.CancellationToken);
+        return await controller.GetCalendar(new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 31), TestContext.Current.CancellationToken);
     }
 }
