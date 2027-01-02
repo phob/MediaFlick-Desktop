@@ -19,9 +19,10 @@ loopback the way an administrator installs the Companion:
   - with loopback Radarr and Sonarr stubs configured (scripts/e2e/companion_living.py),
     /MediaFlick/living/* must answer the redacted contract to unrestricted
     users, never echo release, tracker, client or path text, and refuse a
-    user restricted by folders, a parental rating or a blocked tag with 403
-    while /MediaFlick/info drops
-    living-library-v1 for it
+    user restricted by folders, a parental rating, a blocked tag or an allowed
+    tag with 403 while /MediaFlick/info drops living-library-v1 for it;
+    /MediaFlick/calendar must hold releases for an unrestricted user and answer
+    a restricted one with none
 
 Run it with no arguments to test the plugin's minimum Jellyfin version (the
 Jellyfin.Controller package version) and the newest minor release of the same
@@ -409,7 +410,12 @@ def run_server(version: str, binary: Path, repositories: Repositories, meta: dic
             checks["pluginVersionMatchesPackage"] = isinstance(entry, dict) and str(entry.get("Version", "")).startswith(meta["version"])
             checks["anonymousInfoRejected"] = anonymous.status == 401
             checks["infoAnswers"] = isinstance(info, dict) and info.get("apiVersion") == 1 and isinstance(info.get("capabilities"), list)
-            living, living_checks = check_living(request, server.base, token, arr_base)
+
+            def restart() -> None:
+                server.stop()
+                server.start(output / "console-configured.log")
+
+            living, living_checks = check_living(request, server.base, token, arr_base, restart)
             result["living"] = living
             checks.update({f"living.{name}": passed for name, passed in living_checks.items()})
             result["passed"] = all(checks.values())

@@ -30,6 +30,12 @@ name also could not tell an old Companion from a service that is not set up.
 - A released feature never changes its meaning, on the wire or in the list. A
   changed one gets a new entry with a new id, and the Companion keeps serving the
   old one for the Desktop versions that ask for it.
+- One exception, for security: `src/companion/status.rs` withholds `calendar` from
+  a limited account (`livingLibraryRestricted`), although its entry has no
+  `perAccount` and the Companion still advertises it. Companion 0.2.3 sends such
+  an account every release on the server, so Desktop must not ask. Changing the
+  entry would contradict what 0.2.3 is recorded to advertise
+  ([0020](0020-living-library-redacted-queue-projection.md)).
 - `plugin/Directory.Build.props` names the next Companion version as soon as
   `main` holds a feature the released ones do not. Unreleased entries carry
   exactly that version.

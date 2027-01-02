@@ -8,6 +8,7 @@ const PUBLISHED = path.join(root, "website/public/companion/manifest.json")
 const SETTINGS_NAV = { role: "navigation", name: "Settings navigation" }
 const ALL = ["sonarr", "radarr", "seerr", "mdblist", "tmdb"]
 const NOT_AVAILABLE = ["Living library", "Series status and next season", "Recommendations and themes", "Future seasons"]
+const LIMITED_RELEASES = "Your account is limited, so only upcoming episodes from your libraries appear here."
 const NEWER_APP = "This Companion has features your app does not know yet. Update MediaFlick to use them."
 
 function manifestServer(state) {
@@ -40,6 +41,14 @@ function released(version, services, restricted = false) {
   }
 }
 
+const SERVER_WIDE = { provider: "plugin", sources: {}, entries: [{ kind: "movie", date: localToday(), dateKind: "digital", title: "Server-wide film", monitored: true, hasFile: false }] }
+const UPCOMING = { Items: [{ Id: "e2e0000000000000000000000000e2e0", Name: "Sleepytime", Type: "Episode", SeriesName: "Bluey", ParentIndexNumber: 2, IndexNumber: 26, PremiereDate: `${localToday()}T00:00:00Z` }] }
+
+function localToday() {
+  const now = new Date()
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-")
+}
+
 const readPage = (ctx) => ctx.app.evaluate(`(() => {
   const rows = (card) => Object.fromEntries([...card.querySelectorAll(".settings-row")].map((row) => [
     row.querySelector("h3").textContent,
@@ -60,7 +69,7 @@ export default async function companionPage(ctx) {
   if (!ORIGIN) throw new Error("build and run with MEDIAFLICK_DESKTOP_UPDATE_TEST_ORIGIN=http://127.0.0.1:<free port>")
   if (!ctx.account?.signedOut) throw new Error("companion-page signs in through a proxy: use --account SERVER --signed-out")
   if (process.platform === "linux") await ctx.audioSink()
-  const state = { info: released("0.2.3", ALL), administrator: false, manifest: null, manifestRequests: [] }
+  const state = { info: released("0.2.3", ALL), administrator: false, manifest: null, manifestRequests: [], limitedCalendarRequests: [] }
   const evidence = { pages: {} }
   const answer = (url, method) => {
     if (method !== "GET") return null
@@ -69,6 +78,11 @@ export default async function companionPage(ctx) {
     }
     if (url.pathname === `/Users/${ctx.account.userId}`) {
       return ctx.jellyfin(url.pathname).then((user) => ({ status: 200, body: { ...user, Policy: { ...user.Policy, IsAdministrator: state.administrator } } }))
+    }
+    if (state.info.livingLibraryRestricted && url.pathname === "/Shows/Upcoming") return { status: 200, body: UPCOMING }
+    if (state.info.livingLibraryRestricted && url.pathname === "/MediaFlick/calendar") {
+      state.limitedCalendarRequests.push(url.search)
+      return { status: 200, body: SERVER_WIDE }
     }
     return null
   }
@@ -133,7 +147,8 @@ async function steps(ctx, state, evidence) {
   ctx.check(announced(page, "Version 0.3.0 is available. Update it in Jellyfin's dashboard.") && page.cards.Plugin["Version 0.2.3"].link === "Companion install guide", "an administrator sees the update, the dot and the guide")
 
   page = await visit("limited-account", { administrator: false, manifest: manifestWith(), info: released("0.2.3", ALL, true) }, (now) => now.cards.Features)
-  ctx.check(unavailable(page)[0] === "Living library: not available for your account", "a limited account reads why the living library is off")
+  ctx.check(unavailable(page).slice(0, 2).join("; ") === ["Release calendar", "Living library"].map((title) => `${title}: not available for your account`).join("; "), "a limited account reads why the release calendar and the living library are off")
+  await limitedReleases(ctx, state, evidence)
 
   page = await visit("only-seerr", { info: released("0.2.3", ["seerr"]) }, (now) => now.cards.Features)
   ctx.check(["Release calendar: needs Sonarr or Radarr", "Ratings: needs MDBList", "Collections from TMDB and MDBList: needs MDBList or TMDB"].every((row) => unavailable(page).includes(row)), `features name the service they need (${unavailable(page).join("; ")})`)
@@ -147,6 +162,23 @@ async function steps(ctx, state, evidence) {
   ctx.check(Object.keys(page.cards).join() === "Plugin", "and shows neither features nor services")
   ctx.check((await ctx.api("/api/seerr/status")).status >= 400, "its features are off")
   await playsWithoutCompanion(ctx)
+}
+
+async function limitedReleases(ctx, state, evidence) {
+  const entries = () => ctx.app.evaluate(`[...document.querySelectorAll("main article")].map((entry) => entry.textContent)`)
+  await ctx.hover({ css: '[data-sidebar="sidebar"]' })
+  await ctx.press({ role: "link", name: "Releases" })
+  await ctx.until(async () => (await ctx.pathname()).startsWith("/calendar") && (await entries()).length, "an entry on Releases", 30000)
+  evidence.limitedReleases = { entries: await entries(), calendarRequests: state.limitedCalendarRequests }
+  await ctx.park()
+  await ctx.screenshot("limited-releases")
+  ctx.check(evidence.limitedReleases.entries.length === 1 && evidence.limitedReleases.entries[0].includes("Bluey · S02E26"), `Releases shows a limited account only Jellyfin's upcoming episode (${evidence.limitedReleases.entries.join("; ")})`)
+  await ctx.press({ role: "button", name: "Previous month" })
+  await ctx.press({ role: "button", name: "Previous month" })
+  await ctx.until(async () => (await ctx.app.evaluate(`document.querySelector("main").innerText`)).includes(LIMITED_RELEASES), "an empty month to say the account is limited", 30000)
+  await ctx.park()
+  await ctx.screenshot("limited-releases-empty")
+  ctx.check(state.limitedCalendarRequests.length === 0, `the app never asks the Companion for a limited account's calendar (${state.limitedCalendarRequests.length} requests)`)
 }
 
 async function playsWithoutCompanion(ctx) {

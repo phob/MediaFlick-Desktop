@@ -25,7 +25,7 @@ import {
 import { useI18n, type TranslationKey, type Translator } from "@/lib/i18n"
 import { useReleaseCalendar } from "@/lib/integration-queries"
 import { usePlay } from "@/lib/playback-queries"
-import { useCompanionCapabilities } from "@/lib/companion"
+import { useCompanionCapabilities, useWithheldFromAccount } from "@/lib/companion"
 import { useSeerrStatus } from "@/lib/seerr-queries"
 import { localDate } from "@/lib/local-date"
 import { detailNavigationState } from "@/lib/navigation"
@@ -317,6 +317,7 @@ export default function Calendar() {
   const today = localDate()
   const window = useMemo(() => calendarWindow(month), [month])
   const calendar = useReleaseCalendar(window.start, window.end)
+  const limited = useWithheldFromAccount("calendar")
   const entries = useMemo(
     () => (calendar.data?.entries ?? []).filter((entry) => kinds.has(entry.dateKind)),
     [calendar.data?.entries, kinds],
@@ -416,7 +417,7 @@ export default function Calendar() {
             <PageEmptyState
               icon={<CalendarDays className="size-6" />}
               title={t("calendar.emptyTitle")}
-              description={t("calendar.emptyDescription")}
+              description={limited && !calendar.data.entries.length ? t("calendar.limitedDescription") : t("calendar.emptyDescription")}
             />
           </div>
         )}

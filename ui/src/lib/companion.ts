@@ -27,6 +27,11 @@ export function useNeedsCompanion(feature: CompanionFeature) {
   return t("companion.needsVersion", { version: state.version, installed: companion.info.pluginVersion })
 }
 
+export function useWithheldFromAccount(feature: CompanionFeature) {
+  const { data: companion } = useCompanion()
+  return companion?.features.some((entry) => entry.feature === feature && entry.state.kind === "notForAccount") ?? false
+}
+
 export function useCompanionNotice() {
   const { t } = useI18n()
   const administrator = useStatus().data?.administrator

@@ -246,6 +246,17 @@ from Seerr's queue, and every other in-progress title has a null activity,
 which Desktop shows as "Processing" with a description saying the request is
 approved and on its way.
 
+## Release calendar
+
+`GET /MediaFlick/calendar?start=&end=` returns the releases Sonarr and Radarr
+monitor, cached for a day. They are server-wide and can name titles an account
+may not see, so only the accounts that may use the
+[living library](#living-library-v1) get them. Any other account gets the same
+answer with empty `entries` and `sources`, and a request without a Jellyfin user
+gets `401`. `/MediaFlick/info` still lists `calendar` for everyone, as released
+Companions do; `livingLibraryRestricted: true` tells Desktop that the account is
+limited, and Desktop then shows Jellyfin's own upcoming episodes instead.
+
 ## Living library v1
 
 `living-library-v1` is advertised when Sonarr or Radarr is configured and the

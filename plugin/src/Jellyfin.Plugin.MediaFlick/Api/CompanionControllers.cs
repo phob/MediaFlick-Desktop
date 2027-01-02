@@ -91,10 +91,12 @@ public sealed class InfoController : ControllerBase
 public sealed class CalendarController : ControllerBase
 {
     private readonly CalendarService _calendar;
+    private readonly LivingLibraryAccess _access;
 
-    public CalendarController(CalendarService calendar)
+    public CalendarController(CalendarService calendar, LivingLibraryAccess access)
     {
         _calendar = calendar;
+        _access = access;
     }
 
     [HttpGet]
@@ -104,6 +106,17 @@ public sealed class CalendarController : ControllerBase
         [FromQuery] DateOnly? end,
         CancellationToken cancellationToken)
     {
+        var userId = CompanionClaims.UserId(User);
+        if (userId == Guid.Empty)
+        {
+            return Unauthorized(new { error = "the request does not name a Jellyfin user" });
+        }
+
+        if (!_access.Allows(userId))
+        {
+            return new JsonResult(CalendarService.Withheld, CompanionJson.CamelCase);
+        }
+
         try
         {
             var response = await _calendar.GetAsync(start, end, cancellationToken)

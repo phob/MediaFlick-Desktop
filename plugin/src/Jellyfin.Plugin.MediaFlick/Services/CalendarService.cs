@@ -13,6 +13,8 @@ public sealed class CalendarService
     internal static readonly TimeSpan FailureRetryInterval = TimeSpan.FromMinutes(15);
     internal const string RadarrPath = "api/v3/movie?excludeLocalCovers=true";
 
+    internal static CalendarResponse Withheld { get; } = Respond(CalendarCache.CalendarState.Empty, CalendarStart, CalendarEnd);
+
     private readonly CompanionHttpClient _http;
     private readonly ServiceConnections _connections;
     private readonly CalendarCache _cache;
@@ -87,7 +89,7 @@ public sealed class CalendarService
         }
 
         await RefreshAsync(null, cancellationToken).ConfigureAwait(false);
-        return GetCached(start, end);
+        return Respond(_cache.Snapshot(), start, end);
     }
 
     internal static bool IsFresh(CalendarCache.CalendarState snapshot, DateTimeOffset now)
@@ -105,9 +107,8 @@ public sealed class CalendarService
             CultureInfo.InvariantCulture,
             $"api/v3/calendar?start={CalendarStart:yyyy-MM-dd}&end={CalendarEnd:yyyy-MM-dd}&unmonitored=false&includeSeries=true");
 
-    private CalendarResponse GetCached(DateOnly start, DateOnly end)
+    private static CalendarResponse Respond(CalendarCache.CalendarState snapshot, DateOnly start, DateOnly end)
     {
-        var snapshot = _cache.Snapshot();
         var entries = snapshot.BySource.Values
             .SelectMany(static entries => entries)
             .Where(entry => DateOnly.TryParseExact(
