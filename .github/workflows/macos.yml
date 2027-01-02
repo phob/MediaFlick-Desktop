@@ -24,7 +24,7 @@ env:
 jobs:
   build-and-test:
     name: Build and test (macos-15)
-    runs-on: macos-15
+    runs-on: macos-26
     env:
       CEF_PATH: ${{ github.workspace }}/build/cef
       MACOSX_DEPLOYMENT_TARGET: "11.0"
