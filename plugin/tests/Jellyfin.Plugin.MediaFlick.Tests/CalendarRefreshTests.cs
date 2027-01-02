@@ -153,6 +153,38 @@ public sealed class CalendarRefreshTests : IDisposable
         Assert.Equal(new SourceStatus(false, false, false, null, "disabled"), calendar.Sources["radarr"]);
     }
 
+    [Fact]
+    public async Task OnlyAChangedConnectionIsReadAgainWhenConnectionsAreEncrypted()
+    {
+        SaveRadarr("radarr", "wrong");
+        Assert.Empty(await TitlesAsync());
+
+        SaveRadarr("radarr", "key");
+        Assert.Equal(["Mickey 17"], await TitlesAsync());
+
+        var encrypted = _configuration.Radarr.ProtectedConnection;
+        SaveRadarr("radarr", null, autoImportSeerrUsers: true);
+        Assert.NotEqual(encrypted, _configuration.Radarr.ProtectedConnection);
+        Assert.Equal(["Mickey 17"], await TitlesAsync());
+        Assert.Equal(["radarr wrong", "radarr key"], _requests);
+
+        SaveRadarr("radarr-new", "key", autoImportSeerrUsers: true);
+        Assert.Equal(["Flow"], await TitlesAsync());
+        Assert.Equal(["radarr wrong", "radarr key", "radarr-new key"], _requests);
+        Assert.Empty(_configuration.Radarr.BaseUrl);
+        Assert.Empty(_configuration.Radarr.ApiKey);
+    }
+
+    private void SaveRadarr(string host, string? apiKey, bool autoImportSeerrUsers = false)
+    {
+        var off = new ServiceConfigurationUpdate(false, string.Empty, null);
+        _connections.Save(new CompanionConfigurationUpdate(
+            off,
+            new ServiceConfigurationUpdate(true, $"http://{host}:7878", apiKey),
+            off,
+            autoImportSeerrUsers));
+    }
+
     private static PluginConfiguration Configured(ServiceConfiguration? sonarr = null, ServiceConfiguration? radarr = null)
         => new() { Sonarr = sonarr ?? new(), Radarr = radarr ?? new() };
 
