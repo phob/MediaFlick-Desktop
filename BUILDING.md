@@ -7,7 +7,7 @@ Building is mainly intended for developers and advanced users.
 - Rust toolchain
 - `just`
 - CMake and Ninja, required by `cef-dll-sys`
-- Shared CEF and Cargo build caches. By default, `just` places `CEF_PATH` and `CARGO_TARGET_DIR` under `%LOCALAPPDATA%/MediaFlick/cache` on Windows and `$XDG_CACHE_HOME/mediaflick` or `~/.cache/mediaflick` elsewhere (`cef` and `cargo-target`), so multiple checkouts and worktrees reuse one copy instead of duplicating builds on disk. Set `CEF_PATH=...` or `CARGO_TARGET_DIR=...` to override them. `just build` (and `just prune-cef`) automatically prunes stale CEF versions, legacy layout folders, and already-extracted archives from `CEF_PATH`.
+- Shared CEF and Cargo build caches. By default, `just` places `CEF_PATH` and `CARGO_TARGET_DIR` under `%LOCALAPPDATA%/MediaFlick/cache` on Windows and `$XDG_CACHE_HOME/mediaflick` or `~/.cache/mediaflick` elsewhere (`cef` and `cargo-target`), so multiple checkouts and worktrees reuse one copy instead of duplicating builds on disk. Set `CEF_PATH=...` or `CARGO_TARGET_DIR=...` to override them. `just` recipes that build or test with Cargo take turns through a `.mediaflick-cargo-lock` file in `CARGO_TARGET_DIR`, so concurrent worktrees queue instead of overwriting each other's binaries. `just build` (and `just prune-cef`) automatically prunes stale CEF versions, legacy layout folders, and already-extracted archives from `CEF_PATH`.
 - Node and pnpm for the embedded React UI.
 - The .NET 10 SDK selected by `global.json` for the optional server-side
   Companion plugin, which targets and tests on `net10.0` for Jellyfin 12.
