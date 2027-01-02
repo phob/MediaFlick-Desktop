@@ -2,11 +2,12 @@
 
 import type { CollectionMode } from "./collections.model.gen.ts"
 import type { LibraryId } from "./library.libraries.gen.ts"
-import type { HomeBuiltIn, HomeWatchingSettings } from "./preferences.accounts.gen.ts"
+import type { HomeBuiltIn, HomeHideWatched, HomeWatchingSettings } from "./preferences.accounts.gen.ts"
 
 export type HomeConfiguration = {
   billboard: boolean,
   watching: HomeWatchingSettings,
+  hideWatched: HomeHideWatched,
   elements: Array<HomeElementView>,
 };
 

@@ -40,7 +40,23 @@ const WATCHING_OPTIONS: ReadonlyArray<[WatchingOption, TranslationKey]> = [
   ["combine", "settings.home.watching.combine"],
 ]
 
+const HIDE_WATCHED_LABELS: Record<keyof HomeConfiguration["hideWatched"], TranslationKey> = {
+  recentlyAdded: "settings.home.hideWatched.movies",
+  recentlyAddedShows: "settings.home.hideWatched.episodes",
+}
+
 const isWatching = (element: HomeElement) => element.kind === "builtIn" && element.id === "watching"
+
+function hideWatchedShelf(element: HomeElement) {
+  if (element.kind !== "builtIn") return null
+  return element.id === "recentlyAdded" || element.id === "recentlyAddedShows" ? element.id : null
+}
+
+function optionLabels(element: HomeElement): TranslationKey[] {
+  if (isWatching(element)) return WATCHING_OPTIONS.map(([, labelKey]) => labelKey)
+  const shelf = hideWatchedShelf(element)
+  return shelf ? [HIDE_WATCHED_LABELS[shelf]] : []
+}
 
 function dropHomeElement(configuration: HomeConfiguration, key: string, dropIndex: number) {
   const visible = configuration.elements.filter((element) => element.available)
@@ -57,6 +73,7 @@ function dropHomeElement(configuration: HomeConfiguration, key: string, dropInde
 
 function DragPreview({ element, dragging }: { element: HomeElement; dragging: HomeDrag }) {
   const { t } = useI18n()
+  const options = optionLabels(element)
   return createPortal(
     <div
       aria-hidden
@@ -79,9 +96,9 @@ function DragPreview({ element, dragging }: { element: HomeElement; dragging: Ho
           <div className="text-xs text-muted-foreground">{element.category}</div>
         </div>
       </div>
-      {isWatching(element) && (
+      {options.length > 0 && (
         <div className="mt-3 ml-7 border-t pt-3 text-sm text-muted-foreground">
-          {WATCHING_OPTIONS.map(([, labelKey]) => t(labelKey)).join(" · ")}
+          {options.map((labelKey) => t(labelKey)).join(" · ")}
         </div>
       )}
     </div>,
@@ -296,6 +313,7 @@ export default function HomeSettings() {
             const key = homeElementKey(element)
             const visibleIndex = visible.findIndex((candidate) => homeElementKey(candidate) === key)
             const checkboxId = `home-element-${encodeURIComponent(key)}`
+            const hideShelf = hideWatchedShelf(element)
             return (
               <div key={key} data-home-element-key={key} className="rounded-lg border bg-card p-3">
                 <div className="flex items-center gap-3">
@@ -351,6 +369,18 @@ export default function HomeSettings() {
                         {t(labelKey)}
                       </Label>
                     ))}
+                  </div>
+                )}
+                {hideShelf && (
+                  <div className="mt-3 ml-7 border-t pt-3">
+                    <Label className="font-normal leading-normal">
+                      <Checkbox
+                        checked={draft.hideWatched[hideShelf]}
+                        onCheckedChange={(checked) =>
+                          setDraft({ ...draft, hideWatched: { ...draft.hideWatched, [hideShelf]: checked === true } })}
+                      />
+                      {t(HIDE_WATCHED_LABELS[hideShelf])}
+                    </Label>
                   </div>
                 )}
               </div>

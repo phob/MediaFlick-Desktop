@@ -18,6 +18,7 @@ function makeConfig(elements, overrides = {}) {
   return {
     billboard: true,
     watching: { continueWatching: true, nextUp: true, combine: true },
+    hideWatched: { recentlyAdded: false, recentlyAddedShows: false },
     elements,
     ...overrides,
   }
@@ -44,6 +45,7 @@ test("reconcileHomeDraft preserves reordered elements and toggles across backgro
   assert.deepEqual(merged, {
     billboard: false,
     watching: { continueWatching: true, nextUp: false, combine: true },
+    hideWatched: { recentlyAdded: false, recentlyAddedShows: false },
     elements: [
       makeElement("genre", "Action", false, { label: "Action Movies" }),
       makeElement("builtIn", "watching", true),
@@ -76,6 +78,16 @@ test("reconcileHomeDraft adopts server order when only enabled state changed", (
       ["genre:Action", false],
     ],
   )
+})
+
+test("reconcileHomeDraft keeps an unsaved hide watched choice and takes the other one from the server", () => {
+  const elements = [makeElement("builtIn", "recentlyAdded", true)]
+  const merged = reconcileHomeDraft(
+    makeConfig(elements),
+    makeConfig(elements, { hideWatched: { recentlyAdded: true, recentlyAddedShows: false } }),
+    makeConfig(elements, { hideWatched: { recentlyAdded: false, recentlyAddedShows: true } }),
+  )
+  assert.deepEqual(merged.hideWatched, { recentlyAdded: true, recentlyAddedShows: true })
 })
 
 test("invariant: reconcileHomeDraft always matches the exact server key set and is idempotent", () => {

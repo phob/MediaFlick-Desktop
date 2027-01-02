@@ -14,9 +14,15 @@ export type HomeBuiltIn =
 
 export type HomeElement = { enabled: boolean } & ({ "kind": "builtIn", id: HomeBuiltIn } | { "kind": "genre", id: string } | { "kind": "collection", id: string } | { "kind": "library", id: LibraryId });
 
+export type HomeHideWatched = {
+  recentlyAdded: boolean,
+  recentlyAddedShows: boolean,
+};
+
 export type HomeSettings = {
   billboard: boolean,
   watching: HomeWatchingSettings,
+  hideWatched?: HomeHideWatched,
   elements: Array<HomeElement>,
 };
 

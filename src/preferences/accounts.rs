@@ -114,11 +114,26 @@ impl Default for HomeWatchingSettings {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HomeHideWatched {
+    pub recently_added: bool,
+    pub recently_added_shows: bool,
+}
+
+impl HomeHideWatched {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HomeSettings {
     pub billboard: bool,
     pub watching: HomeWatchingSettings,
+    #[serde(default, skip_serializing_if = "HomeHideWatched::is_default")]
+    pub hide_watched: HomeHideWatched,
     pub elements: Vec<HomeElement>,
 }
 
@@ -154,6 +169,7 @@ impl HomeSettings {
         Self {
             billboard: true,
             watching: HomeWatchingSettings::default(),
+            hide_watched: HomeHideWatched::default(),
             elements,
         }
     }

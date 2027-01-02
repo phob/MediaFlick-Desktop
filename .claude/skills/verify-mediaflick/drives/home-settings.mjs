@@ -1,5 +1,6 @@
 const DEMO = "https://demo.jellyfin.org/stable"
 const SETTINGS_HOME = { role: "link", name: "Home" }
+const HIDE_WATCHED = ["Hide watched movies", "Hide watched episodes"]
 
 async function openHomeSettings(ctx) {
   await ctx.park()
@@ -11,9 +12,19 @@ async function openHomeSettings(ctx) {
   await ctx.find({ role: "checkbox", name: "Show billboard" }, { timeout: 30000 })
 }
 
-async function saveAndGoHome(ctx) {
+async function save(ctx, description) {
   await ctx.press({ role: "button", name: "Save" })
-  await ctx.until(async () => (await ctx.state({ role: "button", name: "Save" })).disabled === true, "Home settings to save")
+  await ctx.until(async () => (await ctx.state({ role: "button", name: "Save" })).disabled === true, description)
+}
+
+async function hideWatched(ctx) {
+  const checked = []
+  for (const name of HIDE_WATCHED) checked.push((await ctx.state({ role: "checkbox", name })).checked === true)
+  return { checked, stored: ctx.readConfig("accounts.json").accounts[0].home.hideWatched ?? null }
+}
+
+async function saveAndGoHome(ctx) {
+  await save(ctx, "Home settings to save")
   await ctx.press(SETTINGS_HOME, { nth: 0 })
   await ctx.until(async () => (await ctx.pathname()) === "/", "Home")
 }
@@ -42,8 +53,28 @@ export default async function homeSettings(ctx) {
   await ctx.until(async () => (await ctx.pathname()) === "/settings/home", "Configure Home to open the Home settings")
 
   await ctx.press({ role: "button", name: "Restore defaults" })
-  await ctx.press({ role: "button", name: "Save" })
-  await ctx.until(async () => (await ctx.state({ role: "button", name: "Save" })).disabled === true, "the defaults to save")
+  await save(ctx, "the defaults to save")
+
+  const same = (left, right) => JSON.stringify(left) === JSON.stringify(right)
+  const off = { checked: [false, false], stored: null }
+  results.hideWatched = { initial: await hideWatched(ctx) }
+  ctx.check(same(results.hideWatched.initial, off), "both hide watched choices are off by default and not stored")
+
+  for (const name of HIDE_WATCHED) await ctx.press({ role: "checkbox", name })
+  await ctx.press({ role: "button", name: "Discard" })
+  results.hideWatched.discarded = await hideWatched(ctx)
+  ctx.check(same(results.hideWatched.discarded, off), "Discard turns both hide watched choices off again")
+
+  for (const name of HIDE_WATCHED) await ctx.press({ role: "checkbox", name })
+  await save(ctx, "the hide watched choices to save")
+  results.hideWatched.saved = await hideWatched(ctx)
+  ctx.check(same(results.hideWatched.saved, { checked: [true, true], stored: { recentlyAdded: true, recentlyAddedShows: true } }), "Save stores both hide watched choices")
+  await ctx.screenshot("04-hide-watched")
+
+  await ctx.press({ role: "button", name: "Restore defaults" })
+  await save(ctx, "the defaults to save again")
+  results.hideWatched.restored = await hideWatched(ctx)
+  ctx.check(same(results.hideWatched.restored, off), "Restore defaults turns both hide watched choices off and removes them from accounts.json")
   results.accounts = ctx.readConfig("accounts.json")
   await ctx.writeEvidence("home-settings.json", results)
 }

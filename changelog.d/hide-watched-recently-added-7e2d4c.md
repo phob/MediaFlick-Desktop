@@ -1,0 +1,3 @@
+### Added
+
+- **Settings → Home** has **Hide watched movies** under Recently Added Movies and **Hide watched episodes** under Recently Added Shows. Both are off by default and saved per account. The shelf fills up with the next most recent unwatched titles; a show appears as long as it has an unwatched episode, and opens at the first unwatched one of those added within 24 hours of its newest unwatched episode. Compatibility with older releases: while both are off, `accounts.json` keeps its old form. Once one is turned on, releases up to `0.2.3` refuse to start (`accounts.json was written by a different MediaFlick version and was left unchanged`) and leave the file untouched until both are turned off again in a newer build.

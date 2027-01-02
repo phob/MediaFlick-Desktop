@@ -72,7 +72,7 @@ fn home_rows(services: &Services, home: &ResolvedHome) -> rusqlite::Result<HomeR
         .filter(|element| element.enabled)
     {
         let row = match &element.element {
-            HomeElementId::BuiltIn { id } => built_in_home_row(services, &home.account, *id)?,
+            HomeElementId::BuiltIn { id } => built_in_home_row(services, home, *id)?,
             HomeElementId::Genre { id } if home.genres.contains(id) => Some(home_row(
                 HomeRowSource::Genre { id: id.clone() },
                 id,
@@ -105,18 +105,22 @@ fn home_rows(services: &Services, home: &ResolvedHome) -> rusqlite::Result<HomeR
 
 fn built_in_home_row(
     services: &Services,
-    account: &AccountKey,
+    home: &ResolvedHome,
     id: HomeBuiltIn,
 ) -> rusqlite::Result<Option<HomeRow>> {
+    let hide_watched = home.settings.hide_watched;
     let (title, items) = match id {
         HomeBuiltIn::Watching | HomeBuiltIn::Upcoming => return Ok(None),
-        HomeBuiltIn::BecauseYouWatched => return because_you_watched(services, account),
+        HomeBuiltIn::BecauseYouWatched => return because_you_watched(services, &home.account),
         HomeBuiltIn::RecentlyAdded => (
             "Recently Added Movies",
             home_query(
                 &services.library,
                 ItemQuery {
                     kinds: KindFilter::one(CatalogKind::Movie),
+                    watched: hide_watched
+                        .recently_added
+                        .then_some(WatchFilter::Unwatched),
                     sort: ItemSort::DateAdded,
                     ..Default::default()
                 },
@@ -124,9 +128,10 @@ fn built_in_home_row(
         ),
         HomeBuiltIn::RecentlyAddedShows => (
             "Recently Added Shows",
-            services
-                .library
-                .recently_added_episodes(HOME_ROW_LIMIT as usize)?,
+            services.library.recently_added_episodes(
+                HOME_ROW_LIMIT as usize,
+                hide_watched.recently_added_shows,
+            )?,
         ),
         HomeBuiltIn::LatestMovies => (
             "Latest Movies",
@@ -389,6 +394,90 @@ mod tests {
         assert_eq!(shows[0].id, "new-show");
         assert_eq!(shows[1].id, "old-show");
         assert!(shows.iter().all(|item| item.kind == "Series"));
+    }
+
+    #[test]
+    fn recently_added_rows_hide_watched_titles_and_stay_full() {
+        let fixture = crate::app::services::test_support::TestServices::signed_in_as(
+            "http://127.0.0.1:9",
+            "user-hide-watched",
+        );
+        let account = fixture.services.session.account_key().expect("account");
+        let items: Vec<BaseItemDto> = (0..60)
+            .flat_map(|index| {
+                let played = index % 2 == 0;
+                let created = format!("2024-{:02}-{:02}", 12 - index / 28, 28 - index % 28);
+                [
+                    format!(
+                        r#"{{"Id":"movie-{index:02}","Name":"Film {index}","Type":"Movie","DateCreated":"{created}","UserData":{{"Played":{played}}}}}"#
+                    ),
+                    format!(
+                        r#"{{"Id":"episode-{index:02}","Name":"Part {index}","Type":"Episode","SeriesId":"show-{index:02}","DateCreated":"{created}","UserData":{{"Played":{played}}}}}"#
+                    ),
+                ]
+            })
+            .map(|value| serde_json::from_str(&value).expect("dto"))
+            .collect();
+        fixture
+            .services
+            .library
+            .ingest_page(&crate::jellyfin::session::Live::for_test(), &items)
+            .expect("ingest");
+        let rows = |recently_added, recently_added_shows| {
+            let mut settings = HomeSettings::fresh(&[]);
+            settings.hide_watched = crate::preferences::HomeHideWatched {
+                recently_added,
+                recently_added_shows,
+            };
+            fixture
+                .services
+                .accounts
+                .save_home(&account, &settings)
+                .expect("save Home");
+            let Ok(home) = home_view(&fixture.services) else {
+                panic!("Home loads");
+            };
+            [HomeBuiltIn::RecentlyAdded, HomeBuiltIn::RecentlyAddedShows].map(|wanted| {
+                home.rows
+                    .iter()
+                    .find(
+                        |row| matches!(&row.source, HomeRowSource::BuiltIn { id } if *id == wanted),
+                    )
+                    .expect("row")
+                    .items
+                    .iter()
+                    .map(|item| item.id.clone())
+                    .collect::<Vec<_>>()
+            })
+        };
+        let newest = |prefix: &str, indexes: &mut dyn Iterator<Item = i64>| {
+            indexes
+                .take(HOME_ROW_LIMIT as usize)
+                .map(|index| format!("{prefix}-{index:02}"))
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            rows(false, false),
+            [
+                newest("movie", &mut (0..60)),
+                newest("episode", &mut (0..60))
+            ]
+        );
+        assert_eq!(
+            rows(true, false),
+            [
+                newest("movie", &mut (1..60).step_by(2)),
+                newest("episode", &mut (0..60))
+            ]
+        );
+        assert_eq!(
+            rows(false, true),
+            [
+                newest("movie", &mut (0..60)),
+                newest("episode", &mut (1..60).step_by(2))
+            ]
+        );
     }
 
     fn episode(id: &str, series_id: &str) -> ItemSummary {

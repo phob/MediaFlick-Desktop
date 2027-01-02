@@ -1023,6 +1023,8 @@
   "settings.home.billboard.rowTitle": "Show billboard",
   "settings.home.billboard.title": "Billboard",
   "settings.home.dragAria": "Drag {{label}}",
+  "settings.home.hideWatched.episodes": "Hide watched episodes",
+  "settings.home.hideWatched.movies": "Hide watched movies",
   "settings.home.jellyfinModeNote": "My Collection shelves are hidden while Jellyfin collection mode is active.",
   "settings.home.shelves.description": "Drag or use the arrows to reorder.",
   "settings.home.shelves.title": "Shelves",

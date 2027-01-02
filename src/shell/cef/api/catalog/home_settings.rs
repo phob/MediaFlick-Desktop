@@ -1,7 +1,7 @@
 use crate::collections::CollectionMode;
 use crate::library::Facet;
 use crate::library::libraries::LibraryRegistry;
-use crate::preferences::HomeWatchingSettings;
+use crate::preferences::{HomeHideWatched, HomeWatchingSettings};
 
 use super::*;
 
@@ -190,9 +190,11 @@ fn built_in_label(id: HomeBuiltIn) -> &'static str {
 }
 
 #[derive(Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct HomeConfiguration {
     billboard: bool,
     watching: HomeWatchingSettings,
+    hide_watched: HomeHideWatched,
     elements: Vec<HomeElementView>,
 }
 
@@ -276,6 +278,7 @@ pub(super) fn settings_view(home: &ResolvedHome, settings: &HomeSettings) -> Hom
     HomeConfiguration {
         billboard: settings.billboard,
         watching: settings.watching,
+        hide_watched: settings.hide_watched,
         elements,
     }
 }

@@ -66,7 +66,7 @@ Settings are organized by user intent into four groups—**Watching**, **Interfa
 **Interface (Appearance, Home, Collections):**
 
 - **Appearance.** Controls native scrollbars (`Show scrollbars`, editable on this device even before sign-in) and, when signed in, accent color, density, text size, preset poster widths, card hover previews with a live-previewed hover delay, media info, MDBList rating sources, artwork and backdrop intensity, and reduced motion.
-- **Home & Collections (signed-in).** Arrange Home's billboard and shelves, and manage Movie Franchises, My Collections templates and public MDBList lists, custom posters, or Jellyfin collection mode.
+- **Home & Collections (signed-in).** Arrange Home's billboard and shelves, hide watched titles from the Recently Added shelves, and manage Movie Franchises, My Collections templates and public MDBList lists, custom posters, or Jellyfin collection mode.
 
 **Integrations (MediaFlick Companion, Letterboxd — signed-in):**
 

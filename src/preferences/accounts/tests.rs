@@ -97,6 +97,36 @@ fn saved_home_gains_a_new_built_in_after_its_predecessor() {
 }
 
 #[test]
+fn hiding_watched_titles_on_home_is_stored_only_once_it_is_chosen() {
+    let path = test_path("home-hide-watched");
+    let alice = key("server", "alice");
+    let service = AccountConfigurationService::open(path.clone()).expect("open");
+    let stored = || {
+        let document: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).expect("read account settings"))
+                .expect("parse account settings");
+        document["accounts"][0]["home"].get("hideWatched").cloned()
+    };
+    let mut home = HomeSettings::fresh(&[]);
+    service.save_home(&alice, &home).expect("save defaults");
+    assert_eq!(stored(), None);
+
+    home.hide_watched.recently_added = true;
+    service.save_home(&alice, &home).expect("save choice");
+    assert_eq!(
+        stored(),
+        Some(serde_json::json!({ "recentlyAdded": true, "recentlyAddedShows": false }))
+    );
+    let reopened = AccountConfigurationService::open(path.clone()).expect("reopen");
+    assert_eq!(reopened.home(&alice), Some(home.clone()));
+
+    home.hide_watched.recently_added = false;
+    service.save_home(&alice, &home).expect("restore defaults");
+    assert_eq!(stored(), None);
+    cleanup(&path);
+}
+
+#[test]
 fn library_home_elements_round_trip_and_reject_non_canonical_ids() {
     const ID: &str = "f137a2dd21bbc1b99aa5c0f6bf02a805";
     let wire = serde_json::json!({ "kind": "library", "id": ID, "enabled": false });
