@@ -71,7 +71,7 @@ jobs:
         uses: ./.github/actions/setup-ui
 
       - name: Test repo scripts
-        run: node --test scripts/prune-cef-cache.test.mjs scripts/website/cdp.test.mjs scripts/website/intro-changes.test.mjs
+        run: node --test scripts/cargo-lock.test.mjs scripts/prune-cef-cache.test.mjs scripts/website/cdp.test.mjs scripts/website/intro-changes.test.mjs
 
       - name: Check UI rule ratchets
         run: python3 scripts/ci/check_ui_ratchet.py "$BASE"
