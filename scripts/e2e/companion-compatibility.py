@@ -48,9 +48,33 @@ BUILD = "build"
 ATTEMPT_SECONDS = 420
 
 
-def released_desktops() -> list[str]:
-    released = re.findall(r"^## \[(\d+\.\d+\.\d+)\] - ", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.MULTILINE)
-    return sorted((version for version in released if version_key(version) >= FIRST_DESKTOP), key=version_key)
+def published_desktop_tags(repo: Path = ROOT) -> set[str]:
+    local = subprocess.run(["git", "-C", str(repo), "tag", "--list", "v*"], capture_output=True, text=True)
+    tags = {line.strip() for line in local.stdout.splitlines() if line.strip()} if local.returncode == 0 else set()
+    if tags:
+        return tags
+    remote = subprocess.run(
+        ["git", "-C", str(repo), "ls-remote", "--tags", "--refs", "origin", "refs/tags/v*"],
+        capture_output=True,
+        text=True,
+    )
+    if remote.returncode != 0:
+        return set()
+    return {line.rsplit("refs/tags/", 1)[1].strip() for line in remote.stdout.splitlines() if "refs/tags/" in line}
+
+
+def released_desktops(changelog_text: str | None = None, tags: set[str] | None = None) -> list[str]:
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8") if changelog_text is None else changelog_text
+    known_tags = published_desktop_tags() if tags is None else tags
+    released = set(re.findall(r"^## \[(\d+\.\d+\.\d+)\] - ", text, re.MULTILINE))
+    candidates = sorted((version for version in released if version_key(version) >= FIRST_DESKTOP), key=version_key)
+    tagged = [version for version in candidates if f"v{version}" in known_tags]
+    skipped = [version for version in candidates if f"v{version}" not in known_tags]
+    if skipped:
+        print(f"skipping untagged desktop versions from CHANGELOG.md: {', '.join(skipped)}", file=sys.stderr)
+    if not tagged:
+        raise RuntimeError("no tagged desktop releases >= 0.2.0 found; fetch git tags first")
+    return tagged
 
 
 def desktop(version: str) -> Path:
@@ -148,12 +172,28 @@ def run_pair(harness, binary: Path, app: str, companion: str, package: Path, scr
     return result
 
 
-def pairs(side: str | None) -> list[tuple[str, str]]:
+def desktop_pairs() -> list[tuple[str, str]]:
     minimum, published = f"{read_list()[0]}.0", listed_versions()
     newest = max(published, key=version_key)
-    mine = [(BUILD, companion) for companion in dict.fromkeys((minimum, newest, BUILD))]
-    theirs = [(app, BUILD) for app in released_desktops()]
-    return {"desktop": mine, "companion": theirs, None: [*mine, *theirs]}[side]
+    return [(BUILD, companion) for companion in dict.fromkeys((minimum, newest, BUILD))]
+
+
+def companion_pairs() -> list[tuple[str, str]]:
+    return [(app, BUILD) for app in released_desktops()]
+
+
+def pairs(side: str | None) -> list[tuple[str, str]]:
+    if side == "desktop":
+        return desktop_pairs()
+    if side == "companion":
+        return companion_pairs()
+    return [*desktop_pairs(), *companion_pairs()]
+
+
+def selected_pairs(side: str | None, desktop_version: str | None, companion_version: str | None) -> list[tuple[str, str]]:
+    if desktop_version or companion_version:
+        return [(desktop_version or BUILD, companion_version or BUILD)]
+    return pairs(side)
 
 
 def main() -> int:
@@ -166,9 +206,7 @@ def main() -> int:
     args = parser.parse_args()
     if sys.platform != "linux":
         raise SystemExit("the compatibility runs need Linux")
-    wanted = pairs(args.side)
-    if args.desktop or args.companion:
-        wanted = [(args.desktop or BUILD, args.companion or BUILD)]
+    wanted = selected_pairs(args.side, args.desktop, args.companion)
     harness = load_harness()
     minimum = ".".join(harness.load_package_module().target_abi().split(".")[:2])
     args.cache_dir.mkdir(parents=True, exist_ok=True)

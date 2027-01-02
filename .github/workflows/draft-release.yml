@@ -512,7 +512,7 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          cargo build --release --bin mediaflick-desktop
+          cargo build --release --locked --bin mediaflick-desktop
           bash distribution/macos/build-dmg.sh
 
       - name: Smoke test macOS DMG

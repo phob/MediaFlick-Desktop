@@ -19,6 +19,8 @@ LOCK_VERSION_RE = re.compile(r'(\[\[package\]\]\s*\nname = "mediaflick-desktop"\
 
 RELEASE_FILE = "release.toml"
 RELEASE_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-rc\.([1-9]\d*))?$")
+DEV_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)-dev$")
+CHANGELOG_FRAGMENTS_DIR = Path("changelog.d")
 
 SCHEMA_SOURCE = Path("src/library/db/migrate.rs")
 SCHEMA_VERSION_RE = re.compile(r"^pub const SCHEMA_VERSION: i32 = (\d+);$", re.MULTILINE)
@@ -178,7 +180,21 @@ def candidate_sections(changelog: str, version: str) -> list[tuple[int, int, int
     return sorted((int(heading.group(1)), heading.start(), section_end(changelog, heading)) for heading in headings)
 
 
+def check_no_changelog_fragments(version: str) -> None:
+    if not CHANGELOG_FRAGMENTS_DIR.is_dir():
+        return
+    fragments = sorted(path.name for path in CHANGELOG_FRAGMENTS_DIR.glob("*.md") if path.is_file())
+    if fragments:
+        listed = ", ".join(fragments[:5])
+        more = f" (+{len(fragments) - 5} more)" if len(fragments) > 5 else ""
+        raise SystemExit(
+            f"{version} cannot be released while {CHANGELOG_FRAGMENTS_DIR.as_posix()}/ still holds unconsolidated fragments: "
+            f"{listed}{more}. Consolidate them into CHANGELOG.md [Unreleased] and remove them first (see docs/releasing.md)."
+        )
+
+
 def promote_changelog(version: str, release_date: str) -> str:
+    check_no_changelog_fragments(version)
     changelog_path = Path("CHANGELOG.md")
     changelog = changelog_path.read_text(encoding="utf-8")
 
@@ -199,7 +215,10 @@ def promote_changelog(version: str, release_date: str) -> str:
 
     if not has_entries(release_notes):
         rolled_up = f" or its {version}-rc.N sections" if candidates else ""
-        raise SystemExit(f"CHANGELOG.md [Unreleased]{rolled_up} has no bullet entries to release. Run /cl before releasing.")
+        raise SystemExit(
+            f"CHANGELOG.md [Unreleased]{rolled_up} has no bullet entries to release. "
+            "Consolidate changelog.d/ fragments into CHANGELOG.md [Unreleased] first (see docs/releasing.md)."
+        )
 
     check_highlights(version, release_notes)
 
@@ -272,7 +291,15 @@ def parse_version(version: str) -> Version:
 
 def version_key(version: str) -> tuple[int, int, int, int, int]:
     parsed = parse_version(version)
-    return parsed.major, parsed.minor, parsed.patch, 1 if parsed.rc is None else 0, parsed.rc or 0
+    return parsed.major, parsed.minor, parsed.patch, 2 if parsed.rc is None else 1, parsed.rc or 0
+
+
+def dev_version_key(version: str) -> tuple[int, int, int, int, int] | None:
+    match = DEV_VERSION_RE.match(version)
+    if not match:
+        return None
+    major, minor, patch = (int(part) for part in match.groups())
+    return major, minor, patch, 0, 0
 
 
 def parse_release(text: str, source: str) -> Release:
@@ -328,11 +355,28 @@ def transition(before: Release | None, after: Release) -> Action:
 def plan_release(base: str) -> tuple[Action, Release]:
     after = current_release()
     cargo_version = package_version(Path("Cargo.toml").read_text(encoding="utf-8")).group(1)
-    if after.version != cargo_version:
-        raise SystemExit(f"{RELEASE_FILE} says {after.version} but Cargo.toml is at {cargo_version}. `prepare-release.py --version` sets both.")
+    cargo_lock_version = lock_version(Path("Cargo.lock").read_text(encoding="utf-8")).group(2)
+    if cargo_lock_version != cargo_version:
+        raise SystemExit(
+            f"Cargo.toml is at {cargo_version} but Cargo.lock is at {cargo_lock_version}. "
+            "Update Cargo.lock so both hold the same version."
+        )
     action = transition(release_at(git("merge-base", "--end-of-options", base, "HEAD").strip()), after)
-    if action == "prerelease":
-        check_prepared(after.version)
+    if action == "none":
+        dev_key = dev_version_key(cargo_version)
+        if cargo_version != after.version and not (dev_key is not None and dev_key > version_key(after.version)):
+            raise SystemExit(
+                f"{RELEASE_FILE} says {after.version} but Cargo.toml is at {cargo_version}. "
+                f"When {RELEASE_FILE} is unchanged, Cargo.toml must match {after.version} or be a newer <X.Y.Z>-dev version."
+            )
+    else:
+        if after.version != cargo_version:
+            raise SystemExit(
+                f"{RELEASE_FILE} says {after.version} but Cargo.toml is at {cargo_version}. "
+                "`prepare-release.py --version` sets both."
+            )
+        if action == "prerelease":
+            check_prepared(after.version)
     return action, after
 
 
@@ -352,6 +396,7 @@ def check_prepared(version: str) -> str:
         if found != version:
             raise SystemExit(f"{name} is at {found}, not {version}. {hint}")
 
+    check_no_changelog_fragments(version)
     check_schema_frozen(version)
     check_companion_published(version)
 

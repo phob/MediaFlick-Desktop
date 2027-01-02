@@ -83,6 +83,11 @@ upgrade-e2e *args: build
 upgrade-e2e-0-2-0 *args: build
     node scripts/e2e/upgrade-0-2-0.mjs {{args}}
 
+# Prove the update from 0.2.3 (schema 25 -> 26, whats_new_version, and safe refusal on downgrade) against the released 0.2.3 binary. Report: build/e2e/upgrade-0-2-3
+[group('test')]
+upgrade-e2e-0-2-3 *args: build
+    node scripts/e2e/upgrade-0-2-3.mjs {{args}}
+
 # Deploy the plugin to the configured Jellyfin development host and restart it
 [group('run')]
 plugin-deploy: plugin
@@ -190,6 +195,7 @@ check-pr base="origin/main": fmt-check ui
     python3 scripts/ci/check_feature_map.py
     python3 scripts/ci/check_ui_ratchet.py {{base}}
     python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+    python3 -m unittest discover -s scripts/e2e -p 'test_*.py'
     python3 -m unittest discover -s scripts -p 'test_prepare_release.py'
     node --test scripts/cargo-lock.test.mjs scripts/prune-cef-cache.test.mjs scripts/website/cdp.test.mjs scripts/website/intro-changes.test.mjs
     python3 scripts/prepare-release.py --transition {{base}}

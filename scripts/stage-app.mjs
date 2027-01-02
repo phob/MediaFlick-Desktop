@@ -36,7 +36,7 @@ function linkOrCopyDir(sourceDir, targetDir) {
 await withCargoLock(resolveCargoTargetDir(root), async () => {
   const cargo = spawn(
     "cargo",
-    ["build", ...(release ? ["--release"] : []), "--bin", "mediaflick-desktop", "--message-format=json-render-diagnostics"],
+    ["build", ...(release ? ["--release", "--locked"] : []), "--bin", "mediaflick-desktop", "--message-format=json-render-diagnostics"],
     { cwd: root, stdio: ["ignore", "pipe", "inherit"] },
   )
   const closed = waitForChild(cargo)

@@ -56,15 +56,17 @@ Merging a PR is what releases a version. `release.toml` at the repository root
 names the version `main` is at and the channel it is published on, and a merged
 change to it is the release:
 
-0. **Prove the update from the current Latest.** On Linux, run the upgrade
-   proof from the Latest release's profile, and from 0.1.6:
+0. **Prove the update from the current Latest.** Run the upgrade proofs from
+   the Latest release (`0.2.3`, Windows or Linux) and, on Linux, from `0.2.0`
+   and `0.1.6`:
 
    ```sh
+   just upgrade-e2e-0-2-3
    just upgrade-e2e-0-2-0 --account https://jellyfin.example.com --profile <a profile 0.2.0 left>
    just linux-appimage && just upgrade-e2e --account https://jellyfin.example.com
    ```
 
-   Both must pass. Put each `report.json`'s scenario list in the release PR.
+   All must pass. Put each `report.json`'s scenario list in the release PR.
    Once a later version is Latest, add an `upgrade-<version>` proof for it the
    same way. `fixtures/library-db/README.md` says how to make the 0.2.0 profile.
 1. **Release PR: publish a prerelease.** After consolidating the fragments, run:

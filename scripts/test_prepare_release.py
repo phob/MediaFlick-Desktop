@@ -255,7 +255,9 @@ class ReleaseFileTests(unittest.TestCase):
             "release candidate zero": (RELEASE_FILES, "0.2.0-rc.0"),
             "a release candidate with a leading zero": (RELEASE_FILES, "0.2.0-rc.01"),
             "a release candidate without a number": (RELEASE_FILES, "0.2.0-rc"),
+            "a dev suffix": (RELEASE_FILES, "0.2.0-dev"),
             "a test suffix outside a test draft": (RELEASE_FILES, "0.2.0-test.1"),
+            "unconsolidated changelog.d fragment": (RELEASE_FILES | {"changelog.d/leftover-123456.md": "### Added\n\n- Leftover.\n"}, "0.2.0"),
         }
         for name, (base, version) in refused.items():
             with self.subTest(name):
@@ -279,13 +281,55 @@ class ReleaseFileTests(unittest.TestCase):
 
     def test_a_merge_that_leaves_release_toml_alone_releases_nothing(self):
         prerelease = prepared_files("0.2.0")
+        dev_bumped = {
+            name: RELEASE_FILES[name].replace('version = "0.1.6"', 'version = "0.2.0-dev"')
+            for name in ("Cargo.toml", "Cargo.lock")
+        }
         for name, (base, merged) in {
             "Latest, nothing changed": (RELEASE_FILES, RELEASE_FILES),
+            "Latest, Cargo bumped to next -dev": (RELEASE_FILES, RELEASE_FILES | dev_bumped),
+            "Latest, with changelog.d fragment present": (RELEASE_FILES, RELEASE_FILES | {"changelog.d/feat-abcdef.md": "### Added\n\n- Something.\n"}),
             "prerelease published, another PR merges": (prerelease, prerelease | {"CHANGELOG.md": prerelease["CHANGELOG.md"] + "\n<!-- edit -->\n"}),
             "Latest, changelog edited": (RELEASE_FILES, RELEASE_FILES | {"CHANGELOG.md": RELEASE_FILES["CHANGELOG.md"] + "- Another.\n"}),
         }.items():
             with self.subTest(name):
                 self.assert_action(self.plan(base, merged), "none", tomllib.loads(merged["release.toml"])["version"])
+
+    def test_prepare_from_dev_version_sets_release_version(self):
+        base = RELEASE_FILES | {
+            "Cargo.toml": RELEASE_FILES["Cargo.toml"].replace("0.1.6", "0.2.0-dev"),
+            "Cargo.lock": RELEASE_FILES["Cargo.lock"].replace("0.1.6", "0.2.0-dev"),
+        }
+        result, files = self.prepare(base, "0.2.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(tomllib.loads(files["release.toml"]), {"version": "0.2.0", "channel": "prerelease"})
+        for name in ("Cargo.toml", "Cargo.lock"):
+            self.assertIn('version = "0.2.0"', files[name])
+
+    def test_a_release_pr_with_leftover_changelog_fragments_is_refused(self):
+        merged = prepared_files("0.2.0") | {"changelog.d/leftover-123456.md": "### Added\n\n- Leftover.\n"}
+        result = self.plan(RELEASE_FILES, merged)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("action=", result.stdout)
+        self.assertIn("changelog.d", result.stderr)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_release_files(root, merged)
+            checked = run_script(root, "--version", "0.2.0", "--check", "--notes-out", "notes.md")
+            self.assertNotEqual(checked.returncode, 0)
+            self.assertIn("changelog.d", checked.stderr)
+
+    def test_a_promotion_and_test_draft_allow_changelog_fragments(self):
+        prerelease = prepared_files("0.2.0")
+        with_fragment = prerelease | {"changelog.d/next-release-123456.md": "### Added\n\n- Next.\n"}
+        self.assert_action(self.plan(with_fragment, with_fragment | {"release.toml": release_toml("0.2.0", "latest")}), "latest", "0.2.0")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_release_files(root, RELEASE_FILES | {"changelog.d/next-release-123456.md": "### Added\n\n- Next.\n"})
+            draft = run_script(root, "--version", "0.2.0-test.1", "--test-draft", "--notes-out", "notes.md")
+            self.assertEqual(draft.returncode, 0, draft.stderr)
 
     def test_a_release_pr_publishes_a_prerelease(self):
         self.assert_action(self.plan(RELEASE_FILES, prepared_files("0.2.0")), "prerelease", "0.2.0")
@@ -330,6 +374,37 @@ class ReleaseFileTests(unittest.TestCase):
             "older version": (prerelease, prepared_files("0.1.5", base=RELEASE_FILES | {name: text.replace("0.1.6", "0.1.4") for name, text in RELEASE_FILES.items() if name != "CHANGELOG.md"})),
             "release.toml bumped without the release": (RELEASE_FILES, RELEASE_FILES | {"release.toml": release_toml("0.2.0", "prerelease")}),
             "Cargo.toml bumped without release.toml": (RELEASE_FILES, prerelease | {"release.toml": RELEASE_FILES["release.toml"]}),
+            "Cargo.toml dev version not newer than release.toml": (
+                RELEASE_FILES,
+                RELEASE_FILES | {
+                    "Cargo.toml": RELEASE_FILES["Cargo.toml"].replace("0.1.6", "0.1.6-dev"),
+                    "Cargo.lock": RELEASE_FILES["Cargo.lock"].replace("0.1.6", "0.1.6-dev"),
+                },
+            ),
+            "Cargo.toml dev version older than rc in release.toml": (
+                prepared_files("0.2.0-rc.1"),
+                prepared_files("0.2.0-rc.1") | {
+                    "Cargo.toml": RELEASE_FILES["Cargo.toml"].replace("0.1.6", "0.2.0-dev"),
+                    "Cargo.lock": RELEASE_FILES["Cargo.lock"].replace("0.1.6", "0.2.0-dev"),
+                },
+            ),
+            "Cargo.lock out of sync with dev Cargo.toml": (
+                RELEASE_FILES,
+                RELEASE_FILES | {"Cargo.toml": RELEASE_FILES["Cargo.toml"].replace("0.1.6", "0.2.0-dev")},
+            ),
+            "Cargo.lock out of sync with unchanged Cargo.toml": (
+                RELEASE_FILES,
+                RELEASE_FILES | {"Cargo.lock": RELEASE_FILES["Cargo.lock"].replace("0.1.6", "0.2.0-dev")},
+            ),
+            "dev version in release.toml": (RELEASE_FILES, RELEASE_FILES | {"release.toml": release_toml("0.2.0-dev", "prerelease")}),
+            "promotion with Cargo.toml at dev version": (
+                prerelease,
+                prerelease | {
+                    "release.toml": release_toml("0.2.0", "latest"),
+                    "Cargo.toml": RELEASE_FILES["Cargo.toml"].replace("0.1.6", "0.3.0-dev"),
+                    "Cargo.lock": RELEASE_FILES["Cargo.lock"].replace("0.1.6", "0.3.0-dev"),
+                },
+            ),
             "changelog not promoted": (RELEASE_FILES, prerelease | {"CHANGELOG.md": RELEASE_FILES["CHANGELOG.md"]}),
             "release.toml deleted": (RELEASE_FILES, {name: text for name, text in RELEASE_FILES.items() if name != "release.toml"}),
             "unknown channel": (RELEASE_FILES, RELEASE_FILES | {"release.toml": release_toml("0.1.6", "stable")}),
@@ -474,6 +549,7 @@ class ReleaseCandidateChangelogTests(unittest.TestCase):
         result = self.prepare("0.2.0-rc.2", "second.md")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("no bullet entries", result.stderr)
+        self.assertNotIn("/cl", result.stderr)
         self.assertEqual(read_files(self.root), before)
 
     def test_a_candidate_section_that_already_exists_is_refused(self):
@@ -550,6 +626,7 @@ class ReleaseCandidateChangelogTests(unittest.TestCase):
         result = self.prepare("0.2.0", "final.md")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("no bullet entries", result.stderr)
+        self.assertNotIn("/cl", result.stderr)
         self.assertEqual(read_files(self.root), before)
 
     def test_check_accepts_a_prepared_candidate(self):

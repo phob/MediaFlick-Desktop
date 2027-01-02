@@ -6,6 +6,7 @@ Escape: MEDIAFLICK_NO_CHANGELOG=1, which CI sets only from the PR's `no-changelo
 """
 
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -13,10 +14,27 @@ import sys
 CODE_PREFIXES = ("src/", "ui/src/", "plugin/")
 DEPENDENCY_SUFFIXES = (".csproj", ".props", "packages.lock.json")
 FRAGMENT = re.compile(r"^changelog\.d/[^/]+\.md$")
+PREPARE_RELEASE = Path(__file__).resolve().parents[1] / "prepare-release.py"
 
 
 def git(*args: str) -> str:
     return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def is_desktop_release_pr(base: str, head: str, changed: list[list[str]]) -> bool:
+    if not any(path == "release.toml" for _, path in changed):
+        return False
+    if head != "HEAD" and git("rev-parse", head).strip() != git("rev-parse", "HEAD").strip():
+        return False
+    result = subprocess.run(
+        [sys.executable, str(PREPARE_RELEASE), "--transition", base],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        return False
+    outputs = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+    return outputs.get("action") == "prerelease"
 
 
 def main(argv: list[str]) -> int:
@@ -30,6 +48,9 @@ def main(argv: list[str]) -> int:
     code = [path for _, path in changed if path.startswith(CODE_PREFIXES) and not path.endswith(DEPENDENCY_SUFFIXES)]
     fragments = [path for status, path in changed if status in ("A", "M") and FRAGMENT.match(path)]
     if not code or fragments:
+        return 0
+    if is_desktop_release_pr(base, head, changed):
+        print(f"changelog: {len(code)} code files changed, fragment waived for Desktop release PR")
         return 0
     if os.environ.get("MEDIAFLICK_NO_CHANGELOG") == "1":
         print(f"changelog: {len(code)} code files changed, fragment waived by the no-changelog label")

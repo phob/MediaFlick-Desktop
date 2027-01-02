@@ -143,4 +143,11 @@ mod tests {
         assert_eq!(versions(Some("0.3.0"), "0.3.1"), Vec::<String>::new());
         assert_eq!(versions(Some("0.4.0"), "0.3.1"), Vec::<String>::new());
     }
+
+    #[test]
+    fn dev_builds_show_prior_released_highlights_only_when_unseen() {
+        assert_eq!(versions(None, "0.3.0-dev"), ["0.2.3"]);
+        assert_eq!(versions(Some("0.2.2"), "0.3.0-dev"), ["0.2.3"]);
+        assert_eq!(versions(Some("0.2.3"), "0.3.0-dev"), Vec::<String>::new());
+    }
 }
