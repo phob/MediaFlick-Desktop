@@ -37,6 +37,9 @@ jobs:
       - name: Test CI scripts
         run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
 
+      - name: Test E2E scripts
+        run: python3 -m unittest discover -s scripts/e2e -p 'test_*.py'
+
       - name: Test the release script
         run: python3 -m unittest discover -s scripts -p 'test_prepare_release.py'
 

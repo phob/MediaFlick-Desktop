@@ -11,16 +11,17 @@ Detailed changelog and release procedure moved out of `AGENTS.md` (read on deman
 
 ## Cutting a release
 
-1. Consolidate merged fragments into `CHANGELOG.md` `[Unreleased]` in a release-notes PR, preserving relevant baseline entries, merging overlaps, removing superseded notes, and deleting consumed fragments. Draft the release's `### Highlights` there ([below](#release-highlights)).
+1. Consolidate merged fragments into `CHANGELOG.md` `[Unreleased]` in a release-notes PR, preserving relevant baseline entries, merging overlaps, removing superseded notes, and deleting consumed fragments. Draft the release's `### Highlights` there ([below](#release-highlights)). `scripts/prepare-release.py` refuses a Desktop release while any `changelog.d/*.md` fragment remains.
 2. Run `python3 scripts/prepare-release.py --version <version> --notes-out <file>` and commit `CHANGELOG.md`, `Cargo.toml`, `Cargo.lock`, and `release.toml`. Never edit already-released sections unless explicitly requested.
-3. Release candidates (`X.Y.Z-rc.N`) stay on `prerelease` with only entries since the prior candidate; the final `--version X.Y.Z` folds all `[X.Y.Z-rc.N]` sections into `[X.Y.Z]`. Open candidate or release PRs only when asked.
-4. Merging a `release.toml` change IS the release:
+3. Between releases (while `release.toml` is unchanged), `Cargo.toml` and `Cargo.lock` may either match `release.toml` or hold a newer `<next>-dev` version (such as `0.3.0-dev`, which sorts after `0.2.3` and before `0.3.0-rc.1` / `0.3.0`). Both files must always stay in sync; cutting or promoting a release still requires `Cargo.toml == Cargo.lock == release.toml` with a valid `X.Y.Z` or `X.Y.Z-rc.N` version.
+4. Release candidates (`X.Y.Z-rc.N`) stay on `prerelease` with only entries since the prior candidate; the final `--version X.Y.Z` folds all `[X.Y.Z-rc.N]` sections into `[X.Y.Z]`. Open candidate or release PRs only when asked.
+5. Merging a `release.toml` change IS the release:
    - Moving `release.toml` to a new version on `prerelease` builds, tags, and publishes a GitHub prerelease (not offered to updater or `flick.media`).
    - A later PR changing only `channel` to `"latest"` promotes the prerelease to Latest without rebuilding.
-   - `scripts/prepare-release.py --transition` enforces valid SemVer transitions and frozen `library.db` fixtures.
-5. A Desktop release needs its Companion published first: `prepare-release.py` refuses one while `companion/features.json` holds a feature of a Companion that is not in `website/public/companion/manifest.json`.
-6. Before either release, real apps run against real Companions ([ADR 0034](adr/0034-companion-answers-stay-readable.md)). The `CI` check of a pull request that changes `release.toml` includes it, and **Companion Release** runs it before it drafts. Run it earlier with `just companion-compatibility` or the **Companion compatibility** workflow.
-7. Workflows: `.github/workflows/release.yml` (driven by `release.toml`), `.github/workflows/draft-release.yml` (manual retry or `test_draft`), `.github/workflows/plugin-release.yml` (Companion releases). Do not duplicate or bypass them.
+   - `scripts/prepare-release.py --transition` enforces valid SemVer transitions, empty `changelog.d/`, and frozen `library.db` fixtures.
+6. A Desktop release needs its Companion published first: `prepare-release.py` refuses one while `companion/features.json` holds a feature of a Companion that is not in `website/public/companion/manifest.json`.
+7. Before either release, real apps run against real Companions ([ADR 0034](adr/0034-companion-answers-stay-readable.md)). The `CI` check of a Desktop release pull request runs the `desktop` side (`prerelease -> latest` promotions skip it), and **Companion Release** runs the `companion` side before it drafts. Run it earlier with `just companion-compatibility` or the **Companion compatibility** workflow.
+8. Workflows: `.github/workflows/release.yml` (driven by `release.toml`), `.github/workflows/draft-release.yml` (manual retry or `test_draft`), `.github/workflows/plugin-release.yml` (Companion releases). Do not duplicate or bypass them.
 
 ## Release highlights
 
@@ -83,4 +84,6 @@ the app are tested against. Add a case there before changing either.
 
 0.2.3 was released from its own branch
 ([ADR 0030](adr/0030-release-0-2-3-from-its-own-branch.md)), so `release.toml` on
-`main` stays at 0.2.2 and moves to the next version with its own release PR.
+`main` stays at 0.2.2 until the next release PR, while `Cargo.toml` and
+`Cargo.lock` hold `0.3.0-dev` so development builds on `main` never look older
+than `0.2.3`.

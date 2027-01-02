@@ -33,6 +33,7 @@ jobs:
       clippy-cross: ${{ steps.plan.outputs.clippy-cross }}
       plugin: ${{ steps.plan.outputs.plugin }}
       compatibility: ${{ steps.plan.outputs.compatibility }}
+      compatibility-side: ${{ steps.plan.outputs.compatibility-side }}
     steps:
       # A pull request is checked out as its merge commit. Depth 2 brings the
       # base commit it is compared with.
@@ -282,12 +283,14 @@ jobs:
       - name: Publish
         run: dotnet publish plugin/src/Jellyfin.Plugin.MediaFlick/Jellyfin.Plugin.MediaFlick.csproj --configuration Release --output plugin/bin/Release/publish
 
-  # The proof a release needs; only a release.toml change and the scripts themselves run it.
+  # The proof a release needs; only a Desktop prerelease change and the scripts themselves run it.
   compatibility:
     name: Companion compatibility
     needs: changes
     if: needs.changes.outputs.compatibility == 'true'
     uses: ./.github/workflows/companion-compatibility.yml
+    with:
+      side: ${{ needs.changes.outputs.compatibility-side }}
 
   ci:
     name: CI

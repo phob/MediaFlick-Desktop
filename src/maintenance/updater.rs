@@ -521,6 +521,21 @@ mod tests {
     }
 
     #[test]
+    fn a_dev_build_sorts_between_previous_and_next_releases() {
+        let ordered = ["0.2.3", "0.3.0-dev", "0.3.0-rc.1", "0.3.0"];
+        for (index, older) in ordered.iter().enumerate() {
+            for (other, newer) in ordered.iter().enumerate() {
+                assert_eq!(
+                    version_is_newer(newer, older),
+                    other > index,
+                    "{newer} newer than {older}"
+                );
+            }
+        }
+        assert!(!is_release_version("0.3.0-dev"));
+    }
+
+    #[test]
     fn build_metadata_does_not_affect_precedence() {
         assert!(!version_is_newer("1.0.0+build.2", "1.0.0"));
         assert!(!version_is_newer("1.0.0", "1.0.0+build.2"));

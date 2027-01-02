@@ -2,8 +2,9 @@ name: Companion compatibility
 
 # Real apps against real Companions, each pair on its own Jellyfin
 # (scripts/e2e/companion-compatibility.py). It guards both releases: ci.yml runs
-# it on a pull request that changes release.toml, plugin-release.yml before it
-# drafts a Companion. It publishes nothing, so it can also be run by hand.
+# it on Desktop prerelease transitions (and compatibility script changes), and
+# plugin-release.yml runs it before drafting a Companion. It publishes nothing,
+# so it can also be run by hand.
 on:
   workflow_call:
     inputs:
@@ -40,6 +41,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          fetch-tags: true
 
       - name: Set up the app build
         if: matrix.side == 'desktop'

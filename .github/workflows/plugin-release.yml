@@ -179,11 +179,19 @@ jobs:
             --source-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/mediaflick-companion_${VERSION}.zip" \
             --manifest website/public/companion/manifest.json
 
+      - name: Restore Jellyfin
+        uses: actions/cache@v6
+        with:
+          path: build/e2e/jellyfin-servers
+          key: jellyfin-${{ runner.arch }}-${{ hashFiles('plugin/build.yaml') }}
+
       # Later changes to the feature list are held to what this release answers.
       - name: Record what the published package advertises and answers
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
           version="$VERSION"
           if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             version="${version}.0"
